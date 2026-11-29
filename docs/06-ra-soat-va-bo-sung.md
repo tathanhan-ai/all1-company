@@ -4,7 +4,7 @@ Ngày rà soát: 2026-11-29. Phạm vi: toàn bộ gói trong `plugins/all1-comp
 
 ## 1. Kết luận
 
-- Gói hiện có 89 skill: 7 skill của plugin, 37 skill lõi (CEO và 5 vai lõi), 45 skill của 10 vai module.
+- Gói hiện có 90 skill: 8 skill của plugin, 37 skill lõi (CEO và 5 vai lõi), 45 skill của 10 vai module.
 - 16 hồ sơ nhân sự: 6 vai lõi, 10 vai module. Hai vai module mới là `web-seo` và `san-xuat`.
 - Mọi vai module đã có thân skill đầy đủ, không còn dừng ở danh mục.
 - Thêm 6 mẫu đội theo loại hình doanh nghiệp và một kho skill ngoài đã thẩm định.
@@ -115,4 +115,8 @@ Chủ dự án chỉ ra: CEO giao việc nhưng không điều phối để các
 ## 8. Bổ sung ngày 2026-11-30: chọn và đánh giá mô hình
 
 Trước đó mô hình chỉ đặt một lần lúc dựng theo bảng cố định. Đã thêm skill `chon-va-cham-mo-hinh` và trang `doi-ngu/mo-hinh.md`: chọn theo từng việc bằng tham số `model` khi gọi agent con, ghi sổ chấm, nâng hạ theo số liệu, thử so sánh 3 phiếu. Giới hạn: chỉ các mô hình Claude; không đo được token hay tiền theo từng vai; người chấm vẫn là AI nên điểm có sai số; các ngưỡng 5, 10 và 3 phiếu là mặc định về phương pháp, chưa kiểm chứng. Chưa chạy thử.
+
+## 9. Bổ sung ngày 2026-11-30: máy thiếu phần mềm
+
+Chủ dự án thử trên máy mới chưa có Git, Node, Python: trợ lý chỉ chuyển sang cách không cần dòng lệnh, không đề nghị cài. Đã thêm lệnh `cai-dat`: kiểm máy, trình danh sách kèm nguồn, giấy phép, dung lượng, hỏi, được đồng ý thì cài bằng `winget` hoặc `brew`, rồi kiểm lại. Mã gói winget đã tra trên một máy Windows; chưa cài thử gói nào qua lệnh này. Dung lượng là ước lượng.
 

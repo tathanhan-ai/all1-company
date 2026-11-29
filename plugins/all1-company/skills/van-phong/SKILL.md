@@ -31,7 +31,7 @@ Quy trình này chưa được chạy thử trên máy thật. Bước nào ra k
 
 Chạy `node --version`. Cần từ `v20` trở lên.
 
-Chưa có hoặc thấp hơn: không tự cài. Bảo chủ vào nodejs.org, tải bộ cài Windows bản LTS, cài với lựa chọn mặc định, thoát hẳn app Claude Desktop rồi mở lại, gõ lại `/all1-company:van-phong`. Rồi dừng skill.
+Chưa có hoặc thấp hơn: đọc `${CLAUDE_PLUGIN_ROOT}/skills/cai-dat/SKILL.md` và làm theo: hỏi chủ có muốn tự cài không, đồng ý rõ thì cài. Chủ không đồng ý: đưa link nodejs.org để chủ tự cài. Cài xong, thoát hẳn app Claude Desktop rồi mở lại, gõ lại `/all1-company:van-phong`.
 
 **Xong khi:** lệnh in ra phiên bản từ 20 trở lên.
 
@@ -124,7 +124,7 @@ Pixel Agents không chạy được: chủ có thể dùng `Charonyuu/whatsmyage
 ## Luật cứng
 
 - Văn phòng chỉ để xem. Thứ thấy trong văn phòng không phải dữ kiện của công ty.
-- Không cài phần mềm thay chủ: không cài Node, không `npm install`, không `git clone`.
+- Chỉ cài phần mềm theo skill `cai-dat`, sau khi chủ đồng ý rõ. Không `git clone` hay chạy script tải từ mạng.
 - Chỉ ghi `.claude/launch.json`, `van-phong/` và file quyết định trong thư mục công ty. Không đọc, không sửa `%USERPROFILE%\.claude` và `%USERPROFILE%\.pixel-agents`.
 - Không bấm thay chủ trong văn phòng. Không chép mã truy cập ra chat hay file.
 - Việc nào chưa chạy thử thì nói là chưa chạy thử.

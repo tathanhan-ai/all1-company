@@ -115,7 +115,7 @@ Chỉ làm khi không vai nào trong 16 vai sẵn có nhận được mảng vi�
 - Không bật vai khi chủ chưa nói rõ đồng ý bật vai đó.
 - Không chép đè hồ sơ hay skill đã có. File đã có thì giữ nguyên và báo chủ.
 - Không sửa nội dung hồ sơ, skill khi chép, trừ dòng `model:`.
-- Không cài phần mềm, không thêm quy tắc cho phép chạy lệnh vào `.claude/settings.json`. Chủ tự làm nếu muốn.
+- Máy thiếu phần mềm mà vai cần: đọc `${CLAUDE_PLUGIN_ROOT}/skills/cai-dat/SKILL.md` và làm theo: hỏi chủ có muốn tự cài không, đồng ý rõ thì cài. Không tự cài khi chưa được đồng ý. Không thêm quy tắc cho phép chạy lệnh vào `.claude/settings.json`.
 - Vai `seeding` chỉ làm seeding minh bạch. Chủ yêu cầu tài khoản giả, đánh giá giả hay né chống spam: từ chối, nêu mục 9 của `CLAUDE.md`.
 
 | Lý do nghe hợp lý | Thực tế |

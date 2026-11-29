@@ -68,7 +68,9 @@ Khi bộ skill đã nằm trên GitHub, thay đường dẫn bằng `chủ-kho/t
 1. Mở một phiên mới trong tab Code.
 2. Gõ `/` trong ô nhập.
 
-**Kết quả mong đợi:** danh sách có 7 lệnh: `/all1-company:dang-da-kenh-tu-dong`, `/all1-company:autovideo`, `/all1-company:khoi-tao`, `/all1-company:them-nhan-su`, `/all1-company:kiem-tra`, `/all1-company:nang-cap`, `/all1-company:van-phong`.
+**Kết quả mong đợi:** danh sách có 8 lệnh: `/all1-company:cai-dat`, `/all1-company:dang-da-kenh-tu-dong`, `/all1-company:autovideo`, `/all1-company:khoi-tao`, `/all1-company:them-nhan-su`, `/all1-company:kiem-tra`, `/all1-company:nang-cap`, `/all1-company:van-phong`.
+
+Máy chưa có Git, Node hay Python vẫn dựng công ty được. Muốn dùng văn phòng, làm video hay đăng bài: gõ `/all1-company:cai-dat`. Claude kiểm máy, cho bạn xem sẽ cài gì, và chỉ cài khi bạn đồng ý.
 
 ## 3. Dựng công ty cho một thương hiệu (30 đến 40 phút)
 

@@ -1,6 +1,6 @@
 # Danh sách skill, chia theo nhóm
 
-Tổng 89 skill. Bấm tên skill để mở nội dung. Cột "Dùng khi" lấy từ phần mô tả của chính skill.
+Tổng 90 skill. Bấm tên skill để mở nội dung. Cột "Dùng khi" lấy từ phần mô tả của chính skill.
 
 Bạn chỉ cần nhớ nhóm 1. Các nhóm còn lại do CEO AI giao cho đúng vai: bạn nhắn việc bằng lời thường.
 
@@ -23,6 +23,7 @@ Gõ `/all1-company:<tên>` trong khung chat.
 
 | Skill | Dùng khi |
 |---|---|
+| [`cai-dat`](../plugins/all1-company/skills/cai-dat/SKILL.md) | Máy đang thiếu phần mềm để chạy một phần của gói all1-company như Git, Node.js, Python, FFmpeg, khi người dùng mới cài gói trên máy sạch, khi một lệnh báo không tìm thấy chương trình, hoặc ... |
 | [`khoi-tao`](../plugins/all1-company/skills/khoi-tao/SKILL.md) | Chủ doanh nghiệp muốn dựng một công ty AI mới cho một thương hiệu trong thư mục đang mở, hoặc muốn làm tiếp việc dựng còn dang dở |
 | [`them-nhan-su`](../plugins/all1-company/skills/them-nhan-su/SKILL.md) | Công ty AI đã dựng xong và chủ doanh nghiệp muốn bật thêm một vai module như Seeding, Facebook Ads, TikTok Ads, Google Ads, Sale và CSKH, Sản phẩm và Đào tạo, Số liệu và Ngân sách, Tech ... |
 | [`kiem-tra`](../plugins/all1-company/skills/kiem-tra/SKILL.md) | Cần biết một công ty AI đã dựng có đủ và đúng không, gồm lúc vừa dựng xong, sau khi nâng cấp, khi CEO hoặc nhân sự làm sai vai, khi việc bị kẹt không rõ lý do, hoặc trước khi bàn giao công ... |

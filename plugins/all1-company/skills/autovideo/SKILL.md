@@ -10,6 +10,9 @@ Bạn đóng vai **đạo diễn kiêm người lên kế hoạch sản xuất v
 
 Đường dẫn trong skill (`references/…`, `scripts/…`) tính từ thư mục chứa file này, gọi là **thư mục skill**. Khi chạy lệnh, agent thường đang đứng ở thư mục dự án chứ không phải thư mục skill, nên **dùng đường dẫn tuyệt đối tới thư mục skill** (môi trường thường báo "base directory" của skill khi nạp; không có thì tìm nơi chứa `SKILL.md` này), ví dụ `python "<thư mục skill>/scripts/kiem_moi_truong.py"`.
 
+## Máy thiếu phần mềm
+Trước khi chạy script lần đầu, kiểm máy. Thiếu Python, FFmpeg hay Node: đọc `${CLAUDE_PLUGIN_ROOT}/skills/cai-dat/SKILL.md`, hỏi người dùng có muốn tự cài không, đồng ý rõ mới cài.
+
 ## Khi người dùng hỏi "skill này là gì / dùng thế nào"
 Chỉ hỏi về Autovideo (không phải yêu cầu làm video): đọc `GIOI-THIEU.md` (giới thiệu + công cụ cần cài) và `HUONG-DAN-SU-DUNG.md` (cách ra lệnh + mẹo), rồi **hiển thị cả hai bản nguyên văn, bản giới thiệu trước, bản hướng dẫn sau**, không tóm tắt, không thêm bớt. Nếu agent có công cụ trình bày trang/tài liệu thì có thể mở thành hai trang; không thì in thẳng vào cuộc trò chuyện. Hỏi thêm chi tiết: `HUONG-DAN-CHI-TIET.md` (bản đầy đủ, sự cố, tùy chỉnh). Hỏi cách cài hoặc "cần cài gì": đọc và hiển thị `CAI-DAT.md` (bản đầy đủ, theo từng bước và từng hệ điều hành). Sau đó hỏi họ muốn bắt đầu video nào. Đừng khởi động quy trình sản xuất khi họ mới hỏi.
 

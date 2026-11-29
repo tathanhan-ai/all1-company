@@ -48,7 +48,7 @@ Mỗi thư mục làm việc một thương hiệu. Thương hiệu khác thì m
 - Lấy tệp, giờ, kênh từ `$ARGUMENTS`. Thiếu kênh: dùng kênh đang bật trong cấu hình. Thiếu giờ: đề xuất giờ trong cấu hình, hoặc hỏi. Giờ đã qua: hỏi đăng ngay hay hẹn lại.
 - Kiểm tệp tồn tại và nằm trong thư mục đang mở. Xem tận mắt tệp sẽ đăng (vài khung video, ảnh bìa): chữ chính không bị nút và caption của nền tảng che, đúng thương hiệu, nhạc và hình được phép dùng.
 - Chưa có video: skill này không bắt buộc dựng. Người dùng muốn dựng thì dùng công cụ họ đã cài, hoặc lệnh `/all1-company:autovideo` của plugin.
-- Video vượt giới hạn tải lên của công cụ trình duyệt (thường 10 MB mỗi lần gọi): nén bản đăng bằng `bash "${CLAUDE_SKILL_DIR}/scripts/nen-ban-dang.sh" <vào.mp4> <ra.mp4>` (cần ffmpeg). Xem lại bản nén; chính bản đó là tệp ghi trong bảng duyệt.
+- Video vượt giới hạn tải lên của công cụ trình duyệt (thường 10 MB mỗi lần gọi): nén bản đăng bằng `bash "${CLAUDE_SKILL_DIR}/scripts/nen-ban-dang.sh" <vào.mp4> <ra.mp4>` (cần ffmpeg; chưa có thì làm theo `${CLAUDE_PLUGIN_ROOT}/skills/cai-dat/SKILL.md`: hỏi rồi mới cài). Xem lại bản nén; chính bản đó là tệp ghi trong bảng duyệt.
 
 ## Bước 3: Caption
 

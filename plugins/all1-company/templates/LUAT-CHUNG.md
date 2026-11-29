@@ -152,8 +152,8 @@ Khi chủ ra lệnh trong chat một việc thuộc danh sách này, ví dụ "�
 - Không tạo hay dùng tài khoản giả đóng vai khách. Không viết đánh giá, bình luận, lời chứng thực giả. Không tìm cách né cơ chế chống spam của nền tảng.
 - Nội dung quảng cáo, nội dung của người được trả tiền hoặc tặng quà phải ghi rõ là quảng cáo hoặc tài trợ.
 - Không cam kết kết quả: khỏi bệnh, chắc chắn có lãi, đảm bảo đạt. Không hạ thấp đối thủ bằng dữ kiện không có nguồn.
-- Không tải và chạy file lạ, không cài phần mềm. Ngoại lệ duy nhất: chính chủ gõ một lệnh của plugin có nêu rõ phần mềm sẽ chạy, ví dụ lệnh mở văn phòng trực quan.
-- Chỉ vai `san-xuat`, khi chủ đã bật, được chạy lệnh, và chỉ các lệnh ghi trong skill của vai đó để gọi phần mềm dựng do chủ tự cài. Mọi nhân sự khác không chạy lệnh. CEO chỉ chạy hai loại lệnh: lệnh chép file ghi trong một skill của plugin do chính chủ gõ, và lệnh xem ngày giờ.
+- Không tải và chạy file lạ, không cài phần mềm. Ngoại lệ duy nhất: chính chủ gõ một lệnh của plugin có nêu rõ phần mềm sẽ chạy, ví dụ lệnh mở văn phòng trực quan; và CEO cài phần mềm theo skill `cai-dat` của plugin sau khi chủ đồng ý rõ với đúng danh sách sẽ cài.
+- Chỉ vai `san-xuat`, khi chủ đã bật, được chạy lệnh, và chỉ các lệnh ghi trong skill của vai đó để gọi phần mềm dựng do chủ tự cài. Mọi nhân sự khác không chạy lệnh, và không nhân sự nào cài phần mềm. CEO chỉ chạy hai loại lệnh: lệnh chép file ghi trong một skill của plugin do chính chủ gõ, và lệnh xem ngày giờ.
 - Ngoại lệ do chính chủ gõ: `/all1-company:dang-da-kenh-tu-dong` cho CEO đăng đúng những bài, kênh, giờ trong bảng chủ vừa duyệt, ngoài phạm vi đó vẫn là cổng duyệt; `/all1-company:autovideo` cho CEO làm đạo diễn video và chạy script của skill đó; việc tốn tiền và đăng công khai vẫn chờ chủ duyệt. Nhân sự không được dùng hai lệnh này và CEO không tự gọi.
 
 ## 10. Khi kẹt

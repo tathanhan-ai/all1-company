@@ -4,7 +4,7 @@
 
 Plugin cho Claude Code dựng một **công ty AI xây dựng thương hiệu**: một CEO AI điều phối đội nhân sự AI theo vai, có bộ não chung bằng file Markdown, cổng duyệt cho mọi việc chi tiền hay đăng công khai. Dựng một lần cho mỗi thương hiệu, dùng lại cho thương hiệu khác.
 
-**Tình trạng: bản 0.5.0. Đã qua kiểm tĩnh và `claude plugin validate`. Chưa chạy thử trên máy thật.**
+**Tình trạng: bản 0.6.0. Đã qua kiểm tĩnh và `claude plugin validate`. Chưa chạy thử trên máy thật.**
 
 | Tài liệu | Dùng khi |
 |---|---|
@@ -25,7 +25,7 @@ Cần: app Claude Desktop, tài khoản Claude gói trả phí, tài khoản Git
 3. Kiểm: file `C:\Users\<tên của bạn>\.claude\skills\all1-company\.claude-plugin\plugin.json` phải tồn tại.
 4. Mở app Claude Desktop, tab **Code**, tạo phiên mới, gõ `/all1`.
 
-Phải thấy 7 lệnh bắt đầu bằng `/all1-company:`. Không thấy thì dùng cách B.
+Phải thấy 8 lệnh bắt đầu bằng `/all1-company:`. Không thấy thì dùng cách B.
 
 ### Cách B: cài qua marketplace, cần Git và GitHub CLI
 
@@ -44,6 +44,16 @@ claude plugin marketplace add tathanhan-ai/all1-company
 ```powershell
 claude plugin install all1-company@all1
 ```
+
+### Nhờ Claude cài giúp (máy chưa có gì)
+
+Mở tab **Code**, dán đoạn này:
+
+```text
+Cài giúp tôi plugin ALL1 Company từ repo tathanhan-ai/all1-company vào ~/.claude/skills/all1-company. Kiểm máy xem thiếu Git, GitHub CLI, Node, Python, FFmpeg nào. Nếu thiếu, cho tôi bảng: sẽ cài gì, từ đâu, giấy phép, nặng bao nhiêu, rồi HỎI tôi có muốn bạn tự cài không. Tôi đồng ý thì cài bằng winget. Tôi tự đăng nhập GitHub.
+```
+
+Đã cài plugin rồi mà máy thiếu phần mềm: gõ `/all1-company:cai-dat`.
 
 ## 2. Dùng thế nào
 
@@ -78,6 +88,7 @@ claude plugin install all1-company@all1
 
 | Lệnh | Dùng khi |
 |---|---|
+| `/all1-company:cai-dat` | Máy thiếu phần mềm: kiểm, hỏi bạn, tự cài khi bạn đồng ý |
 | `/all1-company:them-nhan-su` | Bật thêm một vai cho công ty đang chạy |
 | `/all1-company:kiem-tra` | Nghi công ty thiếu file, lệch sổ, hoặc vừa dựng xong |
 | `/all1-company:nang-cap` | Gói có bản mới, muốn cập nhật công ty mà không mất phần đã sửa |
@@ -85,11 +96,11 @@ claude plugin install all1-company@all1
 
 ## 3. Skill theo nhóm
 
-Tổng 89 skill. Danh sách đầy đủ kèm "dùng khi nào": **[docs/00-danh-sach-skill.md](docs/00-danh-sach-skill.md)**.
+Tổng 90 skill. Danh sách đầy đủ kèm "dùng khi nào": **[docs/00-danh-sach-skill.md](docs/00-danh-sach-skill.md)**.
 
 | Nhóm | Vai | Số skill | Bật sẵn |
 |---|---|---|---|
-| Lệnh bạn tự gõ | | 7 | Có |
+| Lệnh bạn tự gõ | | 8 | Có |
 | Điều hành | CEO AI | 13 | Có |
 | Chiến lược và nghiên cứu | Leader, Nghiên cứu | 10 | Có |
 | Nội dung và hình ảnh | Content, Media | 8 | Có |
@@ -147,7 +158,7 @@ Chủ doanh nghiệp: đặt mục tiêu, duyệt, chốt tiền
 ```
 .claude-plugin/marketplace.json     marketplace tên all1
 plugins/all1-company/
-  skills/                           7 lệnh plugin
+  skills/                           8 lệnh plugin
   templates/                        khuôn công ty: luật chung, 16 hồ sơ vai, skill, bộ não
 docs/                               00 danh sách skill, 01 nghiên cứu, 02 mô hình,
                                     03 chuẩn nối ALL1, 04 văn phòng, 05 triển khai 14 ngày,
