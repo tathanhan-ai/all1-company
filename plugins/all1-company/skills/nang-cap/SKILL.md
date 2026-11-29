@@ -1,0 +1,129 @@
+---
+name: nang-cap
+description: "Dùng khi bộ skill all1-company trên máy đã được cập nhật lên bản mới và chủ doanh nghiệp muốn một công ty AI đang chạy nhận luật, hồ sơ, skill và mẫu của bản mới, mà không mất dữ liệu và không mất những gì thương hiệu đã tự sửa. Chạy trong thư mục công ty."
+---
+
+# Nâng cấp công ty AI
+
+Skill này đưa một công ty đã dựng lên bản mới của bộ skill. Ba nguyên tắc: sao lưu trước, không đụng tới dữ liệu của thương hiệu, không ghi đè thứ thương hiệu đã tự sửa.
+
+Thư mục khuôn của bộ skill: `${CLAUDE_PLUGIN_ROOT}/templates`
+
+Nếu dòng trên còn nguyên chữ `CLAUDE_PLUGIN_ROOT` chưa được thay bằng đường dẫn thật: lấy thư mục chứa file skill này, đi lên 2 cấp, rồi vào `templates`. Trong các lệnh bên dưới, thay `<KHUÔN>` bằng đường dẫn thật của thư mục khuôn.
+
+## Trước khi bắt đầu
+
+| Thấy gì | Làm gì |
+|---|---|
+| Không có `brain/doi-ngu/phien-ban.md` | Dừng. Thư mục này chưa phải công ty, hoặc được dựng từ bản quá cũ. Báo chủ |
+| "Phiên bản hiện tại" trong file đó bằng `version` trong `<KHUÔN>/../.claude-plugin/plugin.json` | Dừng. Nói với chủ: công ty đã ở bản mới nhất |
+| Có phiếu `ĐANG LÀM` trong `brain/tasks/` | Hỏi chủ: đợi các việc đó xong, hay nâng cấp ngay. Chủ chọn mới làm tiếp |
+| Hai phiên bản khác nhau, không có việc đang làm | Làm tiếp |
+
+Nói với chủ trong 4 dòng: đang ở bản nào, sẽ lên bản nào, sẽ sao lưu trước, và chủ sẽ duyệt một bảng thay đổi trước khi có file nào bị thay.
+
+## Bước 1: Sao lưu
+
+Chép `CLAUDE.md` và cả thư mục `.claude` vào `brain/luu-tru/truoc-nang-cap-<YYMMDD>/`.
+
+PowerShell:
+
+```powershell
+$d = "brain\luu-tru\truoc-nang-cap-<YYMMDD>"
+New-Item -ItemType Directory -Force $d | Out-Null
+Copy-Item ".\CLAUDE.md" "$d\CLAUDE.md"
+Copy-Item ".\.claude" "$d\.claude" -Recurse
+```
+
+Bash:
+
+```bash
+d="brain/luu-tru/truoc-nang-cap-<YYMMDD>"
+mkdir -p "$d" && cp CLAUDE.md "$d/CLAUDE.md" && cp -R .claude "$d/.claude"
+```
+
+**Xong khi:** đọc được `CLAUDE.md` và ít nhất một hồ sơ trong thư mục sao lưu.
+
+## Bước 2: Lập bảng thay đổi
+
+Chỉ xét các file thuộc phạm vi dưới đây. Mọi thứ khác không được đụng tới.
+
+| Trong công ty | Đối chiếu với trong khuôn |
+|---|---|
+| `CLAUDE.md` | `<KHUÔN>/LUAT-CHUNG.md` |
+| `.claude/agents/<vai>.md` của các vai đang `BẬT` | `<KHUÔN>/agents/<vai>.md` |
+| `.claude/skills/<skill>/SKILL.md` của skill lõi | `<KHUÔN>/skills/<skill>/SKILL.md` |
+| `.claude/skills/<skill>/SKILL.md` của vai module đang `BẬT` | `<KHUÔN>/modules/<vai>/skills/<skill>/SKILL.md` |
+| `brain/forms/`, và mọi file `README.md` trong `brain/` | File cùng đường dẫn trong `<KHUÔN>/brain/` |
+| `brain/HUONG-DAN-NGUOI-VAN-HANH.md` | `<KHUÔN>/brain/HUONG-DAN-NGUOI-VAN-HANH.md` |
+
+Với mỗi file, xếp vào đúng một nhóm:
+
+| Nhóm | Điều kiện | Sẽ làm |
+|---|---|---|
+| Mới | Khuôn có, công ty chưa có | Thêm |
+| Giống | Nội dung công ty trùng khuôn mới | Bỏ qua |
+| Thay được | Nội dung công ty trùng bản gốc trong `brain/luu-tru/khuon-goc/` (hồ sơ thì so bỏ qua dòng `model:`; skill module so với `khuon-goc/modules/<vai>/skills/`), và file không có trong bảng "Thương hiệu đã tự sửa" của `phien-ban.md` | Thay bằng bản mới |
+| Thương hiệu đã sửa | Nội dung công ty khác bản gốc, hoặc file có trong bảng "Thương hiệu đã tự sửa" | Giữ nguyên. Ghi 3 dòng tóm tắt bản mới khác gì |
+| Không rõ | Không có bản gốc để so | Giữ nguyên. Hỏi chủ |
+
+Riêng dòng `model:` ở đầu hồ sơ luôn giữ theo công ty, kể cả khi thay hồ sơ.
+
+Trang wiki mới có trong khuôn mà công ty chưa có: xếp vào nhóm "Mới". Trang wiki công ty đã có: không xét.
+
+## Bước 3: Chủ duyệt
+
+Gửi chủ bảng sau và hỏi: "Anh/chị duyệt bảng thay đổi này chứ?"
+
+```markdown
+## Nâng cấp từ bản [cũ] lên bản [mới]
+
+Đã sao lưu ở: brain/luu-tru/truoc-nang-cap-[YYMMDD]/
+
+| Nhóm | Số file | File |
+|---|---|---|
+| Thêm mới | | |
+| Thay bằng bản mới | | |
+| Giữ nguyên vì thương hiệu đã sửa | | |
+| Cần anh/chị quyết | | |
+
+Với mỗi file giữ nguyên: bản mới khác ở [3 dòng].
+Không đụng tới: dữ liệu trong brain/wiki, brain/tasks, brain/thanh-pham, brain/nhat-ky, brain/quyet-dinh, brain/dau-vao, brain/ban-giao.
+```
+
+Chủ muốn nhận bản mới cho một file "thương hiệu đã sửa": chép bản mới vào `brain/de-xuat/<YYMMDD>-nang-cap-<tên file>/` để CEO ghép phần thương hiệu đã sửa vào, bằng skill `vong-doi-skill`. Không thay thẳng.
+
+**Xong khi:** chủ nói duyệt.
+
+## Bước 4: Thay file
+
+1. Báo trước: app sẽ hỏi quyền ghi vào thư mục `.claude`. Chọn cho phép.
+2. Thêm các file nhóm "Mới", thay các file nhóm "Thay được". Không làm gì với ba nhóm còn lại.
+3. Chép bản gốc của khuôn mới đè lên `brain/luu-tru/khuon-goc/`, để lần nâng cấp sau có cái mà so.
+4. Skill mới thuộc vai nào thì thêm tên skill vào dòng `skills:` trong hồ sơ của vai đó, thêm một dòng vào `brain/doi-ngu/so-ky-nang.md`, và một dòng nấc 1 vào bảng nấc quyền của `brain/doi-ngu/bots.md`.
+5. Cập nhật `brain/doi-ngu/phien-ban.md`: phiên bản hiện tại, và một dòng trong "Lịch sử nâng cấp".
+6. Ghi một file trong `brain/quyet-dinh/`, chép nguyên văn lời duyệt của chủ.
+
+**Xong khi:** `phien-ban.md` ghi bản mới, và mọi file trong hai nhóm "Mới" và "Thay được" đã ở đúng chỗ.
+
+## Bước 5: Kiểm lại
+
+Nói với chủ đúng 3 ý:
+
+- Đã thay bao nhiêu file, giữ nguyên bao nhiêu, sao lưu nằm ở đâu.
+- Mở một phiên mới trong thư mục công ty rồi gõ `/all1-company:kiem-tra`.
+- Muốn quay lại bản cũ: chép `CLAUDE.md` và `.claude` từ thư mục sao lưu về chỗ cũ.
+
+## Luật cứng
+
+- Không thay file nào trước khi chủ duyệt bảng thay đổi.
+- Không sửa, không xoá bất cứ thứ gì trong `brain/wiki`, `brain/tasks`, `brain/thanh-pham`, `brain/nhat-ky`, `brain/quyet-dinh`, `brain/dau-vao`, `brain/ban-giao`, `brain/de-xuat`.
+- Không ghi đè file thuộc nhóm "Thương hiệu đã sửa" hoặc "Không rõ".
+- Không xoá skill hay hồ sơ mà bản mới không còn. Ghi vào bảng để chủ quyết.
+- Không bật thêm vai trong lúc nâng cấp. Bật vai là việc của `/all1-company:them-nhan-su`.
+- Lệnh chép báo lỗi: dừng, chép nguyên văn lỗi cho chủ. Bản sao lưu vẫn còn nguyên.
+
+| Lý do nghe hợp lý | Thực tế |
+|---|---|
+| "Bản mới chắc tốt hơn, thay hết cho đồng bộ" | Thứ thương hiệu đã sửa là thứ chủ đã duyệt. Ghi đè là xoá một quyết định của chủ. |
+| "Sao lưu rồi nên cứ thay" | Sao lưu để quay lại, không phải để khỏi hỏi. |

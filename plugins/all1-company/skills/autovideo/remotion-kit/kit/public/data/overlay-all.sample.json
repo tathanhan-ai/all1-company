@@ -1,0 +1,262 @@
+{
+  "_ghi_chu": "Một JSON cho cả bộ lớp chữ. Khóa nào bỏ đi thì lớp đó không vẽ. zones dùng chung cho thẻ keyword.",
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "durationSec": 12,
+  "zones": [
+    {
+      "x0": 0.28,
+      "y0": 0.16,
+      "x1": 0.72,
+      "y1": 0.42,
+      "label": "mặt"
+    }
+  ],
+  "subtitles": {
+    "words": [
+      {
+        "w": "Mỗi",
+        "t": 0.4,
+        "d": 0.35
+      },
+      {
+        "w": "buổi",
+        "t": 0.79,
+        "d": 0.4
+      },
+      {
+        "w": "sáng",
+        "t": 1.23,
+        "d": 0.4
+      },
+      {
+        "w": "chỉ",
+        "t": 1.67,
+        "d": 0.35
+      },
+      {
+        "w": "cần",
+        "t": 2.06,
+        "d": 0.35
+      },
+      {
+        "w": "ba",
+        "t": 2.45,
+        "d": 0.31
+      },
+      {
+        "w": "phút",
+        "t": 2.8,
+        "d": 0.4
+      },
+      {
+        "w": "là",
+        "t": 3.24,
+        "d": 0.31
+      },
+      {
+        "w": "bạn",
+        "t": 3.59,
+        "d": 0.35
+      },
+      {
+        "w": "đã",
+        "t": 3.98,
+        "d": 0.31
+      },
+      {
+        "w": "có",
+        "t": 4.33,
+        "d": 0.31
+      },
+      {
+        "w": "một",
+        "t": 4.68,
+        "d": 0.35
+      },
+      {
+        "w": "ngày",
+        "t": 5.07,
+        "d": 0.4
+      },
+      {
+        "w": "nhẹ",
+        "t": 5.51,
+        "d": 0.35
+      },
+      {
+        "w": "nhàng",
+        "t": 5.9,
+        "d": 0.44
+      },
+      {
+        "w": "hơn",
+        "t": 6.38,
+        "d": 0.35
+      },
+      {
+        "w": "rất",
+        "t": 6.77,
+        "d": 0.35
+      },
+      {
+        "w": "nhiều.",
+        "t": 7.16,
+        "d": 0.49
+      },
+      {
+        "w": "Thử",
+        "t": 7.93,
+        "d": 0.35
+      },
+      {
+        "w": "ngay",
+        "t": 8.32,
+        "d": 0.4
+      },
+      {
+        "w": "hôm",
+        "t": 8.76,
+        "d": 0.35
+      },
+      {
+        "w": "nay",
+        "t": 9.15,
+        "d": 0.35
+      },
+      {
+        "w": "nhé!",
+        "t": 9.54,
+        "d": 0.4
+      }
+    ],
+    "style": {
+      "font": "Be Vietnam Pro",
+      "weight": 800,
+      "size": 56,
+      "uppercase": true,
+      "color": "#FFFFFF",
+      "activeColor": "#FFD83D",
+      "activeScale": 1.13,
+      "strokeWidth": 9,
+      "strokeColor": "rgba(0,0,0,0.88)"
+    },
+    "layout": {
+      "x": 0.5,
+      "y": 0.76,
+      "maxWords": 4,
+      "maxChars": 26,
+      "breakGap": 0.35,
+      "hold": 0.25
+    }
+  },
+  "cards": {
+    "items": [
+      {
+        "t": 0.6,
+        "d": 2.2,
+        "text": "ĐIỂM NỔI BẬT\nTHỨ NHẤT",
+        "sub": "DÒNG PHỤ NGẮN",
+        "x": 0.04,
+        "y": 0.05,
+        "ax": "l",
+        "size": 54
+      },
+      {
+        "t": 3.1,
+        "d": 2.2,
+        "text": "ĐIỂM THỨ HAI",
+        "x": 0.96,
+        "y": 0.05,
+        "ax": "r",
+        "size": 56
+      },
+      {
+        "t": 5.6,
+        "d": 2.2,
+        "text": "THẺ NÀY CHẠM\nVÙNG CẤM",
+        "sub": "NÊN TỰ DẠT",
+        "x": 0.5,
+        "y": 0.22,
+        "ax": "c",
+        "size": 54
+      },
+      {
+        "t": 7.6,
+        "d": 1.4,
+        "text": "ĐIỂM CHỐT",
+        "x": 0.96,
+        "y": 0.05,
+        "ax": "r",
+        "size": 60,
+        "hero": true
+      }
+    ],
+    "style": {
+      "font": "Be Vietnam Pro",
+      "size": 58,
+      "bg": "#FFD83D",
+      "ink": "#1B1814",
+      "uppercase": true
+    }
+  },
+  "logo": {
+    "src": "",
+    "corner": "tl",
+    "margin": {
+      "x": 0.05,
+      "y": 0.07
+    },
+    "logoWidth": 0.2
+  },
+  "endcard": {
+    "t": 9.4,
+    "y": 0.62,
+    "lines": [
+      {
+        "text": "Lời kêu gọi dòng một",
+        "size": 70
+      },
+      {
+        "text": "dòng hai ngắn gọn",
+        "size": 70,
+        "color": "#FFD83D"
+      }
+    ],
+    "button": {
+      "text": "Nút hành động →",
+      "bg": "#FFD83D",
+      "ink": "#1B1814",
+      "size": 48
+    },
+    "note": {
+      "text": "Dòng chú thích nhỏ (nếu cần)",
+      "size": 28,
+      "opacity": 0.8
+    },
+    "scrim": {
+      "color": "#0A1028",
+      "from": 0.35,
+      "to": 0.9,
+      "maxOpacity": 0.85
+    },
+    "style": {
+      "font": "Be Vietnam Pro",
+      "weight": 800,
+      "color": "#FFFFFF",
+      "strokeWidth": 6,
+      "strokeColor": "#000000"
+    },
+    "badge": {
+      "label": "TẬP",
+      "value": "1",
+      "x": 0.88,
+      "y": 0.17,
+      "size": 120,
+      "bg": "rgba(10,10,10,0.93)",
+      "ink": "#FFFFFF",
+      "ring": "rgba(255,255,255,0.9)"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "_ghi_chu": "Sao chép file này, đổi src sang clip của bạn (đặt trong public/). Chế độ nối tiếp: mỗi clip có dur. Chế độ mốc: mỗi clip có at (giây trên timeline), thêm beat.snap để kéo mốc về beat gần nhất. transition của clip i = cách rời clip i sang clip i+1.",
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "transitionSec": 0.3,
+  "slowZoom": 0.04,
+  "keepClipAudio": false,
+  "clips": [
+    {
+      "src": "clips/clip1.mp4",
+      "dur": 3.0,
+      "transition": "whip"
+    },
+    {
+      "src": "clips/clip2.mp4",
+      "dur": 2.5,
+      "transition": "zoom_blur"
+    },
+    {
+      "src": "clips/clip3.mp4",
+      "dur": 2.5,
+      "transition": "flash"
+    },
+    {
+      "src": "clips/clip4.mp4",
+      "dur": 3.0,
+      "transition": "cut"
+    }
+  ],
+  "music": null,
+  "beat": null,
+  "flashes": [],
+  "transitionSfx": {
+    "whip": "whoosh",
+    "zoom_blur": "swipe",
+    "flash": "impact"
+  },
+  "sfxVolume": 0.3
+}

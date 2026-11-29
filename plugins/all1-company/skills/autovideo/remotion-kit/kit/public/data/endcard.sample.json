@@ -1,0 +1,54 @@
+{
+  "_ghi_chu": "t = giây bắt đầu hiện chữ chốt; d bỏ trống = tới hết video. badge = tem tròn (nhãn + số), bỏ khóa badge nếu không dùng.",
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "durationSec": 6,
+  "t": 1.0,
+  "y": 0.64,
+  "lines": [
+    {
+      "text": "Lời kêu gọi dòng một",
+      "size": 70
+    },
+    {
+      "text": "dòng hai ngắn gọn",
+      "size": 70,
+      "color": "#FFD83D"
+    }
+  ],
+  "button": {
+    "text": "Nút hành động →",
+    "bg": "#FFD83D",
+    "ink": "#1B1814",
+    "size": 48
+  },
+  "note": {
+    "text": "Dòng chú thích nhỏ (nếu cần)",
+    "size": 28,
+    "opacity": 0.8
+  },
+  "scrim": {
+    "color": "#0A1028",
+    "from": 0.35,
+    "to": 0.9,
+    "maxOpacity": 0.85
+  },
+  "style": {
+    "font": "Be Vietnam Pro",
+    "weight": 800,
+    "color": "#FFFFFF",
+    "strokeWidth": 6,
+    "strokeColor": "#000000"
+  },
+  "badge": {
+    "label": "TẬP",
+    "value": "1",
+    "x": 0.88,
+    "y": 0.17,
+    "size": 120,
+    "bg": "rgba(10,10,10,0.93)",
+    "ink": "#FFFFFF",
+    "ring": "rgba(255,255,255,0.9)"
+  }
+}

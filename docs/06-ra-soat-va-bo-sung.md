@@ -1,0 +1,109 @@
+# 06. Rà soát gói all1-company: cái gì ghép với cái gì, thiếu gì, đã bù gì, còn gì
+
+Ngày rà soát: 2026-11-29. Phạm vi: toàn bộ gói trong `plugins/all1-company/`.
+
+## 1. Kết luận
+
+- Gói hiện có 87 skill: 7 skill của plugin, 35 skill lõi (CEO và 5 vai lõi), 45 skill của 10 vai module.
+- 16 hồ sơ nhân sự: 6 vai lõi, 10 vai module. Hai vai module mới là `web-seo` và `san-xuat`.
+- Mọi vai module đã có thân skill đầy đủ, không còn dừng ở danh mục.
+- Thêm 6 mẫu đội theo loại hình doanh nghiệp và một kho skill ngoài đã thẩm định.
+- Chưa có skill nào được chạy thử với agent thật. Đây là điểm yếu lớn nhất còn lại. Việc thử nằm ở bước chạy trên máy sạch.
+
+## 2. Các skill ghép với nhau thế nào
+
+### Dây chuyền lõi, từ mục tiêu tới bài đăng
+
+| Bước | Skill | Vai | Nhận | Trả |
+|---|---|---|---|---|
+| 1 | `lap-ke-hoach-muc-tieu` | CEO | Mục tiêu 6 dòng của chủ | Chuỗi phiếu việc |
+| 2 | `quet-noi-dau`, `quet-xu-huong` | Nghiên cứu | Nơi quét đã duyệt | Nỗi đau có câu nguyên văn và link |
+| 3 | `kich-ban-video-ngan`, `bai-dang-mang-xa-hoi` | Content | Nỗi đau, tuyến nội dung, ngân hàng hook | Kịch bản 4 cột, bài gốc |
+| 4 | `cong-kiem-duyet` | Leader | Bản nháp | Điểm 5 trục, điểm sửa |
+| 5 | Chủ duyệt | Chủ | Bản đã qua chấm | Lời duyệt nguyên văn |
+| 6 | `video-mot-khung-hinh`, `anh-bai-dang-banner` | Media | Kịch bản đã duyệt, bộ nhận diện | 4 file chuẩn bị dựng, mô tả hình |
+| 7 | `ban-giao-all1` hoặc vai `san-xuat` | Media, Sản xuất | Bộ file dựng | Gói cho ALL1 WorkFlow, hoặc file MP4 |
+| 8 | `goi-dang-da-kenh`, `ban-giao-all1` | Social | Nội dung đã duyệt, file đã dựng | Gói đăng cho ALL1 Browser, trạng thái `CHỜ VẬN HÀNH` |
+| 9 | `bao-cao-kenh`, `doc-pheu-kpi` | Social, Leader | Số liệu người vận hành xuất | Giữ, sửa hay dừng một hướng |
+| 10 | `ngan-hang-hook`, `vong-doi-skill` | Content, CEO | Kết quả từng bài, lỗi lặp | Bài học, skill được sửa |
+
+### Vòng điều hành của CEO
+
+`dieu-phoi-bang-viec` quét bảng theo lịch, `bao-cao-dieu-hanh` báo ngày và tuần, `quan-tri-doi` nâng hạ nấc quyền, `vong-doi-skill` biến việc lặp thành skill, `tim-skill-bo-sung` tìm skill ngoài khi một vai thiếu, `xuat-tai-lieu` ra file cho chủ, `dong-bo-notion` đẩy bộ não lên Notion.
+
+### Vai module nối vào đâu
+
+| Vai module | Nối vào dây chuyền ở | Ai chấm |
+|---|---|---|
+| `seeding` | Sau bước 5: kế hoạch seeding, brief cho người hợp tác | `leader` |
+| `facebook-ads`, `tiktok-ads`, `google-ads` | Sau bước 5: kế hoạch và mẫu quảng cáo; sau bước 9: đọc số | Số do `so-lieu` chấm, kế hoạch và mẫu do `leader` chấm |
+| `sale-cskh` | Song song: FAQ, kịch bản tư vấn, báo cáo hội thoại nuôi lại bước 2 | `san-pham-dao-tao` hoặc `leader` |
+| `san-pham-dao-tao` | Trước bước 3: gói sản phẩm, bảng giá là nguồn dữ kiện | `sale-cskh` hoặc `leader` |
+| `so-lieu` | Sau bước 9: đối soát doanh thu, cảnh báo lệch ngân sách | CEO |
+| `tech` | Ngoài dây chuyền: sơ đồ công cụ, hướng dẫn kết nối | CEO |
+| `web-seo` | Song song: trang đích, hồ sơ Google, đánh giá | `leader`, phần kỹ thuật `tech` |
+| `san-xuat` | Bước 7: thay người dựng tay khi máy đã cài phần mềm | `media`, rồi chủ |
+
+## 3. Chỗ thiếu và yếu đã tìm thấy, và đã bù thế nào
+
+| Chỗ thiếu hoặc yếu | Hậu quả nếu để nguyên | Đã bù |
+|---|---|---|
+| 8 vai module chỉ có danh mục, không có thân skill | Vai module làm việc theo vài dòng mô tả, người chấm không có danh sách kiểm | Viết đủ 35 thân skill; hồ sơ nạp sẵn skill của vai |
+| Không có trạng thái cho việc đã bàn giao nhưng người vận hành chưa làm | Phiếu bị ghi `XONG` khi bài chưa đăng | Thêm `CHỜ VẬN HÀNH`; chỉ `XONG` khi có link báo lại |
+| Luật "2 vòng" lẫn lộn giữa vòng sửa và vòng chấm | CEO và nhân sự đếm khác nhau | Thống nhất một ô `vong_cham` ở mọi skill, hồ sơ, mẫu báo cáo |
+| Ai ghi `ĐÃ DUYỆT` vào trang bộ não không rõ | Nhân sự tự đánh dấu đã duyệt | Chỉ CEO ghi, sau khi có lời duyệt nguyên văn; đã sửa 6 skill |
+| Nấc quyền không đổi cách chạy | Nấc 1 và nấc 4 chạy y như nhau | Nấc 1 đến 3: mọi kết quả qua chủ |
+| Thứ tự nạp bộ não đặt thương hiệu trước nghiên cứu | Định vị viết khi chưa có nỗi đau và đối thủ | Đổi thứ tự: sản phẩm, nơi quét, nỗi đau và đối thủ, thương hiệu, nhận diện, FAQ, kênh, tuyến nội dung |
+| Thiếu 4 việc lõi: tuyến nội dung, khủng hoảng, xu hướng, thiết lập kênh | Lịch nội dung không có khung; lỗi tới tay khách không có quy trình | Thêm `tuyen-noi-dung`, `xu-ly-khung-hoang`, `quet-xu-huong`, `thiet-lap-kenh` |
+| File `templates/LUAT-CHUNG.md` tự nạp như luật khi đọc thư mục khuôn | Phiên cài đặt bị nhiễm luật của công ty | Đổi tên thành `LUAT-CHUNG.md`, chỉ thành `CLAUDE.md` khi chép vào thư mục thương hiệu |
+| Không có đường nâng cấp công ty đang chạy | Bản mới của gói ghi đè skill thương hiệu đã sửa | Thêm skill `/all1-company:nang-cap`, bản gốc lưu ở `brain/luu-tru/khuon-goc/` |
+| Không có cách tự kiểm sau khi dựng | Lỗi chép thiếu file chỉ lộ khi chạy | Thêm skill `/all1-company:kiem-tra` |
+| Không có việc SEO, bản đồ, đánh giá, trang đích | Cửa hàng và dịch vụ tại chỗ thiếu kênh tìm khách chính | Vai module `web-seo`, 7 skill |
+| Media chỉ ra file chuẩn bị, không ai dựng | Phụ thuộc hoàn toàn người dựng tay | Vai module `san-xuat`, 3 skill, tuỳ chọn |
+| Đội hình đề xuất không dựa trên loại hình kinh doanh | Mỗi lần triển khai phải nghĩ lại từ đầu | 6 mẫu đội trong `brain/doi-ngu/mau-doanh-nghiep/` |
+| Không có nơi ghi skill ngoài đã thẩm định | Mỗi công ty tìm lại, dễ cài nhầm thứ rủi ro | `brain/doi-ngu/kho-skill-ngoai.md` và skill `tim-skill-bo-sung` |
+| Lời khách: cổng kiểm duyệt và skill viết bài hiểu khác nhau | Bài mở bằng câu than của khách bị chấm 0 điểm | Tách rõ: câu than nỗi đau cần nguồn; lời khen, kết quả của khách cụ thể cần dòng cho phép |
+
+## 4. Còn thiếu, còn yếu, chưa làm
+
+| Việc | Mức ảnh hưởng | Đề xuất |
+|---|---|---|
+| Chưa skill nào được thử với agent thật theo cách "cho chạy không có skill, rồi có skill" | Cao. Skill có thể đúng dạng thức mà agent vẫn làm lệch | Chạy trên máy sạch theo `HUONG-DAN-MAY-SACH.md`; mỗi lỗi ghi vào `so-bai-hoc.md`, sửa skill bằng `vong-doi-skill` |
+| CEO thấy mô tả của mọi skill đã chép vào công ty | Trung bình. Nhiều vai module bật thì CEO chọn skill kém đi | Mô tả skill nhân sự đều ghi "CEO giao, không tự làm". Skill module chỉ được chép khi bật vai. Nếu vẫn nhiễu, đặt `skillOverrides` kiểu chỉ hiện tên cho skill nhân sự trong `.claude/settings.json` |
+| Vai `san-xuat` có công cụ chạy lệnh, đường dựng chưa chạy thử | Cao với ai bật vai này | Giữ `TẮT` mặc định. Dựng thử một video trên máy yếu nhất trước khi dùng cho khách |
+| Khung video của Media đặt chữ sát mép trên và đáy | Trung bình. Giao diện nền tảng có thể che chữ | Soát lại các số mặc định trong `bo-nhan-dien-thuong-hieu` sau lần dựng thử đầu tiên |
+| Nội dung pháp lý chỉ ở mức câu hỏi nhắc | Trung bình. Luật quảng cáo, dữ liệu cá nhân, ngành có điều kiện | Không chép danh sách kiểm luật từ nguồn cộng đồng khi chưa có người có chuyên môn soát |
+| Chưa có skill cho Shopee, Zalo OA chăm khách, livestream | Trung bình với mẫu bán hàng online | Không tìm được nguồn dùng được; viết khi có doanh nghiệp thí điểm |
+| Chưa có bộ đo tự động (`evals/`) của plugin | Thấp. Bộ đo không nạp được luật và hồ sơ của công ty đã dựng | Dùng skill `kiem-tra` với 3 bài thử hành vi |
+| Đồng bộ Notion một chiều | Thấp | Giữ nguyên; sửa trên Notion sẽ bị ghi đè |
+| ALL1 chưa có API cho agent | Cao về tốc độ, không ảnh hưởng an toàn | Bàn giao bằng file; chuẩn đề xuất ở `docs/03` |
+| Văn phòng Pixel Agents: nhân sự đứng cạnh CEO, nhãn chưa đúng tên vai | Thấp | Chấp nhận ở bản này |
+
+## 5. Thứ tự nên làm tiếp
+
+1. Chạy `HUONG-DAN-MAY-SACH.md` trên máy sạch với một thương hiệu thật, hết bước 7.
+2. Ghi mọi chỗ agent làm lệch; sửa đúng skill đó.
+3. Bật một vai module theo mẫu đội của thương hiệu đó, chạy hết huấn luyện.
+4. Chỉ sau đó mới thử `san-xuat` và văn phòng trực quan.
+
+## 6. Diễn tập trên giấy ngày 2026-11-30
+
+Một agent độc lập đóng vai người cài, CEO và nhân sự với thương hiệu hư cấu "Nha khoa Mầm Xanh", chỉ đọc file. Kết quả: 5 chỗ chặn, 14 chỗ lệch, 4 lỗi nhỏ.
+
+Đã sửa cả 5 chỗ chặn:
+
+| Chỗ chặn | Sửa |
+|---|---|
+| Luật cấm mọi vai chạy lệnh, trong khi CEO phải chạy lệnh chép của plugin | Luật cho CEO chạy đúng hai loại lệnh: lệnh chép trong skill của plugin, lệnh xem ngày giờ |
+| Nhân sự dừng ở mọi chủ đề sức khoẻ, nên doanh nghiệp y tế không viết được bài nào | Chỉ dừng khi mục 8 hồ sơ doanh nghiệp chưa ghi quy định ngành và giấy phép |
+| Nghiên cứu dừng khi chưa có nơi quét, kể cả ở chính phiếu đề xuất nơi quét | Thêm ngoại lệ cho phiếu đó |
+| Thứ tự huấn luyện đặt Media trước Content | Đổi thành Nghiên cứu, Content, Media, Social, Leader |
+| Bật vai module bị dừng vì thiếu thứ chỉ một skill cần | Thiếu thứ nào thì chỉ skill cần thứ đó chờ |
+
+Chưa sửa, cần quyết khi chạy thật:
+
+- Phiếu `CHỜ DUYỆT` do chủ ra lệnh trực tiếp ghi người làm, người chấm, loại việc thế nào.
+- Huấn luyện "3 lần liền" cho loại việc chỉ có một đối tượng, ví dụ một hồ sơ Google.
+- Skill `nang-cap` chưa xét `brain/forms`, mẫu doanh nghiệp, kho skill ngoài và `settings.json`.
+- Vai `san-xuat` chỉ bị giữ bằng luật chữ và hộp hỏi quyền của app, không có giới hạn kỹ thuật.
+- Chưa ai kiểm trên máy thật việc chép gói vào `~/.claude/skills/` có cho ra lệnh `/all1-company:` hay không.

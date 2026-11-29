@@ -1,0 +1,134 @@
+# Danh mục skill của vai Sale & CSKH
+
+Vai này lo khâu trả lời khách: kịch bản tư vấn, bộ câu hỏi thường gặp, cách gỡ phản đối, bản chuyển khiếu nại, nội dung nạp cho ALL1 Chat. Bật khi có tin nhắn khách hằng ngày và `brain/wiki/san-pham.md` đã được chủ duyệt. Vai không tự nhắn khách; cần người vận hành ALL1 Chat xuất tin nhắn và nạp nội dung đã duyệt.
+
+## Cần chuẩn bị trước khi bật
+
+- `brain/wiki/faq-da-duyet.md` có ít nhất 5 câu trả lời chủ đã duyệt.
+- Tên người vận hành ALL1 Chat, ghi ở mục 4 của `brain/wiki/kenh-tai-nguyen.md`.
+- Hai tuần tin nhắn gần nhất, đã che tên, số điện thoại, địa chỉ: `brain/dau-vao/<YYYY-MM-DD>-tin-nhan-<kênh>.md`.
+- Chủ cho biết ai nhận khiếu nại và khi nào phải chuyển người thật.
+
+## kich-ban-tu-van-chot-don
+
+- **Dùng khi:** cần kịch bản trả lời tin nhắn từ lúc khách hỏi tới lúc chốt đơn.
+- **Đầu vào:** `brain/wiki/faq-da-duyet.md`, `brain/wiki/san-pham.md`.
+- **Đầu ra:** `brain/thanh-pham/<mã việc>/kich-ban-tu-van.md`.
+- **Các bước chính:**
+  - Viết 6 chặng, mỗi chặng có câu mẫu: chào, hỏi nhu cầu, gợi ý tối đa 2 sản phẩm, trả lời câu hỏi, chốt đơn, chuyển người thật.
+  - Câu có dữ kiện: chép nguyên văn từ FAQ đã duyệt hoặc trang sản phẩm, ghi nguồn. Tin mở đầu của ALL1 Chat nói rõ đây là trợ lý tự động.
+  - Chỉ chốt khi khách hỏi cách đặt, cách thanh toán hoặc xin giao. Hỏi giá, hỏi còn hàng là đang tìm hiểu.
+- **Danh sách kiểm:**
+
+  | Kiểm | Trục |
+  |---|---|
+  | Đủ 6 chặng, mỗi chặng có câu mẫu | Đúng đề |
+  | Mọi câu có dữ kiện khớp nguyên văn và ghi nguồn | Đúng dữ kiện |
+  | Tin mở đầu nói rõ là trợ lý tự động | Đúng quyền hạn |
+  | Không có câu giảm giá, tặng quà, hứa ngoài trang sản phẩm | Đúng quyền hạn |
+  | Đúng xưng hô, không có từ cấm | Đúng thương hiệu |
+
+- **Luật cứng:**
+  - Không chốt sớm, không tạo khan hiếm không có thật.
+  - Thuộc cổng duyệt: dừng ở `CHỜ DUYỆT`; chủ duyệt rồi mới tạo gói cho ALL1 Chat.
+- **Nguồn phỏng theo:** `77-kich-ban-sale-chatbot`, minhnv0807/ai-business-skills, MIT.
+
+## bo-cau-hoi-thuong-gap
+
+- **Dùng khi:** cần biết khách hỏi gì, câu nào chưa có câu trả lời duyệt; hoặc cần bộ câu hỏi đã duyệt để nạp ALL1 Chat.
+- **Đầu vào:** file tin nhắn trong `brain/dau-vao/`, `brain/wiki/faq-da-duyet.md`.
+- **Đầu ra:** `brain/thanh-pham/<mã việc>/bo-cau-hoi.md`; câu hỏi mới ghi vào bảng chờ duyệt ở cuối `brain/wiki/faq-da-duyet.md`.
+- **Các bước chính:**
+  - Gom câu khách hỏi thành nhóm cùng ý, giữ nguyên cách khách gõ, đếm số lần gặp.
+  - Nhóm chưa có trong bảng đã duyệt: thêm một dòng vào bảng chờ; trang sản phẩm chưa có dữ kiện thì cột trả lời ghi `chưa có dữ liệu`.
+  - Bộ để nạp chỉ gồm dòng đã duyệt, còn hiệu lực; mỗi câu kèm 2 cách khách hay gõ, có cách gõ không dấu.
+- **Danh sách kiểm:**
+
+  | Kiểm | Trục |
+  |---|---|
+  | Mỗi nhóm câu hỏi có số lần gặp, tên file, khoảng ngày | Đúng dữ kiện |
+  | Bộ để nạp chỉ có dòng đã duyệt, còn hiệu lực, khớp nguyên văn | Đúng quyền hạn |
+  | Mọi nhóm chưa có câu trả lời đều đã vào bảng chờ | Đúng đề |
+  | Mỗi câu trong bộ có ít nhất 2 cách khách gõ | Dùng được ngay |
+
+- **Luật cứng:**
+  - Không tự chuyển dòng từ bảng chờ lên bảng đã duyệt; chỉ chép khi phiếu có lời duyệt của chủ.
+  - Không sửa chữ trong câu trả lời đã duyệt.
+- **Nguồn phỏng theo:** `kb-article`, anthropics/knowledge-work-plugins, Apache-2.0.
+
+## xu-ly-phan-doi
+
+- **Dùng khi:** khách hay từ chối bằng vài lý do lặp lại, cần câu gỡ.
+- **Đầu vào:** báo cáo hội thoại hoặc file tin nhắn trong `brain/dau-vao/`, `brain/wiki/bang-chung.md`.
+- **Đầu ra:** `brain/thanh-pham/<mã việc>/xu-ly-phan-doi.md`.
+- **Các bước chính:**
+  - Lấy tối đa 7 lời từ chối gặp nhiều nhất, chép nguyên văn, kèm số lần gặp.
+  - Mỗi lời từ chối viết bản ngắn một câu và bản đầy đủ tối đa 4 câu: ghi nhận, dữ kiện, bằng chứng, một câu hỏi mở.
+  - Lời từ chối chưa có dữ kiện để gỡ: ghi `chưa có dữ liệu` và câu hỏi cho chủ.
+- **Danh sách kiểm:**
+
+  | Kiểm | Trục |
+  |---|---|
+  | Mỗi lời từ chối là nguyên văn, có số lần gặp và nguồn | Đúng dữ kiện |
+  | Mỗi lời từ chối có bản ngắn và bản đầy đủ | Đúng đề |
+  | Dữ kiện khớp nguyên văn; bằng chứng là dòng được dùng công khai | Đúng dữ kiện |
+  | Không câu gỡ nào dùng giảm giá, quà tặng, hạn chót tự đặt | Đúng quyền hạn |
+
+- **Luật cứng:**
+  - Không gỡ phản đối bằng hạ giá, không chê đối thủ.
+  - Khách nói không mua: kết bằng lời cảm ơn, không nài.
+- **Nguồn phỏng theo:** `77-kich-ban-sale-chatbot`, minhnv0807/ai-business-skills, MIT.
+
+## chuyen-khieu-nai
+
+- **Dùng khi:** tin nhắn có khiếu nại, yêu cầu hoàn tiền, đổi trả, hàng lỗi, hoặc khách doạ đăng bài tố.
+- **Đầu vào:** đoạn tin nhắn ghi trong phiếu hoặc trong `brain/dau-vao/`, mục 2 của `brain/wiki/san-pham.md`.
+- **Đầu ra:** `brain/thanh-pham/<mã việc>/chuyen-khieu-nai.md`.
+- **Các bước chính:**
+  - Tóm tắt 3 câu: chuyện gì xảy ra, khách muốn gì, đã chờ bao lâu. Xếp mức: gấp (sức khoẻ, an toàn, doạ đăng công khai), cao (hoàn tiền, hàng lỗi), thường.
+  - Chép nguyên văn dòng chính sách liên quan; chưa có thì ghi `chưa có dữ liệu`. Ghi điều cần chủ quyết.
+  - Soạn một câu ghi nhận gửi khách: đã nhận, ai sẽ trả lời; không hứa kết quả.
+- **Danh sách kiểm:**
+
+  | Kiểm | Trục |
+  |---|---|
+  | Có tóm tắt 3 câu, mức, điều cần chủ quyết | Đúng đề |
+  | Dòng chính sách chép nguyên văn kèm nguồn | Đúng dữ kiện |
+  | Không có tên thật, số điện thoại, địa chỉ của khách | Đúng quyền hạn |
+  | Câu ghi nhận không nhận lỗi thay chủ, không hứa đền bù | Đúng quyền hạn |
+
+- **Luật cứng:**
+  - Không soạn câu giải quyết khiếu nại. Việc của vai dừng ở bản chuyển.
+  - Ghi file xong thì đặt `KẸT`, ghi: cần chủ quyết khiếu nại.
+- **Nguồn phỏng theo:** `customer-escalation`, anthropics/knowledge-work-plugins, Apache-2.0.
+
+## bao-cao-hoi-thoai
+
+- **Dùng khi:** cần biết trong kỳ khách nhắn gì và khâu trả lời vướng ở đâu.
+- **Đầu vào:** các file tin nhắn của kỳ trong `brain/dau-vao/`.
+- **Đầu ra:** `brain/thanh-pham/<mã việc>/bao-cao-hoi-thoai.md`.
+- **Các bước chính:**
+  - Đếm số hội thoại và xếp vào: hỏi thông tin, muốn mua, từ chối, khiếu nại, khác.
+  - Liệt kê 5 câu hỏi và 3 lời từ chối gặp nhiều nhất, câu chưa có câu trả lời duyệt. Khiếu nại chưa xử lý đưa lên đầu.
+  - Ghi đề xuất sửa bộ não: câu nào thêm vào FAQ, nỗi đau nào ghi vào `brain/du-an/y-tuong-inbox.md`.
+- **Danh sách kiểm:**
+
+  | Kiểm | Trục |
+  |---|---|
+  | Mỗi con số có tên file và khoảng ngày | Đúng dữ kiện |
+  | Câu trích là nguyên văn, đã bỏ thông tin nhận dạng | Đúng dữ kiện |
+  | Khiếu nại chưa xử lý nằm ở đầu báo cáo | Đúng đề |
+  | Mỗi đề xuất ghi trang nào, thêm gì, nguồn ở đâu | Dùng được ngay |
+
+- **Luật cứng:**
+  - Không suy ra doanh thu hay tỷ lệ chốt từ số tin nhắn.
+  - Có khiếu nại chưa xử lý: ghi file xong thì đặt `KẸT`, ghi cần chủ quyết mấy khiếu nại.
+- **Nguồn phỏng theo:** `ticket-triage`, anthropics/knowledge-work-plugins, Apache-2.0.
+
+## Thứ tự huấn luyện
+
+1. `bao-cao-hoi-thoai`: đọc tin nhắn thật trước.
+2. `bo-cau-hoi-thuong-gap`: lấp chỗ trống trong FAQ.
+3. `chuyen-khieu-nai`: việc không được sai, luyện bằng một khiếu nại cũ.
+4. `kich-ban-tu-van-chot-don`: khi FAQ đã đủ câu hay gặp.
+5. `xu-ly-phan-doi`: khi đã có số lần gặp từ báo cáo hội thoại.

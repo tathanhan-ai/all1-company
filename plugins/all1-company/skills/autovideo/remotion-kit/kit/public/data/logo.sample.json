@@ -1,0 +1,15 @@
+{
+  "_ghi_chu": "src = PNG logo của bạn, đặt trong public/ (ví dụ public/logo/logo.png) rồi ghi \"logo/logo.png\". Để trống thì render ra khung trong suốt.",
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "durationSec": 6,
+  "src": "",
+  "corner": "tl",
+  "margin": {
+    "x": 0.05,
+    "y": 0.07
+  },
+  "logoWidth": 0.2,
+  "opacity": 1
+}

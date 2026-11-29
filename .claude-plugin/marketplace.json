@@ -1,0 +1,16 @@
+{
+  "name": "all1",
+  "owner": {
+    "name": "ALL1"
+  },
+  "description": "Plugin của hệ sinh thái ALL1 cho Claude Code.",
+  "plugins": [
+    {
+      "name": "all1-company",
+      "source": "./plugins/all1-company",
+      "description": "Dựng và vận hành một công ty AI xây dựng thương hiệu: một CEO AI điều phối đội nhân sự AI theo vai, có bộ não chung, cổng duyệt và văn phòng trực quan.",
+      "category": "marketing",
+      "tags": ["thuong-hieu", "marketing", "doi-ngu-ai", "viet-nam"]
+    }
+  ]
+}

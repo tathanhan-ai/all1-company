@@ -1,0 +1,65 @@
+{
+  "_ghi_chu": "x,y là tỉ lệ khung (0..1). x theo ax (l = mép trái thẻ, r = mép phải, c = tâm); y = mép trên thẻ. zones = vùng cấm (mặt người...), thẻ chạm vùng cấm sẽ tự dạt chỗ khác. Thẻ thứ 3 cố ý chạm vùng cấm để thấy cách né.",
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "durationSec": 9,
+  "style": {
+    "font": "Be Vietnam Pro",
+    "size": 58,
+    "bg": "#FFD83D",
+    "ink": "#1B1814",
+    "uppercase": true
+  },
+  "zones": [
+    {
+      "x0": 0.28,
+      "y0": 0.16,
+      "x1": 0.72,
+      "y1": 0.42,
+      "label": "mặt"
+    }
+  ],
+  "items": [
+    {
+      "t": 0.6,
+      "d": 2.2,
+      "text": "ĐIỂM NỔI BẬT\nTHỨ NHẤT",
+      "sub": "DÒNG PHỤ NGẮN",
+      "x": 0.04,
+      "y": 0.05,
+      "ax": "l",
+      "size": 54
+    },
+    {
+      "t": 3.1,
+      "d": 2.2,
+      "text": "ĐIỂM THỨ HAI",
+      "x": 0.96,
+      "y": 0.05,
+      "ax": "r",
+      "size": 56
+    },
+    {
+      "t": 5.6,
+      "d": 2.2,
+      "text": "THẺ NÀY CHẠM\nVÙNG CẤM",
+      "sub": "NÊN TỰ DẠT",
+      "x": 0.5,
+      "y": 0.22,
+      "ax": "c",
+      "size": 54
+    },
+    {
+      "t": 7.6,
+      "d": 1.4,
+      "text": "ĐIỂM CHỐT",
+      "x": 0.96,
+      "y": 0.05,
+      "ax": "r",
+      "size": 60,
+      "hero": true
+    }
+  ],
+  "debug": false
+}

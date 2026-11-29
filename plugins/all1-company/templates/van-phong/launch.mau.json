@@ -1,0 +1,13 @@
+{
+  "version": "0.0.1",
+  "autoVerify": false,
+  "configurations": [
+    {
+      "name": "van-phong",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["--yes", "pixel-agents@1.6.0", "--port", "3100", "--no-terminal"],
+      "port": 3100,
+      "autoPort": true
+    }
+  ]
+}

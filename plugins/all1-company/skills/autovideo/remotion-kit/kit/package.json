@@ -1,0 +1,24 @@
+{
+  "name": "video-remotion-project",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "remotion studio",
+    "render": "remotion render Explainer out/video.mp4",
+    "still": "remotion still Explainer out/frame.png --frame=90",
+    "overlay": "remotion render OverlayAll out/overlay --sequence --image-format=png --props=data/overlay.json",
+    "montage": "remotion render Montage out/montage.mp4 --image-format=png --color-space=bt709 --props=data/montage.json"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.484",
+    "@remotion/google-fonts": "4.0.484",
+    "@remotion/transitions": "4.0.484",
+    "remotion": "4.0.484",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.1",
+    "typescript": "^5.4.5"
+  }
+}

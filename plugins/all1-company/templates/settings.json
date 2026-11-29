@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "agent": "ceo",
+  "permissions": {
+    "allow": [
+      "Edit(/brain/**)",
+      "WebSearch"
+    ],
+    "ask": [
+      "Edit(/CLAUDE.md)",
+      "Edit(/.claude/agents/**)",
+      "Edit(/.claude/skills/**)",
+      "Edit(/.claude/settings.json)"
+    ]
+  }
+}

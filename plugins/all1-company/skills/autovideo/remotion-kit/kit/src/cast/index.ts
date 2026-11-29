@@ -1,0 +1,12 @@
+// Thư viện nhân vật + cảm xúc dùng chung. Import gọn: import {CartoonChar, Boss, faceSVG} from "../cast";
+export { faceSVG, faceRobot } from "./face";
+export type { Expr } from "./face";
+export { CartoonChar } from "./CartoonChar";
+export type { CPose } from "./CartoonChar";
+export { Boss } from "./Boss";
+export { Accountant } from "./Accountant";
+export { Marketer, Support, Mom, Seller, Customer, AiBot, Mentor } from "./Cast";
+export { Icon } from "./Icon";
+export { C, FONT, PopText, Chip, Background, sceneOpacity, ease } from "./lib";
+export { planSfx, SFX_VOL } from "./sfxAuto";
+export type { SfxCue } from "./sfxAuto";
