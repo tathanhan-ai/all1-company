@@ -13,10 +13,10 @@ Bộ skill này chưa được chạy thử trên máy thật. Lần chạy củ
 | Máy Windows hoặc macOS | Hướng dẫn viết theo Windows |
 | App Claude Desktop | Tải tại claude.ai/download |
 | Tài khoản Claude gói trả phí | Tab Code cần gói trả phí |
-| Thư mục bộ skill này | Thư mục có file bạn đang đọc |
+| Bộ skill | Tải từ repo GitHub private: bấm **Code**, **Download ZIP**, giải nén. Thư mục giải nén gọi là "thư mục bộ skill" |
 | Thời gian | Lần đầu khoảng 60 đến 90 phút, chia làm nhiều buổi được |
 
-Không cần cài Node, Python hay Git. Riêng màn hình văn phòng ở mục 9 cần Node.
+Dựng và chạy công ty không cần cài Node, Python hay Git. Cần thêm phần mềm chỉ khi dùng: văn phòng ở mục 9 (Node), `/all1-company:autovideo` (Python, ffmpeg, Node), vai `san-xuat`.
 
 ## 1. Cài app và đăng nhập (5 phút)
 
