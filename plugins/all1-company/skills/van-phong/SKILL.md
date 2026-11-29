@@ -31,7 +31,7 @@ Quy trình này chưa được chạy thử trên máy thật. Bước nào ra k
 
 Chạy `node --version`. Cần từ `v20` trở lên.
 
-Chưa có hoặc thấp hơn: đọc `${CLAUDE_PLUGIN_ROOT}/skills/cai-dat/SKILL.md` và làm theo: hỏi chủ có muốn tự cài không, đồng ý rõ thì cài. Chủ không đồng ý: đưa link nodejs.org để chủ tự cài. Cài xong, thoát hẳn app Claude Desktop rồi mở lại, gõ lại `/all1-company:van-phong`.
+Chưa có hoặc thấp hơn: đọc `${CLAUDE_PLUGIN_ROOT}/skills/cai-dat/SKILL.md` và làm theo với mức 1: hỏi chủ một lần, đồng ý rõ thì cài. Chủ không đồng ý: đưa link nodejs.org để chủ tự cài. Cài xong làm tiếp ngay trong phiên này: mỗi lệnh cần Node đều nạp lại PATH trước, theo bước 5 của skill `cai-dat`. Không cần khởi động lại app.
 
 **Xong khi:** lệnh in ra phiên bản từ 20 trở lên.
 

@@ -1,7 +1,7 @@
 # Autovideo: cần cài gì để đi từ xem video mẫu đến video hoàn chỉnh
 
 Đọc phần "Bắt đầu nhanh" là đủ cho đa số người. Phần còn lại để tra khi cần.
-Không rành kỹ thuật thì chỉ cần nói với agent: **"Kiểm máy giúp tôi và chỉ từng bước cài phần thiếu."** Agent sẽ chạy bản kiểm và hướng dẫn đúng lệnh cho máy của bạn.
+**Cách nhanh nhất:** gõ `/all1-company:cai-dat`, chọn mức 2 (phân tích mẫu, kiểm clip) hoặc mức 3 (đến video hoàn chỉnh), nhắn "có". Agent tự cài Python 3.12 riêng, FFmpeg, Node.js và mọi thư viện dưới đây vào một thư mục riêng, không cần winget hay quyền quản trị, rồi tự kiểm lại. Các lệnh trong mục 3 chỉ để tra khi cần cài tay.
 
 Mục lục: 1 Bắt đầu nhanh · 2 Cần gì ở từng bước · 3 Lệnh cài theo hệ điều hành · 4 Tài khoản và công cụ tạo ảnh/video · 5 Kiểm lại sau khi cài · 6 Gặp lỗi
 
@@ -32,6 +32,7 @@ Có ba mức, chọn mức hợp với việc bạn cần:
 Mở cửa sổ lệnh (Terminal / PowerShell). **Cài xong phải đóng và mở lại cửa sổ lệnh và ứng dụng agent**, nếu không máy chưa nhận lệnh mới.
 
 ### Windows (PowerShell)
+Cài tay chỉ khi không dùng được `/all1-company:cai-dat`. Dùng **Python 3.12**: bản 3.13 trở lên có thể chưa có bản dựng sẵn của thư viện `av` mà faster-whisper cần.
 ```powershell
 winget install Python.Python.3.12
 winget install OpenJS.NodeJS.LTS
@@ -52,6 +53,7 @@ Node.js: cần bản 18 trở lên. Bản trong `apt` thường cũ, nên cài b
 ### Thư viện Python (mọi hệ điều hành)
 ```bash
 python -m pip install numpy opencv-python-headless==4.10.0.84 faster-whisper edge-tts
+# resemblyzer (tuỳ chọn): python -m pip install webrtcvad-wheels librosa && python -m pip install --no-deps resemblyzer
 ```
 - Dùng đúng bản `opencv-python-headless==4.10.0.84`: bản 5.x không kèm mô hình dò mặt mà `kiem_chu_mat.py` cần.
 - `faster-whisper` tự tải mô hình ở **lần chạy đầu** (cần mạng; khoảng 0,5 GB cho bản `small`, khoảng 1,6 GB cho bản `large-v3-turbo`; con số tra tại thời điểm viết, kiểm lại khi cài).
@@ -71,7 +73,7 @@ Bộ dựng nằm trong `remotion-kit/kit/`. Làm theo hướng dẫn trong `rem
 | Playwright (Python) | agent tự điều khiển trình duyệt (cách nên dùng, xem mục 4) | `python -m pip install playwright` |
 | rembg | tách người khỏi nền (dạng thẻ xoay, người đứng trên đồ họa) | `python -m pip install rembg` (tải mô hình ở lần chạy đầu) |
 | yt-dlp | tải video mẫu từ đường dẫn, **chỉ khi bạn có quyền dùng video đó** | `python -m pip install yt-dlp` |
-| resemblyzer + torch | so giọng giữa các clip (nặng, thường không cần) | `python -m pip install resemblyzer` |
+| resemblyzer + torch | so giọng giữa các clip (nặng, thường không cần) | `python -m pip install webrtcvad-wheels librosa torch` rồi `python -m pip install --no-deps resemblyzer` (gói `webrtcvad` gốc đòi trình biên dịch C) |
 | bộ lọc `rubberband` của ffmpeg | đổi cao độ giữ nguyên độ dài khi chỉnh giọng lồng | có sẵn trong bản ffmpeg "full" (Gyan.FFmpeg, Homebrew) |
 | Dịch vụ giọng trả phí (ví dụ ElevenLabs) | giọng chất lượng cao, đúng vùng miền, giọng của chính bạn | tự đăng ký; xem `references/12-long-giong-ngoai.md` |
 | Skill/công cụ làm văn tự nhiên (humanizer) | rà lời thoại cho giống người nói | nếu agent của bạn có thì dùng |

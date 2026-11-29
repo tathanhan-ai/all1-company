@@ -181,7 +181,7 @@ def kiem_tuy_chon():
         ("Playwright (python)", "playwright", "pip install playwright", "agent điều khiển trình duyệt khi nó không có công cụ trình duyệt sẵn (dùng Chrome/Edge đã cài, không cần tải thêm trình duyệt)"),
         ("rembg", "rembg", "pip install rembg", "tách người khỏi nền (dạng thẻ xoay, người đứng trên đồ họa); tải mô hình ở lần chạy đầu"),
         ("yt-dlp", "yt_dlp", "pip install yt-dlp", "tải video mẫu từ đường dẫn, CHỈ khi bạn có quyền dùng video đó"),
-        ("resemblyzer (+torch)", "resemblyzer", "pip install resemblyzer", "so giọng giữa các clip (nặng, thường không cần)"),
+        ("resemblyzer (+torch)", "resemblyzer", "/all1-company:cai-dat mức 3 (cài tay: pip install webrtcvad-wheels librosa torch, rồi pip install --no-deps resemblyzer)", "so giọng giữa các clip (nặng, thường không cần)"),
     ]
     for ten, mod, lenh, can in mau:
         ok = _co_goi(mod)

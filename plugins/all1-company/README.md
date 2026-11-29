@@ -12,7 +12,7 @@ Plugin Claude Code để dựng và vận hành một công ty AI xây dựng th
 | `/all1-company:nang-cap` | Đưa công ty đang chạy lên bản skill mới; chủ duyệt từng thay đổi |
 | `/all1-company:dang-da-kenh-tu-dong` | Soạn caption, hẹn giờ trong chat, đăng đúng bảng đã duyệt bằng Claude in Chrome. Dùng được cả khi chưa dựng công ty |
 | `/all1-company:autovideo` | Đạo diễn video AI: phân tích video mẫu, chọn dạng, kịch bản, dự toán, prompt, dựng, kiểm. Dùng được cả khi chưa dựng công ty. Cần cài thêm công cụ theo `skills/autovideo/CAI-DAT.md` |
-| `/all1-company:cai-dat` | Kiểm máy thiếu gì, hỏi bạn, đồng ý thì tự tải và cài |
+| `/all1-company:cai-dat` | Kiểm máy, hỏi bạn một lần chọn mức, tự cài vào thư mục riêng (không cần winget, không cần quyền quản trị), tự kiểm lại. Cũng dùng để cập nhật plugin và gỡ |
 | `/all1-company:van-phong` | Mở văn phòng trực quan trong app Claude Desktop. Tuỳ chọn, cần Node |
 
 ## Cài

@@ -6,7 +6,7 @@ Toàn bộ đường dựng dưới đây viết theo tài liệu của các d�
 
 ## Cần chuẩn bị trước khi bật
 
-Chủ tự cài. Vai này chỉ kiểm và báo thiếu gì, không cài hộ.
+Cài bằng lệnh `/all1-company:cai-dat`: mức 2 cộng phần `zerotts` và `node` (Đường 1), hoặc mức 2 cộng `zerotts` (Đường 2). Chủ đồng ý một lần, máy tự cài. Vai này chỉ kiểm và báo thiếu gì, không tự cài.
 
 Đường 1, HyperFrames dựng hình, ZeroTTS đọc lời:
 
