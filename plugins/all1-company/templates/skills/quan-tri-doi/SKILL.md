@@ -68,6 +68,8 @@ Mỗi đề xuất là một phiếu `CHỜ DUYỆT`, người làm `ceo`. Chủ
 1. Nhờ chủ gõ `/usage` trong app và dán kết quả. Chi phí theo từng vai: ghi "chưa có dữ liệu", không ước lượng.
 2. Đề xuất theo đúng thứ tự, hết biện pháp trước mới tới biện pháp sau: giảm độ dày của lịch; đổi bộ não rẻ hơn cho việc lặp có khuôn; rút gọn hồ sơ và skill bằng skill `vong-doi-skill`; tạm tắt vai chưa tạo ra giá trị bằng skill `de-xuat-doi-hinh`.
 
+Soát đội hằng tuần luôn kèm phần mô hình theo `chon-va-cham-mo-hinh` bước 5 đến 7.
+
 ## Mẫu đầu ra
 
 Ghi vào `brain/nhat-ky/tuan-<YYYY>-W<số tuần>.md`: mục 6 đủ 4 dòng của mẫu `brain/forms/bao-cao-tuan.md`, mục 7 theo khối dưới. Nấc ghi ở `brain/doi-ngu/bots.md`, lịch ghi ở `brain/doi-ngu/lich-chay.md`.

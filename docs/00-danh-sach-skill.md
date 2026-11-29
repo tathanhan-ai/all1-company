@@ -1,6 +1,6 @@
 # Danh sách skill, chia theo nhóm
 
-Tổng 88 skill. Bấm tên skill để mở nội dung. Cột "Dùng khi" lấy từ phần mô tả của chính skill.
+Tổng 89 skill. Bấm tên skill để mở nội dung. Cột "Dùng khi" lấy từ phần mô tả của chính skill.
 
 Bạn chỉ cần nhớ nhóm 1. Các nhóm còn lại do CEO AI giao cho đúng vai: bạn nhắn việc bằng lời thường.
 
@@ -40,7 +40,7 @@ Gõ `/all1-company:<tên>` trong khung chat.
 
 CEO AI tự dùng khi bạn nhắn.
 
-### CEO AI (vai `ceo`, 12 skill)
+### CEO AI (vai `ceo`, 13 skill)
 
 | Skill | Dùng khi |
 |---|---|
@@ -49,6 +49,7 @@ CEO AI tự dùng khi bạn nhắn.
 | [`dua-doi-vao-viec`](../plugins/all1-company/templates/skills/dua-doi-vao-viec/SKILL.md) | Bước 4, 5 hoặc 6 trong tiến độ dựng công ty chưa XONG: bộ não còn trang chưa được chủ duyệt, một vai lõi chưa có loại việc nào lên nấc 3, hoặc đội chưa qua đủ 3 bài kiểm |
 | [`lap-ke-hoach-muc-tieu`](../plugins/all1-company/templates/skills/lap-ke-hoach-muc-tieu/SKILL.md) | Chủ giao một mục tiêu hoặc một việc lớn cần từ hai vai trở lên, khi tới bước 7 chạy thử dây chuyền lõi 3 ngày, hoặc khi một mục tiêu đang chạy tới hạn hay đã xong hết việc và cần đóng |
 | [`phoi-hop-doi`](../plugins/all1-company/templates/skills/phoi-hop-doi/SKILL.md) | Bất kỳ việc nào cần từ hai vai trở lên, không đợi chủ nhắc, khi một vai gửi câu hỏi cho vai khác, khi thành phẩm của vai trước làm vai sau không dùng được, khi hai vai làm lệch thông điệp ... |
+| [`chon-va-cham-mo-hinh`](../plugins/all1-company/templates/skills/chon-va-cham-mo-hinh/SKILL.md) | Giao một phiếu việc cho nhân sự, khi một phiếu bị chấm dưới 8 điểm, khi soát đội hằng tuần, khi chủ hỏi mô hình nào đang dùng, có tốn quá không, hoặc đổi gói Claude |
 | [`dieu-phoi-bang-viec`](../plugins/all1-company/templates/skills/dieu-phoi-bang-viec/SKILL.md) | Tới giờ chạy của lịch quet-bang-viec, khi bắt đầu một phiên làm việc, hoặc khi có phiếu việc KẸT, quá hạn, treo quá một ngày không ai cập nhật, chờ chấm chưa ai nhận, hay chờ chủ duyệt quá ... |
 | [`bao-cao-dieu-hanh`](../plugins/all1-company/templates/skills/bao-cao-dieu-hanh/SKILL.md) | Tới giờ chạy của lịch bao-cao-ngay hoặc tong-ket-tuan, khi cuối ngày hay cuối tuần cần gửi chủ báo cáo, hoặc khi chủ hỏi tình hình công ty, việc đang tới đâu, hôm nay hay tuần này làm được ... |
 | [`quan-tri-doi`](../plugins/all1-company/templates/skills/quan-tri-doi/SKILL.md) | Soát đội hằng tuần trong lịch tong-ket-tuan, khi xét nâng hoặc hạ nấc quyền của một vai, khi cần tạo, bật, tắt hoặc soát một lịch tự chạy, khi tới bước 9 của tiến độ dựng công ty, hoặc khi ... |

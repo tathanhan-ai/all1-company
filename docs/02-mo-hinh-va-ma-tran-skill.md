@@ -56,7 +56,7 @@ Công cụ: mọi nhân sự có đọc, ghi, sửa và tìm file. Chỉ `nghien
 
 ## 3. Ma trận skill
 
-### Skill của CEO (12)
+### Skill của CEO (13)
 
 | Skill | Dùng khi | Kết quả |
 |---|---|---|
@@ -65,6 +65,7 @@ Công cụ: mọi nhân sự có đọc, ghi, sửa và tìm file. Chỉ `nghien
 | `dua-doi-vao-viec` | Nạp trí nhớ, huấn luyện, kiểm tra đội | Bộ não đã duyệt, mỗi vai lên nấc 3, qua 3 bài kiểm |
 | `lap-ke-hoach-muc-tieu` | Chủ giao mục tiêu 6 dòng | Chuỗi phiếu việc có người làm, người chấm, hạn, cổng duyệt |
 | `phoi-hop-doi` | Mục tiêu từ hai vai, câu hỏi giữa các vai, đóng mục tiêu | Bản chung của mục tiêu |
+| `chon-va-cham-mo-hinh` | Giao phiếu, phiếu trượt, soát hằng tuần | Mô hình cho từng lần gọi, sổ chấm, đề xuất đổi mức |
 | `dieu-phoi-bang-viec` | Quét bảng, có việc kẹt hoặc quá hạn | Việc được mở tiếp, giao lại, hoặc chuyển chủ |
 | `bao-cao-dieu-hanh` | Cuối ngày, cuối tuần | Báo cáo ngày 4 mục, tổng kết tuần |
 | `quan-tri-doi` | Soát đội, nấc quyền, lịch, chi phí | Đề xuất chờ chủ quyết |

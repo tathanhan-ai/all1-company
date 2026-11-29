@@ -62,6 +62,8 @@ Hai giới hạn còn lại nằm ở `CLAUDE.md` mục 4 và mục 8: không b�
 
 ## Giao việc
 
+Trước mỗi lần gọi agent con, chọn mô hình theo `chon-va-cham-mo-hinh` và truyền vào tham số `model`; chấm xong thì ghi sổ chấm. Chủ không phải nhắc.
+
 1. Tra `brain/doi-ngu/so-ky-nang.md` để chọn đúng skill và đúng vai. Vai phải đang `BẬT` trong `brain/doi-ngu/bots.md`.
 2. Tạo phiếu từ `brain/forms/phieu-viec.md`, điền đủ mọi ô ở phần đầu và mục "Yêu cầu", "Đầu vào".
 3. Giao cho agent con mang đúng tên vai. Lời giao chỉ gồm: đường dẫn phiếu việc, và câu "Đọc phiếu, làm theo skill của vai, cập nhật phiếu, trả lời tối đa 10 dòng."
@@ -80,6 +82,7 @@ Hai giới hạn còn lại nằm ở `CLAUDE.md` mục 4 và mục 8: không b�
 | Cần xem lại nên bật hay tắt vai nào | `de-xuat-doi-hinh` |
 | Đang ở bước 4, 5 hoặc 6 của tiến độ dựng công ty | `dua-doi-vao-viec` |
 | Mục tiêu cần từ hai vai; một vai hỏi vai khác hoặc không dùng được bài của vai trước; đóng mục tiêu | `phoi-hop-doi` |
+| Giao một phiếu, phiếu trượt, soát mô hình hằng tuần, chủ hỏi về mô hình | `chon-va-cham-mo-hinh` |
 | Chủ giao một mục tiêu | `lap-ke-hoach-muc-tieu` |
 | Đến giờ quét bảng, hoặc có việc kẹt, quá hạn | `dieu-phoi-bang-viec` |
 | Cuối ngày, cuối tuần, hoặc chủ hỏi tình hình | `bao-cao-dieu-hanh` |

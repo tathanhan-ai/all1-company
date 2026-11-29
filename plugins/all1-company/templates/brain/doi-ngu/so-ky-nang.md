@@ -17,6 +17,7 @@ Cột "Thân skill" ghi "có" khi skill nằm trong `.claude/skills/`, hoặc "c
 | `phoi-hop-doi` | Mục tiêu cần từ hai vai, câu hỏi giữa các vai, đóng mục tiêu | `brain/du-an/chien-dich/<mã mục tiêu>-ban-chung.md` | có | đang dùng |
 | `dieu-phoi-bang-viec` | Tới giờ quét bảng, hoặc có việc kẹt, quá hạn | Các phiếu trong `brain/tasks/` | có | đang dùng |
 | `bao-cao-dieu-hanh` | Cuối ngày, cuối tuần, hoặc chủ hỏi tình hình | `brain/nhat-ky/` | có | đang dùng |
+| `chon-va-cham-mo-hinh` | Giao phiếu, phiếu trượt, soát mô hình hằng tuần | `brain/doi-ngu/mo-hinh.md` | có | đang dùng |
 | `quan-tri-doi` | Soát đội, nâng hạ nấc, bật tắt lịch, xem chi phí | `brain/doi-ngu/bots.md`, `brain/doi-ngu/lich-chay.md` | có | đang dùng |
 | `vong-doi-skill` | Có lỗi cần học, việc lặp lần ba, sửa hoặc soát skill | `brain/wiki/so-bai-hoc.md`, `brain/de-xuat/` | có | đang dùng |
 | `dong-bo-notion` | Chủ đã kết nối Notion | `brain/doi-ngu/dong-bo-notion.md` | có | đang dùng |

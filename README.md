@@ -4,7 +4,7 @@
 
 Plugin cho Claude Code dựng một **công ty AI xây dựng thương hiệu**: một CEO AI điều phối đội nhân sự AI theo vai, có bộ não chung bằng file Markdown, cổng duyệt cho mọi việc chi tiền hay đăng công khai. Dựng một lần cho mỗi thương hiệu, dùng lại cho thương hiệu khác.
 
-**Tình trạng: bản 0.4.1. Đã qua kiểm tĩnh và `claude plugin validate`. Chưa chạy thử trên máy thật.**
+**Tình trạng: bản 0.5.0. Đã qua kiểm tĩnh và `claude plugin validate`. Chưa chạy thử trên máy thật.**
 
 | Tài liệu | Dùng khi |
 |---|---|
@@ -85,12 +85,12 @@ claude plugin install all1-company@all1
 
 ## 3. Skill theo nhóm
 
-Tổng 88 skill. Danh sách đầy đủ kèm "dùng khi nào": **[docs/00-danh-sach-skill.md](docs/00-danh-sach-skill.md)**.
+Tổng 89 skill. Danh sách đầy đủ kèm "dùng khi nào": **[docs/00-danh-sach-skill.md](docs/00-danh-sach-skill.md)**.
 
 | Nhóm | Vai | Số skill | Bật sẵn |
 |---|---|---|---|
 | Lệnh bạn tự gõ | | 7 | Có |
-| Điều hành | CEO AI | 12 | Có |
+| Điều hành | CEO AI | 13 | Có |
 | Chiến lược và nghiên cứu | Leader, Nghiên cứu | 10 | Có |
 | Nội dung và hình ảnh | Content, Media | 8 | Có |
 | Chăm sóc mạng xã hội | Social (kèm skill bàn giao dùng chung) | 6 | Có |
@@ -127,6 +127,7 @@ Chủ doanh nghiệp: đặt mục tiêu, duyệt, chốt tiền
 ```
 
 - Các vai tự phối hợp, bạn không phải nhắc. Qua CEO: bản chung cho mỗi mục tiêu, bàn tối đa 2 vòng trước khi làm, ghi lời bàn giao, hỏi ngược khi không dùng được, rút kinh nghiệm khi đóng.
+- CEO tự chọn mô hình (Opus, Sonnet, Haiku) cho từng việc, ghi điểm theo mô hình, đề xuất nâng hạ khi đủ số liệu; đổi lâu dài thì chờ bạn duyệt.
 - Kiểm 3 lớp: tự chấm, chấm chéo từ 8 điểm, chủ duyệt.
 - Nhân sự AI soạn sẵn, người chốt. Chi tiền, đăng bài, nhắn khách, xoá dữ liệu luôn chờ chủ.
 - Seeding chỉ ở dạng minh bạch. Không có skill cho tài khoản giả, đánh giá giả, né chống spam.

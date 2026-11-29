@@ -4,7 +4,7 @@ Ngày rà soát: 2026-11-29. Phạm vi: toàn bộ gói trong `plugins/all1-comp
 
 ## 1. Kết luận
 
-- Gói hiện có 88 skill: 7 skill của plugin, 36 skill lõi (CEO và 5 vai lõi), 45 skill của 10 vai module.
+- Gói hiện có 89 skill: 7 skill của plugin, 37 skill lõi (CEO và 5 vai lõi), 45 skill của 10 vai module.
 - 16 hồ sơ nhân sự: 6 vai lõi, 10 vai module. Hai vai module mới là `web-seo` và `san-xuat`.
 - Mọi vai module đã có thân skill đầy đủ, không còn dừng ở danh mục.
 - Thêm 6 mẫu đội theo loại hình doanh nghiệp và một kho skill ngoài đã thẩm định.
@@ -111,4 +111,8 @@ Chưa sửa, cần quyết khi chạy thật:
 ## 7. Bổ sung ngày 2026-11-30: các vai chưa làm việc cùng nhau
 
 Chủ dự án chỉ ra: CEO giao việc nhưng không điều phối để các agent kết hợp. Đúng với bản trước: chỉ có một câu hỏi rủi ro 3 dòng, đường dẫn đầu vào và chấm chéo. Đã thêm skill `phoi-hop-doi`, mẫu bản chung, mục "Gửi vai kế tiếp" trên phiếu, mục "Phối hợp giữa các vai" trong luật. Chưa chạy thử với agent thật; chi phí token tăng thêm một đến hai lượt gọi mỗi vai cho mỗi mục tiêu.
+
+## 8. Bổ sung ngày 2026-11-30: chọn và đánh giá mô hình
+
+Trước đó mô hình chỉ đặt một lần lúc dựng theo bảng cố định. Đã thêm skill `chon-va-cham-mo-hinh` và trang `doi-ngu/mo-hinh.md`: chọn theo từng việc bằng tham số `model` khi gọi agent con, ghi sổ chấm, nâng hạ theo số liệu, thử so sánh 3 phiếu. Giới hạn: chỉ các mô hình Claude; không đo được token hay tiền theo từng vai; người chấm vẫn là AI nên điểm có sai số; các ngưỡng 5, 10 và 3 phiếu là mặc định về phương pháp, chưa kiểm chứng. Chưa chạy thử.
 

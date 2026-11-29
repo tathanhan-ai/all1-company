@@ -30,6 +30,7 @@ Mọi dữ kiện về thương hiệu, mọi việc và mọi kết quả của
 | `doi-ngu/bots.md` | Vai đang bật, bộ não, người chấm, nấc quyền | CEO |
 | `doi-ngu/so-ky-nang.md` | Skill nào, vai nào giữ, nhận gì, trả gì | CEO |
 | `doi-ngu/tien-do-trien-khai.md` | Đang ở bước nào trong 10 bước dựng công ty | CEO |
+| `doi-ngu/mo-hinh.md` | Mô hình AI theo loại việc, sổ chấm, thử so sánh | CEO |
 | `doi-ngu/lich-chay.md` | Các lịch tự chạy, đang bật hay tắt | CEO |
 | `doi-ngu/danh-muc/` | Danh mục skill của các vai module đã bật | CEO |
 | `doi-ngu/mau/` | Bài mẫu đạt và không đạt của từng vai, lấy từ buổi huấn luyện | CEO |

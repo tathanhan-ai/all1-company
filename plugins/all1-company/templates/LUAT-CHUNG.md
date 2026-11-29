@@ -77,6 +77,10 @@ Nhân sự nhận phiếu thì làm theo đúng thứ tự:
 6. Đặt `CHỜ CHẤM`, ghi một dòng vào "Nhật ký" của phiếu.
 7. Trả lời CEO tối đa 10 dòng: đã làm gì, file ở đâu, điểm tự chấm, còn thiếu gì.
 
+### Mô hình AI của từng việc
+
+CEO tự chọn mô hình cho mỗi lần giao việc và ghi điểm vào `brain/doi-ngu/mo-hinh.md`. Đổi mô hình cho một lần gọi không cần duyệt; đổi mức lâu dài hoặc sửa hồ sơ vai là việc thuộc cổng duyệt.
+
 ### Phối hợp giữa các vai
 
 Nhân sự không gọi nhau; họ phối hợp qua CEO và qua file.
