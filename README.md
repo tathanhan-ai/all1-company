@@ -4,7 +4,7 @@
 
 Plugin cho Claude Code dựng một **công ty AI xây dựng thương hiệu**: một CEO AI điều phối đội nhân sự AI theo vai, có bộ não chung bằng file Markdown, cổng duyệt cho mọi việc chi tiền hay đăng công khai. Dựng một lần cho mỗi thương hiệu, dùng lại cho thương hiệu khác.
 
-**Tình trạng: bản 0.4.0. Đã qua kiểm tĩnh và `claude plugin validate`. Chưa chạy thử trên máy thật.**
+**Tình trạng: bản 0.4.1. Đã qua kiểm tĩnh và `claude plugin validate`. Chưa chạy thử trên máy thật.**
 
 | Tài liệu | Dùng khi |
 |---|---|
@@ -126,7 +126,7 @@ Chủ doanh nghiệp: đặt mục tiêu, duyệt, chốt tiền
 [ ] là vai bật theo từng thương hiệu
 ```
 
-- Các vai phối hợp qua CEO: bản chung cho mỗi mục tiêu, bàn tối đa 2 vòng trước khi làm, ghi lời bàn giao, hỏi ngược khi không dùng được, rút kinh nghiệm khi đóng.
+- Các vai tự phối hợp, bạn không phải nhắc. Qua CEO: bản chung cho mỗi mục tiêu, bàn tối đa 2 vòng trước khi làm, ghi lời bàn giao, hỏi ngược khi không dùng được, rút kinh nghiệm khi đóng.
 - Kiểm 3 lớp: tự chấm, chấm chéo từ 8 điểm, chủ duyệt.
 - Nhân sự AI soạn sẵn, người chốt. Chi tiền, đăng bài, nhắn khách, xoá dữ liệu luôn chờ chủ.
 - Seeding chỉ ở dạng minh bạch. Không có skill cho tài khoản giả, đánh giá giả, né chống spam.

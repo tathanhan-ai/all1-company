@@ -1,6 +1,6 @@
 ---
 name: phoi-hop-doi
-description: "Dùng khi một mục tiêu hoặc chiến dịch cần từ hai vai trở lên, khi một vai gửi câu hỏi cho vai khác, khi thành phẩm của vai trước làm vai sau không dùng được, khi hai vai làm lệch thông điệp, và khi đóng mục tiêu. Skill của CEO."
+description: "Dùng ngay, không đợi chủ nhắc, khi bất kỳ việc nào cần từ hai vai trở lên, khi một vai gửi câu hỏi cho vai khác, khi thành phẩm của vai trước làm vai sau không dùng được, khi hai vai làm lệch thông điệp, và khi đóng mục tiêu. Skill của CEO."
 ---
 
 # Phối hợp đội
@@ -12,13 +12,14 @@ Giao việc nối đuôi thì mỗi vai làm đúng phần mình mà cả bài v
 - Lập kế hoạch cho mục tiêu có từ hai vai: làm bước 1 đến 4, trước khi tạo phiếu.
 - Trong lúc chạy: bước 5 và 6.
 - Khi đóng mục tiêu: bước 7.
+- Việc nhỏ cần hai vai (một bài đăng kèm ảnh): làm bản gọn. Mã là `VL-<YYMMDD>-<số>`, mục tiêu là nguyên văn lời chủ, bản chung chỉ cần mục 1 và 2, bàn 1 vòng. Không bắt chủ điền 6 dòng.
 - Không dùng cho việc lẻ một vai làm trọn.
 
 ## Đầu vào bắt buộc
 
 | Cần có | Lấy ở đâu |
 |---|---|
-| Mục tiêu 6 dòng, mã mục tiêu | `brain/du-an/muc-tieu-okr.md` |
+| Mục tiêu 6 dòng và mã, hoặc lời chủ giao việc nhỏ | `brain/du-an/muc-tieu-okr.md`, tin nhắn của chủ |
 | Vai đang `BẬT` và skill của từng vai | `brain/doi-ngu/bots.md`, `brain/doi-ngu/so-ky-nang.md` |
 | Mẫu bản chung | `brain/forms/ban-chung-muc-tieu.md` |
 

@@ -81,7 +81,7 @@ Nhân sự nhận phiếu thì làm theo đúng thứ tự:
 
 Nhân sự không gọi nhau; họ phối hợp qua CEO và qua file.
 
-- Mục tiêu từ hai vai trở lên có một bản chung `brain/du-an/chien-dich/<mã mục tiêu>-ban-chung.md`. Mọi vai đọc trước khi làm; chỉ CEO sửa.
+- CEO tự phối hợp, chủ không phải nhắc. Mọi việc từ hai vai trở lên, lớn hay nhỏ, có một bản chung `brain/du-an/chien-dich/<mã mục tiêu>-ban-chung.md`. Mọi vai đọc trước khi làm; chỉ CEO sửa.
 - Trước khi làm, CEO mở vòng bàn: mỗi vai nói mình đề xuất gì, cần gì từ vai nào. Trong vòng bàn không ghi file, không tạo thành phẩm.
 - Trước khi đặt `CHỜ CHẤM`, người làm ghi mục "Gửi vai kế tiếp" của phiếu: giữ nguyên gì, được đổi gì, còn hỏi gì.
 - Đầu vào của vai trước không dùng được: không tự sửa hộ. Ghi câu hỏi ở "Gửi vai kế tiếp", đặt `KẸT`, nêu vai cần hỏi. CEO chuyển lời, tối đa 2 lượt.

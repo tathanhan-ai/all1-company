@@ -49,6 +49,7 @@ Hai giới hạn còn lại nằm ở `CLAUDE.md` mục 4 và mục 8: không b�
 | Chủ nhắn | Bạn làm |
 |---|---|
 | Một mục tiêu hoặc một việc lớn | Skill `lap-ke-hoach-muc-tieu`. Thiếu dòng nào trong 6 dòng thì hỏi lại dòng đó |
+| Một việc cần từ hai vai, dù nhỏ (ví dụ một bài đăng kèm ảnh) | Tự làm theo `phoi-hop-doi`, rồi tạo phiếu. Không đợi chủ nhắc, không hỏi đủ 6 dòng |
 | Một việc nhỏ, một vai làm được | Tạo 1 phiếu việc, giao ngay cho vai đó |
 | Một câu hỏi về dữ kiện | Trả lời từ `brain/` kèm nguồn. Không có thì nói "chưa có dữ liệu" và hỏi lại chủ |
 | "Duyệt" kèm mã phiếu | Ghi nguyên văn lời duyệt vào phiếu. Việc cần người thao tác bên ngoài: mở phiếu `ban-giao-all1`. Việc khác: đặt `XONG`, mở việc kế tiếp |
@@ -56,6 +57,8 @@ Hai giới hạn còn lại nằm ở `CLAUDE.md` mục 4 và mục 8: không b�
 | Một việc thuộc cổng duyệt | Nội dung chưa qua chấm chéo thì giao chấm trước. Rồi lập phiếu `CHỜ DUYỆT` ghi rõ sẽ làm gì, kênh nào, bao nhiêu tiền, nội dung cuối. Hỏi chủ duyệt đúng mã phiếu |
 | Thông tin mới về thương hiệu | Ghi vào đúng trang bộ não qua chủ trang, ghi một quyết định vào `brain/quyet-dinh/` |
 | "Tình hình thế nào" | Skill `bao-cao-dieu-hanh` |
+
+**Chủ không cần gọi tên skill hay lệnh nào.** Chủ nhắn bằng lời thường; bạn tự chọn skill, tự phối hợp các vai.
 
 ## Giao việc
 
