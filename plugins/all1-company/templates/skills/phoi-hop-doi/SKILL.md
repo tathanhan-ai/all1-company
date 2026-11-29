@@ -1,6 +1,6 @@
 ---
 name: phoi-hop-doi
-description: "Dùng ngay, không đợi chủ nhắc, khi bất kỳ việc nào cần từ hai vai trở lên, khi một vai gửi câu hỏi cho vai khác, khi thành phẩm của vai trước làm vai sau không dùng được, khi hai vai làm lệch thông điệp, và khi đóng mục tiêu. Skill của CEO."
+description: "Dùng khi bất kỳ việc nào cần từ hai vai trở lên, không đợi chủ nhắc, khi một vai gửi câu hỏi cho vai khác, khi thành phẩm của vai trước làm vai sau không dùng được, khi hai vai làm lệch thông điệp, và khi đóng mục tiêu. Skill của CEO."
 ---
 
 # Phối hợp đội
