@@ -11,7 +11,7 @@ Chỉ CEO tạo phiếu, đổi người làm, người chấm và hạn.
 
 | Ai | Được ghi vào phiếu |
 |---|---|
-| Người làm | Mục "Kết quả", "Tự chấm", "Đề xuất sửa bộ não"; ô `diem_tu_cham`; trạng thái `ĐANG LÀM`, `CHỜ CHẤM`, `KẸT` |
+| Người làm | Mục "Kết quả", "Gửi vai kế tiếp", "Tự chấm", "Đề xuất sửa bộ não"; ô `diem_tu_cham`; trạng thái `ĐANG LÀM`, `CHỜ CHẤM`, `KẸT` |
 | Người chấm | Mục "Chấm chéo"; ô `diem_cham_cheo`; trạng thái `CẦN SỬA` khi dưới 8 điểm, `KẸT` khi không chấm được |
 | CEO | Mọi phần còn lại, gồm ô `vong_cham`, mục "Chủ duyệt", trạng thái `CHỜ DUYỆT`, `CHỜ VẬN HÀNH`, `XONG`, `HUỶ` |
 

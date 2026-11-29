@@ -31,6 +31,7 @@ Phiếu nào cũng phải có người đang giữ và bước kế tiếp. Khô
 
    | Thấy | Làm |
    |---|---|
+   | `KẸT`, mục "Gửi vai kế tiếp" nêu câu hỏi cho vai khác | Dùng skill `phoi-hop-doi` bước 6 |
    | `KẸT`, thiếu dữ liệu do vai khác giữ | Mở phiếu bổ sung cho vai đó, giao ngay. Ghi mã phiếu mới vào `phu_thuoc` của phiếu kẹt |
    | `KẸT`, thiếu thông tin chỉ chủ có | Đưa vào "Cần anh/chị": đúng một câu hỏi, kèm phương án đề xuất |
    | `KẸT`, vai thiếu skill hoặc công cụ cho việc đó | Đưa vào "Cần anh/chị". Chủ đồng ý tìm thì dùng skill `tim-skill-bo-sung` |

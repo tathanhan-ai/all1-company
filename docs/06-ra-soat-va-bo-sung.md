@@ -4,7 +4,7 @@ Ngày rà soát: 2026-11-29. Phạm vi: toàn bộ gói trong `plugins/all1-comp
 
 ## 1. Kết luận
 
-- Gói hiện có 87 skill: 7 skill của plugin, 35 skill lõi (CEO và 5 vai lõi), 45 skill của 10 vai module.
+- Gói hiện có 88 skill: 7 skill của plugin, 36 skill lõi (CEO và 5 vai lõi), 45 skill của 10 vai module.
 - 16 hồ sơ nhân sự: 6 vai lõi, 10 vai module. Hai vai module mới là `web-seo` và `san-xuat`.
 - Mọi vai module đã có thân skill đầy đủ, không còn dừng ở danh mục.
 - Thêm 6 mẫu đội theo loại hình doanh nghiệp và một kho skill ngoài đã thẩm định.
@@ -107,3 +107,8 @@ Chưa sửa, cần quyết khi chạy thật:
 - Skill `nang-cap` chưa xét `brain/forms`, mẫu doanh nghiệp, kho skill ngoài và `settings.json`.
 - Vai `san-xuat` chỉ bị giữ bằng luật chữ và hộp hỏi quyền của app, không có giới hạn kỹ thuật.
 - Chưa ai kiểm trên máy thật việc chép gói vào `~/.claude/skills/` có cho ra lệnh `/all1-company:` hay không.
+
+## 7. Bổ sung ngày 2026-11-30: các vai chưa làm việc cùng nhau
+
+Chủ dự án chỉ ra: CEO giao việc nhưng không điều phối để các agent kết hợp. Đúng với bản trước: chỉ có một câu hỏi rủi ro 3 dòng, đường dẫn đầu vào và chấm chéo. Đã thêm skill `phoi-hop-doi`, mẫu bản chung, mục "Gửi vai kế tiếp" trên phiếu, mục "Phối hợp giữa các vai" trong luật. Chưa chạy thử với agent thật; chi phí token tăng thêm một đến hai lượt gọi mỗi vai cho mỗi mục tiêu.
+

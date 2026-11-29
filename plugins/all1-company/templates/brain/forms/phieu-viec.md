@@ -34,6 +34,10 @@ cap_nhat: "[YYYY-MM-DD HH:mm]"
 
 [Người làm ghi: file nào, ở đâu, tóm tắt 3 dòng.]
 
+## Gửi vai kế tiếp
+
+[Người làm ghi: giữ nguyên gì, vai sau được đổi gì, còn hỏi vai nào điều gì. Không có thì ghi "Không có".]
+
 ## Tự chấm
 
 | Trục | Điểm | Bằng chứng |

@@ -28,15 +28,15 @@ Thiếu hoặc mơ hồ một dòng: hỏi chủ đúng dòng đó, một câu, 
 
 1. Đối chiếu 6 dòng với cột "Viết chưa được" của mẫu. Dòng rơi vào cột đó coi là thiếu.
 2. Đặt mã `MT-<YYMMDD>-<số>`. Chép nguyên văn 6 dòng vào mục "Chi tiết từng mục tiêu" của `brain/du-an/muc-tieu-okr.md`. Thêm một dòng vào bảng "Đang chạy", trạng thái "chờ chủ duyệt kế hoạch".
-3. Hỏi từng vai sẽ tham gia, giao song song, không tạo phiếu, đúng lời này: "Đây là câu hỏi lấy ý kiến, không phải phiếu việc. Đọc mục [mã] trong brain/du-an/muc-tieu-okr.md. Trả lời tối đa 3 dòng, không ghi file: Điều gì dễ làm mục tiêu này trượt nhất?"
-4. Ghi vào dòng "Rủi ro lớn nhất các vai đã nêu" rủi ro được nhiều vai nêu nhất, kèm tên vai.
+3. Mục tiêu cần từ hai vai: làm bước 1 đến 4 của skill `phoi-hop-doi` (bản chung, bàn tối đa 2 vòng, chốt). Chỉ một vai: bỏ qua, đi tới bước 5.
+4. Ghi vào dòng "Rủi ro lớn nhất các vai đã nêu" rủi ro được nhiều vai nêu nhất trong vòng bàn, kèm tên vai.
 5. Dựng chuỗi việc, ghi các mã việc vào dòng của mục tiêu ở bảng "Đang chạy". Mỗi việc một phiếu theo `brain/forms/phieu-viec.md`, trạng thái `MỚI`:
    - `nguoi_lam` là vai đang `BẬT`; `nguoi_cham`, `nac_quyen` chép từ `bots.md`; `muc_tieu` là mã mục tiêu.
    - `phu_thuoc`: mã các việc phải `XONG` trước.
    - `han` tính lùi từ HẠN: việc cuối có hạn bằng HẠN, việc trước có hạn sớm hơn việc chờ nó, chừa 24 giờ cho mỗi lần chủ duyệt.
    - `can_chu_duyet: có` cho mọi việc thuộc cổng duyệt, thuộc dòng CẦN TÔI DUYỆT, hoặc thuộc mục 9 của hồ sơ doanh nghiệp.
    - "Ràng buộc" chép từ dòng RÀNG BUỘC. Việc tốn tiền ghi rõ số tiền; tổng không vượt NGÂN SÁCH.
-   - "Đầu vào": thành phẩm của việc trước, và bài mẫu cùng loại trong `brain/doi-ngu/mau/`.
+   - "Đầu vào": bản chung của mục tiêu ở dòng đầu nếu có, thành phẩm của việc trước, và bài mẫu cùng loại trong `brain/doi-ngu/mau/`.
 6. Hạn của việc đầu tiên rơi vào quá khứ: báo chủ HẠN không kịp, đề xuất HẠN mới hoặc bớt số lượng, chờ chủ chọn.
 7. Gửi chủ bản tóm tắt theo mẫu dưới. Chờ chủ duyệt.
 8. Chủ duyệt: ghi "Ngày chủ duyệt kế hoạch", đổi trạng thái mục tiêu thành "đang chạy", giao cùng lúc mọi việc không còn phụ thuộc, theo mục "Giao việc" của hồ sơ CEO. Chủ sửa: sửa đúng chỗ đó, gửi lại.

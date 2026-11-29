@@ -24,6 +24,7 @@ Mọi dữ kiện về thương hiệu, mọi việc và mọi kết quả của
 | `du-an/y-tuong-inbox.md` | Ý tưởng chưa thành việc | Mọi vai ghi thêm ở cuối; CEO sắp xếp |
 | `du-an/lich-noi-dung.md` | Lịch đăng theo tuần | Social |
 | `du-an/chien-dich/` | Mỗi chiến dịch một file kế hoạch | Leader |
+| `du-an/chien-dich/<mã mục tiêu>-ban-chung.md` | Bản chung để các vai phối hợp trong một mục tiêu | CEO |
 | `tasks/` | Mỗi việc một file phiếu việc | CEO tạo; người làm và người chấm cập nhật phần của mình |
 | `thanh-pham/<mã việc>/` | Thành phẩm của từng việc | Người làm việc đó |
 | `doi-ngu/bots.md` | Vai đang bật, bộ não, người chấm, nấc quyền | CEO |

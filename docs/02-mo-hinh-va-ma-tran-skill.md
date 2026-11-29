@@ -56,7 +56,7 @@ Công cụ: mọi nhân sự có đọc, ghi, sửa và tìm file. Chỉ `nghien
 
 ## 3. Ma trận skill
 
-### Skill của CEO (11)
+### Skill của CEO (12)
 
 | Skill | Dùng khi | Kết quả |
 |---|---|---|
@@ -64,6 +64,7 @@ Công cụ: mọi nhân sự có đọc, ghi, sửa và tìm file. Chỉ `nghien
 | `de-xuat-doi-hinh` | Cần quyết bật, tắt vai nào | Đội hình và thứ tự bật, chủ đã duyệt |
 | `dua-doi-vao-viec` | Nạp trí nhớ, huấn luyện, kiểm tra đội | Bộ não đã duyệt, mỗi vai lên nấc 3, qua 3 bài kiểm |
 | `lap-ke-hoach-muc-tieu` | Chủ giao mục tiêu 6 dòng | Chuỗi phiếu việc có người làm, người chấm, hạn, cổng duyệt |
+| `phoi-hop-doi` | Mục tiêu từ hai vai, câu hỏi giữa các vai, đóng mục tiêu | Bản chung của mục tiêu |
 | `dieu-phoi-bang-viec` | Quét bảng, có việc kẹt hoặc quá hạn | Việc được mở tiếp, giao lại, hoặc chuyển chủ |
 | `bao-cao-dieu-hanh` | Cuối ngày, cuối tuần | Báo cáo ngày 4 mục, tổng kết tuần |
 | `quan-tri-doi` | Soát đội, nấc quyền, lịch, chi phí | Đề xuất chờ chủ quyết |
@@ -123,6 +124,18 @@ Mỗi vai module có một danh mục (điều kiện chuẩn bị, thứ tự h
 | Web & Tìm kiếm địa phương | `web-seo` | 7 | `dung-trang-dich`, `ho-so-google-doanh-nghiep`, `ke-hoach-trang-dich`, `lam-moi-trang-hien-co`, `seo-co-ban-trang-thuong-hieu`, `soat-trang-truoc-khi-dang`, `xin-va-tra-loi-danh-gia` |
 
 Tổng: 45 skill của 10 vai module.
+
+## Phối hợp giữa các vai
+
+Hai tầng được giữ: nhân sự không gọi nhau. Phối hợp đi qua CEO và qua file, theo skill `phoi-hop-doi`:
+
+1. Bản chung của mục tiêu: một thông điệp, một chân dung khách, bảng "ai cần gì của ai".
+2. Vòng bàn song song trước khi làm, tối đa 2 vòng; CEO giải quyết chỗ lệch.
+3. Mỗi phiếu có mục "Gửi vai kế tiếp".
+4. Vai sau hỏi ngược khi không dùng được, tối đa 2 lượt, rồi chuyển chủ.
+5. Đóng mục tiêu: mỗi vai nói giữ gì, làm khác gì.
+
+Chưa dùng tính năng agent teams của Claude Code (các agent nhắn thẳng cho nhau): tài liệu ghi là thử nghiệm, tắt mặc định, tốn token hơn nhiều, và không khôi phục được đồng đội khi mở lại phiên.
 
 ## 4. Dây chuyền lõi
 

@@ -14,6 +14,7 @@ Cột "Thân skill" ghi "có" khi skill nằm trong `.claude/skills/`, hoặc "c
 | `de-xuat-doi-hinh` | Cần quyết bật, tắt vai nào | `brain/doi-ngu/bots.md` | có | đang dùng |
 | `dua-doi-vao-viec` | Đang nạp trí nhớ, huấn luyện hoặc kiểm tra đội | `brain/doi-ngu/tien-do-trien-khai.md`, `brain/doi-ngu/mau/` | có | đang dùng |
 | `lap-ke-hoach-muc-tieu` | Chủ giao một mục tiêu 6 dòng | `brain/du-an/muc-tieu-okr.md`, các phiếu trong `brain/tasks/` | có | đang dùng |
+| `phoi-hop-doi` | Mục tiêu cần từ hai vai, câu hỏi giữa các vai, đóng mục tiêu | `brain/du-an/chien-dich/<mã mục tiêu>-ban-chung.md` | có | đang dùng |
 | `dieu-phoi-bang-viec` | Tới giờ quét bảng, hoặc có việc kẹt, quá hạn | Các phiếu trong `brain/tasks/` | có | đang dùng |
 | `bao-cao-dieu-hanh` | Cuối ngày, cuối tuần, hoặc chủ hỏi tình hình | `brain/nhat-ky/` | có | đang dùng |
 | `quan-tri-doi` | Soát đội, nâng hạ nấc, bật tắt lịch, xem chi phí | `brain/doi-ngu/bots.md`, `brain/doi-ngu/lich-chay.md` | có | đang dùng |

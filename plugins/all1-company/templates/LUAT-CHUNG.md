@@ -77,6 +77,15 @@ Nhân sự nhận phiếu thì làm theo đúng thứ tự:
 6. Đặt `CHỜ CHẤM`, ghi một dòng vào "Nhật ký" của phiếu.
 7. Trả lời CEO tối đa 10 dòng: đã làm gì, file ở đâu, điểm tự chấm, còn thiếu gì.
 
+### Phối hợp giữa các vai
+
+Nhân sự không gọi nhau; họ phối hợp qua CEO và qua file.
+
+- Mục tiêu từ hai vai trở lên có một bản chung `brain/du-an/chien-dich/<mã mục tiêu>-ban-chung.md`. Mọi vai đọc trước khi làm; chỉ CEO sửa.
+- Trước khi làm, CEO mở vòng bàn: mỗi vai nói mình đề xuất gì, cần gì từ vai nào. Trong vòng bàn không ghi file, không tạo thành phẩm.
+- Trước khi đặt `CHỜ CHẤM`, người làm ghi mục "Gửi vai kế tiếp" của phiếu: giữ nguyên gì, được đổi gì, còn hỏi gì.
+- Đầu vào của vai trước không dùng được: không tự sửa hộ. Ghi câu hỏi ở "Gửi vai kế tiếp", đặt `KẸT`, nêu vai cần hỏi. CEO chuyển lời, tối đa 2 lượt.
+
 ## 6. Kiểm tra 3 lớp
 
 1. **Tự chấm**: người làm chấm bài của mình trước khi nộp.

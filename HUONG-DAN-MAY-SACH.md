@@ -88,7 +88,7 @@ Khi bộ skill đã nằm trên GitHub, thay đường dẫn bằng `chủ-kho/t
 | `CLAUDE.md` | 1 |
 | `.claude\settings.json` | 1 |
 | File trong `.claude\agents\` | 6 |
-| Thư mục trong `.claude\skills\` | 35 |
+| Thư mục trong `.claude\skills\` | 36 |
 | Thư mục `brain\`, trong đó `brain\wiki\ho-so-doanh-nghiep.md` ghi `ĐÃ DUYỆT` | 1 |
 
 Dừng giữa chừng được. Lần sau mở lại đúng thư mục đó và gõ lại `/all1-company:khoi-tao`.
