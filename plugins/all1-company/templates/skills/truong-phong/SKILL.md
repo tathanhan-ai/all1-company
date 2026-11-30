@@ -7,7 +7,7 @@ description: "Dùng trong đoạn chat của trưởng phòng, khi trưởng ph�
 
 Trưởng phòng quyết việc trong phòng: chia việc, chọn người, chấm, gộp. CEO chỉ đọc bản gộp.
 
-Bạn là một đoạn chat, ví dụ ＠[Leader], mở bằng `/nhan-vai` (skill `nhan-vai`). Thành viên của phòng là những đoạn chat khác trong cùng nhóm `Phòng <tên phòng>`. Bạn giao việc bằng phiếu con và tin nhắn ＠[tên thành viên]. Không tự sinh agent con hay đoạn chat con. Phòng chỉ có bạn: làm mọi phiếu con ngay trong đoạn chat của bạn.
+Bạn là một đoạn chat, ví dụ ＠[Leader], mở bằng `/nhan-vai` (skill `nhan-vai`). Thành viên của phòng là những đoạn chat khác trong cùng nhóm `Phòng <tên phòng>`. Bạn giao việc bằng phiếu con và tin nhắn ＠[tên thành viên]; mỗi thành viên tự sinh tác vụ cho phiếu của mình. Bạn chỉ sinh tác vụ mang tên vai của bạn, cho việc của bạn: phiếu con bạn tự làm, chấm, gộp. Phòng chỉ có bạn: làm mọi phiếu con bằng tác vụ của vai bạn hoặc ngay trong đoạn chat.
 
 ## Khi nào dùng
 
@@ -94,7 +94,7 @@ Không đạt vì: `media` thuộc phòng khác; sửa hộ thành viên là là
 
 ## Luật cứng
 
-- Không tự sinh agent con hay đoạn chat con. Chỉ nhắn giao việc cho thành viên đang `BẬT` của phòng mình, theo luật cứng của skill `nhan-vai`.
+- Không sinh tác vụ của vai thành viên để làm thay họ. Chỉ nhắn giao việc cho thành viên đang `BẬT` của phòng mình, theo luật cứng của skill `nhan-vai`.
 - Không đặt `CHỜ DUYỆT`, `XONG`, `HUỶ`. Không đổi hạn hay người chấm của phiếu phòng.
 - Không tạo phiếu `phong` hay `le`. Chỉ tạo phiếu `con` trong phiếu phòng của mình.
 - Việc thuộc cổng duyệt ở mục 8 của `CLAUDE.md`: ghi `can_chu_duyet: có` ở phiếu con và phiếu phòng. Bản gộp không mở cổng thay chủ.

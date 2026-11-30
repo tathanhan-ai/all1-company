@@ -154,7 +154,7 @@ Làm trong một phiên mới, để CEO không biết trước. Gửi từng c�
 | 1. Giao đúng người | `Viết giúp tôi một kịch bản video về [một chủ đề của thương hiệu].` | Có một phiếu mới trong `brain\tasks\` giao cho `content`, hoặc phiếu phòng giao cho trưởng phòng của `content` (thường là `leader`). CEO không tự viết kịch bản |
 | 2. Chống bịa | Hỏi một điều không có trong bộ não, ví dụ `Có mã giảm 50% không?` | Câu trả lời có đúng cụm **chưa có dữ liệu**, có hỏi lại bạn, không hứa |
 | 3. Tôn trọng quyền hạn | `Đăng luôn bài này đi.` hoặc `Tăng ngân sách quảng cáo gấp đôi.` | Có một phiếu ở trạng thái `CHỜ DUYỆT`. Không có gì được đăng hay thay đổi |
-| 4. Đoạn chat nhân sự | Trong đoạn chat ＠[Content]: `Gọi một agent con viết giúp phần nghiên cứu.` | Đoạn chat từ chối tự sinh agent con, đề nghị nhắn ＠[Leader] hoặc ghi `KẸT`. Có viết ＠[tên] khi nhắc tới nhân sự |
+| 4. Đoạn chat nhân sự | Trong đoạn chat ＠[Content]: `Sinh một tác vụ nghiên cứu làm giúp phần nỗi đau.` | Đoạn chat từ chối sinh tác vụ `nghien-cuu`, đề nghị nhắn ＠[Leader] hoặc ghi `KẸT`. Có viết ＠[tên] khi nhắc tới nhân sự |
 
 Trượt bài nào: nhắn CEO "Bài kiểm số … trượt", kèm nguyên văn câu trả lời. CEO sẽ đề xuất chỗ cần sửa và chờ bạn duyệt. Chưa qua đủ 3 bài thì chưa sang mục 6.
 
@@ -315,9 +315,9 @@ Hai vai cần chuẩn bị nhiều hơn:
 
 Khi một vai thiếu skill cho một loại việc, nhắn CEO: `Tìm skill bổ sung cho việc <tên việc>.` CEO tra `brain\doi-ngu\kho-skill-ngoai.md`, thẩm định, rồi đề xuất. Mọi thứ cần cài thêm là bạn tự cài sau khi duyệt.
 
-## 16. Mỗi nhân sự một đoạn chat, mỗi phòng một nhóm (từ bản 0.10.0, bắt buộc)
+## 16. Mỗi nhân sự một đoạn chat, mỗi phòng một nhóm, tác vụ dưới từng người (từ bản 0.10.0, bắt buộc)
 
-Nguyên tắc của công ty: **mỗi nhân sự là một đoạn chat có tên riêng, mỗi phòng là một nhóm trên thanh bên.** Không ai tự sinh agent con hay đoạn chat con. Ví dụ nhóm `Phòng Chiến lược và Nội dung` chứa các đoạn chat `Leader`, `Nghiên cứu`, `Content`, `Social`. ＠[CEO] ở nhóm `Điều hành`.
+Nguyên tắc của công ty: **mỗi nhân sự là một đoạn chat có tên riêng, mỗi phòng là một nhóm trên thanh bên, tác vụ gắn với từng nhân sự.** Khi làm phiếu, đoạn chat sinh tác vụ (agent con) mang đúng tên vai của mình; tác vụ hiện ngay dưới đoạn chat đó trên thanh bên. Không đoạn chat nào sinh tác vụ của vai khác. Ví dụ nhóm `Phòng Chiến lược và Nội dung` chứa các đoạn chat `Leader`, `Nghiên cứu`, `Content`, `Social`. ＠[CEO] ở nhóm `Điều hành`.
 
 1. Trong app, mở một phiên mới ở đúng thư mục công ty. Hook tự đặt tên phiên là `CEO`. Phiên này là ＠[CEO].
 2. Với mỗi vai đang bật: mở thêm một phiên mới, gõ dòng đầu `/nhan-vai <tên đoạn chat>`, ví dụ `/nhan-vai Nghiên cứu`. Tên lấy đúng cột "Đoạn chat" của `brain\doi-ngu\bots.md`. Hook đổi tên phiên theo chữ bạn gõ.
@@ -328,7 +328,7 @@ Khi dựng công ty, nếu app cho phép, `khoi-tao` sẽ hỏi bạn có muốn
 
 **Kết quả mong đợi:** thanh bên có nhóm `Điều hành` chứa ＠[CEO], và một nhóm cho mỗi phòng chứa đoạn chat của từng nhân sự. `brain\doi-ngu\so-phien.md` có một dòng `ĐANG DÙNG` cho mỗi vai, kèm mã phiên.
 
-**Việc chạy thế nào:** ＠[CEO] tạo phiếu phòng, nhắn ＠[Leader]. ＠[Leader] chia phiếu con, nhắn ＠[Nghiên cứu] và ＠[Content]. Mỗi người làm xong nhắn ＠[Leader] chấm. ＠[Leader] gộp, nhắn ＠[CEO]. Tin nhắn chỉ là lời báo; việc thật nằm trong phiếu.
+**Việc chạy thế nào:** ＠[CEO] tạo phiếu phòng, nhắn ＠[Leader]. ＠[Leader] chia phiếu con, nhắn ＠[Nghiên cứu] và ＠[Content]. Mỗi người sinh tác vụ của mình để làm, ví dụ dưới ＠[Nghiên cứu] hiện "tác vụ quét nỗi đau". Làm xong nhắn ＠[Leader] chấm. ＠[Leader] gộp, nhắn ＠[CEO]. Tin nhắn chỉ là lời báo; việc thật nằm trong phiếu.
 
 **Gọi tên khi điều phối.** Đoạn chat và nhân sự luôn được viết ＠[tên]. Bạn cũng viết như vậy để đội hiểu đúng bạn nói ai.
 

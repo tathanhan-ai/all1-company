@@ -4,7 +4,7 @@
 
 Plugin cho Claude Code dựng một **công ty AI xây dựng thương hiệu**: một CEO AI điều phối đội nhân sự AI theo vai, có bộ não chung bằng file Markdown, cổng duyệt cho mọi việc chi tiền hay đăng công khai. Dựng một lần cho mỗi thương hiệu, dùng lại cho thương hiệu khác.
 
-**Tình trạng: bản 0.10.0.** Mỗi nhân sự là một đoạn chat có tên riêng, mỗi phòng là một nhóm trên thanh bên; không ai tự sinh agent con. Giao việc bằng phiếu, báo việc bằng tin nhắn ＠[tên]. Phần cài đặt đã chạy thật trên Windows Server 2022. Các skill dựng và vận hành công ty chưa được chạy thử với agent thật. Hook đặt tên đoạn chat đã chạy với dữ liệu mẫu, chưa chạy trong một phiên thật. `claude plugin validate` chưa chạy lại từ bản 0.7.0.
+**Tình trạng: bản 0.10.0.** Mỗi nhân sự là một đoạn chat có tên riêng, mỗi phòng là một nhóm trên thanh bên, tác vụ (agent con) gắn ngay dưới từng nhân sự. Giao việc bằng phiếu, báo việc bằng tin nhắn ＠[tên]. Phần cài đặt đã chạy thật trên Windows Server 2022. Các skill dựng và vận hành công ty chưa được chạy thử với agent thật. Hook đặt tên đoạn chat và ghi tác vụ đã chạy với dữ liệu mẫu, chưa chạy trong một phiên thật. `claude plugin validate` chưa chạy lại từ bản 0.7.0.
 
 | Tài liệu | Dùng khi |
 |---|---|
@@ -163,7 +163,7 @@ Chủ doanh nghiệp: đặt mục tiêu, duyệt, chốt tiền
 Ví dụ khi bật đủ vai: Chiến lược và Nội dung (Leader: Nghiên cứu, Content, Social, [Seeding]) · Hình ảnh và Video (Media: [Sản xuất video]) · Kinh doanh ([Sản phẩm]: [Sale]) · Quảng cáo và Số liệu ([Số liệu]: [3 vai quảng cáo]) · Kỹ thuật ([Tech]: [Web]). `[ ]` là vai bật theo từng thương hiệu.
 
 - **Ba tầng.** CEO giao phiếu phòng cho trưởng phòng. Trưởng phòng chia việc, chọn người, chấm, gộp; CEO chỉ đọc bản gộp.
-- **Mỗi nhân sự là một đoạn chat, mỗi phòng là một nhóm (từ 0.10.0, nguyên tắc cố định).** Đoạn chat CEO tên `CEO`, nhóm `Điều hành`. Mỗi vai là một đoạn chat mở bằng `/nhan-vai <tên>`, tên đúng cột "Đoạn chat" của `bots.md`; các vai cùng phòng nằm chung nhóm `Phòng <tên phòng>`. Không ai tự sinh agent con hay đoạn chat con: công cụ gọi agent bị chặn trong `settings.json`. CEO giao phiếu phòng cho ＠[trưởng phòng]; trưởng phòng giao phiếu con cho ＠[thành viên]; người làm xong nhắn ＠[người chấm].
+- **Mỗi nhân sự là một đoạn chat, mỗi phòng là một nhóm, tác vụ gắn với từng nhân sự (từ 0.10.0, nguyên tắc cố định).** Giống nhóm `Phòng Dev` có đoạn chat `Code`, và `Tác vụ xử lý` nằm ngay dưới `Code`. Đoạn chat CEO tên `CEO`, nhóm `Điều hành`. Mỗi vai là một đoạn chat mở bằng `/nhan-vai <tên>`, tên đúng cột "Đoạn chat" của `bots.md`; các vai cùng phòng nằm chung nhóm `Phòng <tên phòng>`. Khi làm phiếu, mỗi đoạn chat sinh tác vụ mang đúng tên vai của mình, ví dụ ＠[Nghiên cứu] sinh tác vụ `nghien-cuu`; không sinh tác vụ của vai khác. CEO giao phiếu phòng cho ＠[trưởng phòng]; trưởng phòng giao phiếu con cho ＠[thành viên]; người làm xong nhắn ＠[người chấm].
 - **Gọi tên khi điều phối.** Tin nhắn cho bạn, tin nhắn giữa các đoạn chat và nhật ký phiếu luôn viết ＠[CEO], ＠[Leader], ＠[Nghiên cứu]. Tin nhắn chỉ là lời báo; việc thật nằm trong phiếu.
 - **Sổ phiên.** `brain/doi-ngu/so-phien.md` ghi đoạn chat nào là CEO, đoạn chat nào là phòng nào, gọi được ai. Hook tự ghi phiên nào gọi vai nào cho phiếu nào vào `brain/nhat-ky/phien-tu-dong.jsonl`, không lưu nội dung tin nhắn.
 - **Phòng ban do bạn quyết**, không giới hạn số phòng. `de-xuat-doi-hinh` đề xuất theo mẫu doanh nghiệp; `/all1-company:them-nhan-su` thêm phòng, chuyển vai, tách phòng.
@@ -179,7 +179,7 @@ Ví dụ khi bật đủ vai: Chiến lược và Nội dung (Leader: Nghiên c�
 
 - Ngoài phần cài đặt, chưa skill nào được chạy thử với agent thật.
 - Mỗi đoạn chat nạp luật và skill riêng, nên nhiều nhân sự thì tốn lượt dùng hơn hẳn một phiên. Gói Pro nên bật ít vai hơn.
-- Hồ sơ vai ghi công cụ được dùng (dòng `tools:`), nhưng đoạn chat của vai mở trong cùng thư mục nên app không khoá theo hồ sơ. Giới hạn công cụ của từng vai là luật, không phải khoá; chỉ công cụ gọi agent là bị khoá thật.
+- Tác vụ của một vai chạy đúng công cụ ghi ở dòng `tools:` trong hồ sơ vai. Bản thân đoạn chat thì khởi động bằng hồ sơ `ceo`, nên giới hạn công cụ ở đoạn chat là luật, không phải khoá; việc cần công cụ nên để tác vụ của vai làm.
 - Hook ghi phiên cần Git Bash trên Windows. Thiếu thì hook báo lỗi nhưng không chặn việc; hook chưa được chạy trong một phiên thật.
 - Vai `san-xuat` và lệnh `autovideo` chạy lệnh trên máy. App sẽ hỏi quyền; đọc lệnh trước khi cho phép.
 - Đăng tự động bằng trình duyệt có thể khiến nền tảng hạn chế tài khoản. Thử với kênh phụ trước.

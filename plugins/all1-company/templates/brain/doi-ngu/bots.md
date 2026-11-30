@@ -10,7 +10,7 @@ Sơ đồ ở mục 2 của `CLAUDE.md`. Bảng này do từng công ty quyết,
 
 Luật của bảng:
 
-- **Mỗi nhân sự là một đoạn chat có tên riêng, mỗi phòng là một nhóm trên thanh bên.** Tên nhóm `Phòng <tên phòng>`; CEO ở nhóm `Điều hành`. Không ai tự sinh agent con hay đoạn chat con. Không đổi nguyên tắc này.
+- **Mỗi nhân sự là một đoạn chat có tên riêng, mỗi phòng là một nhóm trên thanh bên.** Tên nhóm `Phòng <tên phòng>`; CEO ở nhóm `Điều hành`. Mỗi đoạn chat chỉ sinh tác vụ (agent con) mang đúng tên vai của mình, gắn ngay dưới đoạn chat đó. Không đổi nguyên tắc này.
 - Mỗi phòng có đúng một trưởng phòng. Mỗi vai đang `BẬT`, trừ `ceo`, thuộc đúng một phòng. Phòng chỉ có một vai: vai đó là trưởng phòng, nhóm có đúng một đoạn chat.
 - Người chấm của thành viên là trưởng phòng. Người chấm của trưởng phòng, kể cả bản gộp phòng, ghi ở cột "Người chấm trưởng phòng": mặc định `leader`; phòng của chính `leader`, phòng làm việc kỹ thuật hay tiền thì `ceo`. Người chấm nào cũng là một đoạn chat; người làm xong thì nhắn ＠[người chấm].
 - Trưởng phòng nên dùng bộ não `opus` khi gói cho phép, vì phải chấm và gộp.

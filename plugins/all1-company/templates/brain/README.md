@@ -40,7 +40,7 @@ Mọi dữ kiện về thương hiệu, mọi việc và mọi kết quả của
 | `doi-ngu/so-phien.md` | Đoạn chat nào là nhân sự nào, nằm trong nhóm nào | CEO; đoạn chat của vai tự ghi dòng của mình |
 | `doi-ngu/dong-bo-notion.md` | Bảng đối chiếu file với trang Notion, có khi đã kết nối | CEO |
 | `quyet-dinh/` | Mỗi quyết định của chủ một file | CEO |
-| `nhat-ky/` | Mỗi ngày một file: báo cáo ngày, tóm tắt phiên. `phien-tu-dong.jsonl`: hook tự ghi đoạn chat nào mở, nhận vai nào | CEO; hook ghi `phien-tu-dong.jsonl` |
+| `nhat-ky/` | Mỗi ngày một file: báo cáo ngày, tóm tắt phiên. `phien-tu-dong.jsonl`: hook tự ghi đoạn chat nào mở, nhận vai nào, sinh tác vụ nào | CEO; hook ghi `phien-tu-dong.jsonl` |
 | `de-xuat/` | Skill nháp và đề xuất sửa luật, chờ chủ duyệt | CEO |
 | `dau-vao/` | File người vận hành và chủ đưa vào: bình luận, tin nhắn đã che thông tin cá nhân, số liệu kênh, tài liệu | Người vận hành và chủ; nhân sự chỉ đọc |
 | `ban-giao/` | Gói bàn giao cho người thao tác trên ALL1 | Vai tạo gói |

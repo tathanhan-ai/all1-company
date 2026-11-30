@@ -4,7 +4,7 @@ Chủ trang: CEO · Cập nhật: chưa có dữ liệu
 
 File này cho biết đoạn chat nào là nhân sự nào, nằm trong nhóm nào trên thanh bên của app.
 
-Nguyên tắc, mục 2 của `CLAUDE.md`: **mỗi nhân sự là một đoạn chat có tên riêng; mỗi phòng là một nhóm trên thanh bên.** Không ai tự sinh agent con hay đoạn chat con. Không có ngoại lệ.
+Nguyên tắc, mục 2 của `CLAUDE.md`: **mỗi nhân sự là một đoạn chat có tên riêng; mỗi phòng là một nhóm trên thanh bên; tác vụ (agent con) gắn với từng nhân sự**, chỉ mang đúng tên vai của đoạn chat sinh ra nó. Không có ngoại lệ.
 
 Luật:
 
@@ -36,8 +36,9 @@ Hook trong `.claude/settings.json` chạy script `.claude/hooks/ghi-phien.sh` v�
 |---|---|
 | `SessionStart` | Đoạn chat mở lúc nào, tên nếu đã đặt |
 | `UserPromptSubmit` | Chỉ khi chủ gõ `/nhan-vai`: đoạn chat nào nhận vai nào |
-| `SubagentStart` | Có ai tự sinh agent con. Trái luật; `kiem-tra` sẽ báo |
+| `PreToolUse` | Đoạn chat nào sinh tác vụ của vai nào (`sinh_tac_vu`), cho mã phiếu nào |
+| `SubagentStop` | Tác vụ nào xong, mã tác vụ, mã phiếu, đường dẫn nhật ký của tác vụ (`nhat_ky_tac_vu`) |
 
-File này không chứa nội dung tin nhắn. Muốn biết một phiếu do ai làm: xem ô `nguoi_lam` và mục "Nhật ký" của phiếu, rồi tra đoạn chat của vai đó ở bảng trên.
+File này không chứa nội dung tin nhắn. Muốn biết một phiếu do ai làm: xem ô `nguoi_lam` của phiếu, rồi tìm mã phiếu trong `phien-tu-dong.jsonl` để thấy đoạn chat nào sinh tác vụ nào. Muốn đọc lại lời của tác vụ: mở đường dẫn ở ô `nhat_ky_tac_vu`.
 
 Script cần `sh` (trên Windows là Git Bash, có sẵn khi đã cài Git). Thiếu thì hook báo lỗi nhưng không chặn việc; khi đó chủ tự đặt tên đoạn chat, và sổ tay ở bảng trên vẫn dùng được.

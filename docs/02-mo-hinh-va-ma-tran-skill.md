@@ -32,14 +32,14 @@ Luật của sơ đồ:
 - **Phòng do công ty quyết.** Bảng "Phòng ban" trong `brain/doi-ngu/bots.md`, không giới hạn số phòng. Mỗi phòng có đúng một trưởng phòng; mỗi vai thuộc đúng một phòng. `de-xuat-doi-hinh` đề xuất phòng theo mẫu doanh nghiệp; `them-nhan-su` thêm phòng, chuyển vai, tách phòng.
 - **Mỗi nhân sự là một đoạn chat, mỗi phòng là một nhóm (từ 0.10.0, nguyên tắc cố định).**
   - Đoạn chat CEO tên `CEO`, nhóm `Điều hành`. Mỗi vai đang bật là một đoạn chat tên đúng cột "Đoạn chat" của `bots.md`, mở bằng `/nhan-vai <tên>`. Các vai cùng phòng nằm chung nhóm `Phòng <tên phòng>`.
-  - Không ai tự sinh agent con hay đoạn chat con, kể cả CEO. Công cụ gọi agent bị chặn trong `.claude/settings.json`.
+  - Tác vụ gắn với từng nhân sự: khi làm phiếu, đoạn chat sinh tác vụ (agent con) mang đúng tên vai của mình; tác vụ hiện ngay dưới đoạn chat đó, chạy với đúng công cụ và skill trong hồ sơ vai, và không gọi tiếp ai. Không sinh tác vụ của vai khác. CEO không sinh tác vụ.
   - CEO giao phiếu phòng, nhắn ＠[trưởng phòng]. Trưởng phòng giao phiếu con, nhắn ＠[thành viên]. Người làm xong nhắn ＠[người chấm]. Người chấm trưởng phòng là `ceo` hoặc một trưởng phòng khác, cũng là một đoạn chat.
 - **Gọi tên khi điều phối.** Tin nhắn cho chủ, giữa các đoạn chat, và nhật ký phiếu luôn viết ＠[tên đoạn chat]: ＠[CEO], ＠[Leader], ＠[Nghiên cứu].
-- **Sổ phiên.** `brain/doi-ngu/so-phien.md` ghi đoạn chat nào là vai nào, nằm nhóm nào, bộ não, mã phiên. Hook `ghi-phien.sh` đặt tên đoạn chat và ghi vào `brain/nhat-ky/phien-tu-dong.jsonl` lúc đoạn chat mở, lúc nhận vai, và lần tự sinh agent con nếu có. Không lưu nội dung tin nhắn.
+- **Sổ phiên.** `brain/doi-ngu/so-phien.md` ghi đoạn chat nào là vai nào, nằm nhóm nào, bộ não, mã phiên. Hook `ghi-phien.sh` đặt tên đoạn chat và ghi vào `brain/nhat-ky/phien-tu-dong.jsonl` lúc đoạn chat mở, lúc nhận vai, mỗi lần sinh tác vụ (kèm mã phiếu), mỗi lần tác vụ xong (kèm mã tác vụ và đường dẫn nhật ký). Không lưu nội dung tin nhắn.
 - **Tin nhắn giữa các phiên chỉ là lời báo.** Việc thật nằm trong phiếu; tin nhắn không bao giờ là lời duyệt của chủ.
 - **CEO không làm thay.** CEO biết mọi skill để giao cho đúng phòng và đọc bản gộp cho chuẩn.
 
-Trên Claude Code, mỗi đoạn chat là một phiên chính trong cùng thư mục công ty. Phiên mở bằng hồ sơ `ceo`; lệnh `/nhan-vai` chuyển phiên sang vai khác bằng cách đọc hồ sơ vai. Vì vậy dòng `tools:` của hồ sơ không được app khoá cho đoạn chat của vai; giới hạn công cụ là luật. Việc của trưởng phòng nằm trong skill dùng chung `truong-phong`.
+Trên Claude Code, mỗi đoạn chat là một phiên chính trong cùng thư mục công ty. Phiên mở bằng hồ sơ `ceo`; lệnh `/nhan-vai` chuyển phiên sang vai khác bằng cách đọc hồ sơ vai. Vì vậy dòng `tools:` của hồ sơ không được app khoá cho đoạn chat của vai, nhưng được khoá cho tác vụ của vai. Việc của trưởng phòng nằm trong skill dùng chung `truong-phong`.
 
 ## 2. Mười sáu vai
 
