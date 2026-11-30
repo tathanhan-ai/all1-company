@@ -16,7 +16,7 @@ Bộ skill này chưa được chạy thử trên máy thật. Lần chạy củ
 | Bộ skill | Tải từ repo GitHub private: bấm **Code**, **Download ZIP**, giải nén. Thư mục giải nén gọi là "thư mục bộ skill" |
 | Thời gian | Lần đầu khoảng 60 đến 90 phút, chia làm nhiều buổi được |
 
-Dựng và chạy công ty không cần cài Node, Python hay Git. Cần thêm phần mềm chỉ khi dùng: văn phòng ở mục 9 (Node), `/all1-company:autovideo` (Python, ffmpeg, Node), vai `san-xuat`.
+Dựng và chạy công ty không cần cài Node, Python hay Git. Cần thêm phần mềm chỉ khi dùng: văn phòng ở mục 9 (Node), `/all1-company:autovideo` (Python, ffmpeg, Node), vai `san-xuat`. Phần mềm này Claude tự cài sau khi bạn đồng ý một lần, xem mục 2b.
 
 ## 1. Cài app và đăng nhập (5 phút)
 
@@ -71,6 +71,31 @@ Khi bộ skill đã nằm trên GitHub, thay đường dẫn bằng `chủ-kho/t
 **Kết quả mong đợi:** danh sách có 8 lệnh: `/all1-company:cai-dat`, `/all1-company:dang-da-kenh-tu-dong`, `/all1-company:autovideo`, `/all1-company:khoi-tao`, `/all1-company:them-nhan-su`, `/all1-company:kiem-tra`, `/all1-company:nang-cap`, `/all1-company:van-phong`.
 
 Máy chưa có Git, Node hay Python vẫn dựng công ty được. Muốn dùng văn phòng, làm video hay đăng bài: gõ `/all1-company:cai-dat`. Claude kiểm máy, cho bạn xem sẽ cài gì, và chỉ cài khi bạn đồng ý.
+
+
+## 2b. Cài phần mềm cho video và văn phòng (tuỳ chọn, 5 đến 10 phút, không phải làm tay)
+
+Chỉ cần khi bạn dùng văn phòng trực quan, `autovideo`, nén video khi đăng, hoặc vai `san-xuat`.
+
+1. Mở một phiên mới trong tab Code, gõ `/all1-company:cai-dat`.
+2. Claude kiểm máy và cho bạn một bảng: máy thiếu gì, sẽ tải từ đâu, giấy phép, dung lượng. Chọn mức:
+
+   | Mức | Dùng cho |
+   |---|---|
+   | 1 | Văn phòng trực quan |
+   | 2 | Video cơ bản, nén video khi đăng |
+   | 3 | Video đầy đủ |
+   | 4 | Mức 3, cộng Git để cập nhật gói |
+
+3. Nhắn "có". Claude tự tải, kiểm mã an toàn của từng tệp, cài vào thư mục `C:\Users\<tên bạn>\AppData\Local\all1`, rồi tự kiểm lại.
+
+**Kết quả mong đợi:** một bảng "trước / sau" với mọi dòng `OK`. Không có hộp xin quyền quản trị, không cần winget, không phải khởi động lại app.
+
+Bạn chỉ tự làm hai việc, khi cần: `gh auth login` để đăng nhập GitHub (mức 4), và đặt khoá Gemini nếu muốn Claude xem video mẫu. Claude sẽ đưa đúng lệnh.
+
+Đang điều khiển máy từ xa (Remote Desktop): phần mềm cài trên máy chủ đang chạy Claude, không phải máy bạn đang ngồi. Claude sẽ nêu tên máy.
+
+Gỡ: nhắn "gỡ phần mềm ALL1". Cập nhật gói: nhắn "cập nhật plugin ALL1".
 
 ## 3. Dựng công ty cho một thương hiệu (30 đến 40 phút)
 

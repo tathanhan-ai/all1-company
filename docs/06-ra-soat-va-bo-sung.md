@@ -120,3 +120,20 @@ Trước đó mô hình chỉ đặt một lần lúc dựng theo bảng cố đ
 
 Chủ dự án thử trên máy mới chưa có Git, Node, Python: trợ lý chỉ chuyển sang cách không cần dòng lệnh, không đề nghị cài. Đã thêm lệnh `cai-dat`: kiểm máy, trình danh sách kèm nguồn, giấy phép, dung lượng, hỏi, được đồng ý thì cài bằng `winget` hoặc `brew`, rồi kiểm lại. Mã gói winget đã tra trên một máy Windows; chưa cài thử gói nào qua lệnh này. Dung lượng là ước lượng.
 
+## 10. Bổ sung ngày 2026-11-30: cài tự động theo trường hợp (0.7.0)
+
+Lần thử thật đầu tiên của `cai-dat` 0.6.0 trên Windows Server 2022: chủ phải làm tay khoảng 15 thao tác qua 6 lượt nhắn. Nguyên nhân gốc:
+
+| Vướng | Nguyên nhân |
+|---|---|
+| Không có winget, cả 5 phần mềm phải cài tay | Skill chỉ có đường winget; Server, LTSC, máy công ty thường không có winget, cài winget cũng lỗi (WindowsAppRuntime) |
+| Cài nhầm sang máy khác | Không nói rõ phải cài trên máy đang chạy Claude khi điều khiển từ xa |
+| Cài Python 3.15, faster-whisper không cài được (`av` chưa có bản dựng) | Không ghim phiên bản; python.org đưa bản mới nhất lên đầu |
+| Hai bản Python lẫn PATH, phải gỡ và xoá tay | Thư viện cài thẳng vào Python của máy |
+| FFmpeg giải nén và thêm PATH bằng tay | Không có bước cho FFmpeg dạng zip |
+| Khởi động lại app 3 lần | Không nạp lại PATH trong phiên |
+| `webrtcvad` (của resemblyzer) đòi trình biên dịch C | Gói chỉ có mã nguồn |
+
+Đã làm: script `cai-dat.ps1` và `cai-dat.sh`. Tải bản zip chính thức vào `%LOCALAPPDATA%ll1` hoặc `~/.all1`, kiểm SHA256 (GitHub `digest`, `SHASUMS256.txt` của nodejs.org), dùng lại phần mềm máy đã có. Python 3.12 riêng qua uv, thư viện trong môi trường riêng, đường dẫn ghi vào `ALL1_PYTHON`. Không cần winget, quyền quản trị hay khởi động lại app. Năm mức cài, hỏi một lần. Có cập nhật plugin (`-CapNhatPlugin`) và gỡ (`-Go`). Thay `webrtcvad` bằng `webrtcvad-wheels`, cài `resemblyzer --no-deps`.
+
+Đã chạy thử: `cai-dat.ps1 -Muc 4 -TaiMoi` trên Windows Server 2022, tải mới toàn bộ vào thư mục thử, hết khoảng 2 phút 10 giây, `kiem_moi_truong.py` báo đủ. Đã chạy `-Muc kiem`, chạy khi máy đã có đủ (bỏ qua hết), và `-Go`. Chưa thử: `cai-dat.sh` trên macOS và Linux (mới kiểm cú pháp và bước tìm tệp phát hành), `-CapNhatPlugin`, máy Windows ARM, máy không có `tar.exe` (Windows 10 trước bản 1803). Thư mục cài nằm quá sâu (đường dẫn dài hơn khoảng 90 ký tự) thì numba (rembg) có thể vượt giới hạn 260 ký tự của Windows; vị trí mặc định không gặp.

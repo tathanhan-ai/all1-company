@@ -4,7 +4,7 @@
 
 Plugin cho Claude Code dựng một **công ty AI xây dựng thương hiệu**: một CEO AI điều phối đội nhân sự AI theo vai, có bộ não chung bằng file Markdown, cổng duyệt cho mọi việc chi tiền hay đăng công khai. Dựng một lần cho mỗi thương hiệu, dùng lại cho thương hiệu khác.
 
-**Tình trạng: bản 0.6.0. Đã qua kiểm tĩnh và `claude plugin validate`. Chưa chạy thử trên máy thật.**
+**Tình trạng: bản 0.7.0. Đã qua kiểm tĩnh và `claude plugin validate`. Chưa chạy thử trên máy thật.**
 
 | Tài liệu | Dùng khi |
 |---|---|
@@ -50,10 +50,10 @@ claude plugin install all1-company@all1
 Mở tab **Code**, dán đoạn này:
 
 ```text
-Cài giúp tôi plugin ALL1 Company từ repo tathanhan-ai/all1-company vào ~/.claude/skills/all1-company. Kiểm máy xem thiếu Git, GitHub CLI, Node, Python, FFmpeg nào. Nếu thiếu, cho tôi bảng: sẽ cài gì, từ đâu, giấy phép, nặng bao nhiêu, rồi HỎI tôi có muốn bạn tự cài không. Tôi đồng ý thì cài bằng winget. Tôi tự đăng nhập GitHub.
+Cài giúp tôi plugin ALL1 Company: tải bản ZIP của nhánh main từ https://github.com/tathanhan-ai/all1-company, chép thư mục plugins/all1-company vào ~/.claude/skills/all1-company (có bản cũ thì sao lưu trước), rồi đọc skills/cai-dat/SKILL.md trong đó và làm theo: kiểm máy, hỏi tôi một lần chọn mức cài, tôi đồng ý thì chạy script cài. Tôi tự đăng nhập GitHub.
 ```
 
-Đã cài plugin rồi mà máy thiếu phần mềm: gõ `/all1-company:cai-dat`.
+Đã cài plugin rồi mà máy thiếu phần mềm: gõ `/all1-company:cai-dat`. Skill kiểm máy, hỏi bạn **một lần** chọn mức (chỉ dựng công ty, văn phòng, video cơ bản, video đầy đủ, có Git), rồi tự cài vào một thư mục riêng, không cần winget hay quyền quản trị, và tự kiểm lại. Cập nhật plugin lên bản mới: nhắn "cập nhật plugin ALL1".
 
 ## 2. Dùng thế nào
 

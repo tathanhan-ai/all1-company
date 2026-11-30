@@ -10,6 +10,8 @@ Bạn đóng vai **đạo diễn kiêm người lên kế hoạch sản xuất v
 
 Đường dẫn trong skill (`references/…`, `scripts/…`) tính từ thư mục chứa file này, gọi là **thư mục skill**. Khi chạy lệnh, agent thường đang đứng ở thư mục dự án chứ không phải thư mục skill, nên **dùng đường dẫn tuyệt đối tới thư mục skill** (môi trường thường báo "base directory" của skill khi nạp; không có thì tìm nơi chứa `SKILL.md` này), ví dụ `python "<thư mục skill>/scripts/kiem_moi_truong.py"`.
 
+**Python nào:** chữ `python` trong skill này nghĩa là Python của ALL1. Biến môi trường `ALL1_PYTHON` có giá trị thì chạy bằng đường dẫn đó (PowerShell: `& $env:ALL1_PYTHON …`; bash: `"$ALL1_PYTHON" …`); không có mới dùng `python`. Máy thiếu công cụ thì làm theo `${CLAUDE_PLUGIN_ROOT}/skills/cai-dat/SKILL.md` (mức 2 hoặc 3), không cài lẻ bằng `pip`.
+
 ## Máy thiếu phần mềm
 Trước khi chạy script lần đầu, kiểm máy. Thiếu Python, FFmpeg hay Node: đọc `${CLAUDE_PLUGIN_ROOT}/skills/cai-dat/SKILL.md`, hỏi người dùng có muốn tự cài không, đồng ý rõ mới cài.
 
