@@ -26,12 +26,12 @@ Giao việc nối đuôi thì mỗi vai làm đúng phần mình mà cả bài v
 ## Các bước
 
 1. Chép mẫu thành `brain/du-an/chien-dich/<mã mục tiêu>-ban-chung.md`, điền mục tiêu và ràng buộc.
-2. Bàn vòng 1, giao song song cho mọi vai sẽ tham gia, không tạo phiếu, đúng lời này: "Đây là vòng bàn, không phải phiếu việc. Đọc [đường dẫn bản chung] và mục tiêu [mã]. Trả lời tối đa 6 dòng, không ghi file: (a) bạn đề xuất làm gì, (b) bạn cần nhận gì từ vai nào, (c) điều gì dễ làm mục tiêu trượt nhất."
+2. Bàn vòng 1, giao song song cho trưởng phòng của mọi phòng sẽ tham gia (việc chỉ trong một phòng thì chỉ trưởng phòng đó), không tạo phiếu. Trưởng phòng nói thay cho phòng mình. Dùng đúng lời này: "Đây là vòng bàn, không phải phiếu việc. Đọc [đường dẫn bản chung] và mục tiêu [mã]. Trả lời tối đa 6 dòng, không ghi file: (a) bạn đề xuất làm gì, (b) bạn cần nhận gì từ vai nào, (c) điều gì dễ làm mục tiêu trượt nhất."
 3. Ghi đề xuất vào mục 2 và 3. Có hai ý trái nhau hoặc một vai cần thứ không ai làm ra: bàn vòng 2, chỉ gọi các vai liên quan, chép nguyên ý của bên kia, hỏi "Bạn chỉnh được gì, giữ gì, vì sao?". Tối đa 2 vòng bàn.
-4. Chốt mục 1. Chỗ thuộc quyền chủ (tiền, giá, kênh mới, lời hứa) thì hỏi chủ một câu kèm đề xuất; còn lại bạn chốt và ghi lý do. Rồi mới dựng chuỗi phiếu bằng `lap-ke-hoach-muc-tieu`: mỗi phiếu ghi bản chung ở dòng đầu "Đầu vào"; việc không chờ nhau giao cùng lúc.
+4. Chốt mục 1. Chỗ thuộc quyền chủ (tiền, giá, kênh mới, lời hứa) thì hỏi chủ một câu kèm đề xuất; còn lại bạn chốt và ghi lý do. Rồi mới dựng chuỗi phiếu phòng bằng `lap-ke-hoach-muc-tieu`: mỗi phiếu ghi bản chung ở dòng đầu "Đầu vào"; việc không chờ nhau giao cùng lúc. Việc nhỏ chỉ trong một phòng: một phiếu phòng là đủ, trưởng phòng tự chia.
 5. Mỗi khi một phiếu đạt chấm chéo: đọc mục "Gửi vai kế tiếp" của phiếu, chép điều vai sau cần vào "Đầu vào" của phiếu sau.
 6. Vai sau không dùng được đầu vào, hoặc ghi câu hỏi cho vai khác: ghi vào mục 4, giao vai được hỏi trả lời trong phiếu của họ, rồi giao lại vai hỏi. Tối đa 2 lượt cho một vấn đề; vẫn chưa xong thì đặt `KẸT`, chuyển chủ kèm hai ý. Câu trả lời làm đổi mục 1: ghi mục 5 và báo lại mọi vai đang làm.
-7. Đóng mục tiêu: gọi song song các vai đã tham gia, hỏi "Giữ gì, làm khác gì, cần vai nào giúp gì? Tối đa 3 dòng." Ghi mục 6; điều lặp lại đưa vào sổ bài học bằng `vong-doi-skill`.
+7. Đóng mục tiêu: gọi song song trưởng phòng của các phòng đã tham gia, hỏi "Giữ gì, làm khác gì, cần vai nào giúp gì? Tối đa 3 dòng." Ghi mục 6; điều lặp lại đưa vào sổ bài học bằng `vong-doi-skill`.
 
 ## Mẫu đầu ra
 

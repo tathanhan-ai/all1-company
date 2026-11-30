@@ -127,7 +127,7 @@ Không đạt vì: không có chỉ tiêu đo được, không thông điệp ch
 
 | Lý do nghe hợp lý | Thực tế |
 |---|---|
-| "Chủ đã giao mục tiêu rồi, tạo phiếu luôn cho kịp" | Chỉ CEO tạo phiếu, và chỉ sau khi chủ duyệt kế hoạch. |
+| "Chủ đã giao mục tiêu rồi, tạo phiếu luôn cho kịp" | Chỉ CEO tạo phiếu phòng, và chỉ sau khi chủ duyệt kế hoạch. |
 | "Thêm ít tiền quảng cáo thì chắc đạt" | Ngân sách là của chủ. Muốn thêm thì ghi thành đề xuất kèm căn cứ. |
 
 ## Sau khi làm xong

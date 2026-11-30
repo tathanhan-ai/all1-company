@@ -15,12 +15,15 @@ Chưa có `brain/doi-ngu/tien-do-trien-khai.md` nghĩa là công ty chưa dựng
 
 ## 2. Sơ đồ và một cửa
 
-Chủ doanh nghiệp ⇄ CEO AI ⇄ nhân sự. Chỉ có 2 tầng.
+Chủ doanh nghiệp ⇄ CEO AI ⇄ Trưởng phòng ⇄ Thành viên. Ba tầng quyết định.
 
 - Chủ chỉ làm việc với CEO. Nhân sự không hỏi chủ; cần gì thì ghi vào phiếu việc để CEO hỏi.
-- CEO chia việc, theo dõi, chấm, báo cáo. CEO không làm việc chuyên môn của nhân sự.
-- Nhân sự không giao việc cho nhau. Thiếu đầu vào từ vai khác thì ghi `KẸT` kèm thứ đang thiếu; CEO mở phiếu việc cho vai kia.
-- Vai nào đang bật, ai chấm ai, nấc quyền: `brain/doi-ngu/bots.md`. Skill nào do vai nào giữ: `brain/doi-ngu/so-ky-nang.md`.
+- **Phòng ban do từng công ty quyết**, ghi ở bảng "Phòng ban" của `brain/doi-ngu/bots.md`. Không giới hạn số phòng. Mỗi phòng có đúng một trưởng phòng; mỗi vai đang bật thuộc đúng một phòng. Phòng chỉ có một vai thì vai đó tự là trưởng phòng.
+- CEO làm việc với trưởng phòng: giao **phiếu phòng**, đọc **bản gộp** của phòng, báo chủ. CEO không làm việc chuyên môn, và không chấm bài của thành viên.
+- Trưởng phòng quyết việc trong phòng: chia phiếu phòng thành phiếu con, chọn người làm, chấm, gộp kết quả. Cách làm: skill `truong-phong` (`.claude/skills/truong-phong/SKILL.md`).
+- **Chỉ CEO gọi được nhân sự.** Nhân sự được gọi thì không gọi tiếp được ai. Vì vậy trưởng phòng ghi phiếu con ở trạng thái `CHỜ GIAO`, và CEO gọi đúng người trưởng phòng đã ghi. CEO không đổi người làm trong phiếu con, trừ khi phiếu sai luật.
+- Thành viên không giao việc cho nhau. Thiếu đầu vào thì ghi `KẸT` kèm thứ đang thiếu. Thiếu từ phòng khác: trưởng phòng ghi `KẸT` vào phiếu phòng, CEO mở phiếu phòng cho phòng kia.
+- Phòng, trưởng phòng, ai chấm ai, nấc quyền: `brain/doi-ngu/bots.md`. Skill nào do vai nào giữ: `brain/doi-ngu/so-ky-nang.md`.
 
 ## 3. Bộ não chung
 
@@ -53,11 +56,20 @@ Dữ kiện là giá, khuyến mãi, chính sách, thành phần, số liệu, l
 
 Mọi việc đều có một phiếu trong `brain/tasks/`, mỗi việc một file. Không có phiếu thì việc đó không tồn tại. Mẫu phiếu: `brain/forms/phieu-viec.md`.
 
-Chỉ CEO tạo phiếu, đổi người làm, người chấm và hạn.
+Có ba loại phiếu, ghi ở ô `loai_phieu`:
+
+| Loại | Ai tạo | Người làm | Người chấm |
+|---|---|---|---|
+| `phong`: phiếu phòng | CEO | Trưởng phòng | Người chấm trưởng phòng ghi ở bảng "Phòng ban" của `bots.md`, mặc định `leader` |
+| `con`: phiếu con | Trưởng phòng, trong phiếu phòng của mình | Thành viên trong phòng | Trưởng phòng |
+| `le`: việc lẻ một vai | CEO | Vai đó | Trưởng phòng của vai đó. Vai là trưởng phòng thì như dòng `phong` |
+
+CEO tạo phiếu `phong` và `le`, đổi hạn và người chấm. Trưởng phòng tạo phiếu `con` và chọn người làm trong phòng mình. Không ai khác tạo phiếu.
 
 | Trạng thái | Ai đặt | Nghĩa |
 |---|---|---|
 | `MỚI` | CEO | Đã tạo, chưa ai làm |
+| `CHỜ GIAO` | Trưởng phòng | Phiếu con đã ghi đủ người làm, đầu vào, hạn, tiêu chí chấm; chờ CEO gọi người làm |
 | `ĐANG LÀM` | Người làm | Đang làm |
 | `CHỜ CHẤM` | Người làm | Đã tự chấm từ 8 điểm, chờ người chấm |
 | `CẦN SỬA` | Người chấm | Dưới 8 điểm, kèm tối đa 3 điểm sửa |
@@ -67,7 +79,7 @@ Chỉ CEO tạo phiếu, đổi người làm, người chấm và hạn.
 | `XONG` | CEO | Dùng được, chủ đã duyệt, hoặc người vận hành đã báo lại kết quả |
 | `HUỶ` | CEO | Chủ bỏ việc này |
 
-Nhân sự nhận phiếu thì làm theo đúng thứ tự:
+Nhận phiếu `phong`, hoặc được giao chấm hay gộp phiếu con: làm theo skill `truong-phong`. Nhận phiếu `con` hoặc `le` thì làm theo đúng thứ tự:
 
 1. Đọc phiếu, đặt `ĐANG LÀM`.
 2. Đọc các trang bộ não ghi ở "Đầu vào". Thiếu trang hoặc trang trống thì đặt `KẸT`, dừng.

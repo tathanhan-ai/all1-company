@@ -19,6 +19,19 @@ Ví dụ: spa, nha khoa, phòng tập, sửa chữa, giặt là, studio, cho thu
 
 Thường chưa cần: `tiktok-ads`, `san-pham-dao-tao`, `tech`.
 
+### Phòng gợi ý
+
+Điểm xuất phát cho bước "Chia phòng" của skill `de-xuat-doi-hinh`. Chỉ ghi phòng có ít nhất một vai sẽ bật; số phòng tuỳ doanh nghiệp, thêm hay gộp theo hồ sơ.
+
+| Phòng | Trưởng phòng | Thành viên | Người chấm trưởng phòng |
+|---|---|---|---|
+| Chiến lược và Nội dung | `leader` | `nghien-cuu`, `content`, `social`, `seeding` | `ceo` |
+| Hình ảnh và Video | `media` |  | `leader` |
+| Khách và Địa phương | `web-seo` | `sale-cskh` | `leader` |
+| Quảng cáo và Số liệu, sau 30 ngày | `so-lieu` | `google-ads` hoặc `facebook-ads` | `ceo` |
+
+Vai quảng cáo bật trước `so-lieu` thì tạm ở phòng Chiến lược và Nội dung.
+
 ## 3. Skill nên huấn luyện trước
 
 `quet-noi-dau`, `bai-dang-mang-xa-hoi`, `anh-bai-dang-banner`, `phan-loai-binh-luan`. Bật `web-seo` thì thêm `ho-so-google-doanh-nghiep`, `xin-va-tra-loi-danh-gia`.

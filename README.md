@@ -4,7 +4,7 @@
 
 Plugin cho Claude Code dựng một **công ty AI xây dựng thương hiệu**: một CEO AI điều phối đội nhân sự AI theo vai, có bộ não chung bằng file Markdown, cổng duyệt cho mọi việc chi tiền hay đăng công khai. Dựng một lần cho mỗi thương hiệu, dùng lại cho thương hiệu khác.
 
-**Tình trạng: bản 0.7.0.** Phần cài đặt đã chạy thật trên Windows Server 2022: cài plugin, tự cài phần mềm, cập nhật plugin từ 0.6.0 lên 0.7.0. Các skill dựng và vận hành công ty chưa được chạy thử với agent thật. `claude plugin validate` chưa chạy lại cho bản 0.7.0.
+**Tình trạng: bản 0.8.0.** Sơ đồ ba tầng theo phòng ban và bộ não theo độ khó việc. Phần cài đặt đã chạy thật trên Windows Server 2022. Các skill dựng và vận hành công ty, kể cả sơ đồ ba tầng, chưa được chạy thử với agent thật. `claude plugin validate` chưa chạy lại từ bản 0.7.0.
 
 | Tài liệu | Dùng khi |
 |---|---|
@@ -121,12 +121,12 @@ Bạn chỉ tự làm hai việc khi cần: đăng nhập GitHub (`gh auth login
 
 ## 3. Skill theo nhóm
 
-Tổng 90 skill. Danh sách đầy đủ kèm "dùng khi nào": **[docs/00-danh-sach-skill.md](docs/00-danh-sach-skill.md)**.
+Tổng 91 skill. Danh sách đầy đủ kèm "dùng khi nào": **[docs/00-danh-sach-skill.md](docs/00-danh-sach-skill.md)**.
 
 | Nhóm | Vai | Số skill | Bật sẵn |
 |---|---|---|---|
 | Lệnh bạn tự gõ | | 8 | Có |
-| Điều hành | CEO AI | 13 | Có |
+| Điều hành | CEO AI, trưởng phòng (dùng chung) | 14 | Có |
 | Chiến lược và nghiên cứu | Leader, Nghiên cứu | 10 | Có |
 | Nội dung và hình ảnh | Content, Media | 8 | Có |
 | Chăm sóc mạng xã hội | Social (kèm skill bàn giao dùng chung) | 6 | Có |
@@ -151,17 +151,17 @@ Tổng 90 skill. Danh sách đầy đủ kèm "dùng khi nào": **[docs/00-danh-
 
 ```
 Chủ doanh nghiệp: đặt mục tiêu, duyệt, chốt tiền
-└─ CEO AI: cửa duy nhất, chỉ chia việc
-   ├─ Chiến lược:   Leader · Nghiên cứu
-   ├─ Sáng tạo:     Content · Media
-   ├─ Kênh:         Chăm sóc mạng xã hội · [Seeding]
-   ├─ Quảng cáo:    [Facebook] · [TikTok] · [Google]
-   ├─ Kinh doanh:   [Sale & CSKH] · [Sản phẩm & Đào tạo]
-   ├─ Vận hành:     [Số liệu] · [Tech]
-   └─ Mở rộng:      [Web & Tìm kiếm] · [Sản xuất video]
-[ ] là vai bật theo từng thương hiệu
+└─ CEO AI: cửa duy nhất, làm việc với các trưởng phòng
+   ├─ Phòng: Trưởng phòng ── thành viên · thành viên
+   ├─ Phòng: Trưởng phòng ── thành viên
+   └─ ...    số phòng tuỳ mô hình doanh nghiệp
 ```
 
+Ví dụ khi bật đủ vai: Chiến lược và Nội dung (Leader: Nghiên cứu, Content, Social, [Seeding]) · Hình ảnh và Video (Media: [Sản xuất video]) · Kinh doanh ([Sản phẩm]: [Sale]) · Quảng cáo và Số liệu ([Số liệu]: [3 vai quảng cáo]) · Kỹ thuật ([Tech]: [Web]). `[ ]` là vai bật theo từng thương hiệu.
+
+- **Ba tầng.** CEO giao phiếu phòng cho trưởng phòng. Trưởng phòng chia việc, chọn người, chấm, gộp; CEO chỉ đọc bản gộp. Vì Claude Code chỉ cho phiên chính gọi nhân sự, trưởng phòng ghi phiếu con `CHỜ GIAO` và CEO gọi đúng người đã ghi.
+- **Phòng ban do bạn quyết**, không giới hạn số phòng. `de-xuat-doi-hinh` đề xuất theo mẫu doanh nghiệp; `/all1-company:them-nhan-su` thêm phòng, chuyển vai, tách phòng.
+- **Bộ não theo độ khó việc.** Vai chấm kỹ, lập kế hoạch, suy luận nhiều bước dùng Opus (Leader, Tech, Sản phẩm, Số liệu, Nghiên cứu). Vai làm theo khuôn dùng Sonnet. Việc lặp, nhanh dùng Haiku (Social, 3 vai quảng cáo).
 - Các vai tự phối hợp, bạn không phải nhắc. Qua CEO: bản chung cho mỗi mục tiêu, bàn tối đa 2 vòng trước khi làm, ghi lời bàn giao, hỏi ngược khi không dùng được, rút kinh nghiệm khi đóng.
 - CEO tự chọn mô hình (Opus, Sonnet, Haiku) cho từng việc, ghi điểm theo mô hình, đề xuất nâng hạ khi đủ số liệu; đổi lâu dài thì chờ bạn duyệt.
 - Kiểm 3 lớp: tự chấm, chấm chéo từ 8 điểm, chủ duyệt.
@@ -184,7 +184,7 @@ Chủ doanh nghiệp: đặt mục tiêu, duyệt, chốt tiền
 .claude-plugin/marketplace.json     marketplace tên all1
 plugins/all1-company/
   skills/                           8 lệnh plugin
-  templates/                        khuôn công ty: luật chung, 16 hồ sơ vai, skill, bộ não
+  templates/                        khuôn công ty: luật chung, 16 hồ sơ vai, skill, bộ não, sơ đồ phòng ban
 docs/                               00 danh sách skill, 01 nghiên cứu, 02 mô hình,
                                     03 chuẩn nối ALL1, 04 văn phòng, 05 triển khai 14 ngày,
                                     06 rà soát, 07 sàng lọc skill ngoài

@@ -4,33 +4,55 @@ Chủ trang: CEO · Cập nhật: chưa có dữ liệu · Gói Claude của ch�
 
 File này là sổ nhân sự. CEO chỉ giao việc cho vai có trạng thái `BẬT`. Vai module có ba trạng thái: `TẮT`, `DỰ KIẾN` (chủ đã duyệt sẽ bật, chưa chép hồ sơ), `BẬT`.
 
+## Phòng ban
+
+Sơ đồ ba tầng ở mục 2 của `CLAUDE.md`. Bảng này do từng công ty quyết, số dòng không giới hạn. Đề xuất phòng: skill `de-xuat-doi-hinh`. Thêm phòng, chuyển vai, tách phòng: skill `/all1-company:them-nhan-su`. Đổi bảng này là việc thuộc cổng duyệt.
+
+Luật của bảng:
+
+- Mỗi phòng có đúng một trưởng phòng. Mỗi vai đang `BẬT`, trừ `ceo`, thuộc đúng một phòng.
+- Phòng chỉ có một vai: vai đó là trưởng phòng.
+- Người chấm của thành viên là trưởng phòng. Người chấm của trưởng phòng, kể cả bản gộp phòng, ghi ở cột "Người chấm trưởng phòng": mặc định `leader`; phòng của chính `leader`, phòng làm việc kỹ thuật hay tiền thì `ceo`.
+- Trưởng phòng nên dùng bộ não `opus` khi gói cho phép, vì phải chấm và gộp.
+
+Bảng dưới là điểm xuất phát lúc dựng. Skill `de-xuat-doi-hinh` sửa lại theo mô hình doanh nghiệp.
+
+| Phòng | Trưởng phòng | Thành viên đang bật | Người chấm trưởng phòng | Mảng việc |
+|---|---|---|---|---|
+| Chiến lược và Nội dung | `leader` | `nghien-cuu`, `content`, `social` | `ceo` | Nền thương hiệu, nghiên cứu, viết, kênh |
+| Hình ảnh và Video | `media` | | `leader` | Bộ nhận diện, ảnh, video |
+
+Gợi ý khi bật thêm phòng: Kinh doanh (`san-pham-dao-tao`, chấm bởi `leader`), Quảng cáo và Số liệu (`so-lieu`, chấm bởi `ceo`), Kỹ thuật (`tech`, chấm bởi `ceo`).
+
 ## Vai lõi
 
-| Vai | Tên agent | Trạng thái | Bộ não | Người chấm |
-|---|---|---|---|---|
-| CEO AI | `ceo` | BẬT | theo phiên | Chủ doanh nghiệp |
-| Leader | `leader` | BẬT | opus | `ceo`, rồi chủ |
-| Nghiên cứu thị trường & đối thủ | `nghien-cuu` | BẬT | sonnet | `leader` |
-| Content | `content` | BẬT | sonnet | `leader` |
-| Media | `media` | BẬT | sonnet | `social` |
-| Chăm sóc mạng xã hội | `social` | BẬT | haiku | `leader` |
+| Vai | Tên agent | Trạng thái | Phòng | Bộ não | Người chấm |
+|---|---|---|---|---|---|
+| CEO AI | `ceo` | BẬT | Điều hành | theo phiên | Chủ doanh nghiệp |
+| Leader | `leader` | BẬT | Chiến lược và Nội dung (trưởng phòng) | opus | `ceo`, rồi chủ |
+| Nghiên cứu thị trường & đối thủ | `nghien-cuu` | BẬT | Chiến lược và Nội dung | opus | `leader` |
+| Content | `content` | BẬT | Chiến lược và Nội dung | sonnet | `leader` |
+| Media | `media` | BẬT | Hình ảnh và Video (trưởng phòng) | sonnet | `leader` (theo bảng Phòng ban) |
+| Chăm sóc mạng xã hội | `social` | BẬT | Chiến lược và Nội dung | haiku | `leader` |
 
 ## Vai module
 
-Bật bằng `/all1-company:them-nhan-su`, mỗi lần một vai, sau khi dây chuyền lõi đã chạy ổn.
+Bật bằng `/all1-company:them-nhan-su`, mỗi lần một vai. Cột "Phòng gợi ý" chỉ là gợi ý; phòng thật ghi ở bảng "Phòng ban" khi bật.
 
-| Vai | Tên agent | Trạng thái | Bộ não gợi ý | Người chấm | Nên bật khi |
+| Vai | Tên agent | Trạng thái | Phòng gợi ý | Bộ não gợi ý | Nên bật khi |
 |---|---|---|---|---|---|
-| Seeding & Cộng đồng | `seeding` | TẮT | sonnet | `leader` | Có cộng đồng, KOC, cộng tác viên hoặc khách sẵn lòng giới thiệu |
-| Facebook Ads | `facebook-ads` | TẮT | haiku | `so-lieu`, `leader` | Có ngân sách quảng cáo Facebook và người giữ tài khoản quảng cáo |
-| TikTok Ads | `tiktok-ads` | TẮT | haiku | `so-lieu`, `leader` | Có ngân sách quảng cáo TikTok và người giữ tài khoản quảng cáo |
-| Google Ads | `google-ads` | TẮT | haiku | `so-lieu`, `leader` | Khách có thói quen tìm kiếm sản phẩm trên Google |
-| Sale & CSKH | `sale-cskh` | TẮT | haiku | `san-pham-dao-tao`, hoặc `leader` | Có tin nhắn khách hằng ngày |
-| Sản phẩm & Đào tạo | `san-pham-dao-tao` | TẮT | sonnet | `sale-cskh`, hoặc `leader` | Cần đóng gói sản phẩm, bảng giá, tài liệu cho người bán |
-| Số liệu & Ngân sách | `so-lieu` | TẮT | haiku | `ceo` | Có chi tiêu quảng cáo hoặc cần đối soát doanh thu |
-| Tech | `tech` | TẮT | opus | `ceo` | Cần nối công cụ, kết nối ALL1 hoặc tự động hoá |
-| Web & Tìm kiếm địa phương | `web-seo` | TẮT | sonnet | `leader`; phần kỹ thuật `tech` nếu đang bật | Có website, cần trang đích, hoặc khách tìm trên Google và bản đồ |
-| Sản xuất video | `san-xuat` | TẮT | sonnet | `media`, rồi chủ xem video | Cần tự dựng video trên máy và chủ đã cài phần mềm dựng. Vai duy nhất có công cụ chạy lệnh |
+| Seeding & Cộng đồng | `seeding` | TẮT | Chiến lược và Nội dung | sonnet | Có cộng đồng, KOC, cộng tác viên hoặc khách sẵn lòng giới thiệu |
+| Facebook Ads | `facebook-ads` | TẮT | Quảng cáo và Số liệu | haiku | Có ngân sách quảng cáo Facebook và người giữ tài khoản quảng cáo |
+| TikTok Ads | `tiktok-ads` | TẮT | Quảng cáo và Số liệu | haiku | Có ngân sách quảng cáo TikTok và người giữ tài khoản quảng cáo |
+| Google Ads | `google-ads` | TẮT | Quảng cáo và Số liệu | haiku | Khách có thói quen tìm kiếm sản phẩm trên Google |
+| Sale & CSKH | `sale-cskh` | TẮT | Kinh doanh | sonnet | Có tin nhắn khách hằng ngày |
+| Sản phẩm & Đào tạo | `san-pham-dao-tao` | TẮT | Kinh doanh (trưởng phòng) | opus | Cần đóng gói sản phẩm, bảng giá, tài liệu cho người bán |
+| Số liệu & Ngân sách | `so-lieu` | TẮT | Quảng cáo và Số liệu (trưởng phòng) | opus | Có chi tiêu quảng cáo hoặc cần đối soát doanh thu |
+| Tech | `tech` | TẮT | Kỹ thuật (trưởng phòng) | opus | Cần nối công cụ, kết nối ALL1 hoặc tự động hoá |
+| Web & Tìm kiếm địa phương | `web-seo` | TẮT | Kỹ thuật | sonnet | Có website, cần trang đích, hoặc khách tìm trên Google và bản đồ |
+| Sản xuất video | `san-xuat` | TẮT | Hình ảnh và Video | sonnet | Cần tự dựng video trên máy và chủ đã cài phần mềm dựng. Vai duy nhất có công cụ chạy lệnh |
+
+Phòng gợi ý chưa có trưởng phòng đang bật, ví dụ bật vai quảng cáo khi chưa có `so-lieu`: vai đó vào phòng gần nhất đang có, thường là phòng của `leader`, cho tới khi trưởng phòng gợi ý được bật.
 
 Mẫu đội theo loại hình doanh nghiệp: `brain/doi-ngu/mau-doanh-nghiep/`. Skill và công cụ ngoài đã thẩm định: `brain/doi-ngu/kho-skill-ngoai.md`.
 

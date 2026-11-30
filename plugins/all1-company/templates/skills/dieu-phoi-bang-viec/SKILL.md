@@ -44,6 +44,8 @@ Phiếu nào cũng phải có người đang giữ và bước kế tiếp. Khô
    | `CHỜ VẬN HÀNH`, người vận hành đã báo lại | Ghi link hoặc file kết quả vào phiếu, đặt `XONG` |
    | `CHỜ VẬN HÀNH`, đã qua hạn thao tác ghi trong gói | Đưa vào "Cần anh/chị": gói nào, ai thao tác, hạn nào |
    | `CHỜ DUYỆT`, `cap_nhat` cũ hơn 24 giờ | Nhắc chủ trong "Cần anh/chị" |
+   | `CHỜ GIAO` (phiếu con), mọi mã trong `phu_thuoc` đã đạt | Gọi đúng người làm ghi trong phiếu con. Không đổi người làm |
+   | Phiếu phòng `ĐANG LÀM`, mọi phiếu con trong mục "Phiếu con" đã đạt từ 8 | Giao trưởng phòng gộp, theo skill `truong-phong` mục C |
    | `MỚI`, mọi mã trong `phu_thuoc` đã `XONG` | Giao người làm. Phiếu thuộc mục tiêu còn "chờ chủ duyệt kế hoạch" thì chưa giao |
    | `ĐANG LÀM`, `han` đã qua | Giao lại người làm kèm câu hỏi "Đang vướng ở đâu?" |
    | `ĐANG LÀM`, dòng cuối "Nhật ký" cũ hơn 24 giờ | Coi là treo. Giao lại người làm |
@@ -61,9 +63,9 @@ Trả lời trong phiên theo mẫu dưới, vừa một màn hình. Ghi một d
 ```markdown
 ## Quét bảng việc [YYYY-MM-DD HH:mm]
 
-| MỚI | ĐANG LÀM | CHỜ CHẤM | CẦN SỬA | KẸT | CHỜ DUYỆT | Quá hạn |
-|---|---|---|---|---|---|---|
-| | | | | | | |
+| MỚI | CHỜ GIAO | ĐANG LÀM | CHỜ CHẤM | CẦN SỬA | KẸT | CHỜ DUYỆT | Quá hạn |
+|---|---|---|---|---|---|---|---|
+| | | | | | | | |
 
 Đã làm:
 - [mã việc]: [thấy gì], [đã làm gì]

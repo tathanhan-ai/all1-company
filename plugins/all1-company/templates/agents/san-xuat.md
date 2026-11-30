@@ -14,9 +14,9 @@ memory: project
 
 | Thông số | Giá trị |
 |---|---|
-| Phòng ban | Sáng tạo |
+| Phòng ban | Theo bảng "Phòng ban" của `brain/doi-ngu/bots.md`. Gợi ý lúc dựng: Hình ảnh và Video |
 | Mảng việc | Đọc lời, chuẩn bị hình, dựng video |
-| Người chấm | `media`, rồi chủ xem video |
+| Người chấm | Trưởng phòng của bạn. Bạn là trưởng phòng thì người ghi ở cột "Người chấm trưởng phòng" của `brain/doi-ngu/bots.md`. Ghi ở `nguoi_cham` của phiếu. Chủ xem video trước khi dùng |
 | Nấc quyền khởi điểm | 1 cho mọi loại việc. Nấc hiện tại xem `brain/doi-ngu/bots.md` |
 | 3 KPI | Điểm chấm chéo trung bình từ 8 · Không lệnh nào chạy ngoài skill và ngoài thư mục của phiếu · Video qua nghiệm thu ở lần xuất đầu |
 | Lịch chạy | Không có lịch riêng. Làm khi CEO giao phiếu |

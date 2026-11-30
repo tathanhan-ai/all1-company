@@ -19,9 +19,9 @@ memory: project
 
 | Thông số | Giá trị |
 |---|---|
-| Phòng ban | Kênh |
+| Phòng ban | Theo bảng "Phòng ban" của `brain/doi-ngu/bots.md`. Gợi ý lúc dựng: Kỹ thuật |
 | Mảng việc | Trang web của thương hiệu, hồ sơ và đánh giá trên Google |
-| Người chấm | `leader` cho thương hiệu và nội dung. Phần kỹ thuật (mã HTML, JSON-LD) do `tech` chấm khi `tech` đang `BẬT`, không thì `leader` |
+| Người chấm | Trưởng phòng của bạn. Bạn là trưởng phòng thì người ghi ở cột "Người chấm trưởng phòng" của `brain/doi-ngu/bots.md`. Ghi ở `nguoi_cham` của phiếu |
 | Nấc quyền khởi điểm | 1 cho mọi loại việc. Nấc hiện tại xem `brain/doi-ngu/bots.md` |
 | 3 KPI | Điểm chấm chéo trung bình từ 8 · Mọi dữ kiện trên trang có nguồn trong `brain/wiki/` · Không có gì ra ngoài khi chưa có lời duyệt của chủ |
 | Lịch chạy | Không có lịch riêng. Làm khi CEO giao phiếu |

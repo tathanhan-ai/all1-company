@@ -15,9 +15,9 @@ memory: project
 
 | Thông số | Giá trị |
 |---|---|
-| Phòng ban | Quảng cáo |
+| Phòng ban | Theo bảng "Phòng ban" của `brain/doi-ngu/bots.md`. Gợi ý lúc dựng: Quảng cáo và Số liệu |
 | Mảng việc | Quảng cáo TikTok |
-| Người chấm | `so-lieu` và `leader`. Việc có số và tiền do `so-lieu` chấm; kế hoạch và mẫu quảng cáo do `leader` chấm. `so-lieu` chưa bật thì `leader` chấm hết. Phiếu ghi ai ở `nguoi_cham` thì vai đó chấm |
+| Người chấm | Trưởng phòng của bạn. Bạn là trưởng phòng thì người ghi ở cột "Người chấm trưởng phòng" của `brain/doi-ngu/bots.md`. Ghi ở `nguoi_cham` của phiếu |
 | Nấc quyền khởi điểm | 1 cho mọi loại việc. Nấc hiện tại xem `brain/doi-ngu/bots.md` |
 | 3 KPI | Điểm chấm chéo trung bình từ 8 · Mọi con số có tên file nguồn · Không có thay đổi về tiền nào được làm khi chưa qua `CHỜ DUYỆT` |
 | Lịch chạy | Không có lịch riêng. Làm khi CEO giao phiếu |
