@@ -4,12 +4,12 @@
 
 Plugin cho Claude Code dựng một **công ty AI xây dựng thương hiệu**: một CEO AI điều phối đội nhân sự AI theo vai, có bộ não chung bằng file Markdown, cổng duyệt cho mọi việc chi tiền hay đăng công khai. Dựng một lần cho mỗi thương hiệu, dùng lại cho thương hiệu khác.
 
-**Tình trạng: bản 0.12.0.** Sổ phiên lưu địa chỉ nhắn của từng đoạn chat để gọi đúng khi có nhiều thương hiệu. Thư mục thương hiệu chứa ＠[CEO] và đoạn chat của từng phòng; đoạn chat phòng chính là trưởng phòng; thành viên là đoạn chat con dưới phòng; tác vụ nằm dưới từng thành viên. Đội được duyệt hay thay đổi thì đoạn chat tự mở (skill `mo-doan-chat`). Giao việc bằng phiếu, báo việc bằng tin nhắn ＠[tên]. Phần cài đặt đã chạy thật trên Windows Server 2022. Các skill dựng và vận hành công ty chưa được chạy thử với agent thật. Hook đã chạy với dữ liệu mẫu, chưa chạy trong một phiên thật. `claude plugin validate` chưa chạy lại từ bản 0.7.0.
+**Tình trạng: bản 0.12.0.** Thư mục thương hiệu chứa ＠[CEO] và đoạn chat của từng phòng; đoạn chat phòng chính là trưởng phòng; thành viên là đoạn chat con dưới phòng; tác vụ nằm dưới từng thành viên. Đội được duyệt thì đoạn chat tự mở; sổ phiên lưu địa chỉ nhắn của từng đoạn chat để gọi đúng khi có nhiều thương hiệu. Đã chạy thật trên Windows Server 2022: cài đặt, cập nhật plugin, tự mở cây đoạn chat và hook ghi phiên ở văn phòng ALL1.VN. Chưa chạy thử trọn: huấn luyện đội, một mục tiêu thật, hai thương hiệu trên một máy. `claude plugin validate` chưa chạy lại từ bản 0.7.0.
 
 | Tài liệu | Dùng khi |
 |---|---|
 | [Danh sách skill chia theo nhóm](docs/00-danh-sach-skill.md) | Muốn biết có skill gì |
-| [Hướng dẫn chạy thử trên máy mới](HUONG-DAN-MAY-SACH.md) | Cài và thử từng bước, có kết quả mong đợi |
+| [Hướng dẫn sử dụng từng bước](HUONG-DAN-MAY-SACH.md) | Cài, dựng công ty, đưa đội vào việc, nhiều thương hiệu, khắc phục trục trặc; mỗi bước có kết quả mong đợi |
 | [Rà soát: còn thiếu, còn yếu](docs/06-ra-soat-va-bo-sung.md) | Biết trước chỗ dễ vấp |
 
 ---
@@ -61,11 +61,11 @@ Gõ `/all1-company:cai-dat` bất cứ lúc nào. Claude kiểm máy, hỏi mộ
 
 | Mức | Cài gì | Dùng cho |
 |---|---|---|
-| 0 | Không cài gì | Chỉ dựng và chạy công ty AI |
+| 0 | Không cài gì | Chỉ dựng và chạy công ty AI, máy đã có Git (hook ghi phiên cần Git Bash) |
 | 1 | Node.js | Văn phòng pixel |
 | 2 | FFmpeg, Python 3.12 riêng, thư viện cơ bản | Video cơ bản, nén video khi đăng |
 | 3 | Mức 2, thêm thư viện đầy đủ và Node.js | `autovideo` đến video hoàn chỉnh, vai `san-xuat` |
-| 4 | Mức 3, thêm Git và GitHub CLI | Cập nhật qua Git, cài kiểu marketplace |
+| 4 | Mức 3, thêm Git và GitHub CLI | Máy chưa có Git; cập nhật qua Git, cài kiểu marketplace |
 
 Bạn chỉ tự làm hai việc khi cần: đăng nhập GitHub (`gh auth login`) và đặt khoá Gemini cho `autovideo`. Claude đưa đúng lệnh.
 
@@ -76,7 +76,7 @@ Bạn chỉ tự làm hai việc khi cần: đăng nhập GitHub (`gh auth login
 | Việc | Nhắn Claude |
 |---|---|
 | Cập nhật plugin lên bản mới | `cập nhật plugin ALL1`. Claude tải bản mới, sao lưu bản cũ vào `~/.claude/all1-company-backup-<bản>-<ngày>`, rồi chép đè. Cài qua marketplace thì Claude đưa lệnh `claude plugin update` để bạn chạy |
-| Cập nhật một công ty đã dựng | Sau khi cập nhật plugin, mở **phiên mới** trong thư mục công ty, gõ `/all1-company:nang-cap`. Nâng cấp xong thì mở lại ＠[CEO] và đoạn chat của từng nhân sự: hook chỉ chạy ở phiên mở sau đó |
+| Cập nhật một công ty đã dựng | Sau khi cập nhật plugin, mở **phiên mới** trong thư mục công ty, gõ `/all1-company:nang-cap`, duyệt bảng thay đổi. Skill tự mở đoạn chat còn thiếu; đoạn chat đang mở chỉ đọc luật mới khi mở lại |
 | Kiểm máy còn thiếu gì | `kiểm máy` hoặc `/all1-company:cai-dat` |
 | Gỡ phần mềm ALL1 đã cài | `gỡ phần mềm ALL1`. Chỉ xoá thư mục ALL1 tự tạo, không đụng phần mềm khác |
 
@@ -84,12 +84,12 @@ Bạn chỉ tự làm hai việc khi cần: đăng nhập GitHub (`gh auth login
 
 ### Dựng công ty cho một thương hiệu
 
-1. Tạo một thư mục trống, ví dụ `D:\CongTyAI\ten-thuong-hieu`.
+1. Tạo một thư mục trống, ví dụ `D:\CongTyAI\ten-thuong-hieu`. Mỗi thương hiệu một thư mục.
 2. Mở thư mục đó trong tab Code, gõ `/all1-company:khoi-tao`.
 3. Trả lời 6 lượt câu hỏi (30 đến 40 phút), duyệt hồ sơ doanh nghiệp và đội hình.
-4. Dựng xong, `khoi-tao` **tự mở đoạn chat cho cả đội** theo cây ở mục 4: ＠[CEO] và đoạn chat `Phòng <tên phòng>` nằm ngay dưới thư mục thương hiệu; mỗi đoạn chat phòng tự mở đoạn chat con cho thành viên của mình.
-5. Không có công cụ mở phiên (chạy bằng dòng lệnh): mở tay mỗi phòng một phiên mới, gõ `/nhan-vai Phòng <tên phòng>`; thành viên thì mở từ đoạn chat phòng. Chi tiết: mục 16 của [HUONG-DAN-MAY-SACH.md](HUONG-DAN-MAY-SACH.md).
-6. Quay lại ＠[CEO], nhắn `Bắt đầu bước 4.` CEO dẫn tiếp: nạp bộ não, huấn luyện từng vai bằng phiếu và tin nhắn, 3 bài kiểm (2 đến 4 giờ, chia nhiều buổi).
+4. Dựng xong, `khoi-tao` **tự mở đoạn chat cho cả đội** theo cây ở mục 4: ＠[CEO] và đoạn chat `Phòng <tên phòng>` nằm ngay dưới thư mục thương hiệu; mỗi đoạn chat phòng tự mở đoạn chat con cho thành viên của mình. Địa chỉ nhắn của từng đoạn chat được ghi vào sổ phiên.
+5. Không có công cụ mở phiên (chạy bằng dòng lệnh): mở tay mỗi phòng một phiên mới, gõ `/nhan-vai Phòng <tên phòng>`; thành viên thì mở từ đoạn chat phòng. Chi tiết: mục 5 và 17 của [HUONG-DAN-MAY-SACH.md](HUONG-DAN-MAY-SACH.md).
+6. Mở ＠[CEO], nhắn `Bắt đầu bước 4.` CEO dẫn tiếp: nạp bộ não, huấn luyện từng vai bằng phiếu và tin nhắn, 4 bài kiểm (2 đến 4 giờ, chia nhiều buổi).
 7. Giao mục tiêu đầu tiên. Bật thêm vai bằng `/all1-company:them-nhan-su`, mỗi lần một vai.
 
 ### Câu nhắn CEO thường dùng
@@ -102,6 +102,7 @@ Bạn chỉ tự làm hai việc khi cần: đăng nhập GitHub (`gh auth login
 | `Sửa <mã phiếu>: <chỗ cần sửa>` | Trả việc về cho người làm |
 | `Đề xuất đội hình theo mẫu doanh nghiệp` | Chọn 1 trong 6 mẫu, đề xuất vai nên bật |
 | `Tìm skill bổ sung cho việc <tên việc>` | Tra kho skill đã thẩm định, đề xuất |
+| `Mở đoạn chat cho đội` | Mở đoạn chat còn thiếu theo cây, ghi địa chỉ nhắn vào sổ phiên |
 | `Phiếu <mã> do ai làm?` | Đọc phiếu và sổ phiên, trả lời theo dạng ＠[Phòng Chiến lược và Nội dung] giao, ＠[Nghiên cứu] làm |
 
 ### Làm việc ngay, không cần dựng công ty
@@ -187,10 +188,10 @@ Ví dụ khi bật đủ vai: Chiến lược và Nội dung (Leader: Nghiên c�
 
 ## 5. Cần biết trước khi dùng
 
-- Ngoài phần cài đặt, chưa skill nào được chạy thử với agent thật.
+- Đã chạy thật: cài đặt, cập nhật plugin, tự mở cây đoạn chat, hook ghi phiên. Chưa chạy thử trọn: huấn luyện đội, một mục tiêu thật, hai thương hiệu trên một máy, văn phòng trực quan với cây đoạn chat.
 - Mỗi đoạn chat nạp luật và skill riêng, nên nhiều nhân sự thì tốn lượt dùng hơn hẳn một phiên. Gói Pro nên bật ít vai hơn.
 - Tác vụ của một vai chạy đúng công cụ ghi ở dòng `tools:` trong hồ sơ vai. Bản thân đoạn chat thì khởi động bằng hồ sơ `ceo`, nên giới hạn công cụ ở đoạn chat là luật, không phải khoá; việc cần công cụ nên để tác vụ của vai làm.
-- Hook ghi phiên cần Git Bash trên Windows. Thiếu thì hook báo lỗi nhưng không chặn việc; hook chưa được chạy trong một phiên thật.
+- Hook ghi phiên cần Git Bash trên Windows. Thiếu thì hook báo lỗi nhưng không chặn việc; khi đó tên đoạn chat phải đặt tay.
 - Vai `san-xuat` và lệnh `autovideo` chạy lệnh trên máy. App sẽ hỏi quyền; đọc lệnh trước khi cho phép.
 - Đăng tự động bằng trình duyệt có thể khiến nền tảng hạn chế tài khoản. Thử với kênh phụ trước.
 - Âm thanh trong `autovideo` lấy từ Mixkit; Remotion tính phí với công ty trên 3 người. Xem [THIRD-PARTY-NOTICES.md](plugins/all1-company/THIRD-PARTY-NOTICES.md).

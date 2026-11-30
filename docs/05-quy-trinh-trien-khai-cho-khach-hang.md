@@ -114,4 +114,4 @@ Không chép `brain/` của thương hiệu này sang thương hiệu khác, k�
 | Mỗi quý | CEO phỏng vấn lại chủ, cập nhật hồ sơ doanh nghiệp |
 | Khi có bản skill mới | Chạy `/all1-company:nang-cap` |
 
-Chủ báo lỗi theo mẫu 5 dòng ở mục 14 của `HUONG-DAN-MAY-SACH.md`, kèm file báo cáo kiểm tra gần nhất.
+Chủ báo lỗi theo mẫu 5 dòng ở mục 18 của `HUONG-DAN-MAY-SACH.md`, kèm file báo cáo kiểm tra gần nhất.
