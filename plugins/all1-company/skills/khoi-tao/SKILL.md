@@ -74,9 +74,10 @@ Không có công cụ chạy lệnh: đọc từng file trong `<KHUÔN>/brain` v
    ```powershell
    $k = "<KHUÔN>"
    if (Test-Path ".claude\agents\ceo.md") { throw "Văn phòng đã được chép. Không chép lại." }
-   New-Item -ItemType Directory -Force ".claude\agents", ".claude\skills", "brain\luu-tru\khuon-goc\agents" | Out-Null
+   New-Item -ItemType Directory -Force ".claude\agents", ".claude\skills", ".claude\hooks", "brain\luu-tru\khuon-goc\agents" | Out-Null
    Copy-Item "$k\LUAT-CHUNG.md" ".\CLAUDE.md"
    Copy-Item "$k\settings.json" ".claude\settings.json"
+   Copy-Item "$k\hooks\*" ".claude\hooks"
    foreach ($v in "ceo","leader","nghien-cuu","content","media","social") {
      Copy-Item "$k\agents\$v.md" ".claude\agents\$v.md"
      Copy-Item "$k\agents\$v.md" "brain\luu-tru\khuon-goc\agents\$v.md"
@@ -91,9 +92,10 @@ Không có công cụ chạy lệnh: đọc từng file trong `<KHUÔN>/brain` v
 
    ```bash
    k="<KHUÔN>"
-   mkdir -p .claude/agents .claude/skills brain/luu-tru/khuon-goc/agents
+   mkdir -p .claude/agents .claude/skills .claude/hooks brain/luu-tru/khuon-goc/agents
    cp -n "$k/LUAT-CHUNG.md" ./CLAUDE.md
    cp -n "$k/settings.json" .claude/settings.json
+   cp -n "$k/hooks/"* .claude/hooks/
    for v in ceo leader nghien-cuu content media social; do
      cp -n "$k/agents/$v.md" .claude/agents/
      cp -n "$k/agents/$v.md" brain/luu-tru/khuon-goc/agents/
@@ -114,6 +116,7 @@ Không có công cụ chạy lệnh: đọc từng file trong `<KHUÔN>/brain` v
    |---|---|
    | `CLAUDE.md` ở thư mục đang mở | 1 |
    | `.claude/settings.json` | 1 |
+   | `.claude/hooks/ghi-phien.sh` | 1 |
    | File trong `.claude/agents/` | 6 |
    | Thư mục trong `.claude/skills/`, mỗi thư mục có `SKILL.md` | Bằng số thư mục trong `<KHUÔN>/skills` |
    | `brain/luu-tru/khuon-goc/` | Có `LUAT-CHUNG.md`, `agents`, `skills` |

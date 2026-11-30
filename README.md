@@ -4,7 +4,7 @@
 
 Plugin cho Claude Code dựng một **công ty AI xây dựng thương hiệu**: một CEO AI điều phối đội nhân sự AI theo vai, có bộ não chung bằng file Markdown, cổng duyệt cho mọi việc chi tiền hay đăng công khai. Dựng một lần cho mỗi thương hiệu, dùng lại cho thương hiệu khác.
 
-**Tình trạng: bản 0.8.0.** Sơ đồ ba tầng theo phòng ban và bộ não theo độ khó việc. Phần cài đặt đã chạy thật trên Windows Server 2022. Các skill dựng và vận hành công ty, kể cả sơ đồ ba tầng, chưa được chạy thử với agent thật. `claude plugin validate` chưa chạy lại từ bản 0.7.0.
+**Tình trạng: bản 0.9.0.** Mỗi phòng có thể có một đoạn chat riêng, trưởng phòng tự gọi thành viên, và hook tự ghi sổ phiên. Phần cài đặt đã chạy thật trên Windows Server 2022. Các skill dựng và vận hành công ty, kể cả sơ đồ ba tầng và phiên phòng, chưa được chạy thử với agent thật. Script ghi sổ phiên đã chạy với dữ liệu mẫu, chưa chạy trong một phiên thật. `claude plugin validate` chưa chạy lại từ bản 0.7.0.
 
 | Tài liệu | Dùng khi |
 |---|---|
@@ -121,12 +121,12 @@ Bạn chỉ tự làm hai việc khi cần: đăng nhập GitHub (`gh auth login
 
 ## 3. Skill theo nhóm
 
-Tổng 91 skill. Danh sách đầy đủ kèm "dùng khi nào": **[docs/00-danh-sach-skill.md](docs/00-danh-sach-skill.md)**.
+Tổng 92 skill. Danh sách đầy đủ kèm "dùng khi nào": **[docs/00-danh-sach-skill.md](docs/00-danh-sach-skill.md)**.
 
 | Nhóm | Vai | Số skill | Bật sẵn |
 |---|---|---|---|
 | Lệnh bạn tự gõ | | 8 | Có |
-| Điều hành | CEO AI, trưởng phòng (dùng chung) | 14 | Có |
+| Điều hành | CEO AI, trưởng phòng và phiên phòng (dùng chung) | 15 | Có |
 | Chiến lược và nghiên cứu | Leader, Nghiên cứu | 10 | Có |
 | Nội dung và hình ảnh | Content, Media | 8 | Có |
 | Chăm sóc mạng xã hội | Social (kèm skill bàn giao dùng chung) | 6 | Có |
@@ -159,7 +159,9 @@ Chủ doanh nghiệp: đặt mục tiêu, duyệt, chốt tiền
 
 Ví dụ khi bật đủ vai: Chiến lược và Nội dung (Leader: Nghiên cứu, Content, Social, [Seeding]) · Hình ảnh và Video (Media: [Sản xuất video]) · Kinh doanh ([Sản phẩm]: [Sale]) · Quảng cáo và Số liệu ([Số liệu]: [3 vai quảng cáo]) · Kỹ thuật ([Tech]: [Web]). `[ ]` là vai bật theo từng thương hiệu.
 
-- **Ba tầng.** CEO giao phiếu phòng cho trưởng phòng. Trưởng phòng chia việc, chọn người, chấm, gộp; CEO chỉ đọc bản gộp. Vì Claude Code chỉ cho phiên chính gọi nhân sự, trưởng phòng ghi phiếu con `CHỜ GIAO` và CEO gọi đúng người đã ghi.
+- **Ba tầng.** CEO giao phiếu phòng cho trưởng phòng. Trưởng phòng chia việc, chọn người, chấm, gộp; CEO chỉ đọc bản gộp.
+- **Mỗi phòng một đoạn chat (từ 0.9.0).** Phòng có "Phiên riêng" là `có`: bạn mở một phiên mới trong thư mục công ty, gõ `/vao-phong <tên phòng>`. Phiên đó là trưởng phòng, tự gọi thành viên trong phòng; bạn mở ra là thấy phòng đang làm gì. Phòng `không` thì làm trong phiên CEO như bản 0.8.0: trưởng phòng ghi phiếu con `CHỜ GIAO`, CEO gọi người. Gói Pro nên để `không` vì mỗi phiên tốn thêm lượt dùng.
+- **Sổ phiên.** `brain/doi-ngu/so-phien.md` ghi đoạn chat nào là CEO, đoạn chat nào là phòng nào, gọi được ai. Hook tự ghi phiên nào gọi vai nào cho phiếu nào vào `brain/nhat-ky/phien-tu-dong.jsonl`, không lưu nội dung tin nhắn.
 - **Phòng ban do bạn quyết**, không giới hạn số phòng. `de-xuat-doi-hinh` đề xuất theo mẫu doanh nghiệp; `/all1-company:them-nhan-su` thêm phòng, chuyển vai, tách phòng.
 - **Bộ não theo độ khó việc.** Vai chấm kỹ, lập kế hoạch, suy luận nhiều bước dùng Opus (Leader, Tech, Sản phẩm, Số liệu, Nghiên cứu). Vai làm theo khuôn dùng Sonnet. Việc lặp, nhanh dùng Haiku (Social, 3 vai quảng cáo).
 - Các vai tự phối hợp, bạn không phải nhắc. Qua CEO: bản chung cho mỗi mục tiêu, bàn tối đa 2 vòng trước khi làm, ghi lời bàn giao, hỏi ngược khi không dùng được, rút kinh nghiệm khi đóng.

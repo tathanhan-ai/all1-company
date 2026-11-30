@@ -1,6 +1,6 @@
 # Danh sách skill, chia theo nhóm
 
-Tổng 91 skill. Bấm tên skill để mở nội dung. Cột "Dùng khi" lấy từ phần mô tả của chính skill.
+Tổng 92 skill. Bấm tên skill để mở nội dung. Cột "Dùng khi" lấy từ phần mô tả của chính skill.
 
 Bạn chỉ cần nhớ nhóm 1. Các nhóm còn lại do CEO AI giao cho đúng vai: bạn nhắn việc bằng lời thường.
 
@@ -59,13 +59,14 @@ CEO AI tự dùng khi bạn nhắn.
 | [`xuat-tai-lieu`](../plugins/all1-company/templates/skills/xuat-tai-lieu/SKILL.md) | Chủ cần một file Word, slide, Excel hoặc PDF dựng từ nội dung đã có trong bộ não hoặc từ thành phẩm đã duyệt, ví dụ báo cáo tuần, kế hoạch chiến dịch, bộ nhận diện, bảng giá, để in, trình ... |
 | [`dong-bo-notion`](../plugins/all1-company/templates/skills/dong-bo-notion/SKILL.md) | Chủ đã kết nối Notion và muốn xem bộ não, bảng việc, đội ngũ trên Notion, khi chủ hỏi cách đưa công ty lên Notion, hoặc sau mỗi lượt quét bảng việc khi sổ đồng bộ ... |
 
-### Trưởng phòng (dùng chung, 1 skill)
+### Trưởng phòng (dùng chung, 2 skill)
 
 Vai nào được ghi là trưởng phòng trong bảng "Phòng ban" của `brain/doi-ngu/bots.md` thì dùng skill này.
 
 | Skill | Dùng khi |
 |---|---|
 | [`truong-phong`](../plugins/all1-company/templates/skills/truong-phong/SKILL.md) | Một vai nhận phiếu phòng với tư cách trưởng phòng, được giao chấm phiếu con của phòng mình, hoặc cần gộp kết quả các phiếu con trả CEO |
+| [`vao-phong`](../plugins/all1-company/templates/skills/vao-phong/SKILL.md) | Chủ tự gõ `/vao-phong <tên phòng>` trong một phiên mới để biến phiên đó thành đoạn chat riêng của một phòng; trưởng phòng làm việc ở đó và tự gọi thành viên |
 
 ## 3. Chiến lược và nghiên cứu
 

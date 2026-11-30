@@ -57,6 +57,9 @@ Chỉ xét các file thuộc phạm vi dưới đây. Mọi thứ khác không �
 | `.claude/skills/<skill>/SKILL.md` của vai module đang `BẬT` | `<KHUÔN>/modules/<vai>/skills/<skill>/SKILL.md` |
 | `brain/forms/`, và mọi file `README.md` trong `brain/` | File cùng đường dẫn trong `<KHUÔN>/brain/` |
 | `brain/HUONG-DAN-NGUOI-VAN-HANH.md` | `<KHUÔN>/brain/HUONG-DAN-NGUOI-VAN-HANH.md` |
+| `.claude/hooks/<file>` | `<KHUÔN>/hooks/<file>` |
+| `brain/doi-ngu/so-phien.md`, chỉ khi công ty chưa có | `<KHUÔN>/brain/doi-ngu/so-phien.md` |
+| Mục `"hooks"` trong `.claude/settings.json` | Mục `"hooks"` trong `<KHUÔN>/settings.json`. Xem "Hook ghi phiên" bên dưới |
 
 Với mỗi file, xếp vào đúng một nhóm:
 
@@ -80,6 +83,22 @@ So dòng `model:` của từng vai đang `BẬT` hoặc `DỰ KIẾN` giữa `br
 
 `brain/doi-ngu/bots.md` chưa có mục "## Phòng ban": công ty được dựng trước khi có sơ đồ ba tầng. Đọc mục "Chia phòng" của skill `de-xuat-doi-hinh`, soạn bảng "Phòng ban" cho mọi vai `BẬT` và `DỰ KIẾN`, kèm cột "Người chấm trưởng phòng". Đưa bảng đó vào bảng duyệt ở dòng "Phòng ban đề xuất". Không tự ghi vào `bots.md` trước khi chủ duyệt.
 
+### Phiên riêng cho phòng (từ bản 0.9.0)
+
+Bảng "Phòng ban" trong `brain/doi-ngu/bots.md` chưa có cột "Phiên riêng": soạn giá trị cho từng phòng theo luật của cột đó trong `<KHUÔN>/brain/doi-ngu/bots.md` (gói Max và phòng từ 2 thành viên: `có`; còn lại: `không`). Đưa vào bảng duyệt ở dòng "Phiên riêng cho phòng". Không tự ghi trước khi chủ duyệt.
+
+### Hook ghi phiên (từ bản 0.9.0)
+
+So mục `"hooks"` của `.claude/settings.json` với khuôn:
+
+| Thấy | Xếp |
+|---|---|
+| Công ty chưa có mục `"hooks"` | Mới: thêm nguyên mục `"hooks"` của khuôn, giữ mọi mục khác của công ty |
+| Trùng khuôn | Giống |
+| Công ty đã có mục `"hooks"` khác khuôn | Không rõ: hỏi chủ. Có thể là hook chủ tự thêm |
+
+Không thay cả file `settings.json`. Chỉ thêm mục `"hooks"`, và thêm `"Edit(/.claude/hooks/**)"` vào `"ask"` nếu chưa có. Sau khi ghi, đọc lại file bằng công cụ đọc JSON; lỗi cú pháp thì chép lại bản trong thư mục sao lưu và báo chủ.
+
 ## Bước 3: Chủ duyệt
 
 Gửi chủ bảng sau và hỏi: "Anh/chị duyệt bảng thay đổi này chứ?"
@@ -97,6 +116,8 @@ Gửi chủ bảng sau và hỏi: "Anh/chị duyệt bảng thay đổi này ch�
 | Cần anh/chị quyết | | |
 | Bộ não mặc định mới | | [vai: cũ → mới, mỗi vai một dòng; anh/chị chọn vai nào đổi] |
 | Phòng ban đề xuất | | [bảng Phòng ban, nếu công ty chưa có] |
+| Phiên riêng cho phòng | | [phòng: có hoặc không, mỗi phòng một dòng] |
+| Hook ghi phiên | | [thêm mục hooks vào .claude/settings.json, chép .claude/hooks/ghi-phien.sh; hoặc: cần anh/chị quyết] |
 
 Với mỗi file giữ nguyên: bản mới khác ở [3 dòng].
 Không đụng tới: dữ liệu trong brain/wiki, brain/tasks, brain/thanh-pham, brain/nhat-ky, brain/quyet-dinh, brain/dau-vao, brain/ban-giao.
@@ -111,11 +132,13 @@ Chủ muốn nhận bản mới cho một file "thương hiệu đã sửa": ch�
 1. Báo trước: app sẽ hỏi quyền ghi vào thư mục `.claude`. Chọn cho phép.
 2. Thêm các file nhóm "Mới", thay các file nhóm "Thay được". Không làm gì với ba nhóm còn lại.
 3. Chép bản gốc của khuôn mới đè lên `brain/luu-tru/khuon-goc/`, để lần nâng cấp sau có cái mà so.
-4. Skill mới thuộc vai nào thì thêm tên skill vào dòng `skills:` trong hồ sơ của vai đó, thêm một dòng vào `brain/doi-ngu/so-ky-nang.md`, và một dòng nấc 1 vào bảng nấc quyền của `brain/doi-ngu/bots.md`. Skill dùng chung không thuộc vai nào, như `truong-phong`: chỉ thêm một dòng vào `so-ky-nang.md`, chép nguyên dòng đó từ `<KHUÔN>/brain/doi-ngu/so-ky-nang.md`.
+4. Skill mới thuộc vai nào thì thêm tên skill vào dòng `skills:` trong hồ sơ của vai đó, thêm một dòng vào `brain/doi-ngu/so-ky-nang.md`, và một dòng nấc 1 vào bảng nấc quyền của `brain/doi-ngu/bots.md`. Skill dùng chung không thuộc vai nào, như `truong-phong` và `vao-phong`: chỉ thêm một dòng vào `so-ky-nang.md`, chép nguyên dòng đó từ `<KHUÔN>/brain/doi-ngu/so-ky-nang.md`.
 5. Chủ đã chọn đổi bộ não của vai nào: sửa dòng `model:` của vai đó và cột bộ não trong `bots.md`. Vai khác giữ nguyên.
 6. Chủ đã duyệt bảng "Phòng ban": chèn mục "## Phòng ban" của `<KHUÔN>/brain/doi-ngu/bots.md` vào `bots.md` của công ty, ngay trên mục "Vai lõi", thay bảng mẫu bằng bảng chủ đã duyệt. Thêm cột "Phòng" vào bảng vai lõi và vai module, đổi cột người chấm theo phòng. Không đụng bảng nấc quyền.
-7. Cập nhật `brain/doi-ngu/phien-ban.md`: phiên bản hiện tại, và một dòng trong "Lịch sử nâng cấp".
-8. Ghi một file trong `brain/quyet-dinh/`, chép nguyên văn lời duyệt của chủ.
+7. Chủ đã duyệt "Phiên riêng cho phòng": thêm cột "Phiên riêng" vào bảng "Phòng ban", ngay trước cột "Mảng việc", ghi đúng giá trị chủ đã duyệt. Chép thêm các dòng luật về cột này và dòng trỏ tới `so-phien.md` từ `<KHUÔN>/brain/doi-ngu/bots.md`.
+8. Chủ đã duyệt "Hook ghi phiên": chép `<KHUÔN>/hooks/*` vào `.claude/hooks/`, thêm mục `"hooks"` vào `.claude/settings.json` như mục "Hook ghi phiên" ở bước 2. Công ty chưa có `brain/doi-ngu/so-phien.md` thì chép từ khuôn.
+9. Cập nhật `brain/doi-ngu/phien-ban.md`: phiên bản hiện tại, và một dòng trong "Lịch sử nâng cấp".
+10. Ghi một file trong `brain/quyet-dinh/`, chép nguyên văn lời duyệt của chủ.
 
 **Xong khi:** `phien-ban.md` ghi bản mới, và mọi file trong hai nhóm "Mới" và "Thay được" đã ở đúng chỗ.
 
@@ -124,7 +147,7 @@ Chủ muốn nhận bản mới cho một file "thương hiệu đã sửa": ch�
 Nói với chủ đúng 3 ý:
 
 - Đã thay bao nhiêu file, giữ nguyên bao nhiêu, sao lưu nằm ở đâu.
-- Mở một phiên mới trong thư mục công ty rồi gõ `/all1-company:kiem-tra`.
+- Mở một phiên mới trong thư mục công ty rồi gõ `/all1-company:kiem-tra`. Hook chỉ chạy ở phiên mở sau khi nâng cấp. Phòng có "Phiên riêng" là `có`: mỗi phòng mở thêm một phiên mới và gõ `/vao-phong <tên phòng>`.
 - Muốn quay lại bản cũ: chép `CLAUDE.md`, `.claude` và `doi-ngu` (về `brain/doi-ngu`) từ thư mục sao lưu về chỗ cũ.
 
 ## Luật cứng
