@@ -53,6 +53,7 @@ Cột "Thân skill" ghi "có" khi skill nằm trong `.claude/skills/`, hoặc "c
 | `thiet-lap-kenh` | `social` | Ghi kênh và quy ước từng kênh (mục 1, 2). Mục 3, 4 do CEO điền từ lời chủ | `brain/wiki/kenh-tai-nguyen.md` | có | đang dùng |
 | `ban-giao-all1` | `media`, `social`, `ceo`, vai module có nạp | Gói bàn giao cho người thao tác trên ALL1, sau khi chủ đã duyệt | `brain/ban-giao/` | có | đang dùng |
 | `truong-phong` | Vai đang là trưởng phòng trong `brain/doi-ngu/bots.md` | Phiếu phòng cần chia, chấm phiếu con, gộp kết quả | Phiếu con trong `brain/tasks/`, `brain/thanh-pham/<mã phiếu phòng>/ban-gop.md` | có | đang dùng |
+| `vao-phong` | Phiên phòng, chỉ khi chủ gõ `/vao-phong` | Phòng có "Phiên riêng" là `có`, cần một đoạn chat riêng | Dòng của phòng trong `brain/doi-ngu/so-phien.md`; phiên phòng tự gọi thành viên | có | đang dùng |
 
 ## Skill của vai module
 

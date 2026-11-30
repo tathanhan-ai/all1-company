@@ -120,7 +120,8 @@ Gỡ: nhắn "gỡ phần mềm ALL1". Cập nhật gói: nhắn "cập nhật p
 | `CLAUDE.md` | 1 |
 | `.claude\settings.json` | 1 |
 | File trong `.claude\agents\` | 6 |
-| Thư mục trong `.claude\skills\` | 38 |
+| `.claude\hooks\ghi-phien.sh` | 1 |
+| Thư mục trong `.claude\skills\` | 39 |
 | Thư mục `brain\`, trong đó `brain\wiki\ho-so-doanh-nghiep.md` ghi `ĐÃ DUYỆT` | 1 |
 
 Dừng giữa chừng được. Lần sau mở lại đúng thư mục đó và gõ lại `/all1-company:khoi-tao`.
@@ -269,7 +270,9 @@ Nghi công ty bị thiếu file hoặc lệch sổ: gõ `/all1-company:kiem-tra`
 | `cai-dat` không tải được tệp | Máy có thể chặn GitHub hoặc nodejs.org. Thử mạng khác, hoặc nhờ quản trị mạng mở hai trang đó |
 | Đã cài xong mà lệnh vẫn báo thiếu `python` hay `ffmpeg` | Mở phiên mới. Vẫn thiếu: nhắn `kiểm máy` |
 | Cài nhầm sang máy khác khi điều khiển từ xa | Phần mềm nằm trên máy đang chạy Claude. Xem tên máy ở dòng đầu bảng kiểm, rồi chạy `cai-dat` trên đúng máy |
-| Tốn lượt dùng nhanh | Giảm số lần chạy của lịch trước. Rồi nhắn CEO `Soát chi phí.` |
+| Tốn lượt dùng nhanh | Giảm số lần chạy của lịch trước. Đang mở nhiều phiên phòng: đóng bớt, nhờ CEO đổi phòng đó về "Phiên riêng" `không`. Rồi nhắn CEO `Soát chi phí.` |
+| Đầu phiên không thấy dòng "Mã phiên này" | Hook ghi phiên chưa chạy. Phiên mở trước khi có hook thì mở phiên mới. Vẫn không thấy: hook cần Git Bash. Nhắn `cài Git`, hoặc gõ `/all1-company:cai-dat` chọn mức 4 |
+| `/vao-phong` báo phòng không có phiên riêng | Đúng thiết kế. Nhắn CEO `Cho phòng <tên> có phiên riêng.` rồi duyệt |
 
 ## 14. Gửi lại kết quả thử
 
@@ -304,3 +307,19 @@ Hai vai cần chuẩn bị nhiều hơn:
 | `san-xuat` | Phần mềm dựng: gõ `/all1-company:cai-dat`, chọn mức 3 và nhận thêm `zerotts`. Đây là vai duy nhất chạy lệnh trên máy; app sẽ hỏi bạn ở mỗi lệnh. Đường dựng chưa được chạy thử: dựng thử một video trước khi dùng cho khách |
 
 Khi một vai thiếu skill cho một loại việc, nhắn CEO: `Tìm skill bổ sung cho việc <tên việc>.` CEO tra `brain\doi-ngu\kho-skill-ngoai.md`, thẩm định, rồi đề xuất. Mọi thứ cần cài thêm là bạn tự cài sau khi duyệt.
+
+## 16. Mỗi phòng một đoạn chat (tuỳ chọn, từ bản 0.9.0)
+
+Phòng có cột "Phiên riêng" là `có` trong `brain\doi-ngu\bots.md` làm việc trong một đoạn chat riêng. Trưởng phòng là chính đoạn chat đó và tự gọi thành viên. Bạn mở đoạn chat của phòng là thấy phòng đang làm gì. Mọi giao việc, duyệt và báo cáo vẫn đi qua phiên CEO.
+
+1. Trong app, mở một phiên mới ở đúng thư mục công ty.
+2. Gõ dòng đầu tiên: `/vao-phong Chiến lược và Nội dung` (tên phòng đúng như bảng "Phòng ban").
+3. Đổi tên phiên theo lời phiên đó báo, ví dụ `<thương hiệu> · Phòng Chiến lược và Nội dung`: bấm chuột phải vào phiên ở thanh bên, chọn đổi tên.
+4. Chọn bộ não cho phiên đúng như phiên đó báo, ở ô chọn mô hình.
+5. Làm lại cho từng phòng có phiên riêng. Đổi tên phiên CEO thành `<thương hiệu> · CEO`. Gom các phiên của một thương hiệu vào một nhóm trên thanh bên.
+
+**Kết quả mong đợi:** `brain\doi-ngu\so-phien.md` có một dòng `ĐANG DÙNG` cho mỗi phòng, kèm mã phiên. Khi CEO giao phiếu phòng, phiên phòng nhận được lời báo, hoặc CEO bảo bạn nhắn phiên phòng `nhận phiếu <mã>`.
+
+Muốn biết một phiếu do ai làm, ở đoạn chat nào: nhắn CEO `Phiếu <mã> do ai làm, ở phiên nào?` CEO tra `brain\nhat-ky\phien-tu-dong.jsonl`.
+
+Gói Pro: để mọi phòng `không`. Cả công ty làm trong phiên CEO như bản 0.8.0, ít tốn lượt dùng hơn.

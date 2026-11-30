@@ -5,7 +5,14 @@ description: "Dùng khi một vai nhận phiếu phòng (loai_phieu: phong) vớ
 
 # Trưởng phòng
 
-Trưởng phòng quyết việc trong phòng: chia việc, chọn người, chấm, gộp. CEO chỉ đọc bản gộp. Bạn không gọi được thành viên; bạn ghi phiếu con, CEO gọi đúng người bạn ghi.
+Trưởng phòng quyết việc trong phòng: chia việc, chọn người, chấm, gộp. CEO chỉ đọc bản gộp.
+
+Ai gọi thành viên tuỳ cột "Phiên riêng" của phòng trong `brain/doi-ngu/bots.md`:
+
+| Phiên riêng | Bạn đang ở đâu | Ai gọi thành viên |
+|---|---|---|
+| `có` | Phiên phòng, mở bằng `/vao-phong` | Chính bạn, theo skill `vao-phong`. Phiếu con đặt `MỚI` |
+| `không` | Agent con do CEO gọi | CEO. Bạn ghi phiếu con `CHỜ GIAO`, CEO gọi đúng người bạn ghi |
 
 ## Khi nào dùng
 
@@ -37,9 +44,9 @@ Bạn không phải trưởng phòng của phòng ghi trong phiếu: đặt `K�
    - `nguoi_cham`: bạn. Phiếu con do chính bạn làm: `nguoi_cham` là người chấm của phiếu phòng (cột "Người chấm trưởng phòng" trong `bots.md`).
    - `phu_thuoc`: mã phiếu con phải xong trước.
    - Mục "Yêu cầu" và "Đầu vào" đủ để người làm không phải hỏi lại. "Xong khi" là tiêu chí bạn sẽ chấm.
-   - `trang_thai: CHỜ GIAO`.
+   - `trang_thai`: `CHỜ GIAO` khi bạn là agent con; `MỚI` khi bạn đang ở phiên phòng.
 5. Ghi mã từng phiếu con vào mục "Phiếu con" của phiếu phòng. Thêm một dòng "Nhật ký".
-6. Trả lời CEO tối đa 10 dòng: số phiếu con, mã, người làm, thứ tự, phiếu nào giao cùng lúc được.
+6. Agent con: trả lời CEO tối đa 10 dòng: số phiếu con, mã, người làm, thứ tự, phiếu nào giao cùng lúc được. Phiên phòng: tự gọi người làm theo mục "Làm việc trong phiên phòng" của skill `vao-phong`.
 
 ## B. Chấm phiếu con
 
@@ -56,7 +63,7 @@ Làm khi mọi phiếu con đã đạt từ 8.
 2. Soát chỗ lệch giữa các phần: số liệu, giọng, thông điệp, hạn. Lệch thì mở lại phiếu con đó ở `CẦN SỬA`, không tự sửa.
 3. Tự chấm bản gộp ở mục "Tự chấm" của phiếu phòng. Dưới 8 thì sửa phần "Ráp lại" rồi chấm lại.
 4. Ghi mục "Kết quả" của phiếu phòng: file bản gộp, 3 dòng tóm tắt. Đặt `CHỜ CHẤM`.
-5. Trả lời CEO tối đa 10 dòng.
+5. Agent con: trả lời CEO tối đa 10 dòng. Phiên phòng: báo CEO theo bước 6 của skill `vao-phong`.
 
 ## Danh sách kiểm
 
@@ -89,7 +96,7 @@ Không đạt vì: `media` thuộc phòng khác; sửa hộ thành viên là là
 
 ## Luật cứng
 
-- Không gọi thành viên, không nhắn chủ. Mọi việc đi qua phiếu và CEO.
+- Là agent con: không gọi ai, không nhắn chủ; mọi việc đi qua phiếu và CEO. Ở phiên phòng: chỉ gọi thành viên đang `BẬT` của phòng mình, theo luật cứng của skill `vao-phong`.
 - Không đặt `CHỜ DUYỆT`, `XONG`, `HUỶ`. Không đổi hạn hay người chấm của phiếu phòng.
 - Không tạo phiếu `phong` hay `le`. Chỉ tạo phiếu `con` trong phiếu phòng của mình.
 - Việc thuộc cổng duyệt ở mục 8 của `CLAUDE.md`: ghi `can_chu_duyet: có` ở phiếu con và phiếu phòng. Bản gộp không mở cổng thay chủ.

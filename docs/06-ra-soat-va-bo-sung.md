@@ -147,3 +147,23 @@ Chủ ALL1.VN yêu cầu: mỗi phòng có một trưởng phòng điều phối
 Giới hạn giữ nguyên: chỉ phiên chính gọi được agent con, nên trưởng phòng quyết còn CEO bấm gọi. Ba tầng là ba tầng quyết định, không phải ba tầng gọi máy.
 
 Rủi ro: thêm một vòng chấm nên chậm hơn và tốn lượt dùng hơn; gói hạn chế có nhiều vai `opus` phải giao lần lượt. Trưởng phòng chấm bài phòng mình dễ dễ dãi, nên bản gộp do người ngoài phòng chấm (mặc định `leader`, hoặc `ceo`). Chưa chạy thử với agent thật.
+
+## 12. Bổ sung ngày 2026-11-30: mỗi phòng một đoạn chat, sổ phiên (0.9.0)
+
+Chủ ALL1.VN đề xuất: mỗi phòng có một đoạn chat, trưởng phòng gắn với đoạn chat đó, thành viên là agent con có tên rõ; cần lưu lại đoạn chat nào gắn với agent con nào để quản lý.
+
+Đã kiểm trước khi làm:
+
+- Tài liệu Claude Code: phiên chính chạy theo một hồ sơ agent thì gọi được agent con; hook nhận `session_id`, `agent_id`, `agent_type`, `agent_transcript_path`; hook `UserPromptSubmit` nhận nội dung lệnh chủ gõ; trên Windows hook chạy bằng Git Bash, không có thì PowerShell.
+- Trên máy thử (Claude Code 2.1.330): một agent con có công cụ gọi agent đã gọi được một agent con khác. Vậy câu "agent con không gọi tiếp được ai" ở bản 0.8.0 chỉ đúng vì hồ sơ vai không có công cụ đó.
+- Chưa chạy được `claude` ngoài app (chưa đăng nhập), nên hook chưa chạy trong phiên thật. Script đã chạy với dữ liệu mẫu đúng định dạng tài liệu.
+
+Đã làm: cột "Phiên riêng" trong bảng "Phòng ban". Skill dùng chung mới `vao-phong`, chỉ chạy khi chủ gõ. Phiên phòng mở trong cùng thư mục công ty nên vẫn khởi động bằng hồ sơ `ceo`; lệnh `/vao-phong` chuyển phiên sang vai trưởng phòng. Không dùng `claude --agent <vai>` vì app Claude Desktop chưa có chỗ chọn agent cho từng phiên, và hồ sơ trưởng phòng không có công cụ gọi agent. Sổ `brain/doi-ngu/so-phien.md`, hook `ghi-phien.sh` ghi `brain/nhat-ky/phien-tu-dong.jsonl`. CEO, `truong-phong`, `dieu-phoi-bang-viec`, `leader`, luật chung mục 1, 2, 5 đổi theo. `khoi-tao` chép hook; `nang-cap` thêm mục hooks vào `settings.json` mà không thay cả file; `kiem-tra` soát sổ phiên, hook và việc gọi vượt phòng.
+
+Rủi ro:
+
+- Mỗi phiên phòng nạp luật và skill riêng, tốn lượt dùng hơn một phiên. Gói Pro nên để `không`.
+- Mọi phiên cùng thư mục đều gọi được mọi agent. Biên giới phòng là luật, không phải khoá; `kiem-tra` bắt lỗi gọi vượt phòng từ nhật ký hook.
+- Hai phiên cùng ghi một file: luật chỉ cho phiên phòng ghi phiếu và thành phẩm của phòng mình, CEO giữ bảng việc và sổ.
+- Lời báo giữa các phiên dùng công cụ nhắn phiên của app; không có thì chủ chuyển lời. Phiếu là kênh chính nên không mất việc khi lời báo lỡ.
+- Máy thiếu Git Bash thì hook báo lỗi, không chặn việc; sổ tay vẫn dùng được.

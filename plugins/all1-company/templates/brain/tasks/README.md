@@ -13,7 +13,7 @@ Phiếu con đặt tên như mọi phiếu, ô `phieu_phong` ghi mã phiếu ph�
 
 | Ai | Được ghi vào phiếu |
 |---|---|
-| Trưởng phòng | Trong phiếu phòng: mục "Phiếu con", "Kết quả" (bản gộp), "Tự chấm"; trạng thái `ĐANG LÀM`, `CHỜ CHẤM`, `KẸT`. Trong phiếu con: tạo phiếu, đặt `CHỜ GIAO`, và mục "Chấm chéo" khi chấm |
+| Trưởng phòng | Trong phiếu phòng: mục "Phiếu con", "Kết quả" (bản gộp), "Tự chấm"; trạng thái `ĐANG LÀM`, `CHỜ CHẤM`, `KẸT`. Trong phiếu con: tạo phiếu, đặt `CHỜ GIAO` (phòng không có phiên riêng) hoặc `MỚI` (phiên phòng), và mục "Chấm chéo" khi chấm |
 | Người làm | Mục "Kết quả", "Gửi vai kế tiếp", "Tự chấm", "Đề xuất sửa bộ não"; ô `diem_tu_cham`; trạng thái `ĐANG LÀM`, `CHỜ CHẤM`, `KẸT` |
 | Người chấm | Mục "Chấm chéo"; ô `diem_cham_cheo`; trạng thái `CẦN SỬA` khi dưới 8 điểm, `KẸT` khi không chấm được |
 | CEO | Mọi phần còn lại, gồm ô `vong_cham`, mục "Chủ duyệt", trạng thái `CHỜ DUYỆT`, `CHỜ VẬN HÀNH`, `XONG`, `HUỶ` |
