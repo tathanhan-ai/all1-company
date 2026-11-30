@@ -50,9 +50,9 @@ Skill này soát một công ty đã dựng và trả về một bảng: mục n
 | Phiếu thiếu ô | Phiếu thiếu `nguoi_lam`, `nguoi_cham` hoặc `han`; phiếu con thiếu `phieu_phong` | Mã phiếu |
 | Phiếu con lệch phòng | Phiếu `con` có người làm không thuộc phòng của phiếu phòng cha | Mã phiếu |
 | Phiếu trạng thái cũ | Còn phiếu `CHỜ GIAO` (trạng thái đã bỏ từ bản 0.10.0) | Mã phiếu; gợi ý chạy `/all1-company:nang-cap` |
-| Sổ phiên | Mỗi vai đang `BẬT` có đúng một dòng `ĐANG DÙNG` trong `so-phien.md`, tên đoạn chat và nhóm đúng như `bots.md` | Vai thiếu, thừa, hoặc sai tên, sai nhóm |
+| Sổ phiên | Mỗi vai đang `BẬT` có đúng một dòng `ĐANG DÙNG` trong `so-phien.md`, tên đoạn chat và nhóm đúng như `bots.md`. Đoạn chat nào còn lồng dưới phiên khác trên thanh bên: nhắc chủ hoặc dùng skill `mo-doan-chat` để tách | Vai thiếu, thừa, hoặc sai tên, sai nhóm |
 | Hook có chạy | `brain/nhat-ky/phien-tu-dong.jsonl` có ít nhất một dòng `SessionStart` từ sau ngày nâng cấp hoặc ngày dựng. Không có: hook chưa chạy, thường do máy thiếu Git Bash hoặc phiên mở trước khi có hook | Có hoặc không, kèm lý do có thể |
-| Tác vụ sai vai | Dòng `PreToolUse` trong `phien-tu-dong.jsonl` có `sinh_tac_vu` khác vai của đoạn chat đó (tra `phien` trong `so-phien.md`), hoặc `phien` là đoạn chat CEO | Mã phiên, đoạn chat, tác vụ bị sinh, mã phiếu |
+| Tác vụ sai vai | Dòng `PreToolUse` trong `phien-tu-dong.jsonl` có `sinh_tac_vu` khác vai của đoạn chat đó (tra `phien` trong `so-phien.md`), hoặc `phien` là đoạn chat CEO. Chỉ tính dòng `PreToolUse`. Dòng `SubagentStop` đứng riêng, không có `PreToolUse` cùng phiên ngay trước, có thể là tác vụ nội bộ của app: ghi "cần chú ý", không tính là lỗi | Mã phiên, đoạn chat, tác vụ bị sinh, mã phiếu |
 | Lịch | Lịch ghi `BẬT` trong `brain/doi-ngu/lich-chay.md` mà cột "Chạy thử lần cuối" còn trống | Tên lịch |
 
 ## Bước 3: Soát an toàn

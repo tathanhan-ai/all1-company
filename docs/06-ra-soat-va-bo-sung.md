@@ -199,3 +199,5 @@ Chủ yêu cầu: xác định xong đội ngũ nhân sự thì phải tự đ�
 Chưa kiểm: phiên mở bằng công cụ của app có chạy dòng đầu `/nhan-vai` như lệnh gõ tay không; hook có đặt tên theo dòng đó không (công cụ mở phiên cũng nhận `title`, nên tên vẫn đúng); app hỏi chủ bao nhiêu lần khi chuyển nhóm. Không có công cụ của app thì skill đưa danh sách làm tay.
 
 Rủi ro: mở cả đội cùng lúc tốn lượt dùng ngay từ đầu; skill báo chủ một lần trước khi mở và dừng khi chủ bảo dừng.
+
+Bổ sung sau khi ALL1.VN chạy thử bản 0.10.0: phiên mở bằng công cụ mở phiên nằm lồng dưới phiên đã mở nó, thành đoạn chat con. Cách đúng đã chạy thử ở ALL1.VN: tạo nhóm, mở phiên, tách phiên ra ngang hàng (`mcp__ccd_session_mgmt__detach_session`), rồi mới chuyển vào nhóm; chưa tách thì chuyển nhóm báo lỗi. Phiên đã tách không còn báo về phiên mở nó, nên mọi báo việc đi bằng tin nhắn ＠[tên]. Ở đoạn chat CEO, hook ghi được dòng `SubagentStop` có `"tac_vu":"ceo"` dù CEO không gọi công cụ agent; có thể là tác vụ nội bộ của app, nên `kiem-tra` chỉ tính dòng `PreToolUse`.

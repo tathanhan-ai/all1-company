@@ -32,6 +32,7 @@ Công cụ của app Claude Desktop. Phiên có thể phải tải chúng trư�
 | Xem nhóm đang có | `mcp__ccd_sidebar__list_groups` |
 | Tạo nhóm | `mcp__ccd_sidebar__create_group` |
 | Mở phiên mới | `mcp__ccd_session__start_session` |
+| Tách phiên ra ngang hàng | `mcp__ccd_session_mgmt__detach_session` |
 | Chuyển phiên vào nhóm | `mcp__ccd_sidebar__move_sessions` |
 | Đặt bộ não cho phiên | `mcp__ccd_session_mgmt__set_session_model` |
 
@@ -49,10 +50,13 @@ Không có các công cụ đó (chạy bằng dòng lệnh, hoặc app chưa ch
    - `prompt`: đúng một dòng `/nhan-vai <tên đoạn chat>`. Đoạn chat CEO thì `prompt` là `Đọc CLAUDE.md, cho chủ biết bạn là ai và việc tiếp theo.`
    - `background`: "Đoạn chat nhân sự của công ty AI trong thư mục này. Làm theo skill nhan-vai: đọc hồ sơ vai, ghi sổ phiên, nhận phiếu đang chờ. Không làm việc gì khác khi chưa có phiếu."
    Ghi lại mã phiên công cụ trả về.
-5. **Xếp vào nhóm.** Chuyển mỗi phiên vừa mở vào nhóm của phòng của vai; CEO vào `Điều hành`. App có thể hỏi chủ cho phép; chủ từ chối thì để nguyên và nhắc chủ kéo tay.
-6. **Đặt bộ não**, nếu công cụ có: đặt mô hình cho từng phiên theo cột "Bộ não". App hỏi chủ khi mô hình đắt hơn; chủ từ chối thì để mặc định và ghi vào báo cáo.
-7. **Kiểm.** Đợi mỗi đoạn chat chạy xong lượt đầu, đọc lại `so-phien.md`: mỗi vai vừa mở có một dòng `ĐANG DÙNG` kèm mã phiên. Thiếu dòng nào: ghi tên vai vào báo cáo, không mở lại lần hai.
-8. **Báo chủ**, tối đa 6 dòng: các nhóm đã có, các đoạn chat đã mở theo dạng ＠[tên], đoạn chat nào chưa vào nhóm hay chưa đặt bộ não, và việc tiếp theo.
+5. **Tách ra ngang hàng.** Phiên mở bằng công cụ mở phiên nằm lồng dưới phiên đang chạy, tức là thành đoạn chat con; luật công ty cấm điều này. Gọi công cụ tách phiên cho từng phiên vừa mở, ngay sau khi mở. Chưa tách thì công cụ chuyển nhóm sẽ báo lỗi.
+6. **Xếp vào nhóm.** Chuyển mỗi phiên vừa mở vào nhóm của phòng của vai; CEO vào `Điều hành`. App có thể hỏi chủ cho phép; chủ từ chối thì để nguyên và nhắc chủ kéo tay.
+7. **Đặt bộ não**, nếu công cụ có: đặt mô hình cho từng phiên theo cột "Bộ não". App hỏi chủ khi mô hình đắt hơn; chủ từ chối thì để mặc định và ghi vào báo cáo.
+8. **Kiểm.** Đợi mỗi đoạn chat chạy xong lượt đầu, đọc lại `so-phien.md`: mỗi vai vừa mở có một dòng `ĐANG DÙNG` kèm mã phiên. Thiếu dòng nào: ghi tên vai vào báo cáo, không mở lại lần hai.
+9. **Báo chủ**, tối đa 6 dòng: các nhóm đã có, các đoạn chat đã mở theo dạng ＠[tên], đoạn chat nào chưa tách, chưa vào nhóm hay chưa đặt bộ não, và việc tiếp theo.
+
+Đoạn chat đã tách thì phiên mở nó không còn được app báo khi đoạn chat đó làm xong. Vì vậy mọi báo việc đều đi bằng tin nhắn ＠[tên], theo bảng "Ai nhắn ai" của skill `nhan-vai`.
 
 ## Làm tay
 
@@ -74,6 +78,6 @@ Không có công cụ của app: đưa chủ đúng danh sách sau rồi dừng.
 | Kiểm | Trục |
 |---|---|
 | Mỗi vai đang `BẬT` có đúng một đoạn chat `ĐANG DÙNG`, tên đúng cột "Đoạn chat" | Đúng đề |
-| Mỗi đoạn chat nằm trong đúng nhóm của phòng | Đúng đề |
+| Mỗi đoạn chat đã tách ra ngang hàng, không lồng dưới phiên khác, và nằm trong đúng nhóm của phòng | Đúng đề |
 | Không mở phiên cho vai `TẮT` hay `DỰ KIẾN`, không tạo nhóm trùng | Đúng quyền hạn |
 | Báo cáo nêu rõ chỗ chưa làm được và việc chủ cần làm tay | Dùng được ngay |

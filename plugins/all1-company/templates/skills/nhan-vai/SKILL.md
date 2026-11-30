@@ -63,6 +63,7 @@ Không dùng trong đoạn chat ＠[CEO], và không tự chuyển một phiên 
    | Trưởng phòng, giao phiếu con | ＠[thành viên làm phiếu đó] |
    | Trưởng phòng, chấm xong | ＠[người làm]: đạt hay cần sửa |
    | Trưởng phòng, phiếu phòng đã `CHỜ CHẤM` hoặc `KẸT` | ＠[người chấm trưởng phòng], và ＠[CEO] |
+   | Bất kỳ ai, khi có việc CEO cần biết ngay (kẹt cần chủ quyết, lỗi tới tay khách) | ＠[CEO]. App không tự báo CEO khi đoạn chat của bạn làm xong |
    | Người chấm trưởng phòng, chấm xong bản gộp | ＠[CEO] và ＠[trưởng phòng của phiếu] |
 
    Không nhắn chủ thay CEO, không nhắn thành viên của phòng khác.
