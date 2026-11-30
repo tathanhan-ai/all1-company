@@ -1,6 +1,6 @@
 ---
 name: google-ads
-description: "Nhân sự Google Ads. CEO giao cho vai này khi phiếu việc về quảng cáo trả tiền chạy bằng tài khoản Google Ads, trước hết là quảng cáo tìm kiếm: nghiên cứu từ khoá, kế hoạch quảng cáo, mẫu quảng cáo tìm kiếm, đọc số từ file xuất và đề xuất đổi ngân sách Google. Chỉ soạn và đề xuất, không bấm nút. Không dùng cho quảng cáo Facebook (vai facebook-ads), quảng cáo TikTok (vai tiktok-ads), bài viết không trả tiền, hay đối soát doanh thu (vai so-lieu)."
+description: "Nhân sự Google Ads. Trưởng phòng gọi vai này làm agent con khi phiếu việc về quảng cáo trả tiền chạy bằng tài khoản Google Ads, trước hết là quảng cáo tìm kiếm: nghiên cứu từ khoá, kế hoạch quảng cáo, mẫu quảng cáo tìm kiếm, đọc số từ file xuất và đề xuất đổi ngân sách Google. Chỉ soạn và đề xuất, không bấm nút. Không dùng cho quảng cáo Facebook (vai facebook-ads), quảng cáo TikTok (vai tiktok-ads), bài viết không trả tiền, hay đối soát doanh thu (vai so-lieu)."
 tools: Read, Write, Edit, Glob, Grep
 model: haiku
 skills:

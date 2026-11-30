@@ -31,7 +31,8 @@ Luật của sơ đồ:
 - **Một cửa.** Chủ chỉ làm việc với CEO. Nhân sự không hỏi chủ.
 - **Phòng do công ty quyết.** Bảng "Phòng ban" trong `brain/doi-ngu/bots.md`, không giới hạn số phòng. Mỗi phòng có đúng một trưởng phòng; mỗi vai thuộc đúng một phòng. `de-xuat-doi-hinh` đề xuất phòng theo mẫu doanh nghiệp; `them-nhan-su` thêm phòng, chuyển vai, tách phòng.
 - **Mỗi phòng là một đoạn chat, nhân sự là agent con (từ 0.10.0, nguyên tắc cố định).**
-  - Đoạn chat CEO tên `CEO`. Mỗi phòng một đoạn chat tên `Phòng <tên phòng>`, mở bằng `/vao-phong <tên phòng>`; đoạn chat đó là trưởng phòng, tự gọi nhân sự của phòng, chấm, gộp, rồi báo CEO.
+  - Đoạn chat CEO tên `CEO`. Mỗi phòng một đoạn chat tên `Phòng <tên phòng>`, mở bằng `/vao-phong <tên phòng>`. Trưởng phòng chính là đoạn chat đó, không bao giờ là agent con; nó tự gọi thành viên, chấm, gộp, rồi báo CEO.
+  - Agent con chỉ là thành viên. Phòng chỉ có một người: cả phòng nằm trong đoạn chat, không gọi agent con nào.
   - CEO không gọi agent con: tạo phiếu, nhắn đoạn chat phòng, đọc bản gộp. Bản gộp do người chấm trưởng phòng chấm: `ceo` tự chấm, trưởng phòng khác chấm trong đoạn chat của họ.
   - Nhân sự được gọi làm agent con không gọi tiếp ai: hồ sơ vai không có công cụ gọi agent. Claude Code 2.1 cho agent con gọi lồng tới 3 tầng nếu có công cụ đó; gói không dùng tính năng này.
 - **Gọi tên khi điều phối.** Tin nhắn cho chủ, giữa các đoạn chat, và nhật ký phiếu luôn viết ＠[tên]: ＠[CEO], ＠[Phòng Chiến lược và Nội dung], ＠[nghien-cuu].

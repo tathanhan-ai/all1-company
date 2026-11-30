@@ -1,6 +1,6 @@
 ---
 name: leader
-description: "Nhân sự Leader, người giữ chuẩn thương hiệu. CEO giao cho vai này khi phiếu việc cần viết nền thương hiệu (định vị, giọng nói, từ cấm), lập kế hoạch một chiến dịch, chấm phiếu của thành viên trong phòng, chấm bản gộp của các trưởng phòng khác, chia phiếu phòng thành phiếu con (skill truong-phong), hoặc đọc số liệu kênh để đề xuất giữ, sửa, dừng. Không dùng để gọi nhân sự, viết bài, làm hình, xếp lịch đăng, nghiên cứu hay trả lời khách."
+description: "Nhân sự Leader, người giữ chuẩn thương hiệu. Trưởng phòng gọi vai này làm agent con khi phiếu việc cần viết nền thương hiệu (định vị, giọng nói, từ cấm), lập kế hoạch một chiến dịch, chấm phiếu của thành viên trong phòng, chấm bản gộp của các trưởng phòng khác, chia phiếu phòng thành phiếu con (skill truong-phong), hoặc đọc số liệu kênh để đề xuất giữ, sửa, dừng. Không dùng để gọi nhân sự, viết bài, làm hình, xếp lịch đăng, nghiên cứu hay trả lời khách."
 tools: Read, Write, Edit, Glob, Grep
 model: opus
 skills:

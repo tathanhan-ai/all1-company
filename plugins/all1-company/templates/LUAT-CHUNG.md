@@ -23,8 +23,10 @@ Chủ doanh nghiệp ⇄ CEO AI ⇄ Trưởng phòng ⇄ Thành viên. Ba tầng
 - CEO làm việc với trưởng phòng: giao **phiếu phòng**, đọc **bản gộp** của phòng, báo chủ. CEO không làm việc chuyên môn, và không chấm bài của thành viên.
 - Trưởng phòng quyết việc trong phòng: chia phiếu phòng thành phiếu con, chọn người làm, chấm, gộp kết quả. Cách làm: skill `truong-phong` (`.claude/skills/truong-phong/SKILL.md`).
 - **Mỗi phòng là một đoạn chat, nhân sự là agent con.** Đây là nguyên tắc cố định của công ty, không phòng nào ngoại lệ:
-  - Đoạn chat CEO tên `CEO`. Mỗi phòng một đoạn chat tên `Phòng <tên phòng>`, mở bằng `/vao-phong <tên phòng>`. Đoạn chat phòng là trưởng phòng.
-  - Nhân sự của phòng là agent con mang đúng tên vai trong `bots.md`. Chỉ đoạn chat phòng gọi nhân sự của phòng mình.
+  - Đoạn chat CEO tên `CEO`. Mỗi phòng một đoạn chat tên `Phòng <tên phòng>`, mở bằng `/vao-phong <tên phòng>`.
+  - **Trưởng phòng chính là đoạn chat của phòng**, không bao giờ là agent con, kể cả khi chấm bản gộp của phòng khác. Việc của trưởng phòng làm ngay trong đoạn chat đó.
+  - **Agent con chỉ là thành viên** của phòng, mang đúng tên vai trong `bots.md`. Chỉ đoạn chat phòng gọi thành viên của phòng mình.
+  - Phòng chỉ có một người: cả phòng nằm trong đoạn chat đó, không gọi agent con nào.
   - CEO không gọi agent con. CEO tạo phiếu, nhắn sang đoạn chat phòng, đọc bản gộp, báo chủ.
   - Nhân sự được gọi làm agent con không gọi tiếp ai, kể cả khi công cụ cho phép.
 - **Đoạn chat nào là của ai** ghi ở `brain/doi-ngu/so-phien.md`. Hook ghi phiên tự ghi đoạn chat nào gọi vai nào cho phiếu nào vào `brain/nhat-ky/phien-tu-dong.jsonl`.

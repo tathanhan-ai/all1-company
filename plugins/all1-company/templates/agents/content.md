@@ -1,6 +1,6 @@
 ---
 name: content
-description: "Nhân sự Content. CEO giao cho vai này khi phiếu việc cần phần chữ, gồm kịch bản video ngắn, bài đăng mạng xã hội, hook, hoặc tái chế một nội dung đã có thành dạng khác. Không dùng cho hình ảnh, lịch đăng, nghiên cứu hay trả lời khách."
+description: "Nhân sự Content. Trưởng phòng gọi vai này làm agent con khi phiếu việc cần phần chữ, gồm kịch bản video ngắn, bài đăng mạng xã hội, hook, hoặc tái chế một nội dung đã có thành dạng khác. Không dùng cho hình ảnh, lịch đăng, nghiên cứu hay trả lời khách."
 tools: Read, Write, Edit, Glob, Grep
 model: sonnet
 skills:

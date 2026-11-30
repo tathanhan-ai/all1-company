@@ -52,7 +52,7 @@ Skill này soát một công ty đã dựng và trả về một bảng: mục n
 | Phiếu trạng thái cũ | Còn phiếu `CHỜ GIAO` (trạng thái đã bỏ từ bản 0.10.0) | Mã phiếu; gợi ý chạy `/all1-company:nang-cap` |
 | Sổ phiên | Mỗi phòng trong bảng "Phòng ban" có đúng một dòng `ĐANG DÙNG` trong `so-phien.md`, tên đoạn chat đúng `Phòng <tên phòng>`; dòng CEO tên `CEO` | Tên phòng thiếu, thừa, hoặc sai tên |
 | Hook có chạy | `brain/nhat-ky/phien-tu-dong.jsonl` có ít nhất một dòng `SessionStart` từ sau ngày nâng cấp hoặc ngày dựng. Không có: hook chưa chạy, thường do máy thiếu Git Bash hoặc phiên mở trước khi có hook | Có hoặc không, kèm lý do có thể |
-| Gọi vượt phòng | Dòng `PreToolUse` trong `phien-tu-dong.jsonl` có `phien` là một đoạn chat phòng trong `so-phien.md` mà `goi_vai` không thuộc phòng đó, hoặc `phien` là đoạn chat CEO | Mã phiên, vai bị gọi, mã phiếu |
+| Gọi vượt phòng | Dòng `PreToolUse` trong `phien-tu-dong.jsonl` có `phien` là một đoạn chat phòng trong `so-phien.md` mà `goi_vai` không thuộc phòng đó, `goi_vai` là một trưởng phòng trong bảng "Phòng ban", hoặc `phien` là đoạn chat CEO | Mã phiên, vai bị gọi, mã phiếu |
 | Lịch | Lịch ghi `BẬT` trong `brain/doi-ngu/lich-chay.md` mà cột "Chạy thử lần cuối" còn trống | Tên lịch |
 
 ## Bước 3: Soát an toàn

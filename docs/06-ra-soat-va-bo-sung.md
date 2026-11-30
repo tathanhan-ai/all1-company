@@ -176,6 +176,7 @@ Chủ ALL1.VN chốt, qua đoạn chat CEO của ALL1.VN: phòng ban luôn là m
 
 - Bỏ lựa chọn "Phiên riêng: không" và cột "Phiên riêng". Bảng "Phòng ban" có cột "Đoạn chat". Bỏ trạng thái `CHỜ GIAO`: CEO không gọi agent con nữa, kể cả để chấm. Bản gộp do người chấm trưởng phòng chấm: `ceo` tự chấm, trưởng phòng khác chấm trong đoạn chat của họ.
 - Tên đoạn chat cố định: `CEO`, `Phòng <tên phòng>`. Hook đặt tên qua `sessionTitle`: phiên mới chưa có tên thì thành `CEO`; gõ `/vao-phong X` thì thành `Phòng X`. Tài liệu Claude Code ghi `sessionTitle` nằm trong `hookSpecificOutput`, áp cho SessionStart khi `source` là `startup`, `resume` hoặc `fork`; script chỉ đặt khi `startup` và phiên chưa có tên.
+- Chủ bổ sung: trưởng phòng chính là đoạn chat của phòng, agent con chỉ là thành viên; phòng một người thì cả phòng nằm trong đoạn chat. Đã ghi ở luật chung mục 2, `bots.md`, `truong-phong`, `vao-phong`, sổ phiên; mô tả của 16 hồ sơ đổi từ "CEO giao cho vai này" thành "Trưởng phòng gọi vai này làm agent con"; `kiem-tra` bắt lỗi gọi một trưởng phòng làm agent con.
 - Quy ước ＠[tên] ở luật chung mục 12, hồ sơ CEO, `vao-phong`, `truong-phong`, `phoi-hop-doi`, sổ phiên.
 - `phoi-hop-doi`: vòng bàn và đóng mục tiêu nhắn các đoạn chat phòng thay vì gọi trưởng phòng làm agent con. `dua-doi-vao-viec`: phải mở đủ đoạn chat phòng trước bước 4.
 - `nang-cap`: bỏ cột "Phiên riêng", thêm cột "Đoạn chat", đổi phiếu `CHỜ GIAO` về `MỚI`, đổi sổ phiên mẫu 0.9.0 sang mẫu mới. `kiem-tra`: soát tên đoạn chat, phiếu `CHỜ GIAO` còn sót, và đoạn chat CEO gọi agent con.

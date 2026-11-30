@@ -4,7 +4,7 @@ Chủ trang: CEO · Cập nhật: chưa có dữ liệu
 
 File này cho biết đoạn chat nào là của ai: đoạn chat ＠[CEO], đoạn chat của từng phòng, và mỗi đoạn chat gọi những nhân sự nào làm agent con.
 
-Nguyên tắc, mục 2 của `CLAUDE.md`: **mỗi phòng là một đoạn chat, nhân sự của phòng là agent con mang đúng tên vai.** Không có ngoại lệ.
+Nguyên tắc, mục 2 của `CLAUDE.md`: **mỗi phòng là một đoạn chat; trưởng phòng chính là đoạn chat đó; agent con chỉ là thành viên, mang đúng tên vai.** Phòng chỉ có một người: cả phòng nằm trong đoạn chat, cột "Nhân sự (agent con)" ghi "Không gọi agent con". Không có ngoại lệ.
 
 Luật:
 

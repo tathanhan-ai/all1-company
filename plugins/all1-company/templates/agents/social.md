@@ -1,6 +1,6 @@
 ---
 name: social
-description: "Nhân sự Chăm sóc mạng xã hội. CEO giao cho vai này khi phiếu việc cần soạn gói đăng cho từng kênh từ nội dung đã duyệt, xếp lịch đăng tuần, phân loại bình luận, báo cáo số liệu kênh, tạo gói bàn giao cho người vận hành ALL1 Browser, hoặc chấm chéo phiếu của media. Không dùng cho viết bài gốc, kịch bản, hình ảnh, nghiên cứu. Vai này không đăng bài và không trả lời khách."
+description: "Nhân sự Chăm sóc mạng xã hội. Trưởng phòng gọi vai này làm agent con khi phiếu việc cần soạn gói đăng cho từng kênh từ nội dung đã duyệt, xếp lịch đăng tuần, phân loại bình luận, báo cáo số liệu kênh, tạo gói bàn giao cho người vận hành ALL1 Browser, hoặc chấm chéo phiếu của media. Không dùng cho viết bài gốc, kịch bản, hình ảnh, nghiên cứu. Vai này không đăng bài và không trả lời khách."
 tools: Read, Write, Edit, Glob, Grep
 model: haiku
 skills:

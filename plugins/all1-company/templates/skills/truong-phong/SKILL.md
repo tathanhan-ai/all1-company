@@ -7,7 +7,7 @@ description: "Dùng trong đoạn chat của một phòng, khi trưởng phòng 
 
 Trưởng phòng quyết việc trong phòng: chia việc, chọn người, chấm, gộp. CEO chỉ đọc bản gộp.
 
-Bạn làm việc trong đoạn chat của phòng, ＠[Phòng <tên phòng>], mở bằng `/vao-phong` (skill `vao-phong`). Bạn tự gọi nhân sự của phòng làm agent con, mang đúng tên vai.
+Bạn làm việc trong đoạn chat của phòng, ＠[Phòng <tên phòng>], mở bằng `/vao-phong` (skill `vao-phong`). Bạn chính là đoạn chat đó, không bao giờ là agent con. Bạn tự gọi thành viên của phòng làm agent con, mang đúng tên vai. Phòng chỉ có bạn: làm mọi phiếu con ngay trong đoạn chat, không gọi agent con nào.
 
 ## Khi nào dùng
 

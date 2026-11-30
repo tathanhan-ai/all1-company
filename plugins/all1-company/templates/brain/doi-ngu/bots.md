@@ -14,7 +14,7 @@ Luật của bảng:
 - Phòng chỉ có một vai: vai đó là trưởng phòng.
 - Người chấm của thành viên là trưởng phòng. Người chấm của trưởng phòng, kể cả bản gộp phòng, ghi ở cột "Người chấm trưởng phòng": mặc định `leader`; phòng của chính `leader`, phòng làm việc kỹ thuật hay tiền thì `ceo`.
 - Trưởng phòng nên dùng bộ não `opus` khi gói cho phép, vì phải chấm và gộp.
-- **Mỗi phòng là một đoạn chat tên `Phòng <tên phòng>`**, mở bằng `/vao-phong <tên phòng>` (skill `vao-phong`). Trưởng phòng là chính đoạn chat đó; nhân sự là agent con mang đúng tên vai. Không đổi nguyên tắc này. Gói Pro tốn lượt dùng hơn khi mở nhiều đoạn chat: gộp bớt phòng thay vì bỏ đoạn chat.
+- **Mỗi phòng là một đoạn chat tên `Phòng <tên phòng>`**, mở bằng `/vao-phong <tên phòng>` (skill `vao-phong`). Trưởng phòng là chính đoạn chat đó, không bao giờ là agent con; agent con chỉ là thành viên, mang đúng tên vai. Phòng chỉ có một người: cả phòng nằm trong đoạn chat, cột "Thành viên đang bật" ghi "Không gọi agent con". Không đổi nguyên tắc này. Gói Pro tốn lượt dùng hơn khi mở nhiều đoạn chat: gộp bớt phòng thay vì bỏ đoạn chat.
 - Đoạn chat nào đang là phòng nào: `brain/doi-ngu/so-phien.md`.
 
 Bảng dưới là điểm xuất phát lúc dựng. Skill `de-xuat-doi-hinh` sửa lại theo mô hình doanh nghiệp.
@@ -22,7 +22,7 @@ Bảng dưới là điểm xuất phát lúc dựng. Skill `de-xuat-doi-hinh` s�
 | Phòng | Đoạn chat | Trưởng phòng | Thành viên đang bật | Người chấm trưởng phòng | Mảng việc |
 |---|---|---|---|---|---|
 | Chiến lược và Nội dung | ＠[Phòng Chiến lược và Nội dung] | `leader` | `nghien-cuu`, `content`, `social` | `ceo` | Nền thương hiệu, nghiên cứu, viết, kênh |
-| Hình ảnh và Video | ＠[Phòng Hình ảnh và Video] | `media` | | `leader` | Bộ nhận diện, ảnh, video |
+| Hình ảnh và Video | ＠[Phòng Hình ảnh và Video] | `media` | Không gọi agent con | `leader` | Bộ nhận diện, ảnh, video |
 
 Gợi ý khi bật thêm phòng: Kinh doanh (`san-pham-dao-tao`, chấm bởi `leader`), Quảng cáo và Số liệu (`so-lieu`, chấm bởi `ceo`), Kỹ thuật (`tech`, chấm bởi `ceo`).
 
