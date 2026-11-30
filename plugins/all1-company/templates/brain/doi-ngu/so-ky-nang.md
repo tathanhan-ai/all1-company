@@ -10,6 +10,7 @@ Cột "Thân skill" ghi "có" khi skill nằm trong `.claude/skills/`, hoặc "c
 
 | Skill | Dùng khi | Kết quả nằm ở | Thân skill | Trạng thái |
 |---|---|---|---|---|
+| `mo-doan-chat` | Đội vừa duyệt hay thay đổi, vai đang `BẬT` chưa có đoạn chat | Đoạn chat phòng dưới thư mục thương hiệu, đoạn chat con cho thành viên, dòng trong `brain/doi-ngu/so-phien.md` | có | đang dùng |
 | `phong-van-thuong-hieu` | Hồ sơ doanh nghiệp chưa có, đã cũ, hoặc chủ báo thay đổi lớn | `brain/wiki/ho-so-doanh-nghiep.md` | có | đang dùng |
 | `de-xuat-doi-hinh` | Cần quyết bật, tắt vai nào | `brain/doi-ngu/bots.md` | có | đang dùng |
 | `dua-doi-vao-viec` | Đang nạp trí nhớ, huấn luyện hoặc kiểm tra đội | `brain/doi-ngu/tien-do-trien-khai.md`, `brain/doi-ngu/mau/` | có | đang dùng |
@@ -53,7 +54,7 @@ Cột "Thân skill" ghi "có" khi skill nằm trong `.claude/skills/`, hoặc "c
 | `thiet-lap-kenh` | `social` | Ghi kênh và quy ước từng kênh (mục 1, 2). Mục 3, 4 do CEO điền từ lời chủ | `brain/wiki/kenh-tai-nguyen.md` | có | đang dùng |
 | `ban-giao-all1` | `media`, `social`, `ceo`, vai module có nạp | Gói bàn giao cho người thao tác trên ALL1, sau khi chủ đã duyệt | `brain/ban-giao/` | có | đang dùng |
 | `truong-phong` | Vai đang là trưởng phòng trong `brain/doi-ngu/bots.md` | Phiếu phòng cần chia, chấm phiếu con, gộp kết quả | Phiếu con trong `brain/tasks/`, `brain/thanh-pham/<mã phiếu phòng>/ban-gop.md` | có | đang dùng |
-| `nhan-vai` | Mọi vai, chỉ khi chủ gõ `/nhan-vai` | Mở đoạn chat có tên riêng cho một vai | Dòng của vai trong `brain/doi-ngu/so-phien.md`; đoạn chat nhận phiếu đang chờ | có | đang dùng |
+| `nhan-vai` | Mọi vai, khi dòng đầu của phiên là `/nhan-vai` | Mở đoạn chat có tên riêng cho một vai | Dòng của vai trong `brain/doi-ngu/so-phien.md`; đoạn chat nhận phiếu đang chờ | có | đang dùng |
 
 ## Skill của vai module
 

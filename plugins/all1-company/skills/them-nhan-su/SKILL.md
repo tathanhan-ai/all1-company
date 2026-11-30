@@ -85,14 +85,14 @@ Rồi:
 | Lựa chọn | Khi nào hợp | Ghi vào bảng "Phòng ban" |
 |---|---|---|
 | Vào một phòng đang có | Phòng gợi ý của vai đã có, hoặc việc của vai nối thẳng vào một phòng | Thêm vai vào cột "Thành viên" của phòng đó |
-| Lập phòng mới | Không phòng nào hợp, hoặc vai này là trưởng phòng gợi ý của một phòng chưa có | Thêm một dòng: tên phòng, trưởng phòng, người chấm trưởng phòng (mặc định `leader`; việc kỹ thuật hay tiền thì `ceo`), nhóm `Phòng <tên phòng>` |
+| Lập phòng mới | Không phòng nào hợp, hoặc vai này là trưởng phòng gợi ý của một phòng chưa có | Thêm một dòng: tên phòng, trưởng phòng, người chấm trưởng phòng (mặc định `leader`; việc kỹ thuật hay tiền thì `ceo`), đoạn chat ＠[Phòng <tên phòng>] |
 | Lập phòng mới và chuyển vai sang | Vai mới là trưởng phòng gợi ý của những vai đang tạm ở phòng khác, ví dụ bật `so-lieu` khi các vai quảng cáo đang tạm ở phòng của `leader` | Thêm dòng phòng mới, chuyển các vai đó sang, nêu rõ từng vai cho chủ |
 
 Đề xuất lấy từ cột "Phòng gợi ý" của `bots.md` và mục "Phòng gợi ý" của mẫu doanh nghiệp đã chọn. Không có giới hạn số phòng. Mỗi phòng có đúng một trưởng phòng; mỗi vai thuộc đúng một phòng.
 
 Chủ muốn **tách một phòng** đang quá tải (từ 5 thành viên, hoặc hai mảng việc không dùng chung đầu vào): làm bước này mà không cần bật vai mới. Đề xuất phòng mới, trưởng phòng, những vai chuyển sang, người chấm trưởng phòng; chủ duyệt thì ghi bảng và file quyết định. Phiếu đang chạy giữ nguyên phòng cũ tới khi `XONG`.
 
-Bật vai xong: nói với chủ mở một phiên mới trong thư mục công ty, gõ `/nhan-vai <tên đoạn chat>` theo cột "Đoạn chat" của `bots.md`, rồi kéo đoạn chat vào nhóm của phòng. Phòng mới: tạo thêm nhóm `Phòng <tên phòng>` trên thanh bên. Vai chuyển phòng: kéo đoạn chat sang nhóm mới, sửa cột "Nhóm" trong `brain/doi-ngu/so-phien.md`, nhắn ＠[trưởng phòng] cũ và mới biết.
+Bật vai xong, hoặc vừa lập phòng mới, tách phòng, chuyển vai: mở đoạn chat theo `.claude/skills/mo-doan-chat/SKILL.md`. Phòng mới: phần A, mở đoạn chat `Phòng <tên phòng>`. Thành viên mới của phòng đã có: nhắn ＠[Phòng <tên phòng>] mở đoạn chat con theo phần B. Vai chuyển phòng: đoạn chat con cũ đổi thành `NGHỈ` trong `brain/doi-ngu/so-phien.md`, đoạn chat phòng mới mở đoạn chat con mới; nhắn ＠[trưởng phòng] cũ và mới biết.
 
 **Xong khi:** chủ đã nói duyệt phòng của vai mới.
 

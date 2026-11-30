@@ -4,7 +4,7 @@
 
 Plugin cho Claude Code dựng một **công ty AI xây dựng thương hiệu**: một CEO AI điều phối đội nhân sự AI theo vai, có bộ não chung bằng file Markdown, cổng duyệt cho mọi việc chi tiền hay đăng công khai. Dựng một lần cho mỗi thương hiệu, dùng lại cho thương hiệu khác.
 
-**Tình trạng: bản 0.10.0.** Mỗi nhân sự là một đoạn chat có tên riêng, mỗi phòng là một nhóm trên thanh bên, tác vụ (agent con) gắn ngay dưới từng nhân sự. Giao việc bằng phiếu, báo việc bằng tin nhắn ＠[tên]. Phần cài đặt đã chạy thật trên Windows Server 2022. Các skill dựng và vận hành công ty chưa được chạy thử với agent thật. Hook đặt tên đoạn chat và ghi tác vụ đã chạy với dữ liệu mẫu, chưa chạy trong một phiên thật. `claude plugin validate` chưa chạy lại từ bản 0.7.0.
+**Tình trạng: bản 0.11.0.** Thư mục thương hiệu chứa ＠[CEO] và đoạn chat của từng phòng; đoạn chat phòng chính là trưởng phòng; thành viên là đoạn chat con dưới phòng; tác vụ nằm dưới từng thành viên. Đội được duyệt hay thay đổi thì đoạn chat tự mở (skill `mo-doan-chat`). Giao việc bằng phiếu, báo việc bằng tin nhắn ＠[tên]. Phần cài đặt đã chạy thật trên Windows Server 2022. Các skill dựng và vận hành công ty chưa được chạy thử với agent thật. Hook đã chạy với dữ liệu mẫu, chưa chạy trong một phiên thật. `claude plugin validate` chưa chạy lại từ bản 0.7.0.
 
 | Tài liệu | Dùng khi |
 |---|---|
@@ -87,8 +87,8 @@ Bạn chỉ tự làm hai việc khi cần: đăng nhập GitHub (`gh auth login
 1. Tạo một thư mục trống, ví dụ `D:\CongTyAI\ten-thuong-hieu`.
 2. Mở thư mục đó trong tab Code, gõ `/all1-company:khoi-tao`.
 3. Trả lời 6 lượt câu hỏi (30 đến 40 phút), duyệt hồ sơ doanh nghiệp và đội hình.
-4. Mở **phiên mới** trong cùng thư mục. Phiên này là CEO AI, tên ＠[CEO].
-5. Với mỗi vai đang bật: mở thêm một phiên mới, gõ `/nhan-vai <tên đoạn chat>`, ví dụ `/nhan-vai Nghiên cứu`. Mỗi phòng tạo một nhóm `Phòng <tên phòng>` trên thanh bên, kéo đoạn chat vào đúng nhóm; ＠[CEO] ở nhóm `Điều hành`. Chi tiết: mục 16 của [HUONG-DAN-MAY-SACH.md](HUONG-DAN-MAY-SACH.md).
+4. Dựng xong, `khoi-tao` **tự mở đoạn chat cho cả đội** theo cây ở mục 4: ＠[CEO] và đoạn chat `Phòng <tên phòng>` nằm ngay dưới thư mục thương hiệu; mỗi đoạn chat phòng tự mở đoạn chat con cho thành viên của mình.
+5. Không có công cụ mở phiên (chạy bằng dòng lệnh): mở tay mỗi phòng một phiên mới, gõ `/nhan-vai Phòng <tên phòng>`; thành viên thì mở từ đoạn chat phòng. Chi tiết: mục 16 của [HUONG-DAN-MAY-SACH.md](HUONG-DAN-MAY-SACH.md).
 6. Quay lại ＠[CEO], nhắn `Bắt đầu bước 4.` CEO dẫn tiếp: nạp bộ não, huấn luyện từng vai bằng phiếu và tin nhắn, 3 bài kiểm (2 đến 4 giờ, chia nhiều buổi).
 7. Giao mục tiêu đầu tiên. Bật thêm vai bằng `/all1-company:them-nhan-su`, mỗi lần một vai.
 
@@ -102,7 +102,7 @@ Bạn chỉ tự làm hai việc khi cần: đăng nhập GitHub (`gh auth login
 | `Sửa <mã phiếu>: <chỗ cần sửa>` | Trả việc về cho người làm |
 | `Đề xuất đội hình theo mẫu doanh nghiệp` | Chọn 1 trong 6 mẫu, đề xuất vai nên bật |
 | `Tìm skill bổ sung cho việc <tên việc>` | Tra kho skill đã thẩm định, đề xuất |
-| `Phiếu <mã> do ai làm?` | Đọc phiếu và sổ phiên, trả lời theo dạng ＠[Leader] giao, ＠[Nghiên cứu] làm |
+| `Phiếu <mã> do ai làm?` | Đọc phiếu và sổ phiên, trả lời theo dạng ＠[Phòng Chiến lược và Nội dung] giao, ＠[Nghiên cứu] làm |
 
 ### Làm việc ngay, không cần dựng công ty
 
@@ -124,12 +124,12 @@ Bạn chỉ tự làm hai việc khi cần: đăng nhập GitHub (`gh auth login
 
 ## 3. Skill theo nhóm
 
-Tổng 92 skill. Danh sách đầy đủ kèm "dùng khi nào": **[docs/00-danh-sach-skill.md](docs/00-danh-sach-skill.md)**.
+Tổng 93 skill. Danh sách đầy đủ kèm "dùng khi nào": **[docs/00-danh-sach-skill.md](docs/00-danh-sach-skill.md)**.
 
 | Nhóm | Vai | Số skill | Bật sẵn |
 |---|---|---|---|
 | Lệnh bạn tự gõ | | 8 | Có |
-| Điều hành | CEO AI, trưởng phòng và nhận vai (dùng chung) | 15 | Có |
+| Điều hành | CEO AI, trưởng phòng và nhận vai (dùng chung) | 16 | Có |
 | Chiến lược và nghiên cứu | Leader, Nghiên cứu | 10 | Có |
 | Nội dung và hình ảnh | Content, Media | 8 | Có |
 | Chăm sóc mạng xã hội | Social (kèm skill bàn giao dùng chung) | 6 | Có |
@@ -152,22 +152,19 @@ Tổng 92 skill. Danh sách đầy đủ kèm "dùng khi nào": **[docs/00-danh-
 
 ## 4. Mô hình
 
-Mỗi phòng là một nhóm trên thanh bên, mỗi nhân sự là một đoạn chat có tên, và tác vụ của ai nằm ngay dưới người đó:
+Giống thanh bên mẫu `tuvihomnay.com → Phòng Dev → Code → Tác vụ xử lý`: thư mục thương hiệu là gốc, mỗi phòng là một đoạn chat và chính là trưởng phòng, thành viên là đoạn chat con nằm dưới phòng, tác vụ nằm dưới từng thành viên.
 
 ```
-Thanh bên của app, ví dụ khi bật 6 vai lõi
-Điều hành
-└─ CEO                              đoạn chat; chủ làm việc ở đây
-Phòng Chiến lược và Nội dung
-├─ Leader                           đoạn chat của trưởng phòng
-│  └─ tác vụ chấm, gộp
-├─ Nghiên cứu                       đoạn chat của thành viên
-│  └─ tác vụ quét nỗi đau
-├─ Content
-│  └─ tác vụ viết kịch bản
-└─ Social
-Phòng Hình ảnh và Video
-└─ Media                            phòng một người
+Thanh bên của app, xếp theo thư mục; ví dụ khi bật 6 vai lõi
+ALL1VN                                thư mục thương hiệu
+├─ CEO                                đoạn chat; chủ làm việc ở đây
+├─ Phòng Chiến lược và Nội dung       đoạn chat phòng, chính là Leader
+│  ├─ Nghiên cứu                      đoạn chat con, thành viên
+│  │  └─ tác vụ quét nỗi đau          tác vụ của thành viên
+│  ├─ Content
+│  │  └─ tác vụ viết kịch bản
+│  └─ Social
+└─ Phòng Hình ảnh và Video            phòng một người, Media làm hết
    └─ tác vụ bộ nhận diện
 ```
 
@@ -176,8 +173,8 @@ Việc đi theo ba tầng: bạn ⇄ ＠[CEO] ⇄ ＠[trưởng phòng] ⇄ ＠[
 Ví dụ khi bật đủ vai: Chiến lược và Nội dung (Leader: Nghiên cứu, Content, Social, [Seeding]) · Hình ảnh và Video (Media: [Sản xuất video]) · Kinh doanh ([Sản phẩm]: [Sale]) · Quảng cáo và Số liệu ([Số liệu]: [3 vai quảng cáo]) · Kỹ thuật ([Tech]: [Web]). `[ ]` là vai bật theo từng thương hiệu.
 
 - **Ba tầng.** CEO giao phiếu phòng cho trưởng phòng. Trưởng phòng chia việc, chọn người, chấm, gộp; CEO chỉ đọc bản gộp.
-- **Mỗi nhân sự là một đoạn chat, mỗi phòng là một nhóm, tác vụ gắn với từng nhân sự (từ 0.10.0, nguyên tắc cố định).** Giống nhóm `Phòng Dev` có đoạn chat `Code`, và `Tác vụ xử lý` nằm ngay dưới `Code`. Đoạn chat CEO tên `CEO`, nhóm `Điều hành`. Mỗi vai là một đoạn chat mở bằng `/nhan-vai <tên>`, tên đúng cột "Đoạn chat" của `bots.md`; các vai cùng phòng nằm chung nhóm `Phòng <tên phòng>`. Khi làm phiếu, mỗi đoạn chat sinh tác vụ mang đúng tên vai của mình, ví dụ ＠[Nghiên cứu] sinh tác vụ `nghien-cuu`; không sinh tác vụ của vai khác. CEO giao phiếu phòng cho ＠[trưởng phòng]; trưởng phòng giao phiếu con cho ＠[thành viên]; người làm xong nhắn ＠[người chấm].
-- **Gọi tên khi điều phối.** Tin nhắn cho bạn, tin nhắn giữa các đoạn chat và nhật ký phiếu luôn viết ＠[CEO], ＠[Leader], ＠[Nghiên cứu]. Tin nhắn chỉ là lời báo; việc thật nằm trong phiếu.
+- **Cây đoạn chat (từ 0.11.0, nguyên tắc cố định).** Thư mục thương hiệu chứa ＠[CEO] và đoạn chat `Phòng <tên phòng>` của từng phòng; đoạn chat phòng chính là trưởng phòng. Thành viên là đoạn chat con do đoạn chat phòng mở, nằm dưới phòng. Khi làm phiếu, mỗi đoạn chat sinh tác vụ mang đúng tên vai của mình, ví dụ ＠[Nghiên cứu] sinh tác vụ `nghien-cuu`; không sinh tác vụ của vai khác. Không dùng nhóm tự đặt trên thanh bên. CEO giao phiếu phòng cho ＠[Phòng …]; đoạn chat phòng giao phiếu con cho ＠[thành viên]; người làm xong nhắn ＠[người chấm].
+- **Gọi tên khi điều phối.** Tin nhắn cho bạn, tin nhắn giữa các đoạn chat và nhật ký phiếu luôn viết ＠[CEO], ＠[Phòng Chiến lược và Nội dung], ＠[Nghiên cứu]. Tin nhắn chỉ là lời báo; việc thật nằm trong phiếu.
 - **Sổ phiên.** `brain/doi-ngu/so-phien.md` ghi đoạn chat nào là CEO, đoạn chat nào là phòng nào, gọi được ai. Hook tự ghi phiên nào gọi vai nào cho phiếu nào vào `brain/nhat-ky/phien-tu-dong.jsonl`, không lưu nội dung tin nhắn.
 - **Phòng ban do bạn quyết**, không giới hạn số phòng. `de-xuat-doi-hinh` đề xuất theo mẫu doanh nghiệp; `/all1-company:them-nhan-su` thêm phòng, chuyển vai, tách phòng.
 - **Bộ não theo độ khó việc.** Vai chấm kỹ, lập kế hoạch, suy luận nhiều bước dùng Opus (Leader, Tech, Sản phẩm, Số liệu, Nghiên cứu). Vai làm theo khuôn dùng Sonnet. Việc lặp, nhanh dùng Haiku (Social, 3 vai quảng cáo).

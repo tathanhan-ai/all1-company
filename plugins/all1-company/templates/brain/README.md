@@ -37,7 +37,7 @@ Mọi dữ kiện về thương hiệu, mọi việc và mọi kết quả của
 | `doi-ngu/mau-doanh-nghiep/` | 6 mẫu đội theo loại hình doanh nghiệp, dùng khi đề xuất đội hình | CEO |
 | `doi-ngu/kho-skill-ngoai.md` | Skill và công cụ ngoài đã thẩm định; bảng "Đang dùng ở công ty này" | CEO |
 | `doi-ngu/phien-ban.md` | Phiên bản bộ skill lúc dựng và hiện tại | CEO |
-| `doi-ngu/so-phien.md` | Đoạn chat nào là nhân sự nào, nằm trong nhóm nào | CEO; đoạn chat của vai tự ghi dòng của mình |
+| `doi-ngu/so-phien.md` | Đoạn chat nào là nhân sự nào, nằm dưới đâu trên thanh bên | CEO; đoạn chat của vai tự ghi dòng của mình |
 | `doi-ngu/dong-bo-notion.md` | Bảng đối chiếu file với trang Notion, có khi đã kết nối | CEO |
 | `quyet-dinh/` | Mỗi quyết định của chủ một file | CEO |
 | `nhat-ky/` | Mỗi ngày một file: báo cáo ngày, tóm tắt phiên. `phien-tu-dong.jsonl`: hook tự ghi đoạn chat nào mở, nhận vai nào, sinh tác vụ nào | CEO; hook ghi `phien-tu-dong.jsonl` |

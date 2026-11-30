@@ -37,7 +37,7 @@ Không gom mật khẩu hay mã đăng nhập. Tài khoản do người vận h�
 
 | Ngày | Việc | Người triển khai | Chủ thương hiệu | Xong khi |
 |---|---|---|---|---|
-| 0 | Cài bộ skill, chạy `/all1-company:khoi-tao`, mở ＠[CEO] và một đoạn chat cho mỗi vai bằng `/nhan-vai`, xếp vào nhóm theo phòng | 90 phút | 60 phút | Bước 1 đến 3 `XONG`; mỗi vai có một dòng `ĐANG DÙNG` trong `so-phien.md` |
+| 0 | Cài bộ skill, chạy `/all1-company:khoi-tao`; đoạn chat ＠[CEO], đoạn chat phòng và đoạn chat con của thành viên tự mở | 90 phút | 60 phút | Bước 1 đến 3 `XONG`; mỗi đoạn chat có một dòng `ĐANG DÙNG` trong `so-phien.md` |
 | 1 đến 3 | Nạp trí nhớ chung | 30 phút mỗi ngày | 20 phút mỗi ngày | Năm trang nền `ĐÃ DUYỆT` |
 | 4 đến 6 | Huấn luyện 5 vai lõi | 30 phút mỗi ngày | 30 phút mỗi ngày | Mỗi vai đúng 3 lần liền |
 | 7 | Ba bài kiểm, chạy `/all1-company:kiem-tra` | 30 phút | 15 phút | Qua 3 bài, báo cáo kiểm tra `ĐẠT` |

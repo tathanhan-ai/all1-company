@@ -189,3 +189,17 @@ Rủi ro:
 - Việc tác vụ mang đúng tên vai là luật, không phải khoá; `kiem-tra` bắt lỗi từ nhật ký hook.
 - Hai thương hiệu trên cùng máy có đoạn chat trùng tên: khi nhắn, phải chọn phiên trong đúng thư mục công ty.
 - Trí nhớ riêng của vai không còn được nạp tự động; `nhan-vai` đọc `.claude/agent-memory/<vai>/MEMORY.md` khi nhận vai.
+
+## 14. Bổ sung ngày 2026-11-30: tự mở đoạn chat khi đội được duyệt (0.11.0)
+
+Chủ yêu cầu: xác định xong đội ngũ nhân sự thì phải tự động mở các đoạn chat.
+
+Đã làm: skill CEO mới `mo-doan-chat`. Skill dùng công cụ của app Claude Desktop: xem và tạo nhóm trên thanh bên, mở phiên mới với tên và dòng đầu `/nhan-vai <tên>`, chuyển phiên vào nhóm, đặt mô hình. Nó chỉ mở cho vai đang `BẬT` chưa có đoạn chat `ĐANG DÙNG`, không tạo nhóm trùng, không dùng worktree. `khoi-tao` gọi skill này ngay sau khi dựng; `them-nhan-su` và `nang-cap` gọi sau khi đổi đội; CEO gọi khi đầu phiên thấy thiếu. `nhan-vai` bỏ cờ chỉ-chủ-gõ để chạy được khi dòng đầu do `mo-doan-chat` gửi; luật chung mục 1 ghi rõ trường hợp này.
+
+Chưa kiểm: phiên mở bằng công cụ của app có chạy dòng đầu `/nhan-vai` như lệnh gõ tay không; hook có đặt tên theo dòng đó không (công cụ mở phiên cũng nhận `title`, nên tên vẫn đúng); app hỏi chủ bao nhiêu lần khi chuyển nhóm. Không có công cụ của app thì skill đưa danh sách làm tay.
+
+Rủi ro: mở cả đội cùng lúc tốn lượt dùng ngay từ đầu; skill báo chủ một lần trước khi mở và dừng khi chủ bảo dừng.
+
+Bổ sung sau khi ALL1.VN chạy thử bản 0.10.0: phiên mở bằng công cụ mở phiên nằm lồng dưới phiên đã mở nó, thành đoạn chat con. Cách đúng đã chạy thử ở ALL1.VN: tạo nhóm, mở phiên, tách phiên ra ngang hàng (`mcp__ccd_session_mgmt__detach_session`), rồi mới chuyển vào nhóm; chưa tách thì chuyển nhóm báo lỗi. Phiên đã tách không còn báo về phiên mở nó, nên mọi báo việc đi bằng tin nhắn ＠[tên]. Ở đoạn chat CEO, hook ghi được dòng `SubagentStop` có `"tac_vu":"ceo"` dù CEO không gọi công cụ agent; có thể là tác vụ nội bộ của app, nên `kiem-tra` chỉ tính dòng `PreToolUse`.
+
+Sửa thêm trong cùng bản 0.11.0, theo ảnh thanh bên mẫu `tuvihomnay.com → Phòng Dev → Code → Tác vụ xử lý` chủ gửi: không dùng nhóm tự đặt. Thư mục thương hiệu là gốc; mỗi phòng là một đoạn chat `Phòng <tên phòng>`, chính là trưởng phòng; thành viên là đoạn chat con do đoạn chat phòng mở và không tách ra; tác vụ nằm dưới từng thành viên. `mo-doan-chat` chia hai phần: phần A ở CEO mở và tách đoạn chat phòng, phần B ở đoạn chat phòng mở đoạn chat con. `bots.md` đổi cột "Nhóm trên thanh bên" thành "Đoạn chat của phòng"; `so-phien.md` đổi cột "Nhóm" thành "Nằm dưới". `nang-cap` hỏi chủ chuyển đoạn chat ra khỏi nhóm cũ và mở lại đoạn chat theo cây.
