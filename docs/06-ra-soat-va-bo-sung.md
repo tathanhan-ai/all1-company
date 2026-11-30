@@ -168,19 +168,23 @@ Rủi ro:
 - Lời báo giữa các phiên dùng công cụ nhắn phiên của app; không có thì chủ chuyển lời. Phiếu là kênh chính nên không mất việc khi lời báo lỡ.
 - Máy thiếu Git Bash thì hook báo lỗi, không chặn việc; sổ tay vẫn dùng được.
 
-## 13. Bổ sung ngày 2026-11-30: mỗi phòng luôn là một đoạn chat, gọi tên bằng ＠ (0.10.0)
+## 13. Bổ sung ngày 2026-11-30: mỗi nhân sự một đoạn chat, mỗi phòng một nhóm (0.10.0)
 
-Chủ ALL1.VN chốt, qua đoạn chat CEO của ALL1.VN: phòng ban luôn là một đoạn chat kèm các nhân sự là agent con, tên phòng và tên nhân sự rõ ràng, không thay đổi nguyên tắc này; khi trao đổi hay điều phối thì viết ＠[tên đoạn chat hoặc tên nhân sự].
+Chủ ALL1.VN chốt qua đoạn chat CEO của ALL1.VN, sau hai bước trung gian cùng ngày (mỗi phòng một đoạn chat với agent con là thành viên; rồi trưởng phòng là đoạn chat). Mô hình cuối, theo ảnh chủ chụp nhóm "Phòng Dev" chứa hai đoạn chat "Code" và "Tester": mỗi nhân sự là một đoạn chat có tên, mỗi phòng là một nhóm trên thanh bên, tuyệt đối không tự sinh agent con hay đoạn chat con. Giao việc bằng phiếu, báo việc bằng tin nhắn ＠[tên].
 
 Đã làm:
 
-- Bỏ lựa chọn "Phiên riêng: không" và cột "Phiên riêng". Bảng "Phòng ban" có cột "Đoạn chat". Bỏ trạng thái `CHỜ GIAO`: CEO không gọi agent con nữa, kể cả để chấm. Bản gộp do người chấm trưởng phòng chấm: `ceo` tự chấm, trưởng phòng khác chấm trong đoạn chat của họ.
-- Tên đoạn chat cố định: `CEO`, `Phòng <tên phòng>`. Hook đặt tên qua `sessionTitle`: phiên mới chưa có tên thì thành `CEO`; gõ `/vao-phong X` thì thành `Phòng X`. Tài liệu Claude Code ghi `sessionTitle` nằm trong `hookSpecificOutput`, áp cho SessionStart khi `source` là `startup`, `resume` hoặc `fork`; script chỉ đặt khi `startup` và phiên chưa có tên.
-- Chủ bổ sung: trưởng phòng chính là đoạn chat của phòng, agent con chỉ là thành viên; phòng một người thì cả phòng nằm trong đoạn chat. Đã ghi ở luật chung mục 2, `bots.md`, `truong-phong`, `vao-phong`, sổ phiên; mô tả của 16 hồ sơ đổi từ "CEO giao cho vai này" thành "Trưởng phòng gọi vai này làm agent con"; `kiem-tra` bắt lỗi gọi một trưởng phòng làm agent con.
-- Quy ước ＠[tên] ở luật chung mục 12, hồ sơ CEO, `vao-phong`, `truong-phong`, `phoi-hop-doi`, sổ phiên.
-- `phoi-hop-doi`: vòng bàn và đóng mục tiêu nhắn các đoạn chat phòng thay vì gọi trưởng phòng làm agent con. `dua-doi-vao-viec`: phải mở đủ đoạn chat phòng trước bước 4.
-- `nang-cap`: bỏ cột "Phiên riêng", thêm cột "Đoạn chat", đổi phiếu `CHỜ GIAO` về `MỚI`, đổi sổ phiên mẫu 0.9.0 sang mẫu mới. `kiem-tra`: soát tên đoạn chat, phiếu `CHỜ GIAO` còn sót, và đoạn chat CEO gọi agent con.
+- Skill `vao-phong` thay bằng `nhan-vai`: phiên mới gõ `/nhan-vai <tên đoạn chat>` thành đúng một vai, đọc hồ sơ và trí nhớ riêng của vai, ghi sổ, nhận phiếu đang chờ.
+- `bots.md`: cột "Đoạn chat" cho mọi vai, cột "Nhóm trên thanh bên" cho mọi phòng, dòng `Điều hành` cho CEO. Bỏ "Phiên riêng", bỏ `CHỜ GIAO`.
+- `settings.json` chặn công cụ `Agent` và `Task`. Hook: đặt tên `CEO` khi phiên mới mở, đặt tên theo chữ sau `/nhan-vai`, ghi `SubagentStart` nếu có ai vẫn sinh agent con.
+- CEO, `truong-phong`, `phoi-hop-doi`, `dieu-phoi-bang-viec`, `chon-va-cham-mo-hinh`, `dua-doi-vao-viec`, `de-xuat-doi-hinh`, `them-nhan-su`, `khoi-tao`, `kiem-tra`, `nang-cap`: giao bằng phiếu và tin nhắn ＠[tên]; mô tả 15 hồ sơ vai đổi theo. Luật chung mục 5: chỗ skill ghi "trả lời CEO" hiểu là ghi vào phiếu và nhắn ＠[người chấm].
+- `nang-cap` chuyển công ty đang ở 0.9.0: thêm các cột, đổi `CHỜ GIAO` về `MỚI`, bỏ `vao-phong`, thêm chặn `Agent`, thay mục hooks do 0.9.0 thêm.
 
-Chưa kiểm: hook đặt tên chưa chạy trong một phiên thật; script đã chạy với dữ liệu mẫu và in JSON hợp lệ. Văn phòng trực quan (`van-phong`) chưa được kiểm khi nhân sự chạy trong nhiều đoạn chat cùng thư mục.
+Chưa kiểm: hook đặt tên chưa chạy trong phiên thật; luật `deny` cho `Agent` chưa thử trong phiên thật; việc app tự đánh thức một đoạn chat khi có tin nhắn tới chưa được thử với nhiều đoạn chat cùng lúc; `khoi-tao` tự tạo nhóm và mở đoạn chat là tuỳ app có công cụ, chưa thử; văn phòng trực quan chưa kiểm với mô hình này.
 
-Rủi ro: gói Pro tốn lượt dùng hơn vì mọi phòng đều có đoạn chat; cách giảm là ít phòng hơn. Phòng chưa mở đoạn chat thì việc của phòng đó chờ, CEO nhắc chủ mở.
+Rủi ro:
+
+- Lượt dùng: mỗi vai một đoạn chat, mỗi đoạn chat nạp luật và skill riêng. Gói Pro khó chạy đủ đội.
+- Giới hạn công cụ theo hồ sơ (`tools:`) không còn được app khoá, vì mọi đoạn chat khởi động bằng hồ sơ `ceo`. Chỉ còn là luật trong `nhan-vai`.
+- Hai thương hiệu trên cùng máy có đoạn chat trùng tên: khi nhắn, phải chọn phiên trong đúng thư mục công ty.
+- Trí nhớ riêng của vai không còn được nạp tự động; `nhan-vai` đọc `.claude/agent-memory/<vai>/MEMORY.md` khi nhận vai.

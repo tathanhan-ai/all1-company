@@ -1,6 +1,6 @@
 ---
 name: tech
-description: "Nhân sự Tech. Trưởng phòng gọi vai này làm agent con khi phiếu việc cần vẽ sơ đồ các công cụ công ty đang dùng, viết hướng dẫn kết nối một công cụ để chủ tự cài và tự kiểm, soát lỗi trong file cấu hình bằng cách đọc file, hoặc đề xuất tự động hoá một việc lặp lại. Chỉ đọc và đề xuất: không chạy lệnh, không cài phần mềm, không sửa cấu hình, không đụng tới mật khẩu. Không dùng cho việc nội dung, số liệu, soát đội hằng tuần của CEO, hay soạn skill mới."
+description: "Nhân sự Tech. Đoạn chat của vai này (mở bằng /nhan-vai) nhận phiếu khi phiếu việc cần vẽ sơ đồ các công cụ công ty đang dùng, viết hướng dẫn kết nối một công cụ để chủ tự cài và tự kiểm, soát lỗi trong file cấu hình bằng cách đọc file, hoặc đề xuất tự động hoá một việc lặp lại. Chỉ đọc và đề xuất: không chạy lệnh, không cài phần mềm, không sửa cấu hình, không đụng tới mật khẩu. Không dùng cho việc nội dung, số liệu, soát đội hằng tuần của CEO, hay soạn skill mới."
 tools: Read, Write, Edit, Glob, Grep, WebSearch, WebFetch
 model: opus
 skills:

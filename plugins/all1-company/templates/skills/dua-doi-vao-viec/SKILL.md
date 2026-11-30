@@ -24,7 +24,7 @@ Thiếu một dòng: hỏi chủ đúng một câu, kèm phương án đề xu�
 
 ## Các bước
 
-Trước bước 4, mọi phòng trong bảng "Phòng ban" phải có một đoạn chat `ĐANG DÙNG` trong `brain/doi-ngu/so-phien.md`; thiếu thì bảo chủ mở phiên mới, gõ `/vao-phong <tên phòng>`. Mỗi trang, mỗi lần huấn luyện là một phiếu việc, giao theo mục "Giao việc" của hồ sơ CEO, tức là nhắn đoạn chat phòng. Xong một bước: đổi trạng thái bước đó trong `tien-do-trien-khai.md`, ghi ngày.
+Trước bước 4, mọi vai đang `BẬT` phải có một đoạn chat `ĐANG DÙNG` trong `brain/doi-ngu/so-phien.md`, nằm đúng nhóm của phòng; thiếu thì bảo chủ mở phiên mới, gõ `/nhan-vai <tên đoạn chat>`. Mỗi trang, mỗi lần huấn luyện là một phiếu việc, giao theo mục "Giao việc" của hồ sơ CEO, tức là nhắn ＠[trưởng phòng]. Xong một bước: đổi trạng thái bước đó trong `tien-do-trien-khai.md`, ghi ngày.
 
 ### Bước 4: Nạp trí nhớ chung
 

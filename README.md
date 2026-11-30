@@ -4,7 +4,7 @@
 
 Plugin cho Claude Code dựng một **công ty AI xây dựng thương hiệu**: một CEO AI điều phối đội nhân sự AI theo vai, có bộ não chung bằng file Markdown, cổng duyệt cho mọi việc chi tiền hay đăng công khai. Dựng một lần cho mỗi thương hiệu, dùng lại cho thương hiệu khác.
 
-**Tình trạng: bản 0.10.0.** Mỗi phòng là một đoạn chat tên `Phòng <tên phòng>`, nhân sự là agent con; CEO không gọi agent con. Hook tự đặt tên đoạn chat và ghi sổ phiên. Nhắc tới đoạn chat hay nhân sự luôn viết ＠[tên]. Phần cài đặt đã chạy thật trên Windows Server 2022. Các skill dựng và vận hành công ty, kể cả sơ đồ ba tầng và phiên phòng, chưa được chạy thử với agent thật. Script hook đã chạy với dữ liệu mẫu, chưa chạy trong một phiên thật. `claude plugin validate` chưa chạy lại từ bản 0.7.0.
+**Tình trạng: bản 0.10.0.** Mỗi nhân sự là một đoạn chat có tên riêng, mỗi phòng là một nhóm trên thanh bên; không ai tự sinh agent con. Giao việc bằng phiếu, báo việc bằng tin nhắn ＠[tên]. Phần cài đặt đã chạy thật trên Windows Server 2022. Các skill dựng và vận hành công ty chưa được chạy thử với agent thật. Hook đặt tên đoạn chat đã chạy với dữ liệu mẫu, chưa chạy trong một phiên thật. `claude plugin validate` chưa chạy lại từ bản 0.7.0.
 
 | Tài liệu | Dùng khi |
 |---|---|
@@ -76,7 +76,7 @@ Bạn chỉ tự làm hai việc khi cần: đăng nhập GitHub (`gh auth login
 | Việc | Nhắn Claude |
 |---|---|
 | Cập nhật plugin lên bản mới | `cập nhật plugin ALL1`. Claude tải bản mới, sao lưu bản cũ vào `~/.claude/all1-company-backup-<bản>-<ngày>`, rồi chép đè. Cài qua marketplace thì Claude đưa lệnh `claude plugin update` để bạn chạy |
-| Cập nhật một công ty đã dựng | Sau khi cập nhật plugin, mở **phiên mới** trong thư mục công ty, gõ `/all1-company:nang-cap`. Nâng cấp xong thì mở lại ＠[CEO] và từng đoạn chat phòng: hook chỉ chạy ở phiên mở sau đó |
+| Cập nhật một công ty đã dựng | Sau khi cập nhật plugin, mở **phiên mới** trong thư mục công ty, gõ `/all1-company:nang-cap`. Nâng cấp xong thì mở lại ＠[CEO] và đoạn chat của từng nhân sự: hook chỉ chạy ở phiên mở sau đó |
 | Kiểm máy còn thiếu gì | `kiểm máy` hoặc `/all1-company:cai-dat` |
 | Gỡ phần mềm ALL1 đã cài | `gỡ phần mềm ALL1`. Chỉ xoá thư mục ALL1 tự tạo, không đụng phần mềm khác |
 
@@ -88,8 +88,8 @@ Bạn chỉ tự làm hai việc khi cần: đăng nhập GitHub (`gh auth login
 2. Mở thư mục đó trong tab Code, gõ `/all1-company:khoi-tao`.
 3. Trả lời 6 lượt câu hỏi (30 đến 40 phút), duyệt hồ sơ doanh nghiệp và đội hình.
 4. Mở **phiên mới** trong cùng thư mục. Phiên này là CEO AI, tên ＠[CEO].
-5. Với mỗi phòng trong bảng "Phòng ban": mở thêm một phiên mới, gõ `/vao-phong <tên phòng>`. Phiên đó thành ＠[Phòng <tên phòng>]; nhân sự của phòng là agent con. Chi tiết: mục 16 của [HUONG-DAN-MAY-SACH.md](HUONG-DAN-MAY-SACH.md).
-6. Quay lại ＠[CEO], nhắn `Bắt đầu bước 4.` CEO dẫn tiếp: nạp bộ não, huấn luyện từng vai qua đoạn chat phòng, 3 bài kiểm (2 đến 4 giờ, chia nhiều buổi).
+5. Với mỗi vai đang bật: mở thêm một phiên mới, gõ `/nhan-vai <tên đoạn chat>`, ví dụ `/nhan-vai Nghiên cứu`. Mỗi phòng tạo một nhóm `Phòng <tên phòng>` trên thanh bên, kéo đoạn chat vào đúng nhóm; ＠[CEO] ở nhóm `Điều hành`. Chi tiết: mục 16 của [HUONG-DAN-MAY-SACH.md](HUONG-DAN-MAY-SACH.md).
+6. Quay lại ＠[CEO], nhắn `Bắt đầu bước 4.` CEO dẫn tiếp: nạp bộ não, huấn luyện từng vai bằng phiếu và tin nhắn, 3 bài kiểm (2 đến 4 giờ, chia nhiều buổi).
 7. Giao mục tiêu đầu tiên. Bật thêm vai bằng `/all1-company:them-nhan-su`, mỗi lần một vai.
 
 ### Câu nhắn CEO thường dùng
@@ -102,7 +102,7 @@ Bạn chỉ tự làm hai việc khi cần: đăng nhập GitHub (`gh auth login
 | `Sửa <mã phiếu>: <chỗ cần sửa>` | Trả việc về cho người làm |
 | `Đề xuất đội hình theo mẫu doanh nghiệp` | Chọn 1 trong 6 mẫu, đề xuất vai nên bật |
 | `Tìm skill bổ sung cho việc <tên việc>` | Tra kho skill đã thẩm định, đề xuất |
-| `Phiếu <mã> do ai làm, ở đoạn chat nào?` | Tra sổ phiên và nhật ký hook, trả lời theo dạng ＠[Phòng ...] giao, ＠[vai] làm |
+| `Phiếu <mã> do ai làm?` | Đọc phiếu và sổ phiên, trả lời theo dạng ＠[Leader] giao, ＠[Nghiên cứu] làm |
 
 ### Làm việc ngay, không cần dựng công ty
 
@@ -120,7 +120,7 @@ Bạn chỉ tự làm hai việc khi cần: đăng nhập GitHub (`gh auth login
 | `/all1-company:kiem-tra` | Nghi công ty thiếu file, lệch sổ, hoặc vừa dựng xong |
 | `/all1-company:nang-cap` | Gói có bản mới, muốn cập nhật công ty mà không mất phần đã sửa |
 | `/all1-company:van-phong` | Xem đội làm việc trong văn phòng pixel (cần Node, mức 1) |
-| `/vao-phong <tên phòng>` | Lệnh của công ty, gõ ở dòng đầu một phiên mới: biến phiên đó thành đoạn chat ＠[Phòng <tên phòng>] |
+| `/nhan-vai <tên đoạn chat>` | Lệnh của công ty, gõ ở dòng đầu một phiên mới: biến phiên đó thành đoạn chat của một nhân sự, ví dụ ＠[Nghiên cứu] |
 
 ## 3. Skill theo nhóm
 
@@ -129,7 +129,7 @@ Tổng 92 skill. Danh sách đầy đủ kèm "dùng khi nào": **[docs/00-danh-
 | Nhóm | Vai | Số skill | Bật sẵn |
 |---|---|---|---|
 | Lệnh bạn tự gõ | | 8 | Có |
-| Điều hành | CEO AI, trưởng phòng và đoạn chat phòng (dùng chung) | 15 | Có |
+| Điều hành | CEO AI, trưởng phòng và nhận vai (dùng chung) | 15 | Có |
 | Chiến lược và nghiên cứu | Leader, Nghiên cứu | 10 | Có |
 | Nội dung và hình ảnh | Content, Media | 8 | Có |
 | Chăm sóc mạng xã hội | Social (kèm skill bàn giao dùng chung) | 6 | Có |
@@ -163,8 +163,8 @@ Chủ doanh nghiệp: đặt mục tiêu, duyệt, chốt tiền
 Ví dụ khi bật đủ vai: Chiến lược và Nội dung (Leader: Nghiên cứu, Content, Social, [Seeding]) · Hình ảnh và Video (Media: [Sản xuất video]) · Kinh doanh ([Sản phẩm]: [Sale]) · Quảng cáo và Số liệu ([Số liệu]: [3 vai quảng cáo]) · Kỹ thuật ([Tech]: [Web]). `[ ]` là vai bật theo từng thương hiệu.
 
 - **Ba tầng.** CEO giao phiếu phòng cho trưởng phòng. Trưởng phòng chia việc, chọn người, chấm, gộp; CEO chỉ đọc bản gộp.
-- **Mỗi phòng là một đoạn chat, nhân sự là agent con (từ 0.10.0, nguyên tắc cố định).** Đoạn chat CEO tên `CEO`. Mỗi phòng mở bằng `/vao-phong <tên phòng>`, tên `Phòng <tên phòng>`; trưởng phòng là chính đoạn chat đó, tự gọi nhân sự mang đúng tên vai. CEO không gọi agent con: CEO tạo phiếu, nhắn đoạn chat phòng, đọc bản gộp. Bạn mở đoạn chat phòng là thấy phòng đang làm gì.
-- **Gọi tên khi điều phối.** Tin nhắn cho bạn, tin nhắn giữa các đoạn chat và nhật ký phiếu luôn viết ＠[CEO], ＠[Phòng Chiến lược và Nội dung], ＠[nghien-cuu].
+- **Mỗi nhân sự là một đoạn chat, mỗi phòng là một nhóm (từ 0.10.0, nguyên tắc cố định).** Đoạn chat CEO tên `CEO`, nhóm `Điều hành`. Mỗi vai là một đoạn chat mở bằng `/nhan-vai <tên>`, tên đúng cột "Đoạn chat" của `bots.md`; các vai cùng phòng nằm chung nhóm `Phòng <tên phòng>`. Không ai tự sinh agent con hay đoạn chat con: công cụ gọi agent bị chặn trong `settings.json`. CEO giao phiếu phòng cho ＠[trưởng phòng]; trưởng phòng giao phiếu con cho ＠[thành viên]; người làm xong nhắn ＠[người chấm].
+- **Gọi tên khi điều phối.** Tin nhắn cho bạn, tin nhắn giữa các đoạn chat và nhật ký phiếu luôn viết ＠[CEO], ＠[Leader], ＠[Nghiên cứu]. Tin nhắn chỉ là lời báo; việc thật nằm trong phiếu.
 - **Sổ phiên.** `brain/doi-ngu/so-phien.md` ghi đoạn chat nào là CEO, đoạn chat nào là phòng nào, gọi được ai. Hook tự ghi phiên nào gọi vai nào cho phiếu nào vào `brain/nhat-ky/phien-tu-dong.jsonl`, không lưu nội dung tin nhắn.
 - **Phòng ban do bạn quyết**, không giới hạn số phòng. `de-xuat-doi-hinh` đề xuất theo mẫu doanh nghiệp; `/all1-company:them-nhan-su` thêm phòng, chuyển vai, tách phòng.
 - **Bộ não theo độ khó việc.** Vai chấm kỹ, lập kế hoạch, suy luận nhiều bước dùng Opus (Leader, Tech, Sản phẩm, Số liệu, Nghiên cứu). Vai làm theo khuôn dùng Sonnet. Việc lặp, nhanh dùng Haiku (Social, 3 vai quảng cáo).
@@ -178,7 +178,8 @@ Ví dụ khi bật đủ vai: Chiến lược và Nội dung (Leader: Nghiên c�
 ## 5. Cần biết trước khi dùng
 
 - Ngoài phần cài đặt, chưa skill nào được chạy thử với agent thật.
-- Mỗi đoạn chat phòng nạp luật và skill riêng, nên tốn lượt dùng hơn một phiên. Gói Pro nên đề xuất ít phòng hơn; không gộp phòng vào đoạn chat CEO.
+- Mỗi đoạn chat nạp luật và skill riêng, nên nhiều nhân sự thì tốn lượt dùng hơn hẳn một phiên. Gói Pro nên bật ít vai hơn.
+- Hồ sơ vai ghi công cụ được dùng (dòng `tools:`), nhưng đoạn chat của vai mở trong cùng thư mục nên app không khoá theo hồ sơ. Giới hạn công cụ của từng vai là luật, không phải khoá; chỉ công cụ gọi agent là bị khoá thật.
 - Hook ghi phiên cần Git Bash trên Windows. Thiếu thì hook báo lỗi nhưng không chặn việc; hook chưa được chạy trong một phiên thật.
 - Vai `san-xuat` và lệnh `autovideo` chạy lệnh trên máy. App sẽ hỏi quyền; đọc lệnh trước khi cho phép.
 - Đăng tự động bằng trình duyệt có thể khiến nền tảng hạn chế tài khoản. Thử với kênh phụ trước.

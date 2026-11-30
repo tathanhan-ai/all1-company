@@ -73,7 +73,7 @@ Không cần thêm thư mục công ty: máy chủ chạy trong thư mục công
 
 ## Bước 5: Kiểm
 
-Bảo chủ mở ＠[CEO] trong thư mục công ty và nhắn: "Giao cho ＠[content] một việc thử: viết 3 câu mở đầu giới thiệu thương hiệu." Nhân sự chạy trong đoạn chat phòng của `content`, nên đoạn chat đó phải đang mở.
+Bảo chủ mở ＠[CEO] trong thư mục công ty và nhắn: "Giao cho ＠[Content] một việc thử: viết 3 câu mở đầu giới thiệu thương hiệu." Mỗi nhân sự là một đoạn chat, nên ＠[Leader] và ＠[Content] phải đang mở. Từ bản 0.10.0 không còn agent con: văn phòng có thể hiện mỗi đoạn chat là một nhân vật; điều này chưa được kiểm.
 
 Phải thấy:
 - Một nhân vật ngồi ở bàn CEO, gõ phím khi CEO làm việc.

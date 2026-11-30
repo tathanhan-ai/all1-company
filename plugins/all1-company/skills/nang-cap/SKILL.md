@@ -83,16 +83,18 @@ So dòng `model:` của từng vai đang `BẬT` hoặc `DỰ KIẾN` giữa `br
 
 `brain/doi-ngu/bots.md` chưa có mục "## Phòng ban": công ty được dựng trước khi có sơ đồ ba tầng. Đọc mục "Chia phòng" của skill `de-xuat-doi-hinh`, soạn bảng "Phòng ban" cho mọi vai `BẬT` và `DỰ KIẾN`, kèm cột "Người chấm trưởng phòng". Đưa bảng đó vào bảng duyệt ở dòng "Phòng ban đề xuất". Không tự ghi vào `bots.md` trước khi chủ duyệt.
 
-### Mỗi phòng một đoạn chat (từ bản 0.10.0)
+### Mỗi nhân sự một đoạn chat (từ bản 0.10.0)
 
-Từ bản 0.10.0, phòng nào cũng là một đoạn chat `Phòng <tên phòng>`, nhân sự là agent con; CEO không gọi agent con nữa. Soát `brain/doi-ngu/bots.md` và `brain/tasks/`:
+Từ bản 0.10.0, mỗi nhân sự là một đoạn chat có tên riêng, mỗi phòng là một nhóm trên thanh bên; không ai tự sinh agent con. Soát công ty:
 
-| Thấy | Đưa vào bảng duyệt ở dòng "Mỗi phòng một đoạn chat" |
+| Thấy | Đưa vào bảng duyệt ở dòng "Mỗi nhân sự một đoạn chat" |
 |---|---|
-| Bảng "Phòng ban" có cột "Phiên riêng" | Bỏ cột đó. Phòng nào đang ghi `không` thì nêu tên: từ nay phòng đó cũng có đoạn chat riêng |
-| Bảng "Phòng ban" chưa có cột "Đoạn chat" | Thêm cột "Đoạn chat" ngay sau cột "Phòng", mỗi ô ＠[Phòng <tên phòng>] |
-| Phiếu `CHỜ GIAO` | Đổi về `MỚI`, ghi một dòng nhật ký; đoạn chat phòng sẽ nhận |
-| `brain/doi-ngu/so-phien.md` theo mẫu 0.9.0 (cột "Tên phiên trên app", "Phiên riêng") | Thay bảng bằng mẫu mới của khuôn, giữ nguyên mã phiên và ngày mở đã ghi, đổi tên đoạn chat theo khuôn `CEO` và `Phòng <tên phòng>` |
+| Bảng vai lõi, vai module chưa có cột "Đoạn chat" | Thêm cột, tên lấy từ `<KHUÔN>/brain/doi-ngu/bots.md` |
+| Bảng "Phòng ban" có cột "Phiên riêng" hoặc "Đoạn chat" kiểu `Phòng <tên>` | Đổi thành cột "Nhóm trên thanh bên", mỗi ô `Phòng <tên phòng>`; thêm dòng `Điều hành` cho `ceo` |
+| Phiếu `CHỜ GIAO` | Đổi về `MỚI`, ghi một dòng nhật ký; trưởng phòng sẽ nhắn người làm |
+| `.claude/skills/vao-phong/` | Bỏ; bản sao đã nằm trong thư mục sao lưu. Thêm `.claude/skills/nhan-vai/` |
+| `.claude/settings.json` chưa có `"deny": ["Agent", "Task"]` | Thêm vào mục `"permissions"`, giữ mọi mục khác |
+| `brain/doi-ngu/so-phien.md` theo mẫu cũ | Thay bảng bằng mẫu mới của khuôn, mỗi vai một dòng; giữ mã phiên của đoạn chat CEO nếu đã có |
 
 Không tự ghi trước khi chủ duyệt.
 
@@ -104,7 +106,8 @@ So mục `"hooks"` của `.claude/settings.json` với khuôn:
 |---|---|
 | Công ty chưa có mục `"hooks"` | Mới: thêm nguyên mục `"hooks"` của khuôn, giữ mọi mục khác của công ty |
 | Trùng khuôn | Giống |
-| Công ty đã có mục `"hooks"` khác khuôn | Không rõ: hỏi chủ. Có thể là hook chủ tự thêm |
+| Công ty đã có mục `"hooks"` mà mọi hook đều chỉ gọi `.claude/hooks/ghi-phien.sh` (do bản 0.9.0 thêm) | Thay được: thay cả mục `"hooks"` bằng mục của khuôn, chép đè `ghi-phien.sh` |
+| Công ty đã có mục `"hooks"` có hook khác | Không rõ: hỏi chủ. Có thể là hook chủ tự thêm |
 
 Không thay cả file `settings.json`. Chỉ thêm mục `"hooks"`, và thêm `"Edit(/.claude/hooks/**)"` vào `"ask"` nếu chưa có. Sau khi ghi, đọc lại file bằng công cụ đọc JSON; lỗi cú pháp thì chép lại bản trong thư mục sao lưu và báo chủ.
 
@@ -125,7 +128,7 @@ Gửi chủ bảng sau và hỏi: "Anh/chị duyệt bảng thay đổi này ch�
 | Cần anh/chị quyết | | |
 | Bộ não mặc định mới | | [vai: cũ → mới, mỗi vai một dòng; anh/chị chọn vai nào đổi] |
 | Phòng ban đề xuất | | [bảng Phòng ban, nếu công ty chưa có] |
-| Mỗi phòng một đoạn chat | | [bỏ cột Phiên riêng; phòng nào từ `không` thành có đoạn chat; số phiếu CHỜ GIAO đổi về MỚI] |
+| Mỗi nhân sự một đoạn chat | | [cột Đoạn chat, cột Nhóm, bỏ vao-phong, chặn Agent, số phiếu CHỜ GIAO đổi về MỚI] |
 | Hook ghi phiên | | [thêm mục hooks vào .claude/settings.json, chép .claude/hooks/ghi-phien.sh; hoặc: cần anh/chị quyết] |
 
 Với mỗi file giữ nguyên: bản mới khác ở [3 dòng].
@@ -144,7 +147,7 @@ Chủ muốn nhận bản mới cho một file "thương hiệu đã sửa": ch�
 4. Skill mới thuộc vai nào thì thêm tên skill vào dòng `skills:` trong hồ sơ của vai đó, thêm một dòng vào `brain/doi-ngu/so-ky-nang.md`, và một dòng nấc 1 vào bảng nấc quyền của `brain/doi-ngu/bots.md`. Skill dùng chung không thuộc vai nào, như `truong-phong` và `vao-phong`: chỉ thêm một dòng vào `so-ky-nang.md`, chép nguyên dòng đó từ `<KHUÔN>/brain/doi-ngu/so-ky-nang.md`.
 5. Chủ đã chọn đổi bộ não của vai nào: sửa dòng `model:` của vai đó và cột bộ não trong `bots.md`. Vai khác giữ nguyên.
 6. Chủ đã duyệt bảng "Phòng ban": chèn mục "## Phòng ban" của `<KHUÔN>/brain/doi-ngu/bots.md` vào `bots.md` của công ty, ngay trên mục "Vai lõi", thay bảng mẫu bằng bảng chủ đã duyệt. Thêm cột "Phòng" vào bảng vai lõi và vai module, đổi cột người chấm theo phòng. Không đụng bảng nấc quyền.
-7. Chủ đã duyệt "Mỗi phòng một đoạn chat": sửa bảng "Phòng ban" và các dòng luật ngay trên bảng đúng như `<KHUÔN>/brain/doi-ngu/bots.md`, giữ nguyên tên phòng, trưởng phòng, thành viên, người chấm của công ty. Đổi các phiếu `CHỜ GIAO` về `MỚI`. Sửa `so-phien.md` như đã duyệt.
+7. Chủ đã duyệt "Mỗi nhân sự một đoạn chat": sửa `bots.md` đúng như `<KHUÔN>/brain/doi-ngu/bots.md` ở các dòng luật và các cột mới, giữ nguyên tên phòng, trưởng phòng, thành viên, người chấm, bộ não của công ty. Đổi phiếu `CHỜ GIAO` về `MỚI`. Xoá `.claude/skills/vao-phong/`. Thêm mục `"deny"` vào `settings.json`. Sửa `so-phien.md` như đã duyệt.
 8. Chủ đã duyệt "Hook ghi phiên": chép `<KHUÔN>/hooks/*` vào `.claude/hooks/`, thêm mục `"hooks"` vào `.claude/settings.json` như mục "Hook ghi phiên" ở bước 2. Công ty chưa có `brain/doi-ngu/so-phien.md` thì chép từ khuôn.
 9. Cập nhật `brain/doi-ngu/phien-ban.md`: phiên bản hiện tại, và một dòng trong "Lịch sử nâng cấp".
 10. Ghi một file trong `brain/quyet-dinh/`, chép nguyên văn lời duyệt của chủ.
@@ -156,7 +159,7 @@ Chủ muốn nhận bản mới cho một file "thương hiệu đã sửa": ch�
 Nói với chủ đúng 3 ý:
 
 - Đã thay bao nhiêu file, giữ nguyên bao nhiêu, sao lưu nằm ở đâu.
-- Mở một phiên mới trong thư mục công ty rồi gõ `/all1-company:kiem-tra`. Hook chỉ chạy ở phiên mở sau khi nâng cấp. Mỗi phòng mở thêm một phiên mới và gõ `/vao-phong <tên phòng>`; hook tự đặt tên `CEO` và `Phòng <tên phòng>`. Đoạn chat phòng đã mở trước khi nâng cấp: mở lại và gõ lại `/vao-phong`.
+- Mở một phiên mới trong thư mục công ty rồi gõ `/all1-company:kiem-tra`. Hook chỉ chạy ở phiên mở sau khi nâng cấp. Mỗi vai đang `BẬT` mở một phiên mới và gõ `/nhan-vai <tên đoạn chat>`, rồi kéo vào nhóm của phòng; đoạn chat phòng cũ mở bằng `/vao-phong` thì đóng lại. Hook tự đặt tên `CEO` và tên của vai.
 - Muốn quay lại bản cũ: chép `CLAUDE.md`, `.claude` và `doi-ngu` (về `brain/doi-ngu`) từ thư mục sao lưu về chỗ cũ.
 
 ## Luật cứng

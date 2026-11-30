@@ -125,7 +125,11 @@ Không có công cụ chạy lệnh: đọc từng file trong `<KHUÔN>/brain` v
 7. Trong `brain/doi-ngu/tien-do-trien-khai.md`: đặt bước 3 là `XONG`, ghi ngày.
 8. Nói với chủ đúng 3 ý, nhắc đoạn chat và nhân sự theo dạng ＠[tên]:
    - Văn phòng đã dựng xong, gồm những vai nào.
-   - Việc tiếp theo: mở một phiên mới trong chính thư mục này. Phiên đó là CEO AI, tên `CEO`. Rồi mỗi phòng trong bảng "Phòng ban" mở thêm một phiên mới và gõ `/vao-phong <tên phòng>`: mỗi phòng là một đoạn chat `Phòng <tên phòng>`, nhân sự là agent con.
+   - Việc tiếp theo, mỗi nhân sự là một đoạn chat có tên riêng, mỗi phòng là một nhóm trên thanh bên:
+     1. Mở một phiên mới trong chính thư mục này. Phiên đó là CEO AI, tên ＠[CEO]. Đặt vào nhóm `Điều hành`.
+     2. Với mỗi vai đang `BẬT` khác: mở một phiên mới, gõ dòng đầu `/nhan-vai <tên đoạn chat>` theo cột "Đoạn chat" của `brain/doi-ngu/bots.md`.
+     3. Tạo một nhóm cho mỗi phòng trên thanh bên, tên đúng cột "Nhóm trên thanh bên", rồi kéo đoạn chat của các vai vào đúng nhóm.
+     Phiên này có công cụ quản lý thanh bên hoặc mở phiên mới của app: hỏi chủ một câu có muốn bạn tự tạo nhóm và mở các đoạn chat không; chủ đồng ý mới làm, mở mỗi phiên với dòng đầu `/nhan-vai <tên đoạn chat>`. Không có công cụ đó: đưa chủ danh sách tên nhóm và tên đoạn chat để làm tay.
    - Câu đầu tiên nên nhắn cho CEO: "Bắt đầu bước 4."
 
 **Xong khi:** bảng kiểm ở mục 6 đủ số lượng và bước 3 đã ghi `XONG`.

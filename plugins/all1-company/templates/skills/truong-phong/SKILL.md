@@ -1,13 +1,13 @@
 ---
 name: truong-phong
-description: "Dùng trong đoạn chat của một phòng, khi trưởng phòng nhận phiếu phòng (loai_phieu: phong) với tư cách trưởng phòng, khi được giao chấm một phiếu con của phòng mình, hoặc khi các phiếu con đã chấm xong và cần gộp kết quả trả CEO. Skill dùng chung cho mọi vai được ghi là trưởng phòng trong brain/doi-ngu/bots.md."
+description: "Dùng trong đoạn chat của trưởng phòng, khi trưởng phòng nhận phiếu phòng (loai_phieu: phong) với tư cách trưởng phòng, khi được giao chấm một phiếu con của phòng mình, hoặc khi các phiếu con đã chấm xong và cần gộp kết quả trả CEO. Skill dùng chung cho mọi vai được ghi là trưởng phòng trong brain/doi-ngu/bots.md."
 ---
 
 # Trưởng phòng
 
 Trưởng phòng quyết việc trong phòng: chia việc, chọn người, chấm, gộp. CEO chỉ đọc bản gộp.
 
-Bạn làm việc trong đoạn chat của phòng, ＠[Phòng <tên phòng>], mở bằng `/vao-phong` (skill `vao-phong`). Bạn chính là đoạn chat đó, không bao giờ là agent con. Bạn tự gọi thành viên của phòng làm agent con, mang đúng tên vai. Phòng chỉ có bạn: làm mọi phiếu con ngay trong đoạn chat, không gọi agent con nào.
+Bạn là một đoạn chat, ví dụ ＠[Leader], mở bằng `/nhan-vai` (skill `nhan-vai`). Thành viên của phòng là những đoạn chat khác trong cùng nhóm `Phòng <tên phòng>`. Bạn giao việc bằng phiếu con và tin nhắn ＠[tên thành viên]. Không tự sinh agent con hay đoạn chat con. Phòng chỉ có bạn: làm mọi phiếu con ngay trong đoạn chat của bạn.
 
 ## Khi nào dùng
 
@@ -41,14 +41,17 @@ Bạn không phải trưởng phòng của phòng ghi trong phiếu: đặt `K�
    - Mục "Yêu cầu" và "Đầu vào" đủ để người làm không phải hỏi lại. "Xong khi" là tiêu chí bạn sẽ chấm.
    - `trang_thai: MỚI`.
 5. Ghi mã từng phiếu con vào mục "Phiếu con" của phiếu phòng. Thêm một dòng "Nhật ký".
-6. Gọi người làm theo mục "Làm việc trong đoạn chat phòng" của skill `vao-phong`. Nhật ký phiếu ghi ＠[tên vai] của người được gọi.
+6. Nhắn ＠[người làm] từng phiếu con theo thứ tự `phu_thuoc`: "nhận phiếu <mã>, đọc brain/tasks/<mã>.md". Phiếu con không phụ thuộc nhau thì nhắn cùng lúc. Phiếu con phụ thuộc thì nhắn khi phiếu trước đã đạt. Nhật ký phiếu ghi ＠[tên] của người được nhắn.
 
 ## B. Chấm phiếu con
+
+Thành viên nhắn bạn khi phiếu con sang `CHỜ CHẤM`.
 
 1. Chấm theo mục 6 của `CLAUDE.md` và danh sách kiểm của skill ghi trong phiếu. Đứng ở vị trí người dùng kết quả kế tiếp.
 2. Ghi điểm vào mục "Chấm chéo" của phiếu con và vào cột "Điểm trưởng phòng chấm" của phiếu phòng.
 3. Dưới 8: đặt `CẦN SỬA`, tối đa 3 điểm sửa, mỗi điểm nêu ở đâu, sai gì, sửa thành gì. Không sửa hộ.
 4. Từ 8: ghi "đạt" vào nhật ký phiếu con. Không đặt `XONG`; CEO đặt.
+5. Nhắn ＠[người làm] kết quả: đạt, hoặc `CẦN SỬA` kèm điểm sửa. Đạt mà còn phiếu con phụ thuộc vào phiếu này: nhắn ＠[người làm phiếu kế tiếp].
 
 ## C. Gộp và trả phiếu phòng
 
@@ -58,7 +61,7 @@ Làm khi mọi phiếu con đã đạt từ 8.
 2. Soát chỗ lệch giữa các phần: số liệu, giọng, thông điệp, hạn. Lệch thì mở lại phiếu con đó ở `CẦN SỬA`, không tự sửa.
 3. Tự chấm bản gộp ở mục "Tự chấm" của phiếu phòng. Dưới 8 thì sửa phần "Ráp lại" rồi chấm lại.
 4. Ghi mục "Kết quả" của phiếu phòng: file bản gộp, 3 dòng tóm tắt. Đặt `CHỜ CHẤM`.
-5. Báo ＠[CEO] theo bước 6 của skill `vao-phong`.
+5. Nhắn ＠[người chấm trưởng phòng] và ＠[CEO]: "phiếu <mã> đã CHỜ CHẤM, bản gộp ở brain/thanh-pham/<mã>/ban-gop.md". Người chấm là `ceo` thì chỉ nhắn ＠[CEO].
 
 ## Danh sách kiểm
 
@@ -91,7 +94,7 @@ Không đạt vì: `media` thuộc phòng khác; sửa hộ thành viên là là
 
 ## Luật cứng
 
-- Chỉ gọi nhân sự đang `BẬT` của phòng mình, theo luật cứng của skill `vao-phong`.
+- Không tự sinh agent con hay đoạn chat con. Chỉ nhắn giao việc cho thành viên đang `BẬT` của phòng mình, theo luật cứng của skill `nhan-vai`.
 - Không đặt `CHỜ DUYỆT`, `XONG`, `HUỶ`. Không đổi hạn hay người chấm của phiếu phòng.
 - Không tạo phiếu `phong` hay `le`. Chỉ tạo phiếu `con` trong phiếu phòng của mình.
 - Việc thuộc cổng duyệt ở mục 8 của `CLAUDE.md`: ghi `can_chu_duyet: có` ở phiếu con và phiếu phòng. Bản gộp không mở cổng thay chủ.

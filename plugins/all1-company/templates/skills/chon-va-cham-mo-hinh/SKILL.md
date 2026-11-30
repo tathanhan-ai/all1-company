@@ -24,7 +24,7 @@ Việc khó giao cho mô hình mạnh, việc lặp giao cho mô hình rẻ, và
 ## Các bước
 
 1. Chọn mô hình: dòng của loại việc ở mục 1 của `mo-hinh.md`; không có thì dòng `model:` của vai. Rồi xét bảng "Nâng một bậc cho một lần".
-2. Khi gọi agent con (trưởng phòng gọi trong đoạn chat phòng), truyền tham số `model` bằng đúng tên đã chọn. Đoạn chat phòng tự dùng bộ não chủ chọn ở ô mô hình của app. Không truyền được hoặc bị từ chối vì gói: dùng mặc định của vai và ghi lại.
+2. Mỗi nhân sự là một đoạn chat; bộ não của đoạn chat do chủ chọn ở ô mô hình của app, theo cột "Bộ não" của `bots.md`. Cần đổi bộ não cho một vai: ghi đề xuất, chủ duyệt thì nhắc chủ đổi ở ô mô hình của đoạn chat đó. Có công cụ đổi mô hình của phiên khác: hỏi chủ một câu trước khi dùng. Không truyền được hoặc bị từ chối vì gói: dùng mặc định của vai và ghi lại.
 3. Chấm xong: thêm một dòng vào mục 2 của `mo-hinh.md`, ghi mô hình đã dùng, điểm vòng 1, số vòng, lỗi nặng. Không ghi tên mô hình vào phiếu trước khi chấm, để người chấm không bị ảnh hưởng.
 4. Vòng 1 dưới 8 do suy luận sai (hiểu lệch đề, bỏ sót ràng buộc, bịa): giao lại vòng 2 bằng mô hình mạnh hơn một bậc. Trượt vì thiếu đầu vào: không đổi mô hình, bổ sung đầu vào.
 5. Soát hằng tuần: gom sổ chấm theo vai và loại việc. Đủ 5 phiếu mới kết luận.

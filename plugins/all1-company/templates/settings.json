@@ -12,6 +12,10 @@
       "Edit(/.claude/skills/**)",
       "Edit(/.claude/hooks/**)",
       "Edit(/.claude/settings.json)"
+    ],
+    "deny": [
+      "Agent",
+      "Task"
     ]
   },
   "hooks": {
@@ -29,15 +33,7 @@
         ]
       }
     ],
-    "PreToolUse": [
-      {
-        "matcher": "Agent|Task",
-        "hooks": [
-          { "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/ghi-phien.sh\"", "timeout": 10 }
-        ]
-      }
-    ],
-    "SubagentStop": [
+    "SubagentStart": [
       {
         "hooks": [
           { "type": "command", "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/ghi-phien.sh\"", "timeout": 10 }

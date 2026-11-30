@@ -29,7 +29,7 @@ Phiếu nào cũng phải có người đang giữ và bước kế tiếp. Khô
 1. Dùng công cụ tìm để lấy `trang_thai`, `han`, `cap_nhat`, `phu_thuoc` của mọi phiếu. Đếm theo trạng thái. Chỉ mở những phiếu khớp bảng dưới.
 2. Với mỗi phiếu, làm theo dòng đầu tiên khớp, tính từ trên xuống. Mỗi lần giao hay giao lại: theo mục "Giao việc" của hồ sơ CEO, thêm một dòng vào "Nhật ký" của phiếu, sửa `cap_nhat`.
 
-   Bạn không gọi agent con. "Giao", "giao lại" hay "giao trưởng phòng gộp" trong bảng dưới nghĩa là nhắn đoạn chat phòng của phiếu đó theo mục "Giao việc" của hồ sơ CEO, mở đầu bằng ＠[Phòng <tên phòng>], kèm mã phiếu và việc cần làm. Phiếu con do đoạn chat phòng lo; bạn chỉ nhắc khi phiếu treo hoặc quá hạn.
+   Bạn không tự sinh agent con. "Giao", "giao lại" hay "giao trưởng phòng gộp" trong bảng dưới nghĩa là nhắn ＠[trưởng phòng] của phiếu theo mục "Giao việc" của hồ sơ CEO, kèm mã phiếu và việc cần làm. Phiếu con do trưởng phòng nhắn thành viên; bạn chỉ nhắc ＠[trưởng phòng] khi phiếu con treo hoặc quá hạn.
 
    | Thấy | Làm |
    |---|---|

@@ -1,12 +1,11 @@
 #!/bin/sh
-# Ghi sổ phiên tự động cho công ty AI (gói all1-company, từ bản 0.9.0).
+# Ghi sổ phiên tự động cho công ty AI (gói all1-company, từ bản 0.10.0).
 # Claude Code gọi script này qua hook trong .claude/settings.json.
-# Mỗi sự kiện ghi một dòng JSON vào brain/nhat-ky/phien-tu-dong.jsonl:
-#   SessionStart      phiên nào mở, lúc nào, tên phiên nếu đã đặt
-#   UserPromptSubmit  chỉ khi chủ gõ /vao-phong: phiên nào là phiên của phòng nào
-#   PreToolUse Agent  phiên nào gọi vai nào, cho phiếu nào
-#   SubagentStop      vai nào xong, mã agent con, file nhật ký của agent con
-# Không ghi nội dung tin nhắn hay câu trả lời, chỉ ghi mã phiếu tìm thấy trong đó.
+# Mỗi nhân sự là một đoạn chat. Mỗi sự kiện ghi một dòng JSON vào brain/nhat-ky/phien-tu-dong.jsonl:
+#   SessionStart      đoạn chat nào mở, lúc nào; phiên mới chưa có tên thì đặt tên "CEO"
+#   UserPromptSubmit  chỉ khi chủ gõ /nhan-vai <tên>: đoạn chat nào nhận vai nào; đặt tên đoạn chat
+#   SubagentStart     có ai tự sinh agent con (trái luật, kiem-tra sẽ báo)
+# Không ghi nội dung tin nhắn hay câu trả lời.
 # Script không bao giờ chặn việc: mọi lỗi đều bỏ qua, luôn thoát 0.
 
 D="${CLAUDE_PROJECT_DIR:-.}"
@@ -15,10 +14,6 @@ J=$(tr -d '\r\n')
 
 lay() {
   printf '%s' "$J" | sed -nE 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)".*/\1/p' | head -n 1
-}
-
-ma_phieu() {
-  printf '%s' "$1" | grep -oE '(^|[^0-9])[0-9]{6}-[0-9]{2}([^0-9]|$)' | head -n 1 | grep -oE '[0-9]{6}-[0-9]{2}'
 }
 
 ghi() {
@@ -33,9 +28,9 @@ case "$ev" in
   SessionStart)
     nguon=$(lay source)
     ten=$(lay session_title)
-    ghi ",\"nguon\":\"$nguon\",\"vai\":\"$(lay agent_type)\",\"ten_phien\":\"$ten\",\"model\":\"$(lay model)\""
+    ghi ",\"nguon\":\"$nguon\",\"ten_phien\":\"$ten\",\"model\":\"$(lay model)\""
     if [ "$nguon" = "startup" ] && [ -z "$ten" ]; then
-      # Phiên mới chưa có tên: đặt tên "CEO". /vao-phong sẽ đổi thành "Phòng <tên phòng>".
+      # Phiên mới chưa có tên: đặt tên "CEO". /nhan-vai sẽ đổi thành tên của vai.
       printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","sessionTitle":"CEO","additionalContext":"Mã phiên này: %s. Tên phiên: CEO. Sổ phiên: brain/doi-ngu/so-phien.md."}}\n' "$sid"
     else
       printf 'Mã phiên này: %s. Sổ phiên: brain/doi-ngu/so-phien.md.\n' "$sid"
@@ -44,22 +39,19 @@ case "$ev" in
   UserPromptSubmit)
     p=$(lay prompt)
     case "$p" in
-      /vao-phong*)
-        phong=$(printf '%s' "$p" | sed -E 's#^/vao-phong[[:space:]]*##; s#(\\[nrt]|[[:space:]])+$##')
-        ghi ",\"vao_phong\":\"$phong\",\"ten_phien\":\"$(lay session_title)\""
-        if [ -n "$phong" ]; then
-          printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","sessionTitle":"Phòng %s","additionalContext":"Mã phiên này: %s. Tên phiên đã đặt: Phòng %s."}}\n' "$phong" "$sid" "$phong"
+      /nhan-vai*)
+        vai=$(printf '%s' "$p" | sed -E 's#^/nhan-vai[[:space:]]*##; s#(\\[nrt]|[[:space:]])+$##')
+        ghi ",\"nhan_vai\":\"$vai\",\"ten_phien\":\"$(lay session_title)\""
+        if [ -n "$vai" ]; then
+          printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","sessionTitle":"%s","additionalContext":"Mã phiên này: %s. Tên phiên đã đặt: %s."}}\n' "$vai" "$sid" "$vai"
         else
           printf 'Mã phiên này: %s.\n' "$sid"
         fi
         ;;
     esac
     ;;
-  PreToolUse)
-    ghi ",\"goi_vai\":\"$(lay subagent_type)\",\"tu_vai\":\"$(lay agent_type)\",\"ma_phieu\":\"$(ma_phieu "$(lay prompt)")\""
-    ;;
-  SubagentStop)
-    ghi ",\"vai\":\"$(lay agent_type)\",\"agent_id\":\"$(lay agent_id)\",\"ma_phieu\":\"$(ma_phieu "$(lay last_assistant_message)")\",\"nhat_ky_agent\":\"$(lay agent_transcript_path)\""
+  SubagentStart)
+    ghi ",\"vi_pham\":\"tu sinh agent con\",\"vai\":\"$(lay agent_type)\""
     ;;
 esac
 exit 0
