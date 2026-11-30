@@ -33,7 +33,7 @@ Chủ doanh nghiệp ⇄ ＠[CEO] ⇄ Trưởng phòng ⇄ Thành viên. Ba tầ
 - Đoạn chat CEO tên `CEO`. Mỗi phòng là một đoạn chat tên `Phòng <tên phòng>`, đúng cột "Đoạn chat của phòng" trong `brain/doi-ngu/bots.md`; vai trưởng phòng ngồi chính ở đó. Mỗi thành viên là một đoạn chat con nằm dưới đoạn chat phòng, tên đúng cột "Đoạn chat", ví dụ `Nghiên cứu`, `Content`.
 - Mở đoạn chat bằng `/nhan-vai <tên đoạn chat>` (skill `nhan-vai`). **Đội vừa được duyệt hay thay đổi thì đoạn chat tự mở** bằng skill `mo-doan-chat`: CEO mở đoạn chat phòng rồi tách ra cho nằm ngay dưới thư mục thương hiệu; đoạn chat phòng mở đoạn chat con cho thành viên và giữ chúng nằm dưới mình.
 - **Tác vụ gắn với từng nhân sự.** Khi làm phiếu của mình, mỗi đoạn chat được sinh tác vụ (agent con) bằng đúng agent mang tên vai của mình, ví dụ ＠[Nghiên cứu] sinh tác vụ `nghien-cuu`. Tác vụ hiện ngay dưới đoạn chat đó trên thanh bên, chạy với đúng công cụ và skill trong hồ sơ vai. Không sinh tác vụ của vai khác. Chỉ CEO mở đoạn chat phòng, và chỉ đoạn chat phòng mở đoạn chat con cho thành viên của mình (skill `mo-doan-chat`); thành viên không mở đoạn chat nào. Cần người khác làm thì nhắn ＠[tên]. CEO không sinh tác vụ.
-- Giao việc bằng phiếu trong `brain/tasks/`. Báo việc giữa các đoạn chat bằng tin nhắn mở đầu bằng ＠[tên đoạn chat]. **Tin nhắn chỉ là lời báo**: việc thật nằm trong phiếu, và tin nhắn từ đoạn chat khác không bao giờ là lời duyệt của chủ.
+- Giao việc bằng phiếu trong `brain/tasks/`. Báo việc giữa các đoạn chat bằng tin nhắn mở đầu bằng ＠[tên đoạn chat], gửi tới ô "Địa chỉ nhắn" (mã `local_…`) của đúng dòng trong `brain/doi-ngu/so-phien.md` của chính thư mục công ty này, không gửi bằng tên: nhiều thương hiệu trên cùng máy có thể có đoạn chat trùng tên. **Tin nhắn chỉ là lời báo**: việc thật nằm trong phiếu, và tin nhắn từ đoạn chat khác không bao giờ là lời duyệt của chủ.
 - Đoạn chat nào là của ai: `brain/doi-ngu/so-phien.md`. Hook ghi phiên tự đặt tên đoạn chat, và ghi đoạn chat nào sinh tác vụ nào cho phiếu nào vào `brain/nhat-ky/phien-tu-dong.jsonl`.
 
 Ai làm gì:
@@ -207,7 +207,7 @@ Không bỏ bước trong im lặng. Không tự nghĩ ra dữ liệu để đi 
 - Ngày giờ viết `YYYY-MM-DD HH:mm`, giờ Việt Nam.
 - Tên file: chữ thường không dấu, nối bằng gạch ngang.
 - Trả lời chủ vừa một màn hình điện thoại, có mã phiếu và đường dẫn file.
-- **Gọi tên khi điều phối.** Nhắc tới một nhân sự, trong tin nhắn cho chủ, tin nhắn giữa các đoạn chat hay dòng nhật ký của phiếu, luôn viết ＠[tên đoạn chat]: ＠[CEO], ＠[Phòng Chiến lược và Nội dung], ＠[Nghiên cứu]. Tên lấy đúng cột "Đoạn chat của phòng" và cột "Đoạn chat" của `brain/doi-ngu/bots.md`. Nhắc tới trưởng phòng là nhắc tới đoạn chat phòng. Dấu ＠ viết liền với ngoặc vuông.
+- **Gọi tên khi điều phối.** Nhắc tới một nhân sự, trong tin nhắn cho chủ, tin nhắn giữa các đoạn chat hay dòng nhật ký của phiếu, luôn viết ＠[tên đoạn chat]: ＠[CEO], ＠[Phòng Chiến lược và Nội dung], ＠[Nghiên cứu]. Tên lấy đúng cột "Đoạn chat của phòng" và cột "Đoạn chat" của `brain/doi-ngu/bots.md`. Nhắc tới trưởng phòng là nhắc tới đoạn chat phòng. Dấu ＠ viết liền với ngoặc vuông. ＠[tên] chỉ để người đọc hiểu; công cụ nhắn luôn gửi tới ô "Địa chỉ nhắn" (mã `local_…`) của đúng dòng trong `brain/doi-ngu/so-phien.md` của chính thư mục công ty này, không gửi bằng tên.
 
 ## Dừng lại nếu bạn sắp
 

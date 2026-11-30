@@ -41,7 +41,7 @@ Bạn không phải trưởng phòng của phòng ghi trong phiếu: đặt `K�
    - Mục "Yêu cầu" và "Đầu vào" đủ để người làm không phải hỏi lại. "Xong khi" là tiêu chí bạn sẽ chấm.
    - `trang_thai: MỚI`.
 5. Ghi mã từng phiếu con vào mục "Phiếu con" của phiếu phòng. Thêm một dòng "Nhật ký".
-6. Nhắn ＠[người làm] từng phiếu con theo thứ tự `phu_thuoc`: "nhận phiếu <mã>, đọc brain/tasks/<mã>.md". Phiếu con không phụ thuộc nhau thì nhắn cùng lúc. Phiếu con phụ thuộc thì nhắn khi phiếu trước đã đạt. Nhật ký phiếu ghi ＠[tên] của người được nhắn.
+6. Nhắn ＠[người làm] từng phiếu con theo thứ tự `phu_thuoc`, gửi tới ô "Địa chỉ nhắn" của người đó trong `so-phien.md`: "nhận phiếu <mã>, đọc brain/tasks/<mã>.md". Phiếu con không phụ thuộc nhau thì nhắn cùng lúc. Phiếu con phụ thuộc thì nhắn khi phiếu trước đã đạt. Nhật ký phiếu ghi ＠[tên] của người được nhắn.
 
 ## B. Chấm phiếu con
 

@@ -354,4 +354,6 @@ Bật thêm vai bằng `/all1-company:them-nhan-su`, hay nâng cấp bằng `/al
 
 **Gọi tên khi điều phối.** Đoạn chat và nhân sự luôn được viết ＠[tên]. Bạn cũng viết như vậy để đội hiểu đúng bạn nói ai.
 
+**Nhiều thương hiệu trên cùng máy.** Hai thương hiệu có thể cùng có đoạn chat `Phòng Chiến lược và Nội dung` hay `Social`. Vì vậy mỗi đoạn chat được ghi **địa chỉ nhắn** (mã `local_…` của app) vào `brain\doi-ngu\so-phien.md` của đúng thư mục thương hiệu, ngay khi mở. Đội luôn nhắn theo địa chỉ đó, không nhắn theo tên. Đoạn chat cũ nằm ở bảng "Đoạn chat đã lưu trữ" và không được nhắn tới. Nghi nhắn nhầm: gõ `/all1-company:kiem-tra`, mục "Địa chỉ nhắn".
+
 Gói Pro: mỗi đoạn chat tốn lượt dùng riêng. Bật ít vai hơn, không gộp hai vai vào một đoạn chat.
