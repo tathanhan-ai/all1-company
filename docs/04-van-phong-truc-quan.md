@@ -8,7 +8,7 @@ Skill tương ứng: `plugins/all1-company/skills/van-phong/SKILL.md`. File đi 
 
 ## 1. Vì sao cần
 
-- **Chủ chỉ thấy CEO.** Trong chat, chủ nói chuyện với CEO AI. Nhân sự là agent con, chạy khuất phía sau. Chủ không rành kỹ thuật khó hình dung "đội" đang làm gì.
+- **Chủ chỉ thấy CEO.** Trong chat, chủ nói chuyện với CEO AI. Nhân sự là agent con, chạy khuất phía sau. Chủ không rành kỹ thuật khó hình dung "đội" đang làm gì. (Từ bản 0.10.0, mỗi nhân sự là một đoạn chat có tên trong nhóm của phòng trên thanh bên, không còn agent con; phần dưới viết cho bản trước và chưa được kiểm lại với mô hình mới.)
 - **App đã có danh sách, chưa có không gian.** App Claude Desktop có ngăn Background tasks liệt kê agent con đang chạy. Đó là một danh sách chữ. Văn phòng cho cái nhìn một liếc mắt: ai đang gõ, ai đang chờ duyệt.
 - **Dễ giải thích mô hình.** Khi giới thiệu gói cho một doanh nghiệp, một căn phòng có CEO và các phòng ban dễ hiểu hơn sơ đồ agent.
 - **Thấy chỗ kẹt sớm.** Nhân vật cần chủ duyệt quyền có bong bóng báo. Chủ không phải lướt lại chat để tìm.
