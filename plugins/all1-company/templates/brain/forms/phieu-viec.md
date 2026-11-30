@@ -2,7 +2,10 @@
 ma: "[YYMMDD-NN]"
 ten: "[Tên việc, một dòng, bắt đầu bằng động từ]"
 trang_thai: MỚI
-nguoi_lam: "[tên vai, ví dụ content]"
+loai_phieu: "[phong | con | le]"
+phong: "[tên phòng trong brain/doi-ngu/bots.md]"
+phieu_phong: "[mã phiếu phòng cha, chỉ với phiếu con; còn lại để trống]"
+nguoi_lam: "[tên vai, ví dụ content. Phiếu phòng: trưởng phòng]"
 nguoi_cham: "[tên vai, ví dụ leader]"
 loai_viec: "[loại việc đúng như ghi trong brain/doi-ngu/bots.md]"
 nac_quyen: "[1-5, lấy từ brain/doi-ngu/bots.md]"
@@ -30,9 +33,16 @@ cap_nhat: "[YYYY-MM-DD HH:mm]"
 
 - [đường dẫn trang bộ não hoặc thành phẩm của việc trước, mỗi dòng một file]
 
+## Phiếu con
+
+[Chỉ phiếu phòng. Trưởng phòng ghi mỗi dòng một phiếu con. Phiếu khác ghi "Không có".]
+
+| Mã phiếu con | Người làm | Trạng thái | Điểm trưởng phòng chấm |
+|---|---|---|---|
+
 ## Kết quả
 
-[Người làm ghi: file nào, ở đâu, tóm tắt 3 dòng.]
+[Người làm ghi: file nào, ở đâu, tóm tắt 3 dòng. Phiếu phòng: bản gộp của trưởng phòng.]
 
 ## Gửi vai kế tiếp
 

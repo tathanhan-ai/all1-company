@@ -19,6 +19,19 @@ Ví dụ: khoá học, trung tâm đào tạo, huấn luyện viên, tư vấn v
 
 Thường chưa cần: `tiktok-ads`, `google-ads`, `tech`, trừ khi hồ sơ có căn cứ.
 
+### Phòng gợi ý
+
+Điểm xuất phát cho bước "Chia phòng" của skill `de-xuat-doi-hinh`. Chỉ ghi phòng có ít nhất một vai sẽ bật; số phòng tuỳ doanh nghiệp, thêm hay gộp theo hồ sơ.
+
+| Phòng | Trưởng phòng | Thành viên | Người chấm trưởng phòng |
+|---|---|---|---|
+| Chiến lược và Nội dung | `leader` | `nghien-cuu`, `content`, `social`, `seeding` | `ceo` |
+| Hình ảnh và Video | `media` |  | `leader` |
+| Kinh doanh | `san-pham-dao-tao` | `sale-cskh`, sau 30 ngày `web-seo` | `leader` |
+| Quảng cáo và Số liệu, sau 30 ngày | `so-lieu` | `facebook-ads` | `ceo` |
+
+Vai quảng cáo bật trước `so-lieu` thì tạm ở phòng Chiến lược và Nội dung.
+
 ## 3. Skill nên huấn luyện trước
 
 `chan-dung-khach-hang`, `tuyen-noi-dung`, `kich-ban-video-ngan`, `tai-che-noi-dung`, `ngan-hang-hook`.

@@ -4,55 +4,67 @@ Tài liệu này mô tả công ty AI mà bộ skill `all1-company` dựng ra: a
 
 ## 1. Sơ đồ
 
+Từ bản 0.8.0, công ty có ba tầng quyết định:
+
 ```
 Chủ doanh nghiệp: đặt mục tiêu, duyệt, chốt tiền
-└─ CEO AI: cửa duy nhất, chỉ chia việc, nắm toàn bộ skill
-   ├─ Chiến lược:   Leader · Nghiên cứu thị trường & đối thủ
-   ├─ Sáng tạo:     Content · Media
-   ├─ Kênh:         Chăm sóc mạng xã hội · [Seeding & Cộng đồng]
-   ├─ Quảng cáo:    [Facebook Ads] · [TikTok Ads] · [Google Ads]
-   ├─ Kinh doanh:   [Sale & CSKH] · [Sản phẩm & Đào tạo]
-   ├─ Vận hành:     [Số liệu & Ngân sách] · [Tech]
-   └─ Mở rộng:      [Web & Tìm kiếm địa phương] · [Sản xuất video]
+└─ CEO AI: cửa duy nhất, làm việc với trưởng phòng, gọi nhân sự
+   ├─ Phòng A: Trưởng phòng ── thành viên · thành viên
+   ├─ Phòng B: Trưởng phòng ── thành viên
+   └─ ...  số phòng tuỳ mô hình từng doanh nghiệp
+```
+
+Ví dụ lúc dựng, khi bật đủ vai:
+
+```
+CEO AI
+├─ Chiến lược và Nội dung:  leader ── nghien-cuu · content · social · [seeding]
+├─ Hình ảnh và Video:       media ── [san-xuat]
+├─ Kinh doanh:              [san-pham-dao-tao] ── [sale-cskh]
+├─ Quảng cáo và Số liệu:    [so-lieu] ── [facebook-ads] · [tiktok-ads] · [google-ads]
+└─ Kỹ thuật:                [tech] ── [web-seo]
 [ ] là vai module, bật theo từng thương hiệu
 ```
 
-Ba luật của sơ đồ:
+Luật của sơ đồ:
 
 - **Một cửa.** Chủ chỉ làm việc với CEO. Nhân sự không hỏi chủ.
-- **Hai tầng.** CEO giao việc cho nhân sự. Nhân sự không giao việc cho nhau. Leader là người giữ chuẩn, không phải một tầng giao việc.
-- **CEO không làm thay.** CEO biết mọi skill để giao cho đúng và chấm cho chuẩn.
+- **Phòng do công ty quyết.** Bảng "Phòng ban" trong `brain/doi-ngu/bots.md`, không giới hạn số phòng. Mỗi phòng có đúng một trưởng phòng; mỗi vai thuộc đúng một phòng. `de-xuat-doi-hinh` đề xuất phòng theo mẫu doanh nghiệp; `them-nhan-su` thêm phòng, chuyển vai, tách phòng.
+- **Ba tầng quyết định, một tầng gọi.** Trên Claude Code chỉ phiên chính gọi được agent con, và agent con không gọi tiếp được ai. Vì vậy trưởng phòng quyết việc trong phòng (chia phiếu con, chọn người, chấm, gộp) và ghi phiếu con ở `CHỜ GIAO`; CEO gọi đúng người trưởng phòng đã ghi và chỉ đọc bản gộp.
+- **CEO không làm thay.** CEO biết mọi skill để giao cho đúng phòng và đọc bản gộp cho chuẩn.
 
-Trên Claude Code, CEO là phiên chính, mỗi nhân sự là một agent con. Nhân sự được nạp sẵn skill của vai mình và không có công cụ gọi skill khác hay giao việc cho agent khác.
+Trên Claude Code, CEO là phiên chính, mỗi nhân sự là một agent con. Nhân sự được nạp sẵn skill của vai mình và không có công cụ gọi skill khác hay giao việc cho agent khác. Việc của trưởng phòng nằm trong skill dùng chung `truong-phong`.
 
 ## 2. Mười sáu vai
 
-| Vai | Tên agent | Phòng ban | Mảng việc | Bộ não gợi ý | Người chấm | Chủ trang |
-|---|---|---|---|---|---|---|
-| CEO AI | `ceo` | Điều hành | Chia việc, giám sát | Theo phiên | Chủ | Hồ sơ doanh nghiệp, sản phẩm, câu hỏi thường gặp, sổ bài học, toàn bộ `doi-ngu/` |
-| Leader | `leader` | Chiến lược | Giữ chuẩn thương hiệu | opus | `ceo`, rồi chủ | Thương hiệu, bằng chứng, chiến dịch |
-| Nghiên cứu | `nghien-cuu` | Chiến lược | Tìm nỗi đau, đối thủ | sonnet | `leader` | Khách hàng, đối thủ, nguồn nghiên cứu |
-| Content | `content` | Sáng tạo | Viết kịch bản, bài | sonnet | `leader` | Ngân hàng hook |
-| Media | `media` | Sáng tạo | Bộ nhận diện, hướng dẫn dựng | sonnet | `social` | Bộ nhận diện |
-| Chăm sóc mạng xã hội | `social` | Kênh | Đăng, giữ kênh | haiku | `leader` | Kênh và tài nguyên, lịch nội dung |
-| Seeding & Cộng đồng | `seeding` | Kênh | Gieo thảo luận thật | sonnet | `leader` | |
-| Facebook Ads | `facebook-ads` | Quảng cáo | Quảng cáo Facebook | haiku | `so-lieu`, `leader` | |
-| TikTok Ads | `tiktok-ads` | Quảng cáo | Quảng cáo TikTok | haiku | `so-lieu`, `leader` | |
-| Google Ads | `google-ads` | Quảng cáo | Quảng cáo Google | haiku | `so-lieu`, `leader` | |
-| Sale & CSKH | `sale-cskh` | Kinh doanh | Chốt đơn, chăm khách | haiku | `san-pham-dao-tao` | Câu hỏi thường gặp, khi được bật |
-| Sản phẩm & Đào tạo | `san-pham-dao-tao` | Kinh doanh | Đóng gói, đào tạo | sonnet | `sale-cskh` | Sản phẩm, khi được bật |
-| Số liệu & Ngân sách | `so-lieu` | Vận hành | Đối soát số liệu | haiku | `ceo` | |
-| Tech | `tech` | Vận hành | Giữ hệ thống | opus | `ceo` | |
-| Web & Tìm kiếm địa phương | `web-seo` | Mở rộng | Trang đích, hồ sơ Google, đánh giá | sonnet | `leader`; kỹ thuật `tech` | |
-| Sản xuất video | `san-xuat` | Mở rộng | Đọc lời, chuẩn bị hình, dựng MP4 | sonnet | `media`, rồi chủ | |
+| Vai | Tên agent | Phòng gợi ý | Mảng việc | Bộ não gợi ý | Chủ trang |
+|---|---|---|---|---|---|
+| CEO AI | `ceo` | Điều hành | Chia việc cho phòng, giám sát | Theo phiên | Hồ sơ doanh nghiệp, sản phẩm, câu hỏi thường gặp, sổ bài học, toàn bộ `doi-ngu/` |
+| Leader | `leader` | Chiến lược và Nội dung, trưởng phòng | Giữ chuẩn thương hiệu | opus | Thương hiệu, bằng chứng, chiến dịch |
+| Nghiên cứu | `nghien-cuu` | Chiến lược và Nội dung | Tìm nỗi đau, đối thủ | opus | Khách hàng, đối thủ, nguồn nghiên cứu |
+| Content | `content` | Chiến lược và Nội dung | Viết kịch bản, bài | sonnet | Ngân hàng hook |
+| Media | `media` | Hình ảnh và Video, trưởng phòng | Bộ nhận diện, hướng dẫn dựng | sonnet | Bộ nhận diện |
+| Chăm sóc mạng xã hội | `social` | Chiến lược và Nội dung | Đăng, giữ kênh | haiku | Kênh và tài nguyên, lịch nội dung |
+| Seeding & Cộng đồng | `seeding` | Chiến lược và Nội dung | Gieo thảo luận thật | sonnet | |
+| Facebook Ads | `facebook-ads` | Quảng cáo và Số liệu | Quảng cáo Facebook | haiku | |
+| TikTok Ads | `tiktok-ads` | Quảng cáo và Số liệu | Quảng cáo TikTok | haiku | |
+| Google Ads | `google-ads` | Quảng cáo và Số liệu | Quảng cáo Google | haiku | |
+| Sale & CSKH | `sale-cskh` | Kinh doanh | Chốt đơn, chăm khách | sonnet | Câu hỏi thường gặp, khi được bật |
+| Sản phẩm & Đào tạo | `san-pham-dao-tao` | Kinh doanh, trưởng phòng | Đóng gói, đào tạo | opus | Sản phẩm, khi được bật |
+| Số liệu & Ngân sách | `so-lieu` | Quảng cáo và Số liệu, trưởng phòng | Đối soát số liệu | opus | |
+| Tech | `tech` | Kỹ thuật, trưởng phòng | Giữ hệ thống | opus | |
+| Web & Tìm kiếm địa phương | `web-seo` | Kỹ thuật | Trang đích, hồ sơ Google, đánh giá | sonnet | |
+| Sản xuất video | `san-xuat` | Hình ảnh và Video | Đọc lời, chuẩn bị hình, dựng MP4 | sonnet | |
 
 Sáu vai đầu là vai lõi. Mười vai sau là vai module. Mọi vai đều có skill đầy đủ. Skill của vai module nằm riêng trong khuôn và chỉ được chép vào công ty khi bật vai đó, để CEO không phải chọn giữa những skill chưa dùng tới.
 
-Đội hình cho từng doanh nghiệp bắt đầu từ một trong 6 mẫu ở `brain/doi-ngu/mau-doanh-nghiep/`: bán hàng online, dịch vụ địa phương, ăn uống, giáo dục và chuyên gia, dịch vụ cho doanh nghiệp, phần mềm và ứng dụng.
+Đội hình cho từng doanh nghiệp bắt đầu từ một trong 6 mẫu ở `brain/doi-ngu/mau-doanh-nghiep/`: bán hàng online, dịch vụ địa phương, ăn uống, giáo dục và chuyên gia, dịch vụ cho doanh nghiệp, phần mềm và ứng dụng. Mỗi mẫu có bảng "Phòng gợi ý".
 
-Cột "Bộ não gợi ý" được `khoi-tao` đặt lại theo gói Claude của chủ. Vì sao người chấm được ghép như vậy: người chấm đứng ở vị trí người dùng kết quả kế tiếp. Social chấm Media vì Social là người đem hình và video đi đăng. Leader chấm mọi thứ hướng ra ngoài vì Leader giữ chuẩn thương hiệu.
+**Bộ não theo độ khó việc.** Vai phải chấm, lập kế hoạch hoặc suy luận nhiều bước dùng opus; vai làm theo khuôn dùng sonnet; vai việc lặp, nhanh dùng haiku. Cột "Bộ não gợi ý" được `de-xuat-doi-hinh` đặt lại theo gói Claude của chủ. Vai được chọn làm trưởng phòng mà đang sonnet hay haiku thì được đề xuất nâng một bậc.
 
-Công cụ: mọi nhân sự có đọc, ghi, sửa và tìm file. Chỉ `nghien-cuu`, `seeding`, `tech` và `web-seo` có thêm tìm và đọc web. Chỉ `san-xuat` có công cụ chạy lệnh, để gọi phần mềm dựng do chủ tự cài; vai này tắt mặc định.
+**Ai chấm ai.** Thành viên do trưởng phòng chấm. Trưởng phòng và bản gộp phòng do người ghi ở cột "Người chấm trưởng phòng" chấm: mặc định `leader`, vì Leader giữ chuẩn thương hiệu và soát chỗ lệch giữa các phòng; phòng của chính `leader`, phòng kỹ thuật và phòng số liệu thì `ceo`.
+
+Công cụ: mọi nhân sự có đọc, ghi, sửa và tìm file. Chỉ `nghien-cuu`, `seeding`, `tech` và `web-seo` có thêm tìm và đọc web. Chỉ `san-xuat` có công cụ chạy lệnh, để gọi phần mềm dựng do chủ cài; vai này tắt mặc định.
 
 ## 3. Ma trận skill
 
@@ -74,7 +86,7 @@ Công cụ: mọi nhân sự có đọc, ghi, sửa và tìm file. Chỉ `nghien
 | `xuat-tai-lieu` | Chủ cần file Word, slide, Excel, PDF, HTML | File trong thư mục thành phẩm |
 | `tim-skill-bo-sung` | Một vai thiếu skill hoặc công cụ | Đề xuất đã thẩm định theo 8 câu, chờ chủ duyệt |
 
-### Skill của nhân sự lõi (23) và skill dùng chung (1)
+### Skill của nhân sự lõi (23) và skill dùng chung (2)
 
 | Vai | Skill | Đầu vào chính | Đầu ra |
 |---|---|---|---|
@@ -102,6 +114,7 @@ Công cụ: mọi nhân sự có đọc, ghi, sửa và tìm file. Chỉ `nghien
 | `social` | `bao-cao-kenh` | File số liệu trong `brain/dau-vao/` | `bao-cao-kenh.md` |
 | `social` | `thiet-lap-kenh` | Hồ sơ kênh do người vận hành đưa vào | `thiet-lap-kenh.md`, `brain/wiki/kenh-tai-nguyen.md` |
 | `media`, `social`, `ceo` | `ban-giao-all1` | Thành phẩm đã có lời duyệt của chủ | Một gói trong `brain/ban-giao/` |
+| Mọi trưởng phòng | `truong-phong` | Phiếu phòng, bảng "Phòng ban" | Phiếu con `CHỜ GIAO`, điểm chấm phiếu con, `ban-gop.md` |
 
 Thành phẩm không ghi đường dẫn đầy đủ nằm trong `brain/thanh-pham/<mã việc>/`.
 
@@ -128,32 +141,28 @@ Tổng: 45 skill của 10 vai module.
 
 ## Phối hợp giữa các vai
 
-Hai tầng được giữ: nhân sự không gọi nhau. Phối hợp đi qua CEO và qua file, theo skill `phoi-hop-doi`:
+Nhân sự không gọi nhau. Phối hợp đi qua CEO, trưởng phòng và file, theo skill `phoi-hop-doi` và `truong-phong`:
 
 1. Bản chung của mục tiêu: một thông điệp, một chân dung khách, bảng "ai cần gì của ai".
-2. Vòng bàn song song trước khi làm, tối đa 2 vòng; CEO giải quyết chỗ lệch.
-3. Mỗi phiếu có mục "Gửi vai kế tiếp".
-4. Vai sau hỏi ngược khi không dùng được, tối đa 2 lượt, rồi chuyển chủ.
-5. Đóng mục tiêu: mỗi vai nói giữ gì, làm khác gì.
+2. Vòng bàn song song với trưởng phòng của các phòng tham gia, tối đa 2 vòng; CEO giải quyết chỗ lệch.
+3. Mỗi phòng nhận một phiếu phòng, trưởng phòng chia phiếu con. Mỗi phiếu có mục "Gửi vai kế tiếp".
+4. Vai sau hỏi ngược khi không dùng được, tối đa 2 lượt, rồi chuyển chủ. Cần phòng khác: trưởng phòng ghi `KẸT`, CEO mở phiếu phòng cho phòng kia.
+5. Đóng mục tiêu: mỗi trưởng phòng nói phòng mình giữ gì, làm khác gì.
 
 Chưa dùng tính năng agent teams của Claude Code (các agent nhắn thẳng cho nhau): tài liệu ghi là thử nghiệm, tắt mặc định, tốn token hơn nhiều, và không khôi phục được đồng đội khi mở lại phiên.
 
 ## 4. Dây chuyền lõi
 
-Một mục tiêu "ra một video ngắn" đi qua các khâu sau. Mỗi khâu là một phiếu việc.
+Một mục tiêu "ra một video ngắn" đi qua các phiếu phòng dưới đây. Trưởng phòng chia mỗi phiếu phòng thành phiếu con.
 
-| Khâu | Vai | Skill | Người chấm | Chủ duyệt |
-|---|---|---|---|---|
-| 1. Tìm nỗi đau | `nghien-cuu` | `quet-noi-dau` | `leader` | |
-| 2. Viết kịch bản | `content` | `kich-ban-video-ngan` | `leader`, bằng `cong-kiem-duyet` | Có: kịch bản |
-| 3. Chuẩn bị dựng | `media` | `video-mot-khung-hinh` | `social` | |
-| 4. Bàn giao dựng | `media` | `ban-giao-all1` | | Người vận hành dựng trên ALL1 WorkFlow |
-| 5. Gói đăng | `social` | `goi-dang-da-kenh` | `leader`, bằng `cong-kiem-duyet` | Có: gói đăng |
-| 6. Bàn giao đăng | `social` | `ban-giao-all1` | | Người vận hành đăng trên ALL1 Browser |
-| 7. Đo | `social` | `bao-cao-kenh` | `leader` | |
-| 8. Đọc số | `leader` | `doc-pheu-kpi` | `ceo` | Có: mọi đề xuất đổi hướng |
+| Phiếu phòng | Phòng (trưởng phòng) | Phiếu con: vai, skill | Người chấm phiếu con | Chấm bản gộp | Chủ duyệt |
+|---|---|---|---|---|---|
+| 1. Nỗi đau và kịch bản | Chiến lược và Nội dung (`leader`) | `nghien-cuu` `quet-noi-dau`; `content` `kich-ban-video-ngan` | `leader`, bằng `cong-kiem-duyet` | `ceo` | Có: kịch bản |
+| 2. Dựng | Hình ảnh và Video (`media`) | `media` `video-mot-khung-hinh`, rồi `ban-giao-all1` | `leader`, vì trưởng phòng tự làm | `leader` | Người vận hành dựng trên ALL1 WorkFlow |
+| 3. Đăng | Chiến lược và Nội dung (`leader`) | `social` `goi-dang-da-kenh`, rồi `ban-giao-all1` | `leader`, bằng `cong-kiem-duyet` | `ceo` | Có: gói đăng. Người vận hành đăng trên ALL1 Browser |
+| 4. Đo và đọc số | Chiến lược và Nội dung (`leader`) | `social` `bao-cao-kenh`; `leader` `doc-pheu-kpi` | `leader`; phần của `leader` do `ceo` | `ceo` | Có: mọi đề xuất đổi hướng |
 
-CEO tạo phiếu, giao, chuyển cho người chấm, mở khâu kế tiếp. Các khâu không phụ thuộc nhau được giao cùng lúc.
+CEO tạo phiếu phòng, gọi người làm theo phiếu con `CHỜ GIAO`, đọc bản gộp, mở phiếu phòng kế tiếp. Các phiếu không phụ thuộc nhau được giao cùng lúc.
 
 ## 5. Kiểm ba lớp
 

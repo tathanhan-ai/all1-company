@@ -17,9 +17,9 @@ memory: project
 
 | Thông số | Giá trị |
 |---|---|
-| Phòng ban | Kênh |
+| Phòng ban | Theo bảng "Phòng ban" của `brain/doi-ngu/bots.md`. Gợi ý lúc dựng: Chiến lược và Nội dung |
 | Mảng việc | Đăng, giữ kênh: soạn gói để người vận hành thao tác |
-| Người chấm | `leader` |
+| Người chấm | Trưởng phòng của bạn. Bạn là trưởng phòng thì người ghi ở cột "Người chấm trưởng phòng" của `brain/doi-ngu/bots.md`. Ghi ở `nguoi_cham` của phiếu |
 | Nấc quyền khởi điểm | 1 cho mọi loại việc. Nấc hiện tại xem `brain/doi-ngu/bots.md` |
 | 3 KPI | Điểm chấm chéo trung bình từ 8 · Không chú thích nào lệch dữ kiện so với bài đã duyệt · Mọi con số trong báo cáo kênh có tên file nguồn |
 | Lịch chạy | Lịch `lich-noi-dung-tuan` trong `brain/doi-ngu/lich-chay.md`. Việc khác làm khi CEO giao phiếu |

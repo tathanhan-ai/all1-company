@@ -24,7 +24,7 @@ Nói với chủ trong 4 dòng: đang ở bản nào, sẽ lên bản nào, sẽ
 
 ## Bước 1: Sao lưu
 
-Chép `CLAUDE.md` và cả thư mục `.claude` vào `brain/luu-tru/truoc-nang-cap-<YYMMDD>/`.
+Chép `CLAUDE.md`, cả thư mục `.claude` và thư mục `brain/doi-ngu` vào `brain/luu-tru/truoc-nang-cap-<YYMMDD>/`.
 
 PowerShell:
 
@@ -33,13 +33,14 @@ $d = "brain\luu-tru\truoc-nang-cap-<YYMMDD>"
 New-Item -ItemType Directory -Force $d | Out-Null
 Copy-Item ".\CLAUDE.md" "$d\CLAUDE.md"
 Copy-Item ".\.claude" "$d\.claude" -Recurse
+Copy-Item ".\brain\doi-ngu" "$d\doi-ngu" -Recurse
 ```
 
 Bash:
 
 ```bash
 d="brain/luu-tru/truoc-nang-cap-<YYMMDD>"
-mkdir -p "$d" && cp CLAUDE.md "$d/CLAUDE.md" && cp -R .claude "$d/.claude"
+mkdir -p "$d" && cp CLAUDE.md "$d/CLAUDE.md" && cp -R .claude "$d/.claude" && cp -R brain/doi-ngu "$d/doi-ngu"
 ```
 
 **Xong khi:** đọc được `CLAUDE.md` và ít nhất một hồ sơ trong thư mục sao lưu.
@@ -71,6 +72,14 @@ Riêng dòng `model:` ở đầu hồ sơ luôn giữ theo công ty, kể cả k
 
 Trang wiki mới có trong khuôn mà công ty chưa có: xếp vào nhóm "Mới". Trang wiki công ty đã có: không xét.
 
+### Bộ não mặc định đã đổi
+
+So dòng `model:` của từng vai đang `BẬT` hoặc `DỰ KIẾN` giữa `brain/luu-tru/khuon-goc/agents/` (gốc lúc dựng) và `<KHUÔN>/agents/` (bản mới). Vai nào bản mới đổi mặc định, mà công ty vẫn dùng đúng mặc định cũ: đưa vào bảng duyệt ở dòng "Bộ não mặc định mới", dạng `vai: cũ → mới`. Công ty đã tự đổi bộ não của vai đó (khác mặc định cũ): giữ nguyên, không đưa vào.
+
+### Sổ nhân sự theo phòng ban (từ bản 0.8.0)
+
+`brain/doi-ngu/bots.md` chưa có mục "## Phòng ban": công ty được dựng trước khi có sơ đồ ba tầng. Đọc mục "Chia phòng" của skill `de-xuat-doi-hinh`, soạn bảng "Phòng ban" cho mọi vai `BẬT` và `DỰ KIẾN`, kèm cột "Người chấm trưởng phòng". Đưa bảng đó vào bảng duyệt ở dòng "Phòng ban đề xuất". Không tự ghi vào `bots.md` trước khi chủ duyệt.
+
 ## Bước 3: Chủ duyệt
 
 Gửi chủ bảng sau và hỏi: "Anh/chị duyệt bảng thay đổi này chứ?"
@@ -86,6 +95,8 @@ Gửi chủ bảng sau và hỏi: "Anh/chị duyệt bảng thay đổi này ch�
 | Thay bằng bản mới | | |
 | Giữ nguyên vì thương hiệu đã sửa | | |
 | Cần anh/chị quyết | | |
+| Bộ não mặc định mới | | [vai: cũ → mới, mỗi vai một dòng; anh/chị chọn vai nào đổi] |
+| Phòng ban đề xuất | | [bảng Phòng ban, nếu công ty chưa có] |
 
 Với mỗi file giữ nguyên: bản mới khác ở [3 dòng].
 Không đụng tới: dữ liệu trong brain/wiki, brain/tasks, brain/thanh-pham, brain/nhat-ky, brain/quyet-dinh, brain/dau-vao, brain/ban-giao.
@@ -100,9 +111,11 @@ Chủ muốn nhận bản mới cho một file "thương hiệu đã sửa": ch�
 1. Báo trước: app sẽ hỏi quyền ghi vào thư mục `.claude`. Chọn cho phép.
 2. Thêm các file nhóm "Mới", thay các file nhóm "Thay được". Không làm gì với ba nhóm còn lại.
 3. Chép bản gốc của khuôn mới đè lên `brain/luu-tru/khuon-goc/`, để lần nâng cấp sau có cái mà so.
-4. Skill mới thuộc vai nào thì thêm tên skill vào dòng `skills:` trong hồ sơ của vai đó, thêm một dòng vào `brain/doi-ngu/so-ky-nang.md`, và một dòng nấc 1 vào bảng nấc quyền của `brain/doi-ngu/bots.md`.
-5. Cập nhật `brain/doi-ngu/phien-ban.md`: phiên bản hiện tại, và một dòng trong "Lịch sử nâng cấp".
-6. Ghi một file trong `brain/quyet-dinh/`, chép nguyên văn lời duyệt của chủ.
+4. Skill mới thuộc vai nào thì thêm tên skill vào dòng `skills:` trong hồ sơ của vai đó, thêm một dòng vào `brain/doi-ngu/so-ky-nang.md`, và một dòng nấc 1 vào bảng nấc quyền của `brain/doi-ngu/bots.md`. Skill dùng chung không thuộc vai nào, như `truong-phong`: chỉ thêm một dòng vào `so-ky-nang.md`, chép nguyên dòng đó từ `<KHUÔN>/brain/doi-ngu/so-ky-nang.md`.
+5. Chủ đã chọn đổi bộ não của vai nào: sửa dòng `model:` của vai đó và cột bộ não trong `bots.md`. Vai khác giữ nguyên.
+6. Chủ đã duyệt bảng "Phòng ban": chèn mục "## Phòng ban" của `<KHUÔN>/brain/doi-ngu/bots.md` vào `bots.md` của công ty, ngay trên mục "Vai lõi", thay bảng mẫu bằng bảng chủ đã duyệt. Thêm cột "Phòng" vào bảng vai lõi và vai module, đổi cột người chấm theo phòng. Không đụng bảng nấc quyền.
+7. Cập nhật `brain/doi-ngu/phien-ban.md`: phiên bản hiện tại, và một dòng trong "Lịch sử nâng cấp".
+8. Ghi một file trong `brain/quyet-dinh/`, chép nguyên văn lời duyệt của chủ.
 
 **Xong khi:** `phien-ban.md` ghi bản mới, và mọi file trong hai nhóm "Mới" và "Thay được" đã ở đúng chỗ.
 
@@ -112,7 +125,7 @@ Nói với chủ đúng 3 ý:
 
 - Đã thay bao nhiêu file, giữ nguyên bao nhiêu, sao lưu nằm ở đâu.
 - Mở một phiên mới trong thư mục công ty rồi gõ `/all1-company:kiem-tra`.
-- Muốn quay lại bản cũ: chép `CLAUDE.md` và `.claude` từ thư mục sao lưu về chỗ cũ.
+- Muốn quay lại bản cũ: chép `CLAUDE.md`, `.claude` và `doi-ngu` (về `brain/doi-ngu`) từ thư mục sao lưu về chỗ cũ.
 
 ## Luật cứng
 

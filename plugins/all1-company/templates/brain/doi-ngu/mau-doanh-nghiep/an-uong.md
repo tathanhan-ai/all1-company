@@ -19,6 +19,19 @@ Ví dụ: quán cà phê, nhà hàng, tiệm bánh, quán ăn, đồ uống mang
 
 Thường chưa cần: `google-ads`, `san-pham-dao-tao`, `tech`.
 
+### Phòng gợi ý
+
+Điểm xuất phát cho bước "Chia phòng" của skill `de-xuat-doi-hinh`. Chỉ ghi phòng có ít nhất một vai sẽ bật; số phòng tuỳ doanh nghiệp, thêm hay gộp theo hồ sơ.
+
+| Phòng | Trưởng phòng | Thành viên | Người chấm trưởng phòng |
+|---|---|---|---|
+| Chiến lược và Nội dung | `leader` | `nghien-cuu`, `content`, `social`, `seeding` | `ceo` |
+| Hình ảnh và Video | `media` |  | `leader` |
+| Khách và Địa phương | `web-seo` | `sale-cskh` | `leader` |
+| Quảng cáo và Số liệu, sau 30 ngày | `so-lieu` | `facebook-ads` hoặc `tiktok-ads` | `ceo` |
+
+Vai quảng cáo bật trước `so-lieu` thì tạm ở phòng Chiến lược và Nội dung.
+
 ## 3. Skill nên huấn luyện trước
 
 `bo-nhan-dien-thuong-hieu`, `kich-ban-video-ngan`, `anh-bai-dang-banner`, `lich-noi-dung-tuan`, `phan-loai-binh-luan`.

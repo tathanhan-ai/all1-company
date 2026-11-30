@@ -20,7 +20,7 @@ Khớp hai mẫu: lấy mẫu của nguồn doanh thu lớn hơn làm chính, m�
 ## Mỗi mẫu có gì
 
 1. Dấu hiệu nhận diện.
-2. Vai module nên bật, theo thứ tự, tối đa 3 vai trong 30 ngày đầu. Sáu vai lõi luôn bật.
+2. Vai module nên bật, theo thứ tự; mặc định tối đa 3 vai trong 30 ngày đầu, trừ khi chủ chọn bật nhiều hơn. Sáu vai lõi luôn bật. Kèm bảng "Phòng gợi ý": phòng, trưởng phòng, thành viên, người chấm trưởng phòng.
 3. Skill nên huấn luyện trước ở bước 5 của tiến độ dựng công ty.
 4. Tuyến nội dung gợi ý để `leader` cân nhắc khi làm `tuyen-noi-dung`.
 5. Khung mục tiêu 6 dòng đầu tiên. Ô trong ngoặc vuông do chủ điền; mẫu không cho sẵn con số.

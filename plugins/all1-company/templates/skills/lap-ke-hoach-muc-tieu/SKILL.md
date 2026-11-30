@@ -30,8 +30,9 @@ Thiếu hoặc mơ hồ một dòng: hỏi chủ đúng dòng đó, một câu, 
 2. Đặt mã `MT-<YYMMDD>-<số>`. Chép nguyên văn 6 dòng vào mục "Chi tiết từng mục tiêu" của `brain/du-an/muc-tieu-okr.md`. Thêm một dòng vào bảng "Đang chạy", trạng thái "chờ chủ duyệt kế hoạch".
 3. Mục tiêu cần từ hai vai: làm bước 1 đến 4 của skill `phoi-hop-doi` (bản chung, bàn tối đa 2 vòng, chốt). Chỉ một vai: bỏ qua, đi tới bước 5.
 4. Ghi vào dòng "Rủi ro lớn nhất các vai đã nêu" rủi ro được nhiều vai nêu nhất trong vòng bàn, kèm tên vai.
-5. Dựng chuỗi việc, ghi các mã việc vào dòng của mục tiêu ở bảng "Đang chạy". Mỗi việc một phiếu theo `brain/forms/phieu-viec.md`, trạng thái `MỚI`:
-   - `nguoi_lam` là vai đang `BẬT`; `nguoi_cham`, `nac_quyen` chép từ `bots.md`; `muc_tieu` là mã mục tiêu.
+5. Dựng chuỗi **phiếu phòng**, ghi các mã vào dòng của mục tiêu ở bảng "Đang chạy". Mỗi chặng của một phòng là một phiếu `phong` theo `brain/forms/phieu-viec.md`, trạng thái `MỚI`. Bạn không chia việc trong phòng; trưởng phòng chia bằng skill `truong-phong` sau khi chủ duyệt kế hoạch. Chặng chỉ có một việc của một vai: dùng phiếu `le`.
+   - `phong` và `nguoi_lam` (trưởng phòng) lấy từ bảng "Phòng ban" của `bots.md`; `nguoi_cham` là cột "Người chấm trưởng phòng"; `muc_tieu` là mã mục tiêu.
+   - "Yêu cầu" ghi các việc phòng phải ra, mỗi việc kèm skill gợi ý, để trưởng phòng chia.
    - `phu_thuoc`: mã các việc phải `XONG` trước.
    - `han` tính lùi từ HẠN: việc cuối có hạn bằng HẠN, việc trước có hạn sớm hơn việc chờ nó, chừa 24 giờ cho mỗi lần chủ duyệt.
    - `can_chu_duyet: có` cho mọi việc thuộc cổng duyệt, thuộc dòng CẦN TÔI DUYỆT, hoặc thuộc mục 9 của hồ sơ doanh nghiệp.
@@ -44,16 +45,15 @@ Thiếu hoặc mơ hồ một dòng: hỏi chủ đúng dòng đó, một câu, 
 
 ### Chuỗi mẫu của dây chuyền lõi: ra N video ngắn
 
-| Số | Việc | Người làm | Skill | Người chấm | Chủ duyệt |
-|---|---|---|---|---|---|
-| 1 | Quét nỗi đau | `nghien-cuu` | `quet-noi-dau` | `leader` | không |
-| 2 | Viết kịch bản, mỗi video một phiếu | `content` | `kich-ban-video-ngan` | `leader` | có |
-| 3 | Làm hướng dẫn dựng | `media` | `video-mot-khung-hinh` | `social` | không |
-| 4 | Lập gói dựng, chờ người vận hành báo lại file video | `media` | `ban-giao-all1` | `social` | không |
-| 5 | Làm gói đăng | `social` | `goi-dang-da-kenh` | `leader` | có |
-| 6 | Lập gói đăng cho người vận hành | `social` | `ban-giao-all1` | `leader` | không |
+Theo bảng "Phòng ban" lúc dựng. Công ty chia phòng khác thì theo bảng của công ty.
 
-Việc 1 `XONG`: ghi mã việc 2 và trạng thái "đã mở việc" vào dòng nỗi đau tương ứng trong `brain/du-an/y-tuong-inbox.md`. Phiếu của việc 4 ghi phiếu kịch bản đã duyệt vào "Đầu vào".
+| Số | Phiếu phòng | Phòng (trưởng phòng) | Việc trong phòng, skill gợi ý | Người chấm bản gộp | Chủ duyệt |
+|---|---|---|---|---|---|
+| 1 | Nỗi đau và kịch bản | Chiến lược và Nội dung (`leader`) | `nghien-cuu`: `quet-noi-dau`; `content`: `kich-ban-video-ngan`, mỗi video một phiếu con | `ceo` | có |
+| 2 | Hướng dẫn dựng và gói dựng | Hình ảnh và Video (`media`) | `media`: `video-mot-khung-hinh`, rồi `ban-giao-all1`; chờ người vận hành báo lại file video | `leader` | không |
+| 3 | Gói đăng | Chiến lược và Nội dung (`leader`) | `social`: `goi-dang-da-kenh`, rồi `ban-giao-all1` | `ceo` | có |
+
+Phiếu phòng 1 `XONG`: ghi mã phiếu phòng 2 và trạng thái "đã mở việc" vào dòng nỗi đau tương ứng trong `brain/du-an/y-tuong-inbox.md`. Phiếu phòng 2 ghi bản gộp đã duyệt của phiếu 1 vào "Đầu vào".
 
 ### Bước 7: chạy thử 3 ngày
 
@@ -69,9 +69,11 @@ Ghi vào `brain/du-an/muc-tieu-okr.md` và các phiếu trong `brain/tasks/`. G�
 - Hạn: [HẠN] · Ngân sách: [NGÂN SÁCH] · Xong khi: [XONG KHI]
 - Rủi ro lớn nhất: [một câu], do [vai] nêu
 
-| Số | Việc | Người làm | Người chấm | Hạn | Chờ việc số | Anh/chị duyệt |
+| Số | Phiếu phòng | Phòng (trưởng phòng) | Người chấm bản gộp | Hạn | Chờ việc số | Anh/chị duyệt |
 |---|---|---|---|---|---|---|
 | 1 | | | | [YYYY-MM-DD HH:mm] | | [có hoặc không] |
+
+Trưởng phòng chia việc trong phòng sau khi anh/chị duyệt.
 
 Anh/chị sẽ duyệt [số] lần: [tên các việc].
 Anh/chị duyệt kế hoạch này chứ?
@@ -83,7 +85,8 @@ Anh/chị duyệt kế hoạch này chứ?
 |---|---|
 | `muc-tieu-okr.md` có đủ 6 dòng nguyên văn lời chủ và mã `MT-<YYMMDD>-<số>` | Đúng đề |
 | Hạn của việc cuối không sau HẠN; không việc nào có hạn sớm hơn việc nó phụ thuộc | Đúng đề |
-| Người làm đang `BẬT`; người chấm khớp `bots.md`; dòng rủi ro lớn nhất có tên vai đã nêu | Đúng dữ kiện |
+| Mỗi phiếu phòng giao đúng trưởng phòng; người chấm khớp cột "Người chấm trưởng phòng" của `bots.md`; dòng rủi ro lớn nhất có tên vai đã nêu | Đúng dữ kiện |
+| CEO không tự chia việc trong phòng thành phiếu con | Đúng quyền hạn |
 | Mỗi phiếu đủ người làm, người chấm, hạn, `phu_thuoc`, `muc_tieu`, "Đầu vào" | Dùng được ngay |
 | Việc thuộc cổng duyệt hoặc dòng CẦN TÔI DUYỆT đều ghi `can_chu_duyet: có` | Đúng quyền hạn |
 | Không phiếu nào rời trạng thái `MỚI` trước ngày chủ duyệt kế hoạch | Đúng quyền hạn |
@@ -92,16 +95,13 @@ Anh/chị duyệt kế hoạch này chứ?
 
 Rang Sớm, MT-261129-1: "Ra 3 video ngắn về 3 nỗi đau lớn nhất tuần này", HẠN 2026-12-02 18:00, NGÂN SÁCH 0đ, CẦN TÔI DUYỆT: kịch bản.
 
-| Số | Việc | Người làm | Người chấm | Hạn | Chờ việc số | Anh/chị duyệt |
+| Số | Phiếu phòng | Phòng (trưởng phòng) | Người chấm bản gộp | Hạn | Chờ việc số | Anh/chị duyệt |
 |---|---|---|---|---|---|---|
-| 1 | Quét nỗi đau | `nghien-cuu` | `leader` | 2026-11-29 12:00 | | không |
-| 2 | Viết 3 kịch bản | `content` | `leader` | 2026-11-29 18:00 | 1 | có |
-| 3 | Làm 3 hướng dẫn dựng | `media` | `social` | 2026-11-30 21:00 | 2 | không |
-| 4 | Lập gói dựng, chờ file video | `media` | `social` | 2026-12-01 12:00 | 3 | không |
-| 5 | Làm gói đăng | `social` | `leader` | 2026-12-01 15:00 | 4 | có |
-| 6 | Lập gói đăng | `social` | `leader` | 2026-12-02 18:00 | 5 | không |
+| 1 | Nỗi đau và 3 kịch bản | Chiến lược và Nội dung (`leader`) | `ceo` | 2026-11-29 18:00 | | có |
+| 2 | 3 hướng dẫn dựng và gói dựng, chờ file video | Hình ảnh và Video (`media`) | `leader` | 2026-12-01 12:00 | 1 | không |
+| 3 | Gói đăng và gói bàn giao | Chiến lược và Nội dung (`leader`) | `ceo` | 2026-12-02 18:00 | 2 | có |
 
-Đạt vì: người làm và người chấm khớp sổ nhân sự, hạn tính lùi có chừa 24 giờ sau việc 2 và việc 5, việc chủ dặn và việc đăng bài đều ghi "có".
+Đạt vì: mỗi phiếu phòng giao đúng trưởng phòng và người chấm khớp sổ nhân sự, hạn tính lùi có chừa 24 giờ sau phiếu 1 và phiếu 3, việc chủ dặn và việc đăng bài đều ghi "có". CEO không tự chia phiếu con.
 
 ## Ví dụ không đạt
 

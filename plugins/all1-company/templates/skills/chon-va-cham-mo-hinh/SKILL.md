@@ -42,9 +42,11 @@ Việc khó giao cho mô hình mạnh, việc lặp giao cho mô hình rẻ, và
 
 | Loại việc | Gói dùng Opus thoải mái | Gói hạn chế |
 |---|---|---|
-| Chiến lược, kiểm duyệt, khủng hoảng, kỹ thuật | `opus` | `sonnet` |
-| Nghiên cứu, viết, thiết kế, đóng gói sản phẩm, web | `sonnet` | `sonnet` |
-| Xếp lịch, phân loại bình luận, nhập số, báo cáo theo mẫu | `haiku` | `haiku` |
+| Chấm, lập kế hoạch, suy luận nhiều bước: chiến lược, kiểm duyệt, khủng hoảng, kỹ thuật, nghiên cứu tổng hợp nhiều nguồn, đóng gói sản phẩm, đọc số và quyết tiền, việc của trưởng phòng (chia việc, chấm, gộp) | `opus` | `sonnet` |
+| Làm theo khuôn có sẵn: viết, thiết kế, web, dựng video, tư vấn khách | `sonnet` | `sonnet` |
+| Việc lặp, nhanh: xếp lịch, phân loại bình luận, nhập số, báo cáo theo mẫu, thao tác quảng cáo ngân sách nhỏ | `haiku` | `haiku` |
+
+Gói hạn chế mà công ty có nhiều vai `opus`: giao các vai `opus` lần lượt, không gọi song song.
 
 ### Nâng một bậc cho một lần, không cần hỏi
 

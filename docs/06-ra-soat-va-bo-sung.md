@@ -137,3 +137,13 @@ Lần thử thật đầu tiên của `cai-dat` 0.6.0 trên Windows Server 2022:
 Đã làm: script `cai-dat.ps1` và `cai-dat.sh`. Tải bản zip chính thức vào `%LOCALAPPDATA%\all1` hoặc `~/.all1`, kiểm SHA256 (GitHub `digest`, `SHASUMS256.txt` của nodejs.org), dùng lại phần mềm máy đã có. Python 3.12 riêng qua uv, thư viện trong môi trường riêng, đường dẫn ghi vào `ALL1_PYTHON`. Không cần winget, quyền quản trị hay khởi động lại app. Năm mức cài, hỏi một lần. Có cập nhật plugin (`-CapNhatPlugin`) và gỡ (`-Go`). Thay `webrtcvad` bằng `webrtcvad-wheels`, cài `resemblyzer --no-deps`.
 
 Đã chạy thử: `cai-dat.ps1 -Muc 4 -TaiMoi` trên Windows Server 2022, tải mới toàn bộ vào thư mục thử, hết khoảng 2 phút 10 giây, `kiem_moi_truong.py` báo đủ. Đã chạy `-Muc kiem`, chạy khi máy đã có đủ (bỏ qua hết), và `-Go`. Chưa thử: `cai-dat.sh` trên macOS và Linux (mới kiểm cú pháp và bước tìm tệp phát hành), `-CapNhatPlugin`, máy Windows ARM, máy không có `tar.exe` (Windows 10 trước bản 1803). Thư mục cài nằm quá sâu (đường dẫn dài hơn khoảng 90 ký tự) thì numba (rembg) có thể vượt giới hạn 260 ký tự của Windows; vị trí mặc định không gặp.
+
+## 11. Bổ sung ngày 2026-11-30: ba tầng theo phòng và bộ não theo độ khó (0.8.0)
+
+Chủ ALL1.VN yêu cầu: mỗi phòng có một trưởng phòng điều phối thành viên, CEO chỉ làm việc với trưởng phòng; số phòng tuỳ mô hình doanh nghiệp; vai cần chấm kỹ hay suy nghĩ lâu mới dùng mô hình mạnh.
+
+Đã làm: luật chung mục 2 và 5 chuyển sang ba tầng quyết định, thêm ba loại phiếu (`phong`, `con`, `le`) và trạng thái `CHỜ GIAO`. Skill dùng chung mới `truong-phong`. Bảng "Phòng ban" trong `bots.md`, có cột "Người chấm trưởng phòng". Mỗi mẫu doanh nghiệp có "Phòng gợi ý". `de-xuat-doi-hinh` đề xuất phòng và bộ não theo độ khó, cho phép bật quá 3 vai module khi chủ chọn. `them-nhan-su` xếp vai vào phòng, lập hay tách phòng. `nang-cap` đề xuất bảng "Phòng ban" cho công ty dựng trước 0.8.0 và đề xuất đổi bộ não mặc định đã đổi. Bộ não mặc định đổi: `nghien-cuu`, `san-pham-dao-tao`, `so-lieu` lên `opus`; `sale-cskh` lên `sonnet`.
+
+Giới hạn giữ nguyên: chỉ phiên chính gọi được agent con, nên trưởng phòng quyết còn CEO bấm gọi. Ba tầng là ba tầng quyết định, không phải ba tầng gọi máy.
+
+Rủi ro: thêm một vòng chấm nên chậm hơn và tốn lượt dùng hơn; gói hạn chế có nhiều vai `opus` phải giao lần lượt. Trưởng phòng chấm bài phòng mình dễ dễ dãi, nên bản gộp do người ngoài phòng chấm (mặc định `leader`, hoặc `ceo`). Chưa chạy thử với agent thật.

@@ -29,10 +29,21 @@ Hồ sơ doanh nghiệp chưa `ĐÃ DUYỆT`: dừng, dùng skill `phong-van-thu
 1. Giữ 6 vai lõi: `ceo`, `leader`, `nghien-cuu`, `content`, `media`, `social`. Chỉ đề xuất tắt một vai lõi khi hồ sơ cho thấy rõ thương hiệu không có việc cho vai đó, và nêu lý do.
 2. Chọn mẫu đội theo bảng "Chọn mẫu" trong `brain/doi-ngu/mau-doanh-nghiep/README.md`, đọc file mẫu đó. Mẫu cho thứ tự gợi ý; căn cứ vẫn phải lấy từ hồ sơ. Không khớp mẫu nào thì bỏ qua mẫu. Rồi xét từng vai module theo bảng "Dấu hiệu nên bật". Vai nào có dấu hiệu trong hồ sơ thì ghi `DỰ KIẾN`, kèm câu trong hồ sơ làm căn cứ.
 3. Loại vai trùng theo bảng "Gộp vai".
-4. Xếp thứ tự bật các vai `DỰ KIẾN`. Vai nào gần tiền nhất và có sẵn người vận hành thì bật trước. Tối đa 3 vai module trong 30 ngày đầu.
-5. Chọn bộ não cho từng vai theo bảng "Bộ não theo gói".
-6. Gửi chủ bảng đề xuất theo mẫu dưới và hỏi duyệt.
-7. Chủ duyệt: ghi vào `brain/doi-ngu/bots.md` và một file trong `brain/quyet-dinh/`.
+4. Xếp thứ tự bật các vai `DỰ KIẾN`. Vai nào gần tiền nhất và có sẵn người vận hành thì bật trước. Mặc định đề xuất tối đa 3 vai module trong 30 ngày đầu. Chủ nói muốn bật hết, hoặc nhiều hơn 3: làm theo, nêu một câu về tải duyệt và lượt dùng, ghi nguyên văn lời chủ vào file quyết định.
+5. Đề xuất phòng ban theo mục "Chia phòng". Số phòng tuỳ mô hình doanh nghiệp, không cố định.
+6. Chọn bộ não cho từng vai theo bảng "Bộ não theo độ khó việc".
+7. Gửi chủ bảng đề xuất theo mẫu dưới và hỏi duyệt.
+8. Chủ duyệt: ghi đội hình và bảng "Phòng ban" vào `brain/doi-ngu/bots.md`, và một file trong `brain/quyet-dinh/`.
+
+### Chia phòng
+
+Mỗi phòng có đúng một trưởng phòng; mỗi vai, trừ `ceo`, thuộc đúng một phòng. Tính cả vai `BẬT` và `DỰ KIẾN`.
+
+1. Bắt đầu từ mục "Phòng gợi ý" của file mẫu doanh nghiệp. Không có mẫu: dùng cột "Phòng gợi ý" của `bots.md`.
+2. Gộp hai phòng khi một phòng chỉ có một vai và việc của nó nối thẳng vào phòng kia. Tách một phòng khi nó có từ 5 thành viên, hoặc có hai mảng việc không dùng chung đầu vào.
+3. Trưởng phòng là vai chấm được việc của cả phòng: thường là vai lập kế hoạch hoặc giữ chuẩn của mảng đó. Phòng chỉ có một vai thì vai đó là trưởng phòng.
+4. Người chấm trưởng phòng: mặc định `leader`. Phòng của chính `leader`, phòng làm việc kỹ thuật, hoặc phòng đọc số và tiền: `ceo`.
+5. Vai `DỰ KIẾN` mà trưởng phòng của nó chưa bật: tạm xếp vào phòng đang có gần nhất, ghi rõ sẽ chuyển khi trưởng phòng được bật.
 
 ### Dấu hiệu nên bật
 
@@ -58,16 +69,22 @@ Hồ sơ doanh nghiệp chưa `ĐÃ DUYỆT`: dừng, dùng skill `phong-van-thu
 | Bật vai quảng cáo khi chưa có `so-lieu` | Người chấm là `leader`; đề xuất bật `so-lieu` ngay sau |
 | Hai thương hiệu trong cùng một doanh nghiệp | Giữ một đội; thêm thông tin thương hiệu thứ hai vào bộ não. Chỉ tách đội khi khác hẳn kênh, khách và chỉ tiêu |
 
-### Bộ não theo gói
+### Bộ não theo độ khó việc
 
-| Vai | Gói dùng được Opus thoải mái | Gói hạn chế |
-|---|---|---|
-| `ceo` | theo phiên | theo phiên |
-| `leader`, `tech` | `opus` | `sonnet` |
-| `nghien-cuu`, `content`, `media`, `seeding`, `san-pham-dao-tao`, `web-seo`, `san-xuat` | `sonnet` | `sonnet` |
-| `social`, các vai quảng cáo, `sale-cskh`, `so-lieu` | `haiku` | `haiku` |
+Vai phải **chấm**, **lập kế hoạch** hoặc **suy luận nhiều bước** dùng `opus`. Vai làm theo khuôn có sẵn dùng `sonnet`. Vai việc lặp, nhanh dùng `haiku`.
 
-Chủ không chắc gói của mình thuộc cột nào: dùng cột "Gói hạn chế". Đổi lên sau chỉ mất một dòng.
+| Vai | Gói dùng được Opus thoải mái | Gói hạn chế | Vì sao |
+|---|---|---|---|
+| `ceo` | theo phiên | theo phiên | Điều phối |
+| `leader`, `tech` | `opus` | `sonnet` | Chấm kỹ, chiến lược, kỹ thuật |
+| `san-pham-dao-tao`, `so-lieu` | `opus` | `sonnet` | Viết tài liệu cho AI tự chạy; đọc số và quyết tiền |
+| `nghien-cuu` | `opus` | `sonnet` | Tổng hợp nhiều nguồn, đối thủ, giá thị trường |
+| `media`, `content`, `seeding`, `web-seo`, `san-xuat`, `sale-cskh` | `sonnet` | `sonnet` | Viết hoặc làm theo khuôn. Sale cần phán đoán khi nào chuyển người thật |
+| `social`, các vai quảng cáo | `haiku` | `haiku` | Xếp lịch, phân loại, thao tác lặp |
+
+Vai được chọn làm trưởng phòng mà đang `sonnet` hay `haiku`: đề xuất nâng một bậc, vì trưởng phòng phải chấm và gộp. Ví dụ `media` làm trưởng phòng ở gói dùng Opus thoải mái thì đề xuất `opus`.
+
+Chủ không chắc gói của mình thuộc cột nào: dùng cột "Gói hạn chế". Đổi lên sau chỉ mất một dòng. Gói hạn chế mà có nhiều vai `opus`: CEO giao các vai đó lần lượt, không gọi song song.
 
 ## Mẫu đầu ra
 
@@ -88,6 +105,12 @@ Gửi chủ trong chat:
 
 **Chưa bật:** [vai] vì [lý do một câu].
 
+**Phòng ban:**
+
+| Phòng | Trưởng phòng | Thành viên | Người chấm trưởng phòng |
+|---|---|---|---|
+| | | | |
+
 **Bộ não:** [vai: bộ não], theo gói [tên gói].
 
 Anh/chị duyệt đội hình này chứ?
@@ -98,7 +121,9 @@ Anh/chị duyệt đội hình này chứ?
 | Kiểm | Trục |
 |---|---|
 | Mỗi vai module đều có kết luận: bật sau, hoặc chưa bật kèm lý do | Đúng đề |
-| Không quá 3 vai module trong 30 ngày đầu | Đúng đề |
+| Quá 3 vai module trong 30 ngày đầu chỉ khi chủ đã nói rõ muốn vậy, có ghi nguyên văn | Đúng đề |
+| Mỗi phòng có đúng một trưởng phòng; mỗi vai, trừ `ceo`, thuộc đúng một phòng | Dùng được ngay |
+| Không ghi cứng số phòng; số phòng theo mô hình của chính doanh nghiệp | Đúng đề |
 | Mỗi vai `DỰ KIẾN` có một câu căn cứ trích từ hồ sơ doanh nghiệp | Đúng dữ kiện |
 | Không có hai vai cùng nhận một loại việc | Dùng được ngay |
 | Mỗi vai đều có người chấm là một vai đang bật | Dùng được ngay |
