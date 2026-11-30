@@ -44,7 +44,7 @@ Mỗi phòng có đúng một trưởng phòng; mỗi vai, trừ `ceo`, thuộc 
 3. Trưởng phòng là vai chấm được việc của cả phòng: thường là vai lập kế hoạch hoặc giữ chuẩn của mảng đó. Phòng chỉ có một vai thì vai đó là trưởng phòng.
 4. Người chấm trưởng phòng: mặc định `leader`. Phòng của chính `leader`, phòng làm việc kỹ thuật, hoặc phòng đọc số và tiền: `ceo`.
 5. Vai `DỰ KIẾN` mà trưởng phòng của nó chưa bật: tạm xếp vào phòng đang có gần nhất, ghi rõ sẽ chuyển khi trưởng phòng được bật.
-6. Phiên riêng: `có` khi gói là Max và phòng có từ 2 thành viên ngoài trưởng phòng; còn lại `không`. Phòng `có` làm việc trong một đoạn chat riêng (skill `vao-phong`), chủ mở ra là thấy phòng đó; đổi lại mỗi phiên tốn thêm lượt dùng. Nói một câu này với chủ khi trình bảng.
+6. Mỗi phòng là một đoạn chat tên `Phòng <tên phòng>`, nhân sự là agent con. Nói với chủ một câu: mỗi đoạn chat tốn thêm lượt dùng, nên gói Pro thì đề xuất ít phòng hơn, gộp phòng một vai vào phòng gần nhất. Không đề xuất làm phòng nào trong đoạn chat CEO.
 
 ### Dấu hiệu nên bật
 
@@ -108,9 +108,9 @@ Gửi chủ trong chat:
 
 **Phòng ban:**
 
-| Phòng | Trưởng phòng | Thành viên | Người chấm trưởng phòng | Phiên riêng |
+| Phòng | Đoạn chat | Trưởng phòng | Thành viên | Người chấm trưởng phòng |
 |---|---|---|---|---|
-| | | | | |
+| | ＠[Phòng ...] | | | |
 
 **Bộ não:** [vai: bộ não], theo gói [tên gói].
 

@@ -37,14 +37,14 @@ Không gom mật khẩu hay mã đăng nhập. Tài khoản do người vận h�
 
 | Ngày | Việc | Người triển khai | Chủ thương hiệu | Xong khi |
 |---|---|---|---|---|
-| 0 | Cài bộ skill, chạy `/all1-company:khoi-tao` | 90 phút | 60 phút | Bước 1 đến 3 `XONG` |
+| 0 | Cài bộ skill, chạy `/all1-company:khoi-tao`, mở ＠[CEO] và một đoạn chat cho mỗi phòng bằng `/vao-phong` | 90 phút | 60 phút | Bước 1 đến 3 `XONG`; mỗi phòng có một dòng `ĐANG DÙNG` trong `so-phien.md` |
 | 1 đến 3 | Nạp trí nhớ chung | 30 phút mỗi ngày | 20 phút mỗi ngày | Năm trang nền `ĐÃ DUYỆT` |
 | 4 đến 6 | Huấn luyện 5 vai lõi | 30 phút mỗi ngày | 30 phút mỗi ngày | Mỗi vai đúng 3 lần liền |
 | 7 | Ba bài kiểm, chạy `/all1-company:kiem-tra` | 30 phút | 15 phút | Qua 3 bài, báo cáo kiểm tra `ĐẠT` |
 | 8 đến 10 | Chạy thử một mục tiêu 6 dòng | 15 phút mỗi ngày | 10 phút mỗi ngày | Đạt 4 chỉ số |
 | 11 | Hướng dẫn người vận hành: một gói bàn giao, một lần nạp số liệu | 45 phút | | Người vận hành tự làm được |
 | 12 | Bật lịch quét bảng và báo cáo ngày | 30 phút | 10 phút | Mỗi lịch đã chạy thử |
-| 13 | Bật vai module đầu tiên, nếu đã có đủ điều kiện. Gói Max: mở đoạn chat riêng cho phòng có "Phiên riêng" là `có` | 45 phút | 20 phút | Vai mới có hồ sơ và skill. Mỗi phòng `có` có một dòng `ĐANG DÙNG` trong `so-phien.md` |
+| 13 | Bật vai module đầu tiên, nếu đã có đủ điều kiện. Phòng mới thì mở đoạn chat bằng `/vao-phong` | 45 phút | 20 phút | Vai mới có hồ sơ và skill. Mỗi phòng có một dòng `ĐANG DÙNG` trong `so-phien.md` |
 | 14 | Nghiệm thu và bàn giao | 45 phút | 30 phút | Đủ mục 4 dưới đây |
 
 Chủ thương hiệu bận thì kéo dài lịch, không gộp bước. Bước 4 làm vội thì mọi bước sau sai theo.

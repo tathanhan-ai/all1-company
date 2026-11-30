@@ -73,7 +73,7 @@ Không cần thêm thư mục công ty: máy chủ chạy trong thư mục công
 
 ## Bước 5: Kiểm
 
-Bảo chủ mở một phiên mới trong thư mục công ty và nhắn CEO: "Giao cho content một việc thử: viết 3 câu mở đầu giới thiệu thương hiệu."
+Bảo chủ mở ＠[CEO] trong thư mục công ty và nhắn: "Giao cho ＠[content] một việc thử: viết 3 câu mở đầu giới thiệu thương hiệu." Nhân sự chạy trong đoạn chat phòng của `content`, nên đoạn chat đó phải đang mở.
 
 Phải thấy:
 - Một nhân vật ngồi ở bàn CEO, gõ phím khi CEO làm việc.

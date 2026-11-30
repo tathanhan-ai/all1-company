@@ -167,3 +167,19 @@ Rủi ro:
 - Hai phiên cùng ghi một file: luật chỉ cho phiên phòng ghi phiếu và thành phẩm của phòng mình, CEO giữ bảng việc và sổ.
 - Lời báo giữa các phiên dùng công cụ nhắn phiên của app; không có thì chủ chuyển lời. Phiếu là kênh chính nên không mất việc khi lời báo lỡ.
 - Máy thiếu Git Bash thì hook báo lỗi, không chặn việc; sổ tay vẫn dùng được.
+
+## 13. Bổ sung ngày 2026-11-30: mỗi phòng luôn là một đoạn chat, gọi tên bằng ＠ (0.10.0)
+
+Chủ ALL1.VN chốt, qua đoạn chat CEO của ALL1.VN: phòng ban luôn là một đoạn chat kèm các nhân sự là agent con, tên phòng và tên nhân sự rõ ràng, không thay đổi nguyên tắc này; khi trao đổi hay điều phối thì viết ＠[tên đoạn chat hoặc tên nhân sự].
+
+Đã làm:
+
+- Bỏ lựa chọn "Phiên riêng: không" và cột "Phiên riêng". Bảng "Phòng ban" có cột "Đoạn chat". Bỏ trạng thái `CHỜ GIAO`: CEO không gọi agent con nữa, kể cả để chấm. Bản gộp do người chấm trưởng phòng chấm: `ceo` tự chấm, trưởng phòng khác chấm trong đoạn chat của họ.
+- Tên đoạn chat cố định: `CEO`, `Phòng <tên phòng>`. Hook đặt tên qua `sessionTitle`: phiên mới chưa có tên thì thành `CEO`; gõ `/vao-phong X` thì thành `Phòng X`. Tài liệu Claude Code ghi `sessionTitle` nằm trong `hookSpecificOutput`, áp cho SessionStart khi `source` là `startup`, `resume` hoặc `fork`; script chỉ đặt khi `startup` và phiên chưa có tên.
+- Quy ước ＠[tên] ở luật chung mục 12, hồ sơ CEO, `vao-phong`, `truong-phong`, `phoi-hop-doi`, sổ phiên.
+- `phoi-hop-doi`: vòng bàn và đóng mục tiêu nhắn các đoạn chat phòng thay vì gọi trưởng phòng làm agent con. `dua-doi-vao-viec`: phải mở đủ đoạn chat phòng trước bước 4.
+- `nang-cap`: bỏ cột "Phiên riêng", thêm cột "Đoạn chat", đổi phiếu `CHỜ GIAO` về `MỚI`, đổi sổ phiên mẫu 0.9.0 sang mẫu mới. `kiem-tra`: soát tên đoạn chat, phiếu `CHỜ GIAO` còn sót, và đoạn chat CEO gọi agent con.
+
+Chưa kiểm: hook đặt tên chưa chạy trong một phiên thật; script đã chạy với dữ liệu mẫu và in JSON hợp lệ. Văn phòng trực quan (`van-phong`) chưa được kiểm khi nhân sự chạy trong nhiều đoạn chat cùng thư mục.
+
+Rủi ro: gói Pro tốn lượt dùng hơn vì mọi phòng đều có đoạn chat; cách giảm là ít phòng hơn. Phòng chưa mở đoạn chat thì việc của phòng đó chờ, CEO nhắc chủ mở.

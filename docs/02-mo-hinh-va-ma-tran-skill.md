@@ -30,15 +30,16 @@ Luật của sơ đồ:
 
 - **Một cửa.** Chủ chỉ làm việc với CEO. Nhân sự không hỏi chủ.
 - **Phòng do công ty quyết.** Bảng "Phòng ban" trong `brain/doi-ngu/bots.md`, không giới hạn số phòng. Mỗi phòng có đúng một trưởng phòng; mỗi vai thuộc đúng một phòng. `de-xuat-doi-hinh` đề xuất phòng theo mẫu doanh nghiệp; `them-nhan-su` thêm phòng, chuyển vai, tách phòng.
-- **Ai gọi nhân sự, theo cột "Phiên riêng" (từ 0.9.0).**
-  - `có`: phòng có một đoạn chat riêng, mở bằng `/vao-phong <tên phòng>`. Phiên đó là trưởng phòng, tự gọi thành viên trong phòng, chấm, gộp, rồi báo CEO. CEO giao phiếu phòng và báo sang, không gọi thành viên của phòng này.
-  - `không`: như bản 0.8.0. Trưởng phòng là agent con do CEO gọi; nó ghi phiếu con ở `CHỜ GIAO`, CEO gọi đúng người đã ghi và chỉ đọc bản gộp.
-  - Nhân sự được gọi làm agent con không gọi tiếp ai: hồ sơ vai không có công cụ gọi agent. Claude Code 2.1 cho agent con gọi lồng tới 3 tầng nếu có công cụ đó; gói không dùng tính năng này để giữ việc gọi ở đúng hai chỗ, phiên CEO và phiên phòng.
+- **Mỗi phòng là một đoạn chat, nhân sự là agent con (từ 0.10.0, nguyên tắc cố định).**
+  - Đoạn chat CEO tên `CEO`. Mỗi phòng một đoạn chat tên `Phòng <tên phòng>`, mở bằng `/vao-phong <tên phòng>`; đoạn chat đó là trưởng phòng, tự gọi nhân sự của phòng, chấm, gộp, rồi báo CEO.
+  - CEO không gọi agent con: tạo phiếu, nhắn đoạn chat phòng, đọc bản gộp. Bản gộp do người chấm trưởng phòng chấm: `ceo` tự chấm, trưởng phòng khác chấm trong đoạn chat của họ.
+  - Nhân sự được gọi làm agent con không gọi tiếp ai: hồ sơ vai không có công cụ gọi agent. Claude Code 2.1 cho agent con gọi lồng tới 3 tầng nếu có công cụ đó; gói không dùng tính năng này.
+- **Gọi tên khi điều phối.** Tin nhắn cho chủ, giữa các đoạn chat, và nhật ký phiếu luôn viết ＠[tên]: ＠[CEO], ＠[Phòng Chiến lược và Nội dung], ＠[nghien-cuu].
 - **Sổ phiên.** `brain/doi-ngu/so-phien.md` ghi phiên nào là CEO, phiên nào là phòng nào, gọi được ai, bộ não của phiên. Hook `ghi-phien.sh` tự ghi vào `brain/nhat-ky/phien-tu-dong.jsonl` mỗi lần phiên mở, phiên nhận phòng, phiên gọi một vai (kèm mã phiếu), agent con xong (kèm mã agent và đường dẫn nhật ký của nó). Không lưu nội dung tin nhắn.
 - **Tin nhắn giữa các phiên chỉ là lời báo.** Việc thật nằm trong phiếu; tin nhắn không bao giờ là lời duyệt của chủ.
 - **CEO không làm thay.** CEO biết mọi skill để giao cho đúng phòng và đọc bản gộp cho chuẩn.
 
-Trên Claude Code, CEO là một phiên chính; mỗi phòng có phiên riêng là một phiên chính khác, cùng thư mục; mỗi thành viên là một agent con. Nhân sự được nạp sẵn skill của vai mình và không có công cụ gọi skill khác hay giao việc cho agent khác. Việc của trưởng phòng nằm trong skill dùng chung `truong-phong`.
+Trên Claude Code, CEO là một phiên chính; mỗi phòng là một phiên chính khác, cùng thư mục; mỗi nhân sự là một agent con do đoạn chat phòng gọi. Nhân sự được nạp sẵn skill của vai mình và không có công cụ gọi skill khác hay giao việc cho agent khác. Việc của trưởng phòng nằm trong skill dùng chung `truong-phong`.
 
 ## 2. Mười sáu vai
 
@@ -119,8 +120,8 @@ Công cụ: mọi nhân sự có đọc, ghi, sửa và tìm file. Chỉ `nghien
 | `social` | `bao-cao-kenh` | File số liệu trong `brain/dau-vao/` | `bao-cao-kenh.md` |
 | `social` | `thiet-lap-kenh` | Hồ sơ kênh do người vận hành đưa vào | `thiet-lap-kenh.md`, `brain/wiki/kenh-tai-nguyen.md` |
 | `media`, `social`, `ceo` | `ban-giao-all1` | Thành phẩm đã có lời duyệt của chủ | Một gói trong `brain/ban-giao/` |
-| Mọi trưởng phòng | `truong-phong` | Phiếu phòng, bảng "Phòng ban" | Phiếu con (`CHỜ GIAO` hoặc `MỚI` ở phiên phòng), điểm chấm phiếu con, `ban-gop.md` |
-| Phiên phòng | `vao-phong` | Lệnh `/vao-phong` của chủ, bảng "Phòng ban" | Dòng trong `so-phien.md`, lời gọi thành viên, lời báo CEO |
+| Mọi trưởng phòng | `truong-phong` | Phiếu phòng, bảng "Phòng ban" | Phiếu con `MỚI`, điểm chấm phiếu con, `ban-gop.md` |
+| Đoạn chat phòng | `vao-phong` | Lệnh `/vao-phong` của chủ, bảng "Phòng ban" | Dòng trong `so-phien.md`, lời gọi thành viên, lời báo CEO |
 
 Thành phẩm không ghi đường dẫn đầy đủ nằm trong `brain/thanh-pham/<mã việc>/`.
 
@@ -168,7 +169,7 @@ Một mục tiêu "ra một video ngắn" đi qua các phiếu phòng dưới đ
 | 3. Đăng | Chiến lược và Nội dung (`leader`) | `social` `goi-dang-da-kenh`, rồi `ban-giao-all1` | `leader`, bằng `cong-kiem-duyet` | `ceo` | Có: gói đăng. Người vận hành đăng trên ALL1 Browser |
 | 4. Đo và đọc số | Chiến lược và Nội dung (`leader`) | `social` `bao-cao-kenh`; `leader` `doc-pheu-kpi` | `leader`; phần của `leader` do `ceo` | `ceo` | Có: mọi đề xuất đổi hướng |
 
-CEO tạo phiếu phòng. Phòng có phiên riêng: CEO báo sang phiên phòng, phiên phòng tự gọi người làm. Phòng không có: CEO gọi người làm theo phiếu con `CHỜ GIAO`. Rồi CEO đọc bản gộp, mở phiếu phòng kế tiếp. Các phiếu không phụ thuộc nhau được giao cùng lúc.
+CEO tạo phiếu phòng và nhắn ＠[Phòng ...]; đoạn chat phòng tự gọi người làm. Rồi CEO đọc bản gộp, mở phiếu phòng kế tiếp. Các phiếu không phụ thuộc nhau được giao cùng lúc.
 
 ## 5. Kiểm ba lớp
 

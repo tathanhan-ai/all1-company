@@ -123,9 +123,9 @@ Không có công cụ chạy lệnh: đọc từng file trong `<KHUÔN>/brain` v
 
    Thiếu thứ gì: chép lại đúng thứ đó. Vẫn thiếu thì dừng và báo chủ nguyên văn lỗi.
 7. Trong `brain/doi-ngu/tien-do-trien-khai.md`: đặt bước 3 là `XONG`, ghi ngày.
-8. Nói với chủ đúng 3 ý:
+8. Nói với chủ đúng 3 ý, nhắc đoạn chat và nhân sự theo dạng ＠[tên]:
    - Văn phòng đã dựng xong, gồm những vai nào.
-   - Việc tiếp theo: mở một phiên mới trong chính thư mục này. Phiên đó là CEO AI.
+   - Việc tiếp theo: mở một phiên mới trong chính thư mục này. Phiên đó là CEO AI, tên `CEO`. Rồi mỗi phòng trong bảng "Phòng ban" mở thêm một phiên mới và gõ `/vao-phong <tên phòng>`: mỗi phòng là một đoạn chat `Phòng <tên phòng>`, nhân sự là agent con.
    - Câu đầu tiên nên nhắn cho CEO: "Bắt đầu bước 4."
 
 **Xong khi:** bảng kiểm ở mục 6 đủ số lượng và bước 3 đã ghi `XONG`.

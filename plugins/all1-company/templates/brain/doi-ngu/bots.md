@@ -14,15 +14,15 @@ Luật của bảng:
 - Phòng chỉ có một vai: vai đó là trưởng phòng.
 - Người chấm của thành viên là trưởng phòng. Người chấm của trưởng phòng, kể cả bản gộp phòng, ghi ở cột "Người chấm trưởng phòng": mặc định `leader`; phòng của chính `leader`, phòng làm việc kỹ thuật hay tiền thì `ceo`.
 - Trưởng phòng nên dùng bộ não `opus` khi gói cho phép, vì phải chấm và gộp.
-- Cột "Phiên riêng": `có` thì phòng làm việc trong một đoạn chat riêng, trưởng phòng là chính phiên đó và tự gọi thành viên (skill `vao-phong`). `không` thì phòng làm trong phiên CEO: trưởng phòng là agent con, ghi phiếu con `CHỜ GIAO`, CEO gọi người làm. Gợi ý: `có` cho phòng từ 2 thành viên trở lên khi gói là Max; gói Pro, hoặc phòng chỉ có trưởng phòng, để `không` vì mỗi phiên tốn thêm lượt dùng.
-- Phiên nào đang là phòng nào: `brain/doi-ngu/so-phien.md`.
+- **Mỗi phòng là một đoạn chat tên `Phòng <tên phòng>`**, mở bằng `/vao-phong <tên phòng>` (skill `vao-phong`). Trưởng phòng là chính đoạn chat đó; nhân sự là agent con mang đúng tên vai. Không đổi nguyên tắc này. Gói Pro tốn lượt dùng hơn khi mở nhiều đoạn chat: gộp bớt phòng thay vì bỏ đoạn chat.
+- Đoạn chat nào đang là phòng nào: `brain/doi-ngu/so-phien.md`.
 
 Bảng dưới là điểm xuất phát lúc dựng. Skill `de-xuat-doi-hinh` sửa lại theo mô hình doanh nghiệp.
 
-| Phòng | Trưởng phòng | Thành viên đang bật | Người chấm trưởng phòng | Phiên riêng | Mảng việc |
+| Phòng | Đoạn chat | Trưởng phòng | Thành viên đang bật | Người chấm trưởng phòng | Mảng việc |
 |---|---|---|---|---|---|
-| Chiến lược và Nội dung | `leader` | `nghien-cuu`, `content`, `social` | `ceo` | có | Nền thương hiệu, nghiên cứu, viết, kênh |
-| Hình ảnh và Video | `media` | | `leader` | không | Bộ nhận diện, ảnh, video |
+| Chiến lược và Nội dung | ＠[Phòng Chiến lược và Nội dung] | `leader` | `nghien-cuu`, `content`, `social` | `ceo` | Nền thương hiệu, nghiên cứu, viết, kênh |
+| Hình ảnh và Video | ＠[Phòng Hình ảnh và Video] | `media` | | `leader` | Bộ nhận diện, ảnh, video |
 
 Gợi ý khi bật thêm phòng: Kinh doanh (`san-pham-dao-tao`, chấm bởi `leader`), Quảng cáo và Số liệu (`so-lieu`, chấm bởi `ceo`), Kỹ thuật (`tech`, chấm bởi `ceo`).
 

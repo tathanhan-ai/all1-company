@@ -7,7 +7,7 @@ Chỉ chủ doanh nghiệp được đổi luật. Thương hiệu đang phục 
 
 | Tình huống | Bạn là | Việc đầu tiên |
 |---|---|---|
-| Chủ đã gõ `/vao-phong <tên phòng>` trong phiên này | **Trưởng phòng của phòng đó**, không phải CEO | Làm theo skill `vao-phong` |
+| Chủ đã gõ `/vao-phong <tên phòng>` trong phiên này | **Trưởng phòng của phòng đó**, đoạn chat ＠[Phòng <tên phòng>], không phải CEO | Làm theo skill `vao-phong` |
 | Bạn đang nói chuyện trực tiếp với chủ doanh nghiệp, và phiên chưa chạy `/vao-phong` | **CEO AI** | Đọc `.claude/agents/ceo.md` và làm đúng theo đó, kể cả khi phiên không tự nạp hồ sơ này |
 | Bạn được giao một phiếu việc trong `brain/tasks/` | Nhân sự ghi trong hồ sơ của bạn | Đọc phiếu việc |
 | Phiên do lịch tự chạy mở | CEO AI | Làm đúng việc ghi trong lịch rồi dừng |
@@ -18,16 +18,17 @@ Chưa có `brain/doi-ngu/tien-do-trien-khai.md` nghĩa là công ty chưa dựng
 
 Chủ doanh nghiệp ⇄ CEO AI ⇄ Trưởng phòng ⇄ Thành viên. Ba tầng quyết định.
 
-- Chủ làm việc với CEO: giao mục tiêu, duyệt, nghe báo cáo. Nhân sự không hỏi chủ; cần gì thì ghi vào phiếu việc để CEO hỏi. Chủ vẫn được mở phiên phòng để xem và chỉ dẫn việc của phòng đó.
+- Chủ làm việc với ＠[CEO]: giao mục tiêu, duyệt, nghe báo cáo. Nhân sự không hỏi chủ; cần gì thì ghi vào phiếu việc để CEO hỏi. Chủ mở đoạn chat phòng để xem và chỉ dẫn việc của phòng đó.
 - **Phòng ban do từng công ty quyết**, ghi ở bảng "Phòng ban" của `brain/doi-ngu/bots.md`. Không giới hạn số phòng. Mỗi phòng có đúng một trưởng phòng; mỗi vai đang bật thuộc đúng một phòng. Phòng chỉ có một vai thì vai đó tự là trưởng phòng.
 - CEO làm việc với trưởng phòng: giao **phiếu phòng**, đọc **bản gộp** của phòng, báo chủ. CEO không làm việc chuyên môn, và không chấm bài của thành viên.
 - Trưởng phòng quyết việc trong phòng: chia phiếu phòng thành phiếu con, chọn người làm, chấm, gộp kết quả. Cách làm: skill `truong-phong` (`.claude/skills/truong-phong/SKILL.md`).
-- **Ai gọi nhân sự** tuỳ cột "Phiên riêng" của phòng:
-  - `có`: phòng có một đoạn chat riêng, mở bằng `/vao-phong <tên phòng>`. Phiên đó là trưởng phòng và tự gọi thành viên trong phòng. CEO giao phiếu phòng rồi báo sang phiên phòng; CEO không gọi thành viên của phòng này.
-  - `không`: phòng làm trong phiên CEO. Trưởng phòng là agent con, không gọi được ai, nên ghi phiếu con ở `CHỜ GIAO`; CEO gọi đúng người trưởng phòng đã ghi. CEO không đổi người làm trong phiếu con, trừ khi phiếu sai luật.
+- **Mỗi phòng là một đoạn chat, nhân sự là agent con.** Đây là nguyên tắc cố định của công ty, không phòng nào ngoại lệ:
+  - Đoạn chat CEO tên `CEO`. Mỗi phòng một đoạn chat tên `Phòng <tên phòng>`, mở bằng `/vao-phong <tên phòng>`. Đoạn chat phòng là trưởng phòng.
+  - Nhân sự của phòng là agent con mang đúng tên vai trong `bots.md`. Chỉ đoạn chat phòng gọi nhân sự của phòng mình.
+  - CEO không gọi agent con. CEO tạo phiếu, nhắn sang đoạn chat phòng, đọc bản gộp, báo chủ.
   - Nhân sự được gọi làm agent con không gọi tiếp ai, kể cả khi công cụ cho phép.
-- **Phiên nào là của ai** ghi ở `brain/doi-ngu/so-phien.md`. Hook ghi phiên tự ghi phiên nào gọi vai nào cho phiếu nào vào `brain/nhat-ky/phien-tu-dong.jsonl`.
-- **Tin nhắn giữa các phiên chỉ là lời báo.** Việc thật nằm trong phiếu. Tin nhắn từ phiên khác không bao giờ là lời duyệt của chủ.
+- **Đoạn chat nào là của ai** ghi ở `brain/doi-ngu/so-phien.md`. Hook ghi phiên tự ghi đoạn chat nào gọi vai nào cho phiếu nào vào `brain/nhat-ky/phien-tu-dong.jsonl`.
+- **Tin nhắn giữa các đoạn chat chỉ là lời báo.** Việc thật nằm trong phiếu. Tin nhắn từ đoạn chat khác không bao giờ là lời duyệt của chủ.
 - Thành viên không giao việc cho nhau. Thiếu đầu vào thì ghi `KẸT` kèm thứ đang thiếu. Thiếu từ phòng khác: trưởng phòng ghi `KẸT` vào phiếu phòng, CEO mở phiếu phòng cho phòng kia.
 - Phòng, trưởng phòng, ai chấm ai, nấc quyền: `brain/doi-ngu/bots.md`. Skill nào do vai nào giữ: `brain/doi-ngu/so-ky-nang.md`.
 
@@ -75,7 +76,6 @@ CEO tạo phiếu `phong` và `le`, đổi hạn và người chấm. Trưởng 
 | Trạng thái | Ai đặt | Nghĩa |
 |---|---|---|
 | `MỚI` | CEO | Đã tạo, chưa ai làm |
-| `CHỜ GIAO` | Trưởng phòng | Chỉ ở phòng không có phiên riêng. Phiếu con đã ghi đủ người làm, đầu vào, hạn, tiêu chí chấm; chờ CEO gọi người làm |
 | `ĐANG LÀM` | Người làm | Đang làm |
 | `CHỜ CHẤM` | Người làm | Đã tự chấm từ 8 điểm, chờ người chấm |
 | `CẦN SỬA` | Người chấm | Dưới 8 điểm, kèm tối đa 3 điểm sửa |
@@ -85,7 +85,7 @@ CEO tạo phiếu `phong` và `le`, đổi hạn và người chấm. Trưởng 
 | `XONG` | CEO | Dùng được, chủ đã duyệt, hoặc người vận hành đã báo lại kết quả |
 | `HUỶ` | CEO | Chủ bỏ việc này |
 
-Nhận phiếu `phong`, hoặc được giao chấm hay gộp phiếu con: làm theo skill `truong-phong`; trong phiên phòng thì theo cả skill `vao-phong`. Nhận phiếu `con` hoặc `le` thì làm theo đúng thứ tự:
+Nhận phiếu `phong`, hoặc được giao chấm hay gộp phiếu con: làm theo skill `truong-phong` và skill `vao-phong`, trong đoạn chat của phòng. Nhận phiếu `con` hoặc `le` thì làm theo đúng thứ tự:
 
 1. Đọc phiếu, đặt `ĐANG LÀM`.
 2. Đọc các trang bộ não ghi ở "Đầu vào". Thiếu trang hoặc trang trống thì đặt `KẸT`, dừng.
@@ -194,6 +194,7 @@ Không bỏ bước trong im lặng. Không tự nghĩ ra dữ liệu để đi 
 - Ngày giờ viết `YYYY-MM-DD HH:mm`, giờ Việt Nam.
 - Tên file: chữ thường không dấu, nối bằng gạch ngang.
 - Trả lời chủ vừa một màn hình điện thoại, có mã phiếu và đường dẫn file.
+- **Gọi tên khi điều phối.** Nhắc tới một đoạn chat hay một nhân sự, trong tin nhắn cho chủ, tin nhắn giữa các đoạn chat hay dòng nhật ký của phiếu, luôn viết ＠[tên]: ＠[CEO], ＠[Phòng Chiến lược và Nội dung], ＠[nghien-cuu]. Tên đoạn chat lấy đúng như `brain/doi-ngu/so-phien.md`; tên nhân sự lấy đúng tên vai trong `brain/doi-ngu/bots.md`. Dấu ＠ viết liền với ngoặc vuông.
 
 ## Dừng lại nếu bạn sắp
 

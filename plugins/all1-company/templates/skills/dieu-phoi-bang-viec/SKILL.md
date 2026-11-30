@@ -29,7 +29,7 @@ Phiếu nào cũng phải có người đang giữ và bước kế tiếp. Khô
 1. Dùng công cụ tìm để lấy `trang_thai`, `han`, `cap_nhat`, `phu_thuoc` của mọi phiếu. Đếm theo trạng thái. Chỉ mở những phiếu khớp bảng dưới.
 2. Với mỗi phiếu, làm theo dòng đầu tiên khớp, tính từ trên xuống. Mỗi lần giao hay giao lại: theo mục "Giao việc" của hồ sơ CEO, thêm một dòng vào "Nhật ký" của phiếu, sửa `cap_nhat`.
 
-   Phòng có "Phiên riêng" là `có` trong `brain/doi-ngu/bots.md`: phiếu con của phòng đó, và phiếu phòng đang `ĐANG LÀM` hay `MỚI`, do phiên phòng lo. Gặp dòng "Giao người làm", "Giao lại người làm", "Gọi đúng người làm" hay "Giao trưởng phòng gộp" cho các phiếu này thì không gọi agent con. Thay vào đó báo sang phiên phòng theo bước 4 của mục "Giao việc", kèm mã phiếu và việc cần làm. Phiếu phòng `CHỜ CHẤM` vẫn do bạn giao người chấm như mọi phiếu.
+   Bạn không gọi agent con. "Giao", "giao lại" hay "giao trưởng phòng gộp" trong bảng dưới nghĩa là nhắn đoạn chat phòng của phiếu đó theo mục "Giao việc" của hồ sơ CEO, mở đầu bằng ＠[Phòng <tên phòng>], kèm mã phiếu và việc cần làm. Phiếu con do đoạn chat phòng lo; bạn chỉ nhắc khi phiếu treo hoặc quá hạn.
 
    | Thấy | Làm |
    |---|---|
@@ -46,7 +46,6 @@ Phiếu nào cũng phải có người đang giữ và bước kế tiếp. Khô
    | `CHỜ VẬN HÀNH`, người vận hành đã báo lại | Ghi link hoặc file kết quả vào phiếu, đặt `XONG` |
    | `CHỜ VẬN HÀNH`, đã qua hạn thao tác ghi trong gói | Đưa vào "Cần anh/chị": gói nào, ai thao tác, hạn nào |
    | `CHỜ DUYỆT`, `cap_nhat` cũ hơn 24 giờ | Nhắc chủ trong "Cần anh/chị" |
-   | `CHỜ GIAO` (phiếu con), mọi mã trong `phu_thuoc` đã đạt | Gọi đúng người làm ghi trong phiếu con. Không đổi người làm |
    | Phiếu phòng `ĐANG LÀM`, mọi phiếu con trong mục "Phiếu con" đã đạt từ 8 | Giao trưởng phòng gộp, theo skill `truong-phong` mục C |
    | `MỚI`, mọi mã trong `phu_thuoc` đã `XONG` | Giao người làm. Phiếu thuộc mục tiêu còn "chờ chủ duyệt kế hoạch" thì chưa giao |
    | `ĐANG LÀM`, `han` đã qua | Giao lại người làm kèm câu hỏi "Đang vướng ở đâu?" |
@@ -65,9 +64,9 @@ Trả lời trong phiên theo mẫu dưới, vừa một màn hình. Ghi một d
 ```markdown
 ## Quét bảng việc [YYYY-MM-DD HH:mm]
 
-| MỚI | CHỜ GIAO | ĐANG LÀM | CHỜ CHẤM | CẦN SỬA | KẸT | CHỜ DUYỆT | Quá hạn |
-|---|---|---|---|---|---|---|---|
-| | | | | | | | |
+| MỚI | ĐANG LÀM | CHỜ CHẤM | CẦN SỬA | KẸT | CHỜ DUYỆT | Quá hạn |
+|---|---|---|---|---|---|---|
+| | | | | | | |
 
 Đã làm:
 - [mã việc]: [thấy gì], [đã làm gì]

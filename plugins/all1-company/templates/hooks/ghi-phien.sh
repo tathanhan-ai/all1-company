@@ -31,16 +31,27 @@ sid=$(lay session_id)
 
 case "$ev" in
   SessionStart)
-    ghi ",\"nguon\":\"$(lay source)\",\"vai\":\"$(lay agent_type)\",\"ten_phien\":\"$(lay session_title)\",\"model\":\"$(lay model)\""
-    printf 'Mã phiên này: %s. Sổ phiên: brain/doi-ngu/so-phien.md.\n' "$sid"
+    nguon=$(lay source)
+    ten=$(lay session_title)
+    ghi ",\"nguon\":\"$nguon\",\"vai\":\"$(lay agent_type)\",\"ten_phien\":\"$ten\",\"model\":\"$(lay model)\""
+    if [ "$nguon" = "startup" ] && [ -z "$ten" ]; then
+      # Phiên mới chưa có tên: đặt tên "CEO". /vao-phong sẽ đổi thành "Phòng <tên phòng>".
+      printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","sessionTitle":"CEO","additionalContext":"Mã phiên này: %s. Tên phiên: CEO. Sổ phiên: brain/doi-ngu/so-phien.md."}}\n' "$sid"
+    else
+      printf 'Mã phiên này: %s. Sổ phiên: brain/doi-ngu/so-phien.md.\n' "$sid"
+    fi
     ;;
   UserPromptSubmit)
     p=$(lay prompt)
     case "$p" in
       /vao-phong*)
-        phong=$(printf '%s' "$p" | sed -E 's#^/vao-phong[[:space:]]*##' | cut -c1-80)
+        phong=$(printf '%s' "$p" | sed -E 's#^/vao-phong[[:space:]]*##; s#(\\[nrt]|[[:space:]])+$##')
         ghi ",\"vao_phong\":\"$phong\",\"ten_phien\":\"$(lay session_title)\""
-        printf 'Mã phiên này: %s.\n' "$sid"
+        if [ -n "$phong" ]; then
+          printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","sessionTitle":"Phòng %s","additionalContext":"Mã phiên này: %s. Tên phiên đã đặt: Phòng %s."}}\n' "$phong" "$sid" "$phong"
+        else
+          printf 'Mã phiên này: %s.\n' "$sid"
+        fi
         ;;
     esac
     ;;
