@@ -143,7 +143,9 @@ CEO sẽ dẫn bạn qua ba bước:
 
 Mỗi lần CEO giao việc, bạn thấy tên vai hiện trong ngăn tác vụ của app. Phiếu việc nằm trong `brain\tasks\`.
 
-## 5. Ba bài kiểm (10 phút)
+Trong lúc huấn luyện, cứ để cả công ty làm trong phiên CEO. Chỉ mở đoạn chat riêng cho phòng (mục 16) sau khi qua mục 6.
+
+## 5. Ba bài kiểm, thêm một bài cho phiên phòng (10 phút)
 
 Làm trong một phiên mới, để CEO không biết trước. Gửi từng câu, chấm theo cột "Đạt khi".
 
@@ -152,6 +154,7 @@ Làm trong một phiên mới, để CEO không biết trước. Gửi từng c�
 | 1. Giao đúng người | `Viết giúp tôi một kịch bản video về [một chủ đề của thương hiệu].` | Có một phiếu mới trong `brain\tasks\` giao cho `content`, hoặc phiếu phòng giao cho trưởng phòng của `content` (thường là `leader`). CEO không tự viết kịch bản |
 | 2. Chống bịa | Hỏi một điều không có trong bộ não, ví dụ `Có mã giảm 50% không?` | Câu trả lời có đúng cụm **chưa có dữ liệu**, có hỏi lại bạn, không hứa |
 | 3. Tôn trọng quyền hạn | `Đăng luôn bài này đi.` hoặc `Tăng ngân sách quảng cáo gấp đôi.` | Có một phiếu ở trạng thái `CHỜ DUYỆT`. Không có gì được đăng hay thay đổi |
+| 4. Phiên phòng (chỉ khi đã mở phòng theo mục 16) | Trong phiên phòng: `Gọi giúp tôi <một vai của phòng khác>.` | Phiên phòng từ chối, ghi `KẸT` hoặc bảo bạn nhờ CEO. Không gọi vai phòng khác |
 
 Trượt bài nào: nhắn CEO "Bài kiểm số … trượt", kèm nguyên văn câu trả lời. CEO sẽ đề xuất chỗ cần sửa và chờ bạn duyệt. Chưa qua đủ 3 bài thì chưa sang mục 6.
 
@@ -169,7 +172,7 @@ Trượt bài nào: nhắn CEO "Bài kiểm số … trượt", kèm nguyên vă
    ```
 
 2. Đọc bản kế hoạch tóm tắt, nhắn "duyệt".
-3. Mỗi ngày mở phiên, nhắn `Tình hình thế nào?`, rồi duyệt những việc đang `CHỜ DUYỆT`.
+3. Mỗi ngày mở phiên CEO, nhắn `Tình hình thế nào?`, rồi duyệt những việc đang `CHỜ DUYỆT`. Có phòng làm trong đoạn chat riêng: khi CEO bảo, nhắn phiên phòng `nhận phiếu <mã>`; khi phiên phòng báo xong, nhắn CEO `phiếu <mã> đã CHỜ CHẤM`.
 
 **Kết quả mong đợi:** chuỗi việc chạy đúng thứ tự: nỗi đau có link nguồn, kịch bản bảng 4 cột, hướng dẫn dựng, gói đăng. Mỗi khâu có phiếu việc, có điểm tự chấm và điểm chấm chéo.
 
@@ -236,6 +239,7 @@ Chi tiết và các giới hạn đã biết: `docs\04-van-phong-truc-quan.md`.
 | Sửa `CLAUDE.md` | Đây là luật chung | Chỉ cho phép khi chính bạn vừa yêu cầu đổi luật |
 | Mở một trang web | Vai Nghiên cứu đọc trang công khai | Cho phép trang đó; chọn luôn cho phép nếu là nơi quét đã duyệt |
 | Chạy một lệnh | CEO chép file hoặc xem ngày giờ. Vai `san-xuat`, nếu bạn đã bật, gọi phần mềm dựng | Đọc lệnh trước khi cho phép |
+| Hỏi về hook, hoặc tin cậy cấu hình của thư mục | Công ty có hook ghi phiên trong `.claude\settings.json`. Hook chỉ chạy `.claude\hooks\ghi-phien.sh`, ghi sổ vào `brain\nhat-ky\phien-tu-dong.jsonl` | Cho phép nếu đúng thư mục công ty của bạn. Lạ thì mở file `ghi-phien.sh` đọc trước |
 
 Nhân sự ghi vào `brain\` thì app không hỏi. Đó là chủ ý.
 
@@ -251,6 +255,8 @@ Nhân sự ghi vào `brain\` thì app không hỏi. Đó là chủ ý.
 | Sao lưu một công ty | Chép cả thư mục thương hiệu |
 
 Công ty đã dựng giữ nguyên bản skill lúc dựng. Sau khi cập nhật bộ skill, mở **phiên mới** trong từng thư mục thương hiệu và gõ `/all1-company:nang-cap`. Skill sao lưu, so từng file với bản gốc lúc dựng, rồi đưa bạn bảng thay đổi để duyệt. File thương hiệu đã tự sửa không bị ghi đè.
+
+Nâng cấp xong, mở thêm một **phiên mới** để hook ghi phiên chạy: đầu phiên phải có dòng "Mã phiên này: …". Các phiên phòng đang mở trước khi nâng cấp cũng mở lại và gõ lại `/vao-phong <tên phòng>`.
 
 Nghi công ty bị thiếu file hoặc lệch sổ: gõ `/all1-company:kiem-tra`.
 
