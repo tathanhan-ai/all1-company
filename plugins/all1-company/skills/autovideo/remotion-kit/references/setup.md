@@ -19,7 +19,7 @@ Báo người dùng bằng lời dễ hiểu: "Máy đang thiếu X, Y. Mình c�
 
 ## 2. Cài phần thiếu
 
-**Trong gói ALL1:** dùng skill `cai-dat` (gõ `/all1-company:cai-dat`, mức 3). Script tự tải bản zip chính thức, kiểm SHA256, cài Python 3.12 riêng vào `%LOCALAPPDATA%ll1`, không cần winget hay quyền quản trị, và tự nạp lại PATH. Có biến `ALL1_PYTHON` thì chạy Python bằng biến đó. Các lệnh bên dưới chỉ dành cho khi dùng kit ngoài gói ALL1.
+**Trong gói ALL1:** dùng skill `cai-dat` (gõ `/all1-company:cai-dat`, mức 3). Script tự tải bản zip chính thức, kiểm SHA256, cài Python 3.12 riêng vào `%LOCALAPPDATA%\all1`, không cần winget hay quyền quản trị, và tự nạp lại PATH. Có biến `ALL1_PYTHON` thì chạy Python bằng biến đó. Các lệnh bên dưới chỉ dành cho khi dùng kit ngoài gói ALL1.
 
 
 **Windows** (dùng `winget`, có sẵn trong Windows 10/11):
