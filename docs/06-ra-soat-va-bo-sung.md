@@ -167,3 +167,25 @@ Rủi ro:
 - Hai phiên cùng ghi một file: luật chỉ cho phiên phòng ghi phiếu và thành phẩm của phòng mình, CEO giữ bảng việc và sổ.
 - Lời báo giữa các phiên dùng công cụ nhắn phiên của app; không có thì chủ chuyển lời. Phiếu là kênh chính nên không mất việc khi lời báo lỡ.
 - Máy thiếu Git Bash thì hook báo lỗi, không chặn việc; sổ tay vẫn dùng được.
+
+## 13. Bổ sung ngày 2026-11-30: mỗi nhân sự một đoạn chat, mỗi phòng một nhóm (0.10.0)
+
+Chủ ALL1.VN chốt qua đoạn chat CEO của ALL1.VN, sau hai bước trung gian cùng ngày (mỗi phòng một đoạn chat với agent con là thành viên; rồi trưởng phòng là đoạn chat). Mô hình cuối, theo ảnh chủ chụp nhóm "Phòng Dev" chứa hai đoạn chat "Code" và "Tester", và "Tác vụ xử lý" nằm ngay dưới "Code": mỗi nhân sự là một đoạn chat có tên, mỗi phòng là một nhóm trên thanh bên, tác vụ gắn với từng nhân sự. Không đoạn chat nào sinh tác vụ hay đoạn chat cho vai khác. Bản nháp trước của PR chặn hẳn agent con; chủ xem lại ảnh và chốt tác vụ gắn với từng thành viên. Giao việc bằng phiếu, báo việc bằng tin nhắn ＠[tên].
+
+Đã làm:
+
+- Skill `vao-phong` thay bằng `nhan-vai`: phiên mới gõ `/nhan-vai <tên đoạn chat>` thành đúng một vai, đọc hồ sơ và trí nhớ riêng của vai, ghi sổ, nhận phiếu đang chờ.
+- `bots.md`: cột "Đoạn chat" cho mọi vai, cột "Nhóm trên thanh bên" cho mọi phòng, dòng `Điều hành` cho CEO. Bỏ "Phiên riêng", bỏ `CHỜ GIAO`.
+- Mỗi đoạn chat sinh tác vụ bằng đúng agent mang tên vai của mình; tác vụ chạy với công cụ của hồ sơ vai. Hook: đặt tên `CEO` khi phiên mới mở, đặt tên theo chữ sau `/nhan-vai`, ghi đoạn chat nào sinh tác vụ nào cho phiếu nào và tác vụ nào xong. `kiem-tra` báo tác vụ sai vai.
+- CEO, `truong-phong`, `phoi-hop-doi`, `dieu-phoi-bang-viec`, `chon-va-cham-mo-hinh`, `dua-doi-vao-viec`, `de-xuat-doi-hinh`, `them-nhan-su`, `khoi-tao`, `kiem-tra`, `nang-cap`: giao bằng phiếu và tin nhắn ＠[tên]; mô tả 15 hồ sơ vai đổi theo. Luật chung mục 5: chỗ skill ghi "trả lời CEO" hiểu là ghi vào phiếu và nhắn ＠[người chấm].
+- `nang-cap` chuyển công ty đang ở 0.9.0: thêm các cột, đổi `CHỜ GIAO` về `MỚI`, bỏ `vao-phong`, thay mục hooks do 0.9.0 thêm.
+
+Chưa kiểm: hook đặt tên chưa chạy trong phiên thật; tác vụ hiện dưới đoạn chat trên thanh bên mới thấy ở ảnh của chủ, chưa thử với công ty; việc app tự đánh thức một đoạn chat khi có tin nhắn tới chưa được thử với nhiều đoạn chat cùng lúc; `khoi-tao` tự tạo nhóm và mở đoạn chat là tuỳ app có công cụ, chưa thử; văn phòng trực quan chưa kiểm với mô hình này.
+
+Rủi ro:
+
+- Lượt dùng: mỗi vai một đoạn chat, mỗi đoạn chat nạp luật và skill riêng. Gói Pro khó chạy đủ đội.
+- Giới hạn công cụ theo hồ sơ (`tools:`) được khoá cho tác vụ, nhưng không cho bản thân đoạn chat, vì mọi đoạn chat khởi động bằng hồ sơ `ceo`. Ở đoạn chat chỉ còn là luật trong `nhan-vai`.
+- Việc tác vụ mang đúng tên vai là luật, không phải khoá; `kiem-tra` bắt lỗi từ nhật ký hook.
+- Hai thương hiệu trên cùng máy có đoạn chat trùng tên: khi nhắn, phải chọn phiên trong đúng thư mục công ty.
+- Trí nhớ riêng của vai không còn được nạp tự động; `nhan-vai` đọc `.claude/agent-memory/<vai>/MEMORY.md` khi nhận vai.

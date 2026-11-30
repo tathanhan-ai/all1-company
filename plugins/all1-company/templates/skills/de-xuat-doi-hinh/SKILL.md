@@ -41,10 +41,10 @@ Mỗi phòng có đúng một trưởng phòng; mỗi vai, trừ `ceo`, thuộc 
 
 1. Bắt đầu từ mục "Phòng gợi ý" của file mẫu doanh nghiệp. Không có mẫu: dùng cột "Phòng gợi ý" của `bots.md`.
 2. Gộp hai phòng khi một phòng chỉ có một vai và việc của nó nối thẳng vào phòng kia. Tách một phòng khi nó có từ 5 thành viên, hoặc có hai mảng việc không dùng chung đầu vào.
-3. Trưởng phòng là vai chấm được việc của cả phòng: thường là vai lập kế hoạch hoặc giữ chuẩn của mảng đó. Phòng chỉ có một vai thì vai đó là trưởng phòng.
+3. Trưởng phòng là vai chấm được việc của cả phòng: thường là vai lập kế hoạch hoặc giữ chuẩn của mảng đó. Phòng chỉ có một vai thì vai đó là trưởng phòng, và nhóm của phòng có đúng một đoạn chat.
 4. Người chấm trưởng phòng: mặc định `leader`. Phòng của chính `leader`, phòng làm việc kỹ thuật, hoặc phòng đọc số và tiền: `ceo`.
 5. Vai `DỰ KIẾN` mà trưởng phòng của nó chưa bật: tạm xếp vào phòng đang có gần nhất, ghi rõ sẽ chuyển khi trưởng phòng được bật.
-6. Phiên riêng: `có` khi gói là Max và phòng có từ 2 thành viên ngoài trưởng phòng; còn lại `không`. Phòng `có` làm việc trong một đoạn chat riêng (skill `vao-phong`), chủ mở ra là thấy phòng đó; đổi lại mỗi phiên tốn thêm lượt dùng. Nói một câu này với chủ khi trình bảng.
+6. Mỗi nhân sự là một đoạn chat có tên riêng, mỗi phòng là một nhóm `Phòng <tên phòng>` trên thanh bên. Nói với chủ một câu: mỗi đoạn chat tốn lượt dùng riêng, nên gói Pro thì đề xuất ít vai hơn. Không đề xuất cho hai vai chung một đoạn chat.
 
 ### Dấu hiệu nên bật
 
@@ -108,9 +108,9 @@ Gửi chủ trong chat:
 
 **Phòng ban:**
 
-| Phòng | Trưởng phòng | Thành viên | Người chấm trưởng phòng | Phiên riêng |
+| Phòng | Nhóm trên thanh bên | Trưởng phòng | Thành viên | Người chấm trưởng phòng |
 |---|---|---|---|---|
-| | | | | |
+| | `Phòng ...` | ＠[...] | ＠[...], ＠[...] | |
 
 **Bộ não:** [vai: bộ não], theo gói [tên gói].
 

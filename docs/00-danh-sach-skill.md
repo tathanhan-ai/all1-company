@@ -65,8 +65,8 @@ Vai nào được ghi là trưởng phòng trong bảng "Phòng ban" của `brai
 
 | Skill | Dùng khi |
 |---|---|
-| [`truong-phong`](../plugins/all1-company/templates/skills/truong-phong/SKILL.md) | Một vai nhận phiếu phòng với tư cách trưởng phòng, được giao chấm phiếu con của phòng mình, hoặc cần gộp kết quả các phiếu con trả CEO |
-| [`vao-phong`](../plugins/all1-company/templates/skills/vao-phong/SKILL.md) | Chủ tự gõ `/vao-phong <tên phòng>` trong một phiên mới để biến phiên đó thành đoạn chat riêng của một phòng; trưởng phòng làm việc ở đó và tự gọi thành viên |
+| [`truong-phong`](../plugins/all1-company/templates/skills/truong-phong/SKILL.md) | Trong đoạn chat của trưởng phòng: nhận phiếu phòng, chia phiếu con, nhắn thành viên, chấm, gộp kết quả trả CEO |
+| [`nhan-vai`](../plugins/all1-company/templates/skills/nhan-vai/SKILL.md) | Chủ tự gõ `/nhan-vai <tên đoạn chat>` trong một phiên mới để biến phiên đó thành đoạn chat của đúng một nhân sự, ví dụ ＠[Nghiên cứu] |
 
 ## 3. Chiến lược và nghiên cứu
 

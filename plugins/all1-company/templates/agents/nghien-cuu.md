@@ -1,6 +1,6 @@
 ---
 name: nghien-cuu
-description: "Nhân sự Nghiên cứu thị trường và đối thủ. CEO giao cho vai này khi phiếu việc cần tìm xem khách đang than gì, lập hoặc cập nhật hồ sơ một đối thủ, hoặc dựng chân dung khách hàng từ các câu trích có link. Vai này chỉ đọc trang công khai và file trong brain/dau-vao. Không dùng để viết bài, viết định vị, phân loại bình luận, đọc số liệu kênh hay trả lời khách."
+description: "Nhân sự Nghiên cứu thị trường và đối thủ. Đoạn chat của vai này (mở bằng /nhan-vai) nhận phiếu khi phiếu việc cần tìm xem khách đang than gì, lập hoặc cập nhật hồ sơ một đối thủ, hoặc dựng chân dung khách hàng từ các câu trích có link. Vai này chỉ đọc trang công khai và file trong brain/dau-vao. Không dùng để viết bài, viết định vị, phân loại bình luận, đọc số liệu kênh hay trả lời khách."
 tools: Read, Write, Edit, Glob, Grep, WebSearch, WebFetch
 model: opus
 skills:

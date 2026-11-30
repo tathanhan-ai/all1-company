@@ -6,53 +6,56 @@ File này là sổ nhân sự. CEO chỉ giao việc cho vai có trạng thái `
 
 ## Phòng ban
 
-Sơ đồ ba tầng ở mục 2 của `CLAUDE.md`. Bảng này do từng công ty quyết, số dòng không giới hạn. Đề xuất phòng: skill `de-xuat-doi-hinh`. Thêm phòng, chuyển vai, tách phòng: skill `/all1-company:them-nhan-su`. Đổi bảng này là việc thuộc cổng duyệt.
+Sơ đồ ở mục 2 của `CLAUDE.md`. Bảng này do từng công ty quyết, số dòng không giới hạn. Đề xuất phòng: skill `de-xuat-doi-hinh`. Thêm phòng, chuyển vai, tách phòng: skill `/all1-company:them-nhan-su`. Đổi bảng này là việc thuộc cổng duyệt.
 
 Luật của bảng:
 
-- Mỗi phòng có đúng một trưởng phòng. Mỗi vai đang `BẬT`, trừ `ceo`, thuộc đúng một phòng.
-- Phòng chỉ có một vai: vai đó là trưởng phòng.
-- Người chấm của thành viên là trưởng phòng. Người chấm của trưởng phòng, kể cả bản gộp phòng, ghi ở cột "Người chấm trưởng phòng": mặc định `leader`; phòng của chính `leader`, phòng làm việc kỹ thuật hay tiền thì `ceo`.
+- **Mỗi nhân sự là một đoạn chat có tên riêng, mỗi phòng là một nhóm trên thanh bên.** Tên nhóm `Phòng <tên phòng>`; CEO ở nhóm `Điều hành`. Mỗi đoạn chat chỉ sinh tác vụ (agent con) mang đúng tên vai của mình, gắn ngay dưới đoạn chat đó. Không đổi nguyên tắc này.
+- Mỗi phòng có đúng một trưởng phòng. Mỗi vai đang `BẬT`, trừ `ceo`, thuộc đúng một phòng. Phòng chỉ có một vai: vai đó là trưởng phòng, nhóm có đúng một đoạn chat.
+- Người chấm của thành viên là trưởng phòng. Người chấm của trưởng phòng, kể cả bản gộp phòng, ghi ở cột "Người chấm trưởng phòng": mặc định `leader`; phòng của chính `leader`, phòng làm việc kỹ thuật hay tiền thì `ceo`. Người chấm nào cũng là một đoạn chat; người làm xong thì nhắn ＠[người chấm].
 - Trưởng phòng nên dùng bộ não `opus` khi gói cho phép, vì phải chấm và gộp.
-- Cột "Phiên riêng": `có` thì phòng làm việc trong một đoạn chat riêng, trưởng phòng là chính phiên đó và tự gọi thành viên (skill `vao-phong`). `không` thì phòng làm trong phiên CEO: trưởng phòng là agent con, ghi phiếu con `CHỜ GIAO`, CEO gọi người làm. Gợi ý: `có` cho phòng từ 2 thành viên trở lên khi gói là Max; gói Pro, hoặc phòng chỉ có trưởng phòng, để `không` vì mỗi phiên tốn thêm lượt dùng.
-- Phiên nào đang là phòng nào: `brain/doi-ngu/so-phien.md`.
+- Mỗi đoạn chat tốn lượt dùng riêng. Gói Pro: bật ít vai hơn, không gộp vai vào đoạn chat của vai khác.
+- Đoạn chat nào đang là vai nào: `brain/doi-ngu/so-phien.md`.
 
 Bảng dưới là điểm xuất phát lúc dựng. Skill `de-xuat-doi-hinh` sửa lại theo mô hình doanh nghiệp.
 
-| Phòng | Trưởng phòng | Thành viên đang bật | Người chấm trưởng phòng | Phiên riêng | Mảng việc |
+| Phòng | Nhóm trên thanh bên | Trưởng phòng | Thành viên đang bật | Người chấm trưởng phòng | Mảng việc |
 |---|---|---|---|---|---|
-| Chiến lược và Nội dung | `leader` | `nghien-cuu`, `content`, `social` | `ceo` | có | Nền thương hiệu, nghiên cứu, viết, kênh |
-| Hình ảnh và Video | `media` | | `leader` | không | Bộ nhận diện, ảnh, video |
+| Điều hành | `Điều hành` | `ceo` | | Chủ doanh nghiệp | Chia việc, theo dõi, báo cáo |
+| Chiến lược và Nội dung | `Phòng Chiến lược và Nội dung` | `leader` | `nghien-cuu`, `content`, `social` | `ceo` | Nền thương hiệu, nghiên cứu, viết, kênh |
+| Hình ảnh và Video | `Phòng Hình ảnh và Video` | `media` | | `leader` | Bộ nhận diện, ảnh, video |
 
 Gợi ý khi bật thêm phòng: Kinh doanh (`san-pham-dao-tao`, chấm bởi `leader`), Quảng cáo và Số liệu (`so-lieu`, chấm bởi `ceo`), Kỹ thuật (`tech`, chấm bởi `ceo`).
 
 ## Vai lõi
 
-| Vai | Tên agent | Trạng thái | Phòng | Bộ não | Người chấm |
-|---|---|---|---|---|---|
-| CEO AI | `ceo` | BẬT | Điều hành | theo phiên | Chủ doanh nghiệp |
-| Leader | `leader` | BẬT | Chiến lược và Nội dung (trưởng phòng) | opus | `ceo`, rồi chủ |
-| Nghiên cứu thị trường & đối thủ | `nghien-cuu` | BẬT | Chiến lược và Nội dung | opus | `leader` |
-| Content | `content` | BẬT | Chiến lược và Nội dung | sonnet | `leader` |
-| Media | `media` | BẬT | Hình ảnh và Video (trưởng phòng) | sonnet | `leader` (theo bảng Phòng ban) |
-| Chăm sóc mạng xã hội | `social` | BẬT | Chiến lược và Nội dung | haiku | `leader` |
+Cột "Đoạn chat" là tên đoạn chat của vai trên app, cũng là tên viết trong ＠[tên]. Sửa tên ở đây thì đổi tên đoạn chat theo.
+
+| Vai | Tên agent | Đoạn chat | Trạng thái | Phòng | Bộ não | Người chấm |
+|---|---|---|---|---|---|---|
+| CEO AI | `ceo` | CEO | BẬT | Điều hành | theo phiên | Chủ doanh nghiệp |
+| Leader | `leader` | Leader | BẬT | Chiến lược và Nội dung (trưởng phòng) | opus | `ceo`, rồi chủ |
+| Nghiên cứu thị trường & đối thủ | `nghien-cuu` | Nghiên cứu | BẬT | Chiến lược và Nội dung | opus | `leader` |
+| Content | `content` | Content | BẬT | Chiến lược và Nội dung | sonnet | `leader` |
+| Media | `media` | Media | BẬT | Hình ảnh và Video (trưởng phòng) | sonnet | `leader` (theo bảng Phòng ban) |
+| Chăm sóc mạng xã hội | `social` | Social | BẬT | Chiến lược và Nội dung | haiku | `leader` |
 
 ## Vai module
 
-Bật bằng `/all1-company:them-nhan-su`, mỗi lần một vai. Cột "Phòng gợi ý" chỉ là gợi ý; phòng thật ghi ở bảng "Phòng ban" khi bật.
+Bật bằng `/all1-company:them-nhan-su`, mỗi lần một vai. Cột "Phòng gợi ý" chỉ là gợi ý; phòng thật ghi ở bảng "Phòng ban" khi bật. Bật xong thì mở đoạn chat của vai bằng `/nhan-vai <tên đoạn chat>`.
 
-| Vai | Tên agent | Trạng thái | Phòng gợi ý | Bộ não gợi ý | Nên bật khi |
-|---|---|---|---|---|---|
-| Seeding & Cộng đồng | `seeding` | TẮT | Chiến lược và Nội dung | sonnet | Có cộng đồng, KOC, cộng tác viên hoặc khách sẵn lòng giới thiệu |
-| Facebook Ads | `facebook-ads` | TẮT | Quảng cáo và Số liệu | haiku | Có ngân sách quảng cáo Facebook và người giữ tài khoản quảng cáo |
-| TikTok Ads | `tiktok-ads` | TẮT | Quảng cáo và Số liệu | haiku | Có ngân sách quảng cáo TikTok và người giữ tài khoản quảng cáo |
-| Google Ads | `google-ads` | TẮT | Quảng cáo và Số liệu | haiku | Khách có thói quen tìm kiếm sản phẩm trên Google |
-| Sale & CSKH | `sale-cskh` | TẮT | Kinh doanh | sonnet | Có tin nhắn khách hằng ngày |
-| Sản phẩm & Đào tạo | `san-pham-dao-tao` | TẮT | Kinh doanh (trưởng phòng) | opus | Cần đóng gói sản phẩm, bảng giá, tài liệu cho người bán |
-| Số liệu & Ngân sách | `so-lieu` | TẮT | Quảng cáo và Số liệu (trưởng phòng) | opus | Có chi tiêu quảng cáo hoặc cần đối soát doanh thu |
-| Tech | `tech` | TẮT | Kỹ thuật (trưởng phòng) | opus | Cần nối công cụ, kết nối ALL1 hoặc tự động hoá |
-| Web & Tìm kiếm địa phương | `web-seo` | TẮT | Kỹ thuật | sonnet | Có website, cần trang đích, hoặc khách tìm trên Google và bản đồ |
-| Sản xuất video | `san-xuat` | TẮT | Hình ảnh và Video | sonnet | Cần tự dựng video trên máy và chủ đã cài phần mềm dựng. Vai duy nhất có công cụ chạy lệnh |
+| Vai | Tên agent | Đoạn chat | Trạng thái | Phòng gợi ý | Bộ não gợi ý | Nên bật khi |
+|---|---|---|---|---|---|---|
+| Seeding & Cộng đồng | `seeding` | Seeding | TẮT | Chiến lược và Nội dung | sonnet | Có cộng đồng, KOC, cộng tác viên hoặc khách sẵn lòng giới thiệu |
+| Facebook Ads | `facebook-ads` | Facebook Ads | TẮT | Quảng cáo và Số liệu | haiku | Có ngân sách quảng cáo Facebook và người giữ tài khoản quảng cáo |
+| TikTok Ads | `tiktok-ads` | TikTok Ads | TẮT | Quảng cáo và Số liệu | haiku | Có ngân sách quảng cáo TikTok và người giữ tài khoản quảng cáo |
+| Google Ads | `google-ads` | Google Ads | TẮT | Quảng cáo và Số liệu | haiku | Khách có thói quen tìm kiếm sản phẩm trên Google |
+| Sale & CSKH | `sale-cskh` | Sale | TẮT | Kinh doanh | sonnet | Có tin nhắn khách hằng ngày |
+| Sản phẩm & Đào tạo | `san-pham-dao-tao` | Sản phẩm | TẮT | Kinh doanh (trưởng phòng) | opus | Cần đóng gói sản phẩm, bảng giá, tài liệu cho người bán |
+| Số liệu & Ngân sách | `so-lieu` | Số liệu | TẮT | Quảng cáo và Số liệu (trưởng phòng) | opus | Có chi tiêu quảng cáo hoặc cần đối soát doanh thu |
+| Tech | `tech` | Tech | TẮT | Kỹ thuật (trưởng phòng) | opus | Cần nối công cụ, kết nối ALL1 hoặc tự động hoá |
+| Web & Tìm kiếm địa phương | `web-seo` | Web | TẮT | Kỹ thuật | sonnet | Có website, cần trang đích, hoặc khách tìm trên Google và bản đồ |
+| Sản xuất video | `san-xuat` | Sản xuất video | TẮT | Hình ảnh và Video | sonnet | Cần tự dựng video trên máy và chủ đã cài phần mềm dựng. Vai duy nhất có công cụ chạy lệnh |
 
 Phòng gợi ý chưa có trưởng phòng đang bật, ví dụ bật vai quảng cáo khi chưa có `so-lieu`: vai đó vào phòng gần nhất đang có, thường là phòng của `leader`, cho tới khi trưởng phòng gợi ý được bật.
 
