@@ -86,6 +86,8 @@ Có ba loại phiếu, ghi ở ô `loai_phieu`:
 
 CEO tạo phiếu `phong` và `le`, đổi hạn và người chấm. Trưởng phòng tạo phiếu `con` và chọn người làm trong phòng mình. Không ai khác tạo phiếu.
 
+Mã phiếu: phiếu `phong` và `le` do CEO cấp, dạng `YYMMDD-NN`, ví dụ `261130-09`. Phiếu `con` mang mã phiếu phòng cha cộng một chữ thường theo thứ tự, ví dụ `261130-09a`, `261130-09b`; chỉ trưởng phòng của phiếu cha cấp. Không ai khác lấy số trong dãy của CEO, nên hai đoạn chat tạo phiếu cùng lúc không trùng mã. Trước khi ghi phiếu mới, liệt kê lại `brain/tasks/`; mã đã có thì lấy mã kế tiếp, không ghi đè.
+
 | Trạng thái | Ai đặt | Nghĩa |
 |---|---|---|
 | `MỚI` | CEO | Đã tạo, chưa ai làm |
@@ -204,7 +206,7 @@ Không bỏ bước trong im lặng. Không tự nghĩ ra dữ liệu để đi 
 ## 12. Cách viết
 
 - Tiếng Việt, câu ngắn, kết quả trước, giải thích sau.
-- Ngày giờ viết `YYYY-MM-DD HH:mm`, giờ Việt Nam.
+- Ngày giờ viết `YYYY-MM-DD HH:mm`, giờ Việt Nam. Giờ hiện tại lấy từ dòng "Giờ hiện tại" do hook in ra ở mỗi lượt nhắn; không có dòng đó thì ghi `chưa có dữ liệu`, không đoán. Đoạn chat giao tác vụ thì chép giờ hiện tại vào lời giao.
 - Tên file: chữ thường không dấu, nối bằng gạch ngang.
 - Trả lời chủ vừa một màn hình điện thoại, có mã phiếu và đường dẫn file.
 - **Gọi tên khi điều phối.** Nhắc tới một nhân sự, trong tin nhắn cho chủ, tin nhắn giữa các đoạn chat hay dòng nhật ký của phiếu, luôn viết ＠[tên đoạn chat]: ＠[CEO], ＠[Phòng Chiến lược và Nội dung], ＠[Nghiên cứu]. Tên lấy đúng cột "Đoạn chat của phòng" và cột "Đoạn chat" của `brain/doi-ngu/bots.md`. Nhắc tới trưởng phòng là nhắc tới đoạn chat phòng. Dấu ＠ viết liền với ngoặc vuông. ＠[tên] chỉ để người đọc hiểu; công cụ nhắn luôn gửi tới ô "Địa chỉ nhắn" (mã `local_…`) của đúng dòng trong `brain/doi-ngu/so-phien.md` của chính thư mục công ty này, không gửi bằng tên.

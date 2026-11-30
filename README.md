@@ -4,7 +4,7 @@
 
 Plugin cho Claude Code dựng một **công ty AI xây dựng thương hiệu**: một CEO AI điều phối đội nhân sự AI theo vai, có bộ não chung bằng file Markdown, cổng duyệt cho mọi việc chi tiền hay đăng công khai. Dựng một lần cho mỗi thương hiệu, dùng lại cho thương hiệu khác.
 
-**Tình trạng: bản 0.12.0.** Thư mục thương hiệu chứa ＠[CEO] và đoạn chat của từng phòng; đoạn chat phòng chính là trưởng phòng; thành viên là đoạn chat con dưới phòng; tác vụ nằm dưới từng thành viên. Đội được duyệt thì đoạn chat tự mở; sổ phiên lưu địa chỉ nhắn của từng đoạn chat để gọi đúng khi có nhiều thương hiệu. Đã chạy thật trên Windows Server 2022: cài đặt, cập nhật plugin, tự mở cây đoạn chat và hook ghi phiên ở văn phòng ALL1.VN. Chưa chạy thử trọn: huấn luyện đội, một mục tiêu thật, hai thương hiệu trên một máy. `claude plugin validate` chưa chạy lại từ bản 0.7.0.
+**Tình trạng: bản 0.13.0.** Phiếu con mang mã phiếu phòng cha cộng một chữ (ví dụ `261130-09a`) để không trùng mã khi nhiều đoạn chat cùng tạo phiếu; hook báo giờ hiện tại ở mỗi lượt nhắn. Thư mục thương hiệu chứa ＠[CEO] và đoạn chat của từng phòng; đoạn chat phòng chính là trưởng phòng; thành viên là đoạn chat con dưới phòng; tác vụ nằm dưới từng thành viên. Đội được duyệt thì đoạn chat tự mở; sổ phiên lưu địa chỉ nhắn của từng đoạn chat để gọi đúng khi có nhiều thương hiệu. Đã chạy thật trên Windows Server 2022: cài đặt, cập nhật plugin, tự mở cây đoạn chat và hook ghi phiên ở văn phòng ALL1.VN. Chưa chạy thử trọn: huấn luyện đội, một mục tiêu thật, hai thương hiệu trên một máy. `claude plugin validate` chưa chạy lại từ bản 0.7.0.
 
 | Tài liệu | Dùng khi |
 |---|---|

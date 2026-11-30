@@ -59,7 +59,7 @@ Mọi dữ kiện về thương hiệu, mọi việc và mọi kết quả của
 
 | Loại | Mẫu tên | Ví dụ |
 |---|---|---|
-| Phiếu việc | `<YYMMDD>-<số thứ tự trong ngày>-<tên ngắn>.md` | `261129-01-kich-ban-ca-phe-mat-mui.md` |
+| Phiếu việc | `<mã phiếu>-<tên ngắn>.md`. Phiếu phòng và lẻ: `<YYMMDD>-<số>`; phiếu con: mã phiếu phòng cha cộng một chữ thường | `261129-01-kich-ban-ca-phe-mat-mui.md`, `261129-01a-quet-noi-dau.md` |
 | Mã việc | Hai phần đầu của tên phiếu | `261129-01` |
 | Thư mục thành phẩm | `thanh-pham/<mã việc>/` | `thanh-pham/261129-01/` |
 | Quyết định | `<YYMMDD>-<tên ngắn>.md` | `261129-tang-gia-goi-dang-ky.md` |
