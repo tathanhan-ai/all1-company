@@ -44,7 +44,7 @@ Không gom mật khẩu hay mã đăng nhập. Tài khoản do người vận h�
 | 8 đến 10 | Chạy thử một mục tiêu 6 dòng | 15 phút mỗi ngày | 10 phút mỗi ngày | Đạt 4 chỉ số |
 | 11 | Hướng dẫn người vận hành: một gói bàn giao, một lần nạp số liệu | 45 phút | | Người vận hành tự làm được |
 | 12 | Bật lịch quét bảng và báo cáo ngày | 30 phút | 10 phút | Mỗi lịch đã chạy thử |
-| 13 | Bật vai module đầu tiên, nếu đã có đủ điều kiện | 45 phút | 20 phút | Vai mới có hồ sơ và skill |
+| 13 | Bật vai module đầu tiên, nếu đã có đủ điều kiện. Gói Max: mở đoạn chat riêng cho phòng có "Phiên riêng" là `có` | 45 phút | 20 phút | Vai mới có hồ sơ và skill. Mỗi phòng `có` có một dòng `ĐANG DÙNG` trong `so-phien.md` |
 | 14 | Nghiệm thu và bàn giao | 45 phút | 30 phút | Đủ mục 4 dưới đây |
 
 Chủ thương hiệu bận thì kéo dài lịch, không gộp bước. Bước 4 làm vội thì mọi bước sau sai theo.

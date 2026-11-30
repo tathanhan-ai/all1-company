@@ -76,7 +76,7 @@ Bạn chỉ tự làm hai việc khi cần: đăng nhập GitHub (`gh auth login
 | Việc | Nhắn Claude |
 |---|---|
 | Cập nhật plugin lên bản mới | `cập nhật plugin ALL1`. Claude tải bản mới, sao lưu bản cũ vào `~/.claude/all1-company-backup-<bản>-<ngày>`, rồi chép đè. Cài qua marketplace thì Claude đưa lệnh `claude plugin update` để bạn chạy |
-| Cập nhật một công ty đã dựng | Sau khi cập nhật plugin, mở **phiên mới** trong thư mục công ty, gõ `/all1-company:nang-cap` |
+| Cập nhật một công ty đã dựng | Sau khi cập nhật plugin, mở **phiên mới** trong thư mục công ty, gõ `/all1-company:nang-cap`. Nâng cấp xong thì mở thêm một phiên mới: hook ghi phiên chỉ chạy ở phiên mở sau đó |
 | Kiểm máy còn thiếu gì | `kiểm máy` hoặc `/all1-company:cai-dat` |
 | Gỡ phần mềm ALL1 đã cài | `gỡ phần mềm ALL1`. Chỉ xoá thư mục ALL1 tự tạo, không đụng phần mềm khác |
 
@@ -90,6 +90,7 @@ Bạn chỉ tự làm hai việc khi cần: đăng nhập GitHub (`gh auth login
 4. Mở **phiên mới** trong cùng thư mục. Phiên này là CEO AI. Nhắn: `Bắt đầu bước 4.`
 5. CEO dẫn tiếp: nạp bộ não, huấn luyện từng vai, 3 bài kiểm (2 đến 4 giờ, chia nhiều buổi).
 6. Giao mục tiêu đầu tiên. Bật thêm vai bằng `/all1-company:them-nhan-su`, mỗi lần một vai.
+7. Tuỳ chọn: phòng có "Phiên riêng" là `có` thì mở thêm một phiên mới cho mỗi phòng và gõ `/vao-phong <tên phòng>`. Mỗi phòng một đoạn chat; giao việc, duyệt, báo cáo vẫn qua CEO. Chi tiết: mục 16 của [HUONG-DAN-MAY-SACH.md](HUONG-DAN-MAY-SACH.md).
 
 ### Câu nhắn CEO thường dùng
 
@@ -101,6 +102,8 @@ Bạn chỉ tự làm hai việc khi cần: đăng nhập GitHub (`gh auth login
 | `Sửa <mã phiếu>: <chỗ cần sửa>` | Trả việc về cho người làm |
 | `Đề xuất đội hình theo mẫu doanh nghiệp` | Chọn 1 trong 6 mẫu, đề xuất vai nên bật |
 | `Tìm skill bổ sung cho việc <tên việc>` | Tra kho skill đã thẩm định, đề xuất |
+| `Cho phòng <tên phòng> có phiên riêng` | Lập phiếu chờ duyệt đổi cột "Phiên riêng"; bạn duyệt rồi mở phiên phòng |
+| `Phiếu <mã> do ai làm, ở phiên nào?` | Tra sổ phiên và nhật ký hook, trả lời phiên nào giao, vai nào làm |
 
 ### Làm việc ngay, không cần dựng công ty
 
@@ -118,6 +121,7 @@ Bạn chỉ tự làm hai việc khi cần: đăng nhập GitHub (`gh auth login
 | `/all1-company:kiem-tra` | Nghi công ty thiếu file, lệch sổ, hoặc vừa dựng xong |
 | `/all1-company:nang-cap` | Gói có bản mới, muốn cập nhật công ty mà không mất phần đã sửa |
 | `/all1-company:van-phong` | Xem đội làm việc trong văn phòng pixel (cần Node, mức 1) |
+| `/vao-phong <tên phòng>` | Lệnh của công ty, gõ ở dòng đầu một phiên mới: biến phiên đó thành đoạn chat riêng của một phòng |
 
 ## 3. Skill theo nhóm
 
@@ -174,6 +178,8 @@ Ví dụ khi bật đủ vai: Chiến lược và Nội dung (Leader: Nghiên c�
 ## 5. Cần biết trước khi dùng
 
 - Ngoài phần cài đặt, chưa skill nào được chạy thử với agent thật.
+- Mỗi phiên phòng nạp luật và skill riêng, nên nhiều phiên phòng tốn lượt dùng hơn một phiên CEO. Gói Pro nên để mọi phòng `không`.
+- Hook ghi phiên cần Git Bash trên Windows. Thiếu thì hook báo lỗi nhưng không chặn việc; hook chưa được chạy trong một phiên thật.
 - Vai `san-xuat` và lệnh `autovideo` chạy lệnh trên máy. App sẽ hỏi quyền; đọc lệnh trước khi cho phép.
 - Đăng tự động bằng trình duyệt có thể khiến nền tảng hạn chế tài khoản. Thử với kênh phụ trước.
 - Âm thanh trong `autovideo` lấy từ Mixkit; Remotion tính phí với công ty trên 3 người. Xem [THIRD-PARTY-NOTICES.md](plugins/all1-company/THIRD-PARTY-NOTICES.md).
@@ -186,7 +192,7 @@ Ví dụ khi bật đủ vai: Chiến lược và Nội dung (Leader: Nghiên c�
 .claude-plugin/marketplace.json     marketplace tên all1
 plugins/all1-company/
   skills/                           8 lệnh plugin
-  templates/                        khuôn công ty: luật chung, 16 hồ sơ vai, skill, bộ não, sơ đồ phòng ban
+  templates/                        khuôn công ty: luật chung, 16 hồ sơ vai, skill, bộ não, sơ đồ phòng ban, hook ghi phiên
 docs/                               00 danh sách skill, 01 nghiên cứu, 02 mô hình,
                                     03 chuẩn nối ALL1, 04 văn phòng, 05 triển khai 14 ngày,
                                     06 rà soát, 07 sàng lọc skill ngoài
