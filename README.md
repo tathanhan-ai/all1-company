@@ -4,7 +4,7 @@
 
 Plugin cho Claude Code dựng một **công ty AI xây dựng thương hiệu**: một CEO AI điều phối đội nhân sự AI theo vai, có bộ não chung bằng file Markdown, cổng duyệt cho mọi việc chi tiền hay đăng công khai. Dựng một lần cho mỗi thương hiệu, dùng lại cho thương hiệu khác.
 
-**Tình trạng: bản 0.7.0. Đã qua kiểm tĩnh và `claude plugin validate`. Chưa chạy thử trên máy thật.**
+**Tình trạng: bản 0.7.0.** Phần cài đặt đã chạy thật trên Windows Server 2022: cài plugin, tự cài phần mềm, cập nhật plugin từ 0.6.0 lên 0.7.0. Các skill dựng và vận hành công ty chưa được chạy thử với agent thật. `claude plugin validate` chưa chạy lại cho bản 0.7.0.
 
 | Tài liệu | Dùng khi |
 |---|---|
@@ -16,18 +16,28 @@ Plugin cho Claude Code dựng một **công ty AI xây dựng thương hiệu**:
 
 ## 1. Cài trên máy mới (khoảng 5 phút)
 
-Cần: app Claude Desktop, tài khoản Claude gói trả phí, tài khoản GitHub xem được repo này.
+Cần: app Claude Desktop, tài khoản Claude gói trả phí, tài khoản GitHub xem được repo này. **Không cần** cài trước Git, Node, Python hay quyền quản trị.
 
-### Cách A: tải ZIP, không cần dòng lệnh
+### Cách A: nhờ Claude cài (nên dùng)
+
+Mở app Claude Desktop, tab **Code**, mở một thư mục bất kỳ, dán đoạn này và gửi:
+
+```text
+Cài giúp tôi plugin ALL1 Company: tải bản ZIP của nhánh main từ https://github.com/tathanhan-ai/all1-company, chép thư mục plugins/all1-company vào ~/.claude/skills/all1-company (có bản cũ thì sao lưu trước), rồi đọc skills/cai-dat/SKILL.md trong đó và làm theo: kiểm máy, hỏi tôi một lần chọn mức cài, tôi đồng ý thì chạy script cài. Tôi tự đăng nhập GitHub.
+```
+
+Claude hỏi bạn **một lần** chọn mức cài phần mềm (bảng "Mức cài phần mềm" bên dưới). Nhắn "có" là xong. Sau đó mở **phiên mới**, gõ `/all1`: phải thấy 8 lệnh bắt đầu bằng `/all1-company:`.
+
+Repo đang để riêng tư nên cần đăng nhập GitHub. Claude đưa lệnh `gh auth login`, bạn tự làm theo trên trình duyệt. Không dán mật khẩu hay mã vào chat.
+
+### Cách B: tự tải ZIP, không cần dòng lệnh
 
 1. Đăng nhập GitHub trên trình duyệt, mở repo, bấm **Code** rồi **Download ZIP**. Giải nén.
 2. Trong thư mục vừa giải nén, chép cả thư mục `plugins\all1-company` vào `C:\Users\<tên của bạn>\.claude\skills\`. Chưa có thư mục `skills` thì tạo mới.
 3. Kiểm: file `C:\Users\<tên của bạn>\.claude\skills\all1-company\.claude-plugin\plugin.json` phải tồn tại.
-4. Mở app Claude Desktop, tab **Code**, tạo phiên mới, gõ `/all1`.
+4. Mở tab **Code**, tạo phiên mới, gõ `/all1`. Cần phần mềm thì gõ tiếp `/all1-company:cai-dat`.
 
-Phải thấy 8 lệnh bắt đầu bằng `/all1-company:`. Không thấy thì dùng cách B.
-
-### Cách B: cài qua marketplace, cần Git và GitHub CLI
+### Cách C: cài qua marketplace, cho người quen dòng lệnh
 
 ```powershell
 gh auth login
@@ -45,15 +55,30 @@ claude plugin marketplace add tathanhan-ai/all1-company
 claude plugin install all1-company@all1
 ```
 
-### Nhờ Claude cài giúp (máy chưa có gì)
+### Mức cài phần mềm
 
-Mở tab **Code**, dán đoạn này:
+Gõ `/all1-company:cai-dat` bất cứ lúc nào. Claude kiểm máy, hỏi một lần, rồi tự tải từ trang chính thức, kiểm mã SHA256 từng tệp, cài vào `%LOCALAPPDATA%\all1` (macOS, Linux: `~/.all1`). Không cần winget, không cần quyền quản trị, không phải khởi động lại app. Phần máy đã có thì dùng lại.
 
-```text
-Cài giúp tôi plugin ALL1 Company: tải bản ZIP của nhánh main từ https://github.com/tathanhan-ai/all1-company, chép thư mục plugins/all1-company vào ~/.claude/skills/all1-company (có bản cũ thì sao lưu trước), rồi đọc skills/cai-dat/SKILL.md trong đó và làm theo: kiểm máy, hỏi tôi một lần chọn mức cài, tôi đồng ý thì chạy script cài. Tôi tự đăng nhập GitHub.
-```
+| Mức | Cài gì | Dùng cho |
+|---|---|---|
+| 0 | Không cài gì | Chỉ dựng và chạy công ty AI |
+| 1 | Node.js | Văn phòng pixel |
+| 2 | FFmpeg, Python 3.12 riêng, thư viện cơ bản | Video cơ bản, nén video khi đăng |
+| 3 | Mức 2, thêm thư viện đầy đủ và Node.js | `autovideo` đến video hoàn chỉnh, vai `san-xuat` |
+| 4 | Mức 3, thêm Git và GitHub CLI | Cập nhật qua Git, cài kiểu marketplace |
 
-Đã cài plugin rồi mà máy thiếu phần mềm: gõ `/all1-company:cai-dat`. Skill kiểm máy, hỏi bạn **một lần** chọn mức (chỉ dựng công ty, văn phòng, video cơ bản, video đầy đủ, có Git), rồi tự cài vào một thư mục riêng, không cần winget hay quyền quản trị, và tự kiểm lại. Cập nhật plugin lên bản mới: nhắn "cập nhật plugin ALL1".
+Bạn chỉ tự làm hai việc khi cần: đăng nhập GitHub (`gh auth login`) và đặt khoá Gemini cho `autovideo`. Claude đưa đúng lệnh.
+
+Đang điều khiển máy từ xa (Remote Desktop): phần mềm cài lên máy đang chạy Claude. Claude in tên máy đó trước khi cài.
+
+### Cập nhật và gỡ
+
+| Việc | Nhắn Claude |
+|---|---|
+| Cập nhật plugin lên bản mới | `cập nhật plugin ALL1`. Claude tải bản mới, sao lưu bản cũ vào `~/.claude/all1-company-backup-<bản>-<ngày>`, rồi chép đè. Cài qua marketplace thì Claude đưa lệnh `claude plugin update` để bạn chạy |
+| Cập nhật một công ty đã dựng | Sau khi cập nhật plugin, mở **phiên mới** trong thư mục công ty, gõ `/all1-company:nang-cap` |
+| Kiểm máy còn thiếu gì | `kiểm máy` hoặc `/all1-company:cai-dat` |
+| Gỡ phần mềm ALL1 đã cài | `gỡ phần mềm ALL1`. Chỉ xoá thư mục ALL1 tự tạo, không đụng phần mềm khác |
 
 ## 2. Dùng thế nào
 
@@ -81,18 +106,18 @@ Cài giúp tôi plugin ALL1 Company: tải bản ZIP của nhánh main từ http
 
 | Lệnh | Việc | Cần cài thêm |
 |---|---|---|
-| `/all1-company:autovideo` | Làm video AI từ video mẫu hoặc ý tưởng: kịch bản, dự toán, prompt, dựng, kiểm | Python, ffmpeg, Node. Xem [CAI-DAT.md](plugins/all1-company/skills/autovideo/CAI-DAT.md) |
+| `/all1-company:autovideo` | Làm video AI từ video mẫu hoặc ý tưởng: kịch bản, dự toán, prompt, dựng, kiểm | `/all1-company:cai-dat` mức 2 hoặc 3. Chi tiết: [CAI-DAT.md](plugins/all1-company/skills/autovideo/CAI-DAT.md) |
 | `/all1-company:dang-da-kenh-tu-dong` | Soạn caption, hẹn giờ, đăng nhiều kênh sau khi bạn duyệt bảng | Claude in Chrome; ffmpeg nếu phải nén video |
 
 ### Các lệnh còn lại
 
 | Lệnh | Dùng khi |
 |---|---|
-| `/all1-company:cai-dat` | Máy thiếu phần mềm: kiểm, hỏi bạn, tự cài khi bạn đồng ý |
+| `/all1-company:cai-dat` | Máy thiếu phần mềm, cập nhật plugin, gỡ phần đã cài |
 | `/all1-company:them-nhan-su` | Bật thêm một vai cho công ty đang chạy |
 | `/all1-company:kiem-tra` | Nghi công ty thiếu file, lệch sổ, hoặc vừa dựng xong |
 | `/all1-company:nang-cap` | Gói có bản mới, muốn cập nhật công ty mà không mất phần đã sửa |
-| `/all1-company:van-phong` | Xem đội làm việc trong văn phòng pixel (cần Node) |
+| `/all1-company:van-phong` | Xem đội làm việc trong văn phòng pixel (cần Node, mức 1) |
 
 ## 3. Skill theo nhóm
 
@@ -146,7 +171,7 @@ Chủ doanh nghiệp: đặt mục tiêu, duyệt, chốt tiền
 
 ## 5. Cần biết trước khi dùng
 
-- Chưa skill nào được chạy thử với agent thật.
+- Ngoài phần cài đặt, chưa skill nào được chạy thử với agent thật.
 - Vai `san-xuat` và lệnh `autovideo` chạy lệnh trên máy. App sẽ hỏi quyền; đọc lệnh trước khi cho phép.
 - Đăng tự động bằng trình duyệt có thể khiến nền tảng hạn chế tài khoản. Thử với kênh phụ trước.
 - Âm thanh trong `autovideo` lấy từ Mixkit; Remotion tính phí với công ty trên 3 người. Xem [THIRD-PARTY-NOTICES.md](plugins/all1-company/THIRD-PARTY-NOTICES.md).

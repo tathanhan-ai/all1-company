@@ -8,6 +8,9 @@ Một "đạo diễn" làm video AI nằm trong agent của bạn (Claude Code, 
 - **Theo gu của bạn:** nói "từ nay luôn…" là nó lưu phong cách, nhân vật, luật riêng cho lần sau.
 
 ## Công cụ cần có và cần cài
+
+**Dùng trong gói ALL1:** gõ `/all1-company:cai-dat`, chọn mức 2 hoặc 3, nhắn "có". Agent tự cài Python 3.12, ffmpeg, Node.js và thư viện bên dưới, không cần winget hay quyền quản trị, không phải mở lại app. Cột "Cài / lấy ở đâu" chỉ để tra khi dùng Autovideo ngoài gói ALL1.
+
 | Cần | Để làm gì | Cài / lấy ở đâu |
 |---|---|---|
 | **Agent** (Claude Code, Codex hoặc Antigravity) | Chạy Autovideo | Cài theo trang chính thức của hãng |
@@ -20,6 +23,6 @@ Một "đạo diễn" làm video AI nằm trong agent của bạn (Claude Code, 
 | **Thư viện Python** | Chép lời, kiểm chữ có che mặt không, giọng đọc miễn phí | `python -m pip install numpy opencv-python-headless==4.10.0.84 faster-whisper edge-tts` |
 
 - Tùy chọn khi cần: dịch vụ giọng trả phí (ElevenLabs…), Pillow, rembg (tách người khỏi nền), yt-dlp (tải mẫu, chỉ khi bạn có quyền), skill làm văn tự nhiên (humanizer): xem `CAI-DAT.md`.
-- Cài xong **đóng và mở lại** cửa sổ lệnh và agent. Chỉ lập kế hoạch và viết prompt thì không cần Python, ffmpeg, Node.js.
+- Cài tay xong thì **đóng và mở lại** cửa sổ lệnh và agent (cài qua `/all1-company:cai-dat` thì không cần). Chỉ lập kế hoạch và viết prompt thì không cần Python, ffmpeg, Node.js.
 - Không muốn dùng Gemini thì agent phân tích mẫu bằng số đo của máy (kém phần hiểu nội dung).
 - Nói với agent **"Kiểm máy giúp tôi"** để biết thiếu gì. Lệnh đầy đủ cho từng hệ điều hành, cách lấy và đặt khóa Gemini: `CAI-DAT.md`.

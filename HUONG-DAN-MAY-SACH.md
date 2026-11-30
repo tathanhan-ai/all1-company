@@ -80,12 +80,15 @@ Chỉ cần khi bạn dùng văn phòng trực quan, `autovideo`, nén video khi
 1. Mở một phiên mới trong tab Code, gõ `/all1-company:cai-dat`.
 2. Claude kiểm máy và cho bạn một bảng: máy thiếu gì, sẽ tải từ đâu, giấy phép, dung lượng. Chọn mức:
 
-   | Mức | Dùng cho |
-   |---|---|
-   | 1 | Văn phòng trực quan |
-   | 2 | Video cơ bản, nén video khi đăng |
-   | 3 | Video đầy đủ |
-   | 4 | Mức 3, cộng Git để cập nhật gói |
+   | Mức | Cài gì | Dùng cho |
+   |---|---|---|
+   | 0 | Không cài gì | Chỉ dựng và chạy công ty |
+   | 1 | Node.js | Văn phòng trực quan |
+   | 2 | FFmpeg, Python 3.12 riêng, thư viện cơ bản | Video cơ bản, nén video khi đăng |
+   | 3 | Mức 2, thêm thư viện đầy đủ và Node.js | Video đầy đủ, vai `san-xuat` |
+   | 4 | Mức 3, thêm Git và GitHub CLI | Cập nhật gói qua Git |
+
+   Vai `san-xuat` cần thêm phần `zerotts` (giọng đọc, tải thêm khoảng 900 MB lần đọc đầu). Nhắn "cài thêm zerotts" nếu Claude chưa hỏi.
 
 3. Nhắn "có". Claude tự tải, kiểm mã an toàn của từng tệp, cài vào thư mục `C:\Users\<tên bạn>\AppData\Local\all1`, rồi tự kiểm lại.
 
@@ -95,7 +98,9 @@ Bạn chỉ tự làm hai việc, khi cần: `gh auth login` để đăng nhập
 
 Đang điều khiển máy từ xa (Remote Desktop): phần mềm cài trên máy chủ đang chạy Claude, không phải máy bạn đang ngồi. Claude sẽ nêu tên máy.
 
-Gỡ: nhắn "gỡ phần mềm ALL1". Cập nhật gói: nhắn "cập nhật plugin ALL1".
+Máy đã có sẵn Python, Node hay FFmpeg: Claude dùng lại, không cài trùng. Python sẵn có chỉ được dùng khi nó đã có đủ thư viện; nếu không, Claude cài Python 3.12 riêng cho ALL1 và ghi đường dẫn vào biến `ALL1_PYTHON`, nên máy có nhiều bản Python cũng không lẫn.
+
+Gỡ: nhắn "gỡ phần mềm ALL1". Cập nhật gói: nhắn "cập nhật plugin ALL1", xem mục 12.
 
 ## 3. Dựng công ty cho một thương hiệu (30 đến 40 phút)
 
@@ -237,12 +242,14 @@ Nhân sự ghi vào `brain\` thì app không hỏi. Đó là chủ ý.
 
 | Việc | Cách làm |
 |---|---|
-| Cập nhật bộ skill | Chép đè thư mục `all1-company` mới vào `~\.claude\skills\`. Công ty đã dựng giữ nguyên bản skill lúc dựng |
+| Cập nhật bộ skill | Nhắn Claude `cập nhật plugin ALL1`. Claude tải bản mới nhất từ GitHub, so phiên bản, sao lưu bản cũ vào `~\.claude\all1-company-backup-<bản>-<ngày>`, rồi chép đè. Cài qua marketplace (cách C) thì Claude đưa bạn hai lệnh `claude plugin marketplace update all1` và `claude plugin update all1-company@all1` để chạy. Xong thì mở phiên mới |
+| Quay lại bản cũ | Chép thư mục sao lưu đè vào `~\.claude\skills\all1-company` |
+| Gỡ phần mềm ALL1 đã cài | Nhắn `gỡ phần mềm ALL1`. Chỉ xoá `%LOCALAPPDATA%\all1` và các dòng PATH nó đã thêm |
 | Gỡ bộ skill | Xoá thư mục `~\.claude\skills\all1-company` |
 | Gỡ một công ty | Xoá thư mục thương hiệu. Mọi dữ liệu nằm trong đó |
 | Sao lưu một công ty | Chép cả thư mục thương hiệu |
 
-Sau khi cập nhật bộ skill, mở thư mục thương hiệu và gõ `/all1-company:nang-cap`. Skill sao lưu, so từng file với bản gốc lúc dựng, rồi đưa bạn bảng thay đổi để duyệt. File thương hiệu đã tự sửa không bị ghi đè.
+Công ty đã dựng giữ nguyên bản skill lúc dựng. Sau khi cập nhật bộ skill, mở **phiên mới** trong từng thư mục thương hiệu và gõ `/all1-company:nang-cap`. Skill sao lưu, so từng file với bản gốc lúc dựng, rồi đưa bạn bảng thay đổi để duyệt. File thương hiệu đã tự sửa không bị ghi đè.
 
 Nghi công ty bị thiếu file hoặc lệch sổ: gõ `/all1-company:kiem-tra`.
 
@@ -258,6 +265,10 @@ Nghi công ty bị thiếu file hoặc lệch sổ: gõ `/all1-company:kiem-tra`
 | Nhiều việc `KẸT` vì thiếu dữ liệu | Đúng thiết kế. Cấp dữ liệu vào đúng trang trong `brain\wiki\` qua CEO |
 | App hỏi quyền quá nhiều khi nhân sự ghi `brain\` | Kiểm `.claude\settings.json` còn dòng `Edit(/brain/**)` không |
 | Lịch không chạy | Máy có đang bật, app có đang mở không. Mở phiên của lần chạy đó, xem có đang chờ bạn cho phép gì không |
+| `cai-dat` báo một phần `LỖI`, phần khác `OK` | Các phần OK đã dùng được. Nhắn `cài lại phần <tên phần>`. Vẫn lỗi: gửi nguyên văn dòng lỗi theo mục 14 |
+| `cai-dat` không tải được tệp | Máy có thể chặn GitHub hoặc nodejs.org. Thử mạng khác, hoặc nhờ quản trị mạng mở hai trang đó |
+| Đã cài xong mà lệnh vẫn báo thiếu `python` hay `ffmpeg` | Mở phiên mới. Vẫn thiếu: nhắn `kiểm máy` |
+| Cài nhầm sang máy khác khi điều khiển từ xa | Phần mềm nằm trên máy đang chạy Claude. Xem tên máy ở dòng đầu bảng kiểm, rồi chạy `cai-dat` trên đúng máy |
 | Tốn lượt dùng nhanh | Giảm số lần chạy của lịch trước. Rồi nhắn CEO `Soát chi phí.` |
 
 ## 14. Gửi lại kết quả thử
@@ -288,6 +299,6 @@ Hai vai cần chuẩn bị nhiều hơn:
 | Vai | Cần trước khi bật |
 |---|---|
 | `web-seo` | Quyền quản trị website hoặc hồ sơ doanh nghiệp trên Google |
-| `san-xuat` | Bạn tự cài phần mềm dựng ghi trong danh mục của vai. Đây là vai duy nhất chạy lệnh trên máy; app sẽ hỏi bạn ở mỗi lệnh. Đường dựng chưa được chạy thử: dựng thử một video trước khi dùng cho khách |
+| `san-xuat` | Phần mềm dựng: gõ `/all1-company:cai-dat`, chọn mức 3 và nhận thêm `zerotts`. Đây là vai duy nhất chạy lệnh trên máy; app sẽ hỏi bạn ở mỗi lệnh. Đường dựng chưa được chạy thử: dựng thử một video trước khi dùng cho khách |
 
 Khi một vai thiếu skill cho một loại việc, nhắn CEO: `Tìm skill bổ sung cho việc <tên việc>.` CEO tra `brain\doi-ngu\kho-skill-ngoai.md`, thẩm định, rồi đề xuất. Mọi thứ cần cài thêm là bạn tự cài sau khi duyệt.
