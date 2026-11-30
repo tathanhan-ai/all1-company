@@ -10,7 +10,7 @@ Cột "Thân skill" ghi "có" khi skill nằm trong `.claude/skills/`, hoặc "c
 
 | Skill | Dùng khi | Kết quả nằm ở | Thân skill | Trạng thái |
 |---|---|---|---|---|
-| `mo-doan-chat` | Đội vừa duyệt hay thay đổi, vai đang `BẬT` chưa có đoạn chat | Nhóm trên thanh bên, đoạn chat có tên cho từng vai, dòng trong `brain/doi-ngu/so-phien.md` | có | đang dùng |
+| `mo-doan-chat` | Đội vừa duyệt hay thay đổi, vai đang `BẬT` chưa có đoạn chat | Đoạn chat phòng dưới thư mục thương hiệu, đoạn chat con cho thành viên, dòng trong `brain/doi-ngu/so-phien.md` | có | đang dùng |
 | `phong-van-thuong-hieu` | Hồ sơ doanh nghiệp chưa có, đã cũ, hoặc chủ báo thay đổi lớn | `brain/wiki/ho-so-doanh-nghiep.md` | có | đang dùng |
 | `de-xuat-doi-hinh` | Cần quyết bật, tắt vai nào | `brain/doi-ngu/bots.md` | có | đang dùng |
 | `dua-doi-vao-viec` | Đang nạp trí nhớ, huấn luyện hoặc kiểm tra đội | `brain/doi-ngu/tien-do-trien-khai.md`, `brain/doi-ngu/mau/` | có | đang dùng |

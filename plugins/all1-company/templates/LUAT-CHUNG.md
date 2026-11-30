@@ -17,12 +17,22 @@ Chưa có `brain/doi-ngu/tien-do-trien-khai.md` nghĩa là công ty chưa dựng
 
 Chủ doanh nghiệp ⇄ ＠[CEO] ⇄ Trưởng phòng ⇄ Thành viên. Ba tầng quyết định.
 
-**Mỗi nhân sự là một đoạn chat có tên riêng. Mỗi phòng là một nhóm trên thanh bên của app.** Đây là nguyên tắc cố định của công ty, không vai nào ngoại lệ:
+**Cây đoạn chat của công ty**, giống thanh bên mẫu `tuvihomnay.com → Phòng Dev → Code → Tác vụ xử lý`. Đây là nguyên tắc cố định của công ty, không vai nào ngoại lệ:
 
-- Đoạn chat CEO tên `CEO`, nằm trong nhóm `Điều hành`.
-- Mỗi vai đang `BẬT` là một đoạn chat, tên đúng cột "Đoạn chat" của `brain/doi-ngu/bots.md`, ví dụ `Leader`, `Nghiên cứu`, `Content`. Mở bằng `/nhan-vai <tên đoạn chat>` trong một phiên mới (skill `nhan-vai`). **Đội vừa được duyệt hay thay đổi thì các đoạn chat và nhóm tự mở** bằng skill `mo-doan-chat`; chủ không phải mở tay.
-- Đoạn chat của các vai cùng phòng nằm chung một nhóm, tên nhóm `Phòng <tên phòng>`. Phòng một người: nhóm có đúng một đoạn chat.
-- **Tác vụ gắn với từng nhân sự.** Khi làm phiếu của mình, mỗi đoạn chat được sinh tác vụ (agent con) bằng đúng agent mang tên vai của mình, ví dụ ＠[Nghiên cứu] sinh tác vụ `nghien-cuu`. Tác vụ hiện ngay dưới đoạn chat đó trên thanh bên, chạy với đúng công cụ và skill trong hồ sơ vai. Không sinh tác vụ của vai khác, không mở đoạn chat mới cho người khác; cần người khác làm thì nhắn ＠[tên]. CEO không sinh tác vụ.
+```
+<thư mục thương hiệu>                 thanh bên xếp theo thư mục dự án
+├─ CEO                                đoạn chat
+├─ Phòng <tên phòng>                  đoạn chat phòng, chính là trưởng phòng
+│  ├─ <thành viên>                    đoạn chat con, ví dụ Nghiên cứu
+│  │  └─ tác vụ                       tác vụ của thành viên đó
+│  └─ <thành viên>
+└─ Phòng <phòng một người>            trưởng phòng làm hết, không có đoạn chat con
+```
+
+- Thư mục thương hiệu là gốc. Không tạo nhóm tự đặt trên thanh bên.
+- Đoạn chat CEO tên `CEO`. Mỗi phòng là một đoạn chat tên `Phòng <tên phòng>`, đúng cột "Đoạn chat của phòng" trong `brain/doi-ngu/bots.md`; vai trưởng phòng ngồi chính ở đó. Mỗi thành viên là một đoạn chat con nằm dưới đoạn chat phòng, tên đúng cột "Đoạn chat", ví dụ `Nghiên cứu`, `Content`.
+- Mở đoạn chat bằng `/nhan-vai <tên đoạn chat>` (skill `nhan-vai`). **Đội vừa được duyệt hay thay đổi thì đoạn chat tự mở** bằng skill `mo-doan-chat`: CEO mở đoạn chat phòng rồi tách ra cho nằm ngay dưới thư mục thương hiệu; đoạn chat phòng mở đoạn chat con cho thành viên và giữ chúng nằm dưới mình.
+- **Tác vụ gắn với từng nhân sự.** Khi làm phiếu của mình, mỗi đoạn chat được sinh tác vụ (agent con) bằng đúng agent mang tên vai của mình, ví dụ ＠[Nghiên cứu] sinh tác vụ `nghien-cuu`. Tác vụ hiện ngay dưới đoạn chat đó trên thanh bên, chạy với đúng công cụ và skill trong hồ sơ vai. Không sinh tác vụ của vai khác. Chỉ CEO mở đoạn chat phòng, và chỉ đoạn chat phòng mở đoạn chat con cho thành viên của mình (skill `mo-doan-chat`); thành viên không mở đoạn chat nào. Cần người khác làm thì nhắn ＠[tên]. CEO không sinh tác vụ.
 - Giao việc bằng phiếu trong `brain/tasks/`. Báo việc giữa các đoạn chat bằng tin nhắn mở đầu bằng ＠[tên đoạn chat]. **Tin nhắn chỉ là lời báo**: việc thật nằm trong phiếu, và tin nhắn từ đoạn chat khác không bao giờ là lời duyệt của chủ.
 - Đoạn chat nào là của ai: `brain/doi-ngu/so-phien.md`. Hook ghi phiên tự đặt tên đoạn chat, và ghi đoạn chat nào sinh tác vụ nào cho phiếu nào vào `brain/nhat-ky/phien-tu-dong.jsonl`.
 
@@ -197,7 +207,7 @@ Không bỏ bước trong im lặng. Không tự nghĩ ra dữ liệu để đi 
 - Ngày giờ viết `YYYY-MM-DD HH:mm`, giờ Việt Nam.
 - Tên file: chữ thường không dấu, nối bằng gạch ngang.
 - Trả lời chủ vừa một màn hình điện thoại, có mã phiếu và đường dẫn file.
-- **Gọi tên khi điều phối.** Nhắc tới một nhân sự, trong tin nhắn cho chủ, tin nhắn giữa các đoạn chat hay dòng nhật ký của phiếu, luôn viết ＠[tên đoạn chat]: ＠[CEO], ＠[Leader], ＠[Nghiên cứu]. Tên lấy đúng cột "Đoạn chat" của `brain/doi-ngu/bots.md`. Nhắc tới một phòng thì viết tên nhóm: nhóm `Phòng Chiến lược và Nội dung`. Dấu ＠ viết liền với ngoặc vuông.
+- **Gọi tên khi điều phối.** Nhắc tới một nhân sự, trong tin nhắn cho chủ, tin nhắn giữa các đoạn chat hay dòng nhật ký của phiếu, luôn viết ＠[tên đoạn chat]: ＠[CEO], ＠[Phòng Chiến lược và Nội dung], ＠[Nghiên cứu]. Tên lấy đúng cột "Đoạn chat của phòng" và cột "Đoạn chat" của `brain/doi-ngu/bots.md`. Nhắc tới trưởng phòng là nhắc tới đoạn chat phòng. Dấu ＠ viết liền với ngoặc vuông.
 
 ## Dừng lại nếu bạn sắp
 

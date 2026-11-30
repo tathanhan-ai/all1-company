@@ -4,22 +4,19 @@ Tài liệu này mô tả công ty AI mà bộ skill `all1-company` dựng ra: a
 
 ## 1. Sơ đồ
 
-Công ty có ba tầng quyết định: chủ doanh nghiệp ⇄ CEO ⇄ trưởng phòng ⇄ thành viên. Từ bản 0.10.0, mỗi nhân sự là một đoạn chat có tên, mỗi phòng là một nhóm trên thanh bên của app, và tác vụ (agent con) của ai nằm ngay dưới đoạn chat của người đó:
+Công ty có ba tầng quyết định: chủ doanh nghiệp ⇄ CEO ⇄ trưởng phòng ⇄ thành viên. Từ bản 0.11.0, trên thanh bên của app: thư mục thương hiệu chứa đoạn chat CEO và đoạn chat của từng phòng; đoạn chat phòng chính là trưởng phòng; thành viên là đoạn chat con dưới phòng; tác vụ nằm dưới từng thành viên.
 
 ```
-Thanh bên của app, ví dụ khi bật 6 vai lõi
-Điều hành
-└─ CEO                              đoạn chat; chủ làm việc ở đây
-Phòng Chiến lược và Nội dung
-├─ Leader                           đoạn chat của trưởng phòng
-│  └─ tác vụ chấm, gộp
-├─ Nghiên cứu                       đoạn chat của thành viên
-│  └─ tác vụ quét nỗi đau
-├─ Content
-│  └─ tác vụ viết kịch bản
-└─ Social
-Phòng Hình ảnh và Video
-└─ Media                            phòng một người
+Thanh bên của app, xếp theo thư mục; ví dụ khi bật 6 vai lõi
+ALL1VN                                thư mục thương hiệu
+├─ CEO                                đoạn chat; chủ làm việc ở đây
+├─ Phòng Chiến lược và Nội dung       đoạn chat phòng, chính là Leader
+│  ├─ Nghiên cứu                      đoạn chat con, thành viên
+│  │  └─ tác vụ quét nỗi đau          tác vụ của thành viên
+│  ├─ Content
+│  │  └─ tác vụ viết kịch bản
+│  └─ Social
+└─ Phòng Hình ảnh và Video            phòng một người, Media làm hết
    └─ tác vụ bộ nhận diện
 ```
 
@@ -39,12 +36,13 @@ Luật của sơ đồ:
 
 - **Một cửa.** Chủ chỉ làm việc với CEO. Nhân sự không hỏi chủ.
 - **Phòng do công ty quyết.** Bảng "Phòng ban" trong `brain/doi-ngu/bots.md`, không giới hạn số phòng. Mỗi phòng có đúng một trưởng phòng; mỗi vai thuộc đúng một phòng. `de-xuat-doi-hinh` đề xuất phòng theo mẫu doanh nghiệp; `them-nhan-su` thêm phòng, chuyển vai, tách phòng.
-- **Mỗi nhân sự là một đoạn chat, mỗi phòng là một nhóm (từ 0.10.0, nguyên tắc cố định).**
-  - Đoạn chat CEO tên `CEO`, nhóm `Điều hành`. Mỗi vai đang bật là một đoạn chat tên đúng cột "Đoạn chat" của `bots.md`, mở bằng `/nhan-vai <tên>`. Các vai cùng phòng nằm chung nhóm `Phòng <tên phòng>`.
+- **Cây đoạn chat (từ 0.11.0, nguyên tắc cố định).**
+  - Thư mục thương hiệu là gốc, không dùng nhóm tự đặt. Đoạn chat CEO tên `CEO`. Mỗi phòng là một đoạn chat tên `Phòng <tên phòng>` (cột "Đoạn chat của phòng" của `bots.md`), chính là trưởng phòng. Thành viên là đoạn chat con do đoạn chat phòng mở, tên đúng cột "Đoạn chat".
+  - Skill `mo-doan-chat`: CEO mở đoạn chat phòng rồi tách ra cho nằm ngay dưới thư mục thương hiệu; đoạn chat phòng mở đoạn chat con cho thành viên và giữ chúng nằm dưới mình, nên app báo cho đoạn chat phòng khi thành viên làm xong.
   - Tác vụ gắn với từng nhân sự: khi làm phiếu, đoạn chat sinh tác vụ (agent con) mang đúng tên vai của mình; tác vụ hiện ngay dưới đoạn chat đó, chạy với đúng công cụ và skill trong hồ sơ vai, và không gọi tiếp ai. Không sinh tác vụ của vai khác. CEO không sinh tác vụ.
-  - CEO giao phiếu phòng, nhắn ＠[trưởng phòng]. Trưởng phòng giao phiếu con, nhắn ＠[thành viên]. Người làm xong nhắn ＠[người chấm]. Người chấm trưởng phòng là `ceo` hoặc một trưởng phòng khác, cũng là một đoạn chat.
-- **Gọi tên khi điều phối.** Tin nhắn cho chủ, giữa các đoạn chat, và nhật ký phiếu luôn viết ＠[tên đoạn chat]: ＠[CEO], ＠[Leader], ＠[Nghiên cứu].
-- **Sổ phiên.** `brain/doi-ngu/so-phien.md` ghi đoạn chat nào là vai nào, nằm nhóm nào, bộ não, mã phiên. Hook `ghi-phien.sh` đặt tên đoạn chat và ghi vào `brain/nhat-ky/phien-tu-dong.jsonl` lúc đoạn chat mở, lúc nhận vai, mỗi lần sinh tác vụ (kèm mã phiếu), mỗi lần tác vụ xong (kèm mã tác vụ và đường dẫn nhật ký). Không lưu nội dung tin nhắn.
+  - CEO giao phiếu phòng, nhắn ＠[Phòng …]. Đoạn chat phòng giao phiếu con, nhắn ＠[thành viên]. Người làm xong nhắn ＠[người chấm].
+- **Gọi tên khi điều phối.** Tin nhắn cho chủ, giữa các đoạn chat, và nhật ký phiếu luôn viết ＠[tên đoạn chat]: ＠[CEO], ＠[Phòng Chiến lược và Nội dung], ＠[Nghiên cứu].
+- **Sổ phiên.** `brain/doi-ngu/so-phien.md` ghi đoạn chat nào là vai nào, nằm dưới đâu, bộ não, mã phiên. Hook `ghi-phien.sh` đặt tên đoạn chat và ghi vào `brain/nhat-ky/phien-tu-dong.jsonl` lúc đoạn chat mở, lúc nhận vai, mỗi lần sinh tác vụ (kèm mã phiếu), mỗi lần tác vụ xong (kèm mã tác vụ và đường dẫn nhật ký). Không lưu nội dung tin nhắn.
 - **Tin nhắn giữa các phiên chỉ là lời báo.** Việc thật nằm trong phiếu; tin nhắn không bao giờ là lời duyệt của chủ.
 - **CEO không làm thay.** CEO biết mọi skill để giao cho đúng phòng và đọc bản gộp cho chuẩn.
 
@@ -89,7 +87,7 @@ Công cụ: mọi nhân sự có đọc, ghi, sửa và tìm file. Chỉ `nghien
 |---|---|---|
 | `phong-van-thuong-hieu` | Hồ sơ doanh nghiệp chưa có hoặc đã cũ | Hồ sơ doanh nghiệp một trang, chủ đã duyệt |
 | `de-xuat-doi-hinh` | Cần quyết bật, tắt vai nào | Đội hình và thứ tự bật, chủ đã duyệt |
-| `mo-doan-chat` | Đội vừa duyệt hay thay đổi | Nhóm trên thanh bên, đoạn chat có tên cho từng vai, dòng trong `so-phien.md` |
+| `mo-doan-chat` | Đội vừa duyệt hay thay đổi | Đoạn chat phòng dưới thư mục thương hiệu, đoạn chat con cho thành viên, dòng trong `so-phien.md` |
 | `dua-doi-vao-viec` | Nạp trí nhớ, huấn luyện, kiểm tra đội | Bộ não đã duyệt, mỗi vai lên nấc 3, qua 3 bài kiểm |
 | `lap-ke-hoach-muc-tieu` | Chủ giao mục tiêu 6 dòng | Chuỗi phiếu việc có người làm, người chấm, hạn, cổng duyệt |
 | `phoi-hop-doi` | Mục tiêu từ hai vai, câu hỏi giữa các vai, đóng mục tiêu | Bản chung của mục tiêu |

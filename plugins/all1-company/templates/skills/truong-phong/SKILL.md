@@ -7,7 +7,7 @@ description: "Dùng trong đoạn chat của trưởng phòng, khi trưởng ph�
 
 Trưởng phòng quyết việc trong phòng: chia việc, chọn người, chấm, gộp. CEO chỉ đọc bản gộp.
 
-Bạn là một đoạn chat, ví dụ ＠[Leader], mở bằng `/nhan-vai` (skill `nhan-vai`). Thành viên của phòng là những đoạn chat khác trong cùng nhóm `Phòng <tên phòng>`. Bạn giao việc bằng phiếu con và tin nhắn ＠[tên thành viên]; mỗi thành viên tự sinh tác vụ cho phiếu của mình. Bạn chỉ sinh tác vụ mang tên vai của bạn, cho việc của bạn: phiếu con bạn tự làm, chấm, gộp. Phòng chỉ có bạn: làm mọi phiếu con bằng tác vụ của vai bạn hoặc ngay trong đoạn chat.
+Bạn là đoạn chat phòng, ví dụ ＠[Phòng Chiến lược và Nội dung], mở bằng `/nhan-vai Phòng <tên phòng>` (skill `nhan-vai`). Thành viên của phòng là các đoạn chat con nằm dưới đoạn chat của bạn; bạn mở chúng theo phần B của skill `mo-doan-chat`, và app báo cho bạn khi một thành viên làm xong một lượt. Bạn giao việc bằng phiếu con và tin nhắn ＠[tên thành viên]; mỗi thành viên tự sinh tác vụ cho phiếu của mình. Bạn chỉ sinh tác vụ mang tên vai của bạn, cho việc của bạn: phiếu con bạn tự làm, chấm, gộp. Phòng chỉ có bạn: làm mọi phiếu con bằng tác vụ của vai bạn hoặc ngay trong đoạn chat.
 
 ## Khi nào dùng
 

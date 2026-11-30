@@ -10,8 +10,8 @@ Sơ đồ ở mục 2 của `CLAUDE.md`. Bảng này do từng công ty quyết,
 
 Luật của bảng:
 
-- **Mỗi nhân sự là một đoạn chat có tên riêng, mỗi phòng là một nhóm trên thanh bên.** Tên nhóm `Phòng <tên phòng>`; CEO ở nhóm `Điều hành`. Mỗi đoạn chat chỉ sinh tác vụ (agent con) mang đúng tên vai của mình, gắn ngay dưới đoạn chat đó. Không đổi nguyên tắc này.
-- Mỗi phòng có đúng một trưởng phòng. Mỗi vai đang `BẬT`, trừ `ceo`, thuộc đúng một phòng. Phòng chỉ có một vai: vai đó là trưởng phòng, nhóm có đúng một đoạn chat.
+- **Cây đoạn chat** ở mục 2 của `CLAUDE.md`: thư mục thương hiệu chứa ＠[CEO] và đoạn chat của từng phòng; đoạn chat phòng chính là trưởng phòng, tên ở cột "Đoạn chat của phòng"; thành viên là đoạn chat con nằm dưới đoạn chat phòng, tên ở cột "Đoạn chat" của bảng vai. Mỗi đoạn chat chỉ sinh tác vụ (agent con) mang đúng tên vai của mình. Không tạo nhóm tự đặt trên thanh bên. Không đổi nguyên tắc này.
+- Mỗi phòng có đúng một trưởng phòng. Mỗi vai đang `BẬT`, trừ `ceo`, thuộc đúng một phòng. Phòng chỉ có một vai: vai đó là trưởng phòng, đoạn chat phòng không có đoạn chat con.
 - Người chấm của thành viên là trưởng phòng. Người chấm của trưởng phòng, kể cả bản gộp phòng, ghi ở cột "Người chấm trưởng phòng": mặc định `leader`; phòng của chính `leader`, phòng làm việc kỹ thuật hay tiền thì `ceo`. Người chấm nào cũng là một đoạn chat; người làm xong thì nhắn ＠[người chấm].
 - Trưởng phòng nên dùng bộ não `opus` khi gói cho phép, vì phải chấm và gộp.
 - Mỗi đoạn chat tốn lượt dùng riêng. Gói Pro: bật ít vai hơn, không gộp vai vào đoạn chat của vai khác.
@@ -19,30 +19,30 @@ Luật của bảng:
 
 Bảng dưới là điểm xuất phát lúc dựng. Skill `de-xuat-doi-hinh` sửa lại theo mô hình doanh nghiệp.
 
-| Phòng | Nhóm trên thanh bên | Trưởng phòng | Thành viên đang bật | Người chấm trưởng phòng | Mảng việc |
+| Phòng | Đoạn chat của phòng | Trưởng phòng | Thành viên đang bật | Người chấm trưởng phòng | Mảng việc |
 |---|---|---|---|---|---|
-| Điều hành | `Điều hành` | `ceo` | | Chủ doanh nghiệp | Chia việc, theo dõi, báo cáo |
-| Chiến lược và Nội dung | `Phòng Chiến lược và Nội dung` | `leader` | `nghien-cuu`, `content`, `social` | `ceo` | Nền thương hiệu, nghiên cứu, viết, kênh |
-| Hình ảnh và Video | `Phòng Hình ảnh và Video` | `media` | | `leader` | Bộ nhận diện, ảnh, video |
+| Điều hành | CEO | `ceo` | | Chủ doanh nghiệp | Chia việc, theo dõi, báo cáo |
+| Chiến lược và Nội dung | Phòng Chiến lược và Nội dung | `leader` | `nghien-cuu`, `content`, `social` | `ceo` | Nền thương hiệu, nghiên cứu, viết, kênh |
+| Hình ảnh và Video | Phòng Hình ảnh và Video | `media` | | `leader` | Bộ nhận diện, ảnh, video |
 
 Gợi ý khi bật thêm phòng: Kinh doanh (`san-pham-dao-tao`, chấm bởi `leader`), Quảng cáo và Số liệu (`so-lieu`, chấm bởi `ceo`), Kỹ thuật (`tech`, chấm bởi `ceo`).
 
 ## Vai lõi
 
-Cột "Đoạn chat" là tên đoạn chat của vai trên app, cũng là tên viết trong ＠[tên]. Sửa tên ở đây thì đổi tên đoạn chat theo.
+Cột "Đoạn chat" là tên đoạn chat con của vai khi vai là thành viên, cũng là tên viết trong ＠[tên]. Vai là trưởng phòng thì ngồi ở đoạn chat phòng, tên ở cột "Đoạn chat của phòng". Sửa tên ở đây thì đổi tên đoạn chat theo.
 
 | Vai | Tên agent | Đoạn chat | Trạng thái | Phòng | Bộ não | Người chấm |
 |---|---|---|---|---|---|---|
 | CEO AI | `ceo` | CEO | BẬT | Điều hành | theo phiên | Chủ doanh nghiệp |
-| Leader | `leader` | Leader | BẬT | Chiến lược và Nội dung (trưởng phòng) | opus | `ceo`, rồi chủ |
+| Leader | `leader` | Phòng Chiến lược và Nội dung | BẬT | Chiến lược và Nội dung (trưởng phòng) | opus | `ceo`, rồi chủ |
 | Nghiên cứu thị trường & đối thủ | `nghien-cuu` | Nghiên cứu | BẬT | Chiến lược và Nội dung | opus | `leader` |
 | Content | `content` | Content | BẬT | Chiến lược và Nội dung | sonnet | `leader` |
-| Media | `media` | Media | BẬT | Hình ảnh và Video (trưởng phòng) | sonnet | `leader` (theo bảng Phòng ban) |
+| Media | `media` | Phòng Hình ảnh và Video | BẬT | Hình ảnh và Video (trưởng phòng) | sonnet | `leader` (theo bảng Phòng ban) |
 | Chăm sóc mạng xã hội | `social` | Social | BẬT | Chiến lược và Nội dung | haiku | `leader` |
 
 ## Vai module
 
-Bật bằng `/all1-company:them-nhan-su`, mỗi lần một vai. Cột "Phòng gợi ý" chỉ là gợi ý; phòng thật ghi ở bảng "Phòng ban" khi bật. Bật xong thì mở đoạn chat của vai bằng `/nhan-vai <tên đoạn chat>`.
+Bật bằng `/all1-company:them-nhan-su`, mỗi lần một vai. Cột "Phòng gợi ý" chỉ là gợi ý; phòng thật ghi ở bảng "Phòng ban" khi bật. Bật xong thì đoạn chat của vai tự mở bằng skill `mo-doan-chat`.
 
 | Vai | Tên agent | Đoạn chat | Trạng thái | Phòng gợi ý | Bộ não gợi ý | Nên bật khi |
 |---|---|---|---|---|---|---|

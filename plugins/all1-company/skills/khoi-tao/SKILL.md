@@ -125,7 +125,7 @@ Không có công cụ chạy lệnh: đọc từng file trong `<KHUÔN>/brain` v
 7. Trong `brain/doi-ngu/tien-do-trien-khai.md`: đặt bước 3 là `XONG`, ghi ngày.
 8. Nói với chủ đúng 3 ý, nhắc đoạn chat và nhân sự theo dạng ＠[tên]:
    - Văn phòng đã dựng xong, gồm những vai nào.
-   - Việc tiếp theo: mở đoạn chat cho cả đội. Làm ngay theo `.claude/skills/mo-doan-chat/SKILL.md`, kể cả đoạn chat ＠[CEO]: tạo nhóm `Điều hành` và nhóm của từng phòng, mở đoạn chat có tên cho từng vai đang `BẬT`, xếp vào đúng nhóm. Đội đã được chủ duyệt ở bước 2 nên không hỏi lại từng đoạn chat. App không có công cụ mở phiên: đưa chủ danh sách ở mục "Làm tay" của skill đó.
+   - Việc tiếp theo: mở đoạn chat cho cả đội. Làm ngay phần A của `.claude/skills/mo-doan-chat/SKILL.md`, kể cả đoạn chat ＠[CEO]: mở đoạn chat `CEO` và `Phòng <tên phòng>` cho từng phòng, tách ra cho nằm ngay dưới thư mục thương hiệu. Mỗi đoạn chat phòng nhận vai xong sẽ tự mở đoạn chat con cho thành viên. Đội đã được chủ duyệt ở bước 2 nên không hỏi lại từng đoạn chat. App không có công cụ mở phiên: đưa chủ danh sách ở mục "Làm tay" của skill đó.
    - Phiên đang mở này chỉ dùng để dựng, có thể lưu trữ. Câu đầu tiên nên nhắn cho ＠[CEO]: "Bắt đầu bước 4."
 
 **Xong khi:** bảng kiểm ở mục 6 đủ số lượng và bước 3 đã ghi `XONG`.
