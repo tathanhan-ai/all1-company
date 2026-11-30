@@ -4,17 +4,26 @@ Tài liệu này mô tả công ty AI mà bộ skill `all1-company` dựng ra: a
 
 ## 1. Sơ đồ
 
-Từ bản 0.8.0, công ty có ba tầng quyết định:
+Công ty có ba tầng quyết định: chủ doanh nghiệp ⇄ CEO ⇄ trưởng phòng ⇄ thành viên. Từ bản 0.10.0, mỗi nhân sự là một đoạn chat có tên, mỗi phòng là một nhóm trên thanh bên của app, và tác vụ (agent con) của ai nằm ngay dưới đoạn chat của người đó:
 
 ```
-Chủ doanh nghiệp: đặt mục tiêu, duyệt, chốt tiền
-└─ CEO AI: cửa duy nhất, làm việc với trưởng phòng, gọi nhân sự
-   ├─ Phòng A: Trưởng phòng ── thành viên · thành viên
-   ├─ Phòng B: Trưởng phòng ── thành viên
-   └─ ...  số phòng tuỳ mô hình từng doanh nghiệp
+Thanh bên của app, ví dụ khi bật 6 vai lõi
+Điều hành
+└─ CEO                              đoạn chat; chủ làm việc ở đây
+Phòng Chiến lược và Nội dung
+├─ Leader                           đoạn chat của trưởng phòng
+│  └─ tác vụ chấm, gộp
+├─ Nghiên cứu                       đoạn chat của thành viên
+│  └─ tác vụ quét nỗi đau
+├─ Content
+│  └─ tác vụ viết kịch bản
+└─ Social
+Phòng Hình ảnh và Video
+└─ Media                            phòng một người
+   └─ tác vụ bộ nhận diện
 ```
 
-Ví dụ lúc dựng, khi bật đủ vai:
+Phòng và vai khi bật đủ vai, theo bảng "Phòng ban" lúc dựng:
 
 ```
 CEO AI
