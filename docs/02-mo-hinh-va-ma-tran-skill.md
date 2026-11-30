@@ -83,12 +83,13 @@ Công cụ: mọi nhân sự có đọc, ghi, sửa và tìm file. Chỉ `nghien
 
 ## 3. Ma trận skill
 
-### Skill của CEO (13)
+### Skill của CEO (14)
 
 | Skill | Dùng khi | Kết quả |
 |---|---|---|
 | `phong-van-thuong-hieu` | Hồ sơ doanh nghiệp chưa có hoặc đã cũ | Hồ sơ doanh nghiệp một trang, chủ đã duyệt |
 | `de-xuat-doi-hinh` | Cần quyết bật, tắt vai nào | Đội hình và thứ tự bật, chủ đã duyệt |
+| `mo-doan-chat` | Đội vừa duyệt hay thay đổi | Nhóm trên thanh bên, đoạn chat có tên cho từng vai, dòng trong `so-phien.md` |
 | `dua-doi-vao-viec` | Nạp trí nhớ, huấn luyện, kiểm tra đội | Bộ não đã duyệt, mỗi vai lên nấc 3, qua 3 bài kiểm |
 | `lap-ke-hoach-muc-tieu` | Chủ giao mục tiêu 6 dòng | Chuỗi phiếu việc có người làm, người chấm, hạn, cổng duyệt |
 | `phoi-hop-doi` | Mục tiêu từ hai vai, câu hỏi giữa các vai, đóng mục tiêu | Bản chung của mục tiêu |

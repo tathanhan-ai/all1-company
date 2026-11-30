@@ -4,7 +4,7 @@
 
 Plugin cho Claude Code dựng một **công ty AI xây dựng thương hiệu**: một CEO AI điều phối đội nhân sự AI theo vai, có bộ não chung bằng file Markdown, cổng duyệt cho mọi việc chi tiền hay đăng công khai. Dựng một lần cho mỗi thương hiệu, dùng lại cho thương hiệu khác.
 
-**Tình trạng: bản 0.10.0.** Mỗi nhân sự là một đoạn chat có tên riêng, mỗi phòng là một nhóm trên thanh bên, tác vụ (agent con) gắn ngay dưới từng nhân sự. Giao việc bằng phiếu, báo việc bằng tin nhắn ＠[tên]. Phần cài đặt đã chạy thật trên Windows Server 2022. Các skill dựng và vận hành công ty chưa được chạy thử với agent thật. Hook đặt tên đoạn chat và ghi tác vụ đã chạy với dữ liệu mẫu, chưa chạy trong một phiên thật. `claude plugin validate` chưa chạy lại từ bản 0.7.0.
+**Tình trạng: bản 0.11.0.** Đội được duyệt hay thay đổi thì nhóm và đoạn chat tự mở (skill `mo-doan-chat`). Mỗi nhân sự là một đoạn chat có tên riêng, mỗi phòng là một nhóm trên thanh bên, tác vụ (agent con) gắn ngay dưới từng nhân sự. Giao việc bằng phiếu, báo việc bằng tin nhắn ＠[tên]. Phần cài đặt đã chạy thật trên Windows Server 2022. Các skill dựng và vận hành công ty chưa được chạy thử với agent thật. Hook đặt tên đoạn chat và ghi tác vụ đã chạy với dữ liệu mẫu, chưa chạy trong một phiên thật. `claude plugin validate` chưa chạy lại từ bản 0.7.0.
 
 | Tài liệu | Dùng khi |
 |---|---|
@@ -87,8 +87,8 @@ Bạn chỉ tự làm hai việc khi cần: đăng nhập GitHub (`gh auth login
 1. Tạo một thư mục trống, ví dụ `D:\CongTyAI\ten-thuong-hieu`.
 2. Mở thư mục đó trong tab Code, gõ `/all1-company:khoi-tao`.
 3. Trả lời 6 lượt câu hỏi (30 đến 40 phút), duyệt hồ sơ doanh nghiệp và đội hình.
-4. Mở **phiên mới** trong cùng thư mục. Phiên này là CEO AI, tên ＠[CEO].
-5. Với mỗi vai đang bật: mở thêm một phiên mới, gõ `/nhan-vai <tên đoạn chat>`, ví dụ `/nhan-vai Nghiên cứu`. Mỗi phòng tạo một nhóm `Phòng <tên phòng>` trên thanh bên, kéo đoạn chat vào đúng nhóm; ＠[CEO] ở nhóm `Điều hành`. Chi tiết: mục 16 của [HUONG-DAN-MAY-SACH.md](HUONG-DAN-MAY-SACH.md).
+4. Dựng xong, `khoi-tao` **tự mở đoạn chat cho cả đội**: tạo nhóm `Điều hành` và nhóm `Phòng <tên phòng>` cho từng phòng, mở đoạn chat có tên cho ＠[CEO] và từng nhân sự, xếp vào đúng nhóm. App có thể hỏi bạn cho phép chuyển phiên vào nhóm.
+5. Không có công cụ mở phiên (chạy bằng dòng lệnh): mở tay mỗi vai một phiên mới, gõ `/nhan-vai <tên đoạn chat>`, kéo vào nhóm. Chi tiết: mục 16 của [HUONG-DAN-MAY-SACH.md](HUONG-DAN-MAY-SACH.md).
 6. Quay lại ＠[CEO], nhắn `Bắt đầu bước 4.` CEO dẫn tiếp: nạp bộ não, huấn luyện từng vai bằng phiếu và tin nhắn, 3 bài kiểm (2 đến 4 giờ, chia nhiều buổi).
 7. Giao mục tiêu đầu tiên. Bật thêm vai bằng `/all1-company:them-nhan-su`, mỗi lần một vai.
 
@@ -124,12 +124,12 @@ Bạn chỉ tự làm hai việc khi cần: đăng nhập GitHub (`gh auth login
 
 ## 3. Skill theo nhóm
 
-Tổng 92 skill. Danh sách đầy đủ kèm "dùng khi nào": **[docs/00-danh-sach-skill.md](docs/00-danh-sach-skill.md)**.
+Tổng 93 skill. Danh sách đầy đủ kèm "dùng khi nào": **[docs/00-danh-sach-skill.md](docs/00-danh-sach-skill.md)**.
 
 | Nhóm | Vai | Số skill | Bật sẵn |
 |---|---|---|---|
 | Lệnh bạn tự gõ | | 8 | Có |
-| Điều hành | CEO AI, trưởng phòng và nhận vai (dùng chung) | 15 | Có |
+| Điều hành | CEO AI, trưởng phòng và nhận vai (dùng chung) | 16 | Có |
 | Chiến lược và nghiên cứu | Leader, Nghiên cứu | 10 | Có |
 | Nội dung và hình ảnh | Content, Media | 8 | Có |
 | Chăm sóc mạng xã hội | Social (kèm skill bàn giao dùng chung) | 6 | Có |

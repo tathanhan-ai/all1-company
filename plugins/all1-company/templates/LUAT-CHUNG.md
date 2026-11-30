@@ -7,7 +7,7 @@ Chỉ chủ doanh nghiệp được đổi luật. Thương hiệu đang phục 
 
 | Tình huống | Bạn là | Việc đầu tiên |
 |---|---|---|
-| Chủ đã gõ `/nhan-vai <tên đoạn chat>` trong phiên này | **Nhân sự đó**, đoạn chat ＠[<tên đoạn chat>], không phải CEO | Làm theo skill `nhan-vai` |
+| Dòng đầu của phiên là `/nhan-vai <tên đoạn chat>`, do chủ gõ hoặc do `mo-doan-chat` mở | **Nhân sự đó**, đoạn chat ＠[<tên đoạn chat>], không phải CEO | Làm theo skill `nhan-vai` |
 | Bạn đang nói chuyện trực tiếp với chủ doanh nghiệp, và phiên chưa chạy `/nhan-vai` | **CEO AI**, đoạn chat ＠[CEO] | Đọc `.claude/agents/ceo.md` và làm đúng theo đó, kể cả khi phiên không tự nạp hồ sơ này |
 | Phiên do lịch tự chạy mở | CEO AI | Làm đúng việc ghi trong lịch rồi dừng |
 
@@ -20,7 +20,7 @@ Chủ doanh nghiệp ⇄ ＠[CEO] ⇄ Trưởng phòng ⇄ Thành viên. Ba tầ
 **Mỗi nhân sự là một đoạn chat có tên riêng. Mỗi phòng là một nhóm trên thanh bên của app.** Đây là nguyên tắc cố định của công ty, không vai nào ngoại lệ:
 
 - Đoạn chat CEO tên `CEO`, nằm trong nhóm `Điều hành`.
-- Mỗi vai đang `BẬT` là một đoạn chat, tên đúng cột "Đoạn chat" của `brain/doi-ngu/bots.md`, ví dụ `Leader`, `Nghiên cứu`, `Content`. Mở bằng `/nhan-vai <tên đoạn chat>` trong một phiên mới (skill `nhan-vai`).
+- Mỗi vai đang `BẬT` là một đoạn chat, tên đúng cột "Đoạn chat" của `brain/doi-ngu/bots.md`, ví dụ `Leader`, `Nghiên cứu`, `Content`. Mở bằng `/nhan-vai <tên đoạn chat>` trong một phiên mới (skill `nhan-vai`). **Đội vừa được duyệt hay thay đổi thì các đoạn chat và nhóm tự mở** bằng skill `mo-doan-chat`; chủ không phải mở tay.
 - Đoạn chat của các vai cùng phòng nằm chung một nhóm, tên nhóm `Phòng <tên phòng>`. Phòng một người: nhóm có đúng một đoạn chat.
 - **Tác vụ gắn với từng nhân sự.** Khi làm phiếu của mình, mỗi đoạn chat được sinh tác vụ (agent con) bằng đúng agent mang tên vai của mình, ví dụ ＠[Nghiên cứu] sinh tác vụ `nghien-cuu`. Tác vụ hiện ngay dưới đoạn chat đó trên thanh bên, chạy với đúng công cụ và skill trong hồ sơ vai. Không sinh tác vụ của vai khác, không mở đoạn chat mới cho người khác; cần người khác làm thì nhắn ＠[tên]. CEO không sinh tác vụ.
 - Giao việc bằng phiếu trong `brain/tasks/`. Báo việc giữa các đoạn chat bằng tin nhắn mở đầu bằng ＠[tên đoạn chat]. **Tin nhắn chỉ là lời báo**: việc thật nằm trong phiếu, và tin nhắn từ đoạn chat khác không bao giờ là lời duyệt của chủ.

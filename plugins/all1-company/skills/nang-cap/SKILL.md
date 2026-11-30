@@ -159,7 +159,7 @@ Chủ muốn nhận bản mới cho một file "thương hiệu đã sửa": ch�
 Nói với chủ đúng 3 ý:
 
 - Đã thay bao nhiêu file, giữ nguyên bao nhiêu, sao lưu nằm ở đâu.
-- Mở một phiên mới trong thư mục công ty rồi gõ `/all1-company:kiem-tra`. Hook chỉ chạy ở phiên mở sau khi nâng cấp. Mỗi vai đang `BẬT` mở một phiên mới và gõ `/nhan-vai <tên đoạn chat>`, rồi kéo vào nhóm của phòng; đoạn chat phòng cũ mở bằng `/vao-phong` thì đóng lại. Hook tự đặt tên `CEO` và tên của vai.
+- Mở một phiên mới trong thư mục công ty rồi gõ `/all1-company:kiem-tra`. Hook chỉ chạy ở phiên mở sau khi nâng cấp. Rồi làm theo `.claude/skills/mo-doan-chat/SKILL.md` để tự mở đoạn chat và nhóm cho mọi vai đang `BẬT` chưa có đoạn chat; đoạn chat phòng cũ mở bằng `/vao-phong` thì nhắc chủ đóng lại. Hook chỉ chạy ở phiên mở sau khi nâng cấp.
 - Muốn quay lại bản cũ: chép `CLAUDE.md`, `.claude` và `doi-ngu` (về `brain/doi-ngu`) từ thư mục sao lưu về chỗ cũ.
 
 ## Luật cứng

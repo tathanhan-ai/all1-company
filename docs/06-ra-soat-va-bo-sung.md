@@ -189,3 +189,13 @@ Rủi ro:
 - Việc tác vụ mang đúng tên vai là luật, không phải khoá; `kiem-tra` bắt lỗi từ nhật ký hook.
 - Hai thương hiệu trên cùng máy có đoạn chat trùng tên: khi nhắn, phải chọn phiên trong đúng thư mục công ty.
 - Trí nhớ riêng của vai không còn được nạp tự động; `nhan-vai` đọc `.claude/agent-memory/<vai>/MEMORY.md` khi nhận vai.
+
+## 14. Bổ sung ngày 2026-11-30: tự mở đoạn chat khi đội được duyệt (0.11.0)
+
+Chủ yêu cầu: xác định xong đội ngũ nhân sự thì phải tự động mở các đoạn chat.
+
+Đã làm: skill CEO mới `mo-doan-chat`. Skill dùng công cụ của app Claude Desktop: xem và tạo nhóm trên thanh bên, mở phiên mới với tên và dòng đầu `/nhan-vai <tên>`, chuyển phiên vào nhóm, đặt mô hình. Nó chỉ mở cho vai đang `BẬT` chưa có đoạn chat `ĐANG DÙNG`, không tạo nhóm trùng, không dùng worktree. `khoi-tao` gọi skill này ngay sau khi dựng; `them-nhan-su` và `nang-cap` gọi sau khi đổi đội; CEO gọi khi đầu phiên thấy thiếu. `nhan-vai` bỏ cờ chỉ-chủ-gõ để chạy được khi dòng đầu do `mo-doan-chat` gửi; luật chung mục 1 ghi rõ trường hợp này.
+
+Chưa kiểm: phiên mở bằng công cụ của app có chạy dòng đầu `/nhan-vai` như lệnh gõ tay không; hook có đặt tên theo dòng đó không (công cụ mở phiên cũng nhận `title`, nên tên vẫn đúng); app hỏi chủ bao nhiêu lần khi chuyển nhóm. Không có công cụ của app thì skill đưa danh sách làm tay.
+
+Rủi ro: mở cả đội cùng lúc tốn lượt dùng ngay từ đầu; skill báo chủ một lần trước khi mở và dừng khi chủ bảo dừng.

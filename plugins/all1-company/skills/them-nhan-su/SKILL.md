@@ -92,7 +92,7 @@ Rồi:
 
 Chủ muốn **tách một phòng** đang quá tải (từ 5 thành viên, hoặc hai mảng việc không dùng chung đầu vào): làm bước này mà không cần bật vai mới. Đề xuất phòng mới, trưởng phòng, những vai chuyển sang, người chấm trưởng phòng; chủ duyệt thì ghi bảng và file quyết định. Phiếu đang chạy giữ nguyên phòng cũ tới khi `XONG`.
 
-Bật vai xong: nói với chủ mở một phiên mới trong thư mục công ty, gõ `/nhan-vai <tên đoạn chat>` theo cột "Đoạn chat" của `bots.md`, rồi kéo đoạn chat vào nhóm của phòng. Phòng mới: tạo thêm nhóm `Phòng <tên phòng>` trên thanh bên. Vai chuyển phòng: kéo đoạn chat sang nhóm mới, sửa cột "Nhóm" trong `brain/doi-ngu/so-phien.md`, nhắn ＠[trưởng phòng] cũ và mới biết.
+Bật vai xong, hoặc vừa lập phòng mới, tách phòng, chuyển vai: làm ngay theo `.claude/skills/mo-doan-chat/SKILL.md` để tạo nhóm còn thiếu, mở đoạn chat của vai mới và xếp vào đúng nhóm. Vai chuyển phòng: chuyển đoạn chat sang nhóm mới, sửa cột "Nhóm" trong `brain/doi-ngu/so-phien.md`, nhắn ＠[trưởng phòng] cũ và mới biết.
 
 **Xong khi:** chủ đã nói duyệt phòng của vai mới.
 

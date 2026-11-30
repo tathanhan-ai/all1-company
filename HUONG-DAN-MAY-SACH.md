@@ -121,7 +121,7 @@ Gỡ: nhắn "gỡ phần mềm ALL1". Cập nhật gói: nhắn "cập nhật p
 | `.claude\settings.json` | 1 |
 | File trong `.claude\agents\` | 6 |
 | `.claude\hooks\ghi-phien.sh` | 1 |
-| Thư mục trong `.claude\skills\` | 39 |
+| Thư mục trong `.claude\skills\` | 40 |
 | Thư mục `brain\`, trong đó `brain\wiki\ho-so-doanh-nghiep.md` ghi `ĐÃ DUYỆT` | 1 |
 
 Dừng giữa chừng được. Lần sau mở lại đúng thư mục đó và gõ lại `/all1-company:khoi-tao`.
@@ -319,12 +319,15 @@ Khi một vai thiếu skill cho một loại việc, nhắn CEO: `Tìm skill b�
 
 Nguyên tắc của công ty: **mỗi nhân sự là một đoạn chat có tên riêng, mỗi phòng là một nhóm trên thanh bên, tác vụ gắn với từng nhân sự.** Khi làm phiếu, đoạn chat sinh tác vụ (agent con) mang đúng tên vai của mình; tác vụ hiện ngay dưới đoạn chat đó trên thanh bên. Không đoạn chat nào sinh tác vụ của vai khác. Ví dụ nhóm `Phòng Chiến lược và Nội dung` chứa các đoạn chat `Leader`, `Nghiên cứu`, `Content`, `Social`. ＠[CEO] ở nhóm `Điều hành`.
 
-1. Trong app, mở một phiên mới ở đúng thư mục công ty. Hook tự đặt tên phiên là `CEO`. Phiên này là ＠[CEO].
-2. Với mỗi vai đang bật: mở thêm một phiên mới, gõ dòng đầu `/nhan-vai <tên đoạn chat>`, ví dụ `/nhan-vai Nghiên cứu`. Tên lấy đúng cột "Đoạn chat" của `brain\doi-ngu\bots.md`. Hook đổi tên phiên theo chữ bạn gõ.
-3. Chọn bộ não cho từng đoạn chat đúng như đoạn chat đó báo, ở ô chọn mô hình.
-4. Tạo một nhóm cho mỗi phòng trên thanh bên (tên ở cột "Nhóm trên thanh bên" của bảng "Phòng ban"), và nhóm `Điều hành`. Kéo từng đoạn chat vào đúng nhóm.
+**Đoạn chat tự mở.** Khi đội hình được duyệt, `khoi-tao` tự làm theo skill `mo-doan-chat`:
 
-Khi dựng công ty, nếu app cho phép, `khoi-tao` sẽ hỏi bạn có muốn nó tự tạo nhóm và mở các đoạn chat không.
+1. Tạo nhóm `Điều hành` và nhóm `Phòng <tên phòng>` cho từng phòng trên thanh bên.
+2. Mở đoạn chat có tên cho ＠[CEO] và từng nhân sự. Mỗi đoạn chat nhân sự mở với dòng đầu `/nhan-vai <tên>`, tự đọc hồ sơ vai và ghi sổ phiên.
+3. Xếp từng đoạn chat vào đúng nhóm, và đặt bộ não theo cột "Bộ não" nếu app cho phép. App có thể hỏi bạn cho phép từng lần chuyển nhóm hay đổi bộ não.
+
+Bật thêm vai bằng `/all1-company:them-nhan-su`, hay nâng cấp bằng `/all1-company:nang-cap`, cũng tự mở đoạn chat cho vai còn thiếu. Đầu mỗi phiên, ＠[CEO] thấy vai nào chưa có đoạn chat thì cũng tự mở.
+
+**Làm tay**, khi chạy bằng dòng lệnh hoặc app chưa cho phép: mở mỗi vai một phiên mới ở đúng thư mục công ty, gõ dòng đầu `/nhan-vai <tên đoạn chat>` (tên ở cột "Đoạn chat" của `brain\doi-ngu\bots.md`), kéo vào nhóm của phòng, chọn bộ não.
 
 **Kết quả mong đợi:** thanh bên có nhóm `Điều hành` chứa ＠[CEO], và một nhóm cho mỗi phòng chứa đoạn chat của từng nhân sự. `brain\doi-ngu\so-phien.md` có một dòng `ĐANG DÙNG` cho mỗi vai, kèm mã phiên.
 

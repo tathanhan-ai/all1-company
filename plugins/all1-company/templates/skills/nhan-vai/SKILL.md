@@ -1,8 +1,7 @@
 ---
 name: nhan-vai
-description: "Dùng khi chủ doanh nghiệp tự gõ /nhan-vai <tên đoạn chat> ở dòng đầu một phiên mới để biến phiên đó thành đúng một nhân sự của công ty, ví dụ /nhan-vai Nghiên cứu. Đoạn chat đó làm việc của vai, sinh tác vụ cho việc của mình, nhận phiếu và báo việc bằng tin nhắn ＠[tên]. Chỉ chạy khi chủ gõ lệnh."
+description: "Dùng khi dòng đầu tiên của phiên là /nhan-vai <tên đoạn chat>, do chủ gõ hoặc do skill mo-doan-chat mở phiên kèm dòng đó, ví dụ /nhan-vai Nghiên cứu. Biến phiên thành đúng một nhân sự: đọc hồ sơ vai, ghi sổ phiên, nhận phiếu đang chờ, sinh tác vụ cho việc của mình, báo việc bằng tin nhắn ＠[tên]. Không dùng khi dòng đầu của phiên không phải lệnh đó."
 argument-hint: "<tên đoạn chat của vai, đúng cột Đoạn chat trong brain/doi-ngu/bots.md, ví dụ Nghiên cứu>"
-disable-model-invocation: true
 ---
 
 # Nhận vai
@@ -13,9 +12,9 @@ Skill này biến phiên đang mở thành đoạn chat của đúng một vai, 
 
 ## Khi nào dùng
 
-- Chủ gõ `/nhan-vai <tên đoạn chat>` ở dòng đầu của một phiên mới mở trong thư mục công ty.
+- Dòng đầu tiên của phiên là `/nhan-vai <tên đoạn chat>`: chủ gõ, hoặc skill `mo-doan-chat` mở phiên kèm dòng đó.
 
-Không dùng trong đoạn chat ＠[CEO], và không tự gọi skill này.
+Không dùng trong đoạn chat ＠[CEO], và không tự chuyển một phiên đang làm việc khác sang vai khác.
 
 ## Đầu vào bắt buộc
 

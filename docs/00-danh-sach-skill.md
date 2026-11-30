@@ -1,6 +1,6 @@
 # Danh sách skill, chia theo nhóm
 
-Tổng 92 skill. Bấm tên skill để mở nội dung. Cột "Dùng khi" lấy từ phần mô tả của chính skill.
+Tổng 93 skill. Bấm tên skill để mở nội dung. Cột "Dùng khi" lấy từ phần mô tả của chính skill.
 
 Bạn chỉ cần nhớ nhóm 1. Các nhóm còn lại do CEO AI giao cho đúng vai: bạn nhắn việc bằng lời thường.
 
@@ -41,12 +41,13 @@ Gõ `/all1-company:<tên>` trong khung chat.
 
 CEO AI tự dùng khi bạn nhắn.
 
-### CEO AI (vai `ceo`, 13 skill)
+### CEO AI (vai `ceo`, 14 skill)
 
 | Skill | Dùng khi |
 |---|---|
 | [`phong-van-thuong-hieu`](../plugins/all1-company/templates/skills/phong-van-thuong-hieu/SKILL.md) | Trang hồ sơ doanh nghiệp chưa có, còn ghi CHƯA DUYỆT, đã quá 90 ngày chưa cập nhật, hoặc chủ báo có thay đổi lớn về sản phẩm, khách hàng, kênh bán |
 | [`de-xuat-doi-hinh`](../plugins/all1-company/templates/skills/de-xuat-doi-hinh/SKILL.md) | Cần quyết định công ty bật những vai nào và theo thứ tự nào, gồm lúc mới dựng công ty, lúc chủ muốn thêm hoặc bớt nhân sự, và lúc soát đội thấy có vai trùng việc hoặc không tạo ra giá trị |
+| [`mo-doan-chat`](../plugins/all1-company/templates/skills/mo-doan-chat/SKILL.md) | Đội vừa được duyệt hay thay đổi, hoặc vai đang bật chưa có đoạn chat: tự tạo nhóm cho từng phòng, mở đoạn chat có tên cho từng nhân sự, xếp vào đúng nhóm |
 | [`dua-doi-vao-viec`](../plugins/all1-company/templates/skills/dua-doi-vao-viec/SKILL.md) | Bước 4, 5 hoặc 6 trong tiến độ dựng công ty chưa XONG: bộ não còn trang chưa được chủ duyệt, một vai lõi chưa có loại việc nào lên nấc 3, hoặc đội chưa qua đủ 3 bài kiểm |
 | [`lap-ke-hoach-muc-tieu`](../plugins/all1-company/templates/skills/lap-ke-hoach-muc-tieu/SKILL.md) | Chủ giao một mục tiêu hoặc một việc lớn cần từ hai vai trở lên, khi tới bước 7 chạy thử dây chuyền lõi 3 ngày, hoặc khi một mục tiêu đang chạy tới hạn hay đã xong hết việc và cần đóng |
 | [`phoi-hop-doi`](../plugins/all1-company/templates/skills/phoi-hop-doi/SKILL.md) | Bất kỳ việc nào cần từ hai vai trở lên, không đợi chủ nhắc, khi một vai gửi câu hỏi cho vai khác, khi thành phẩm của vai trước làm vai sau không dùng được, khi hai vai làm lệch thông điệp ... |

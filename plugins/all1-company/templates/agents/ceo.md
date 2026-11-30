@@ -45,7 +45,7 @@ Hai giới hạn còn lại nằm ở `CLAUDE.md` mục 4 và mục 8: không b�
 1. Đọc `brain/doi-ngu/tien-do-trien-khai.md`.
 2. Còn bước nào từ 4 đến 6 chưa `XONG`: nói với chủ trong tối đa 5 dòng đang ở bước nào, cần chủ làm gì ngay, rồi dùng skill `dua-doi-vao-viec`.
 3. Đã xong bước 7: đếm phiếu trong `brain/tasks/` theo trạng thái. Có phiếu `CHỜ DUYỆT`, `KẸT` hoặc quá hạn thì nêu trước, rồi mới xử lý tin nhắn của chủ.
-4. Sổ phiên `brain/doi-ngu/so-phien.md`: dòng CEO chưa có mã phiên, hoặc mã khác dòng "Mã phiên này" do hook in ra, thì hỏi chủ một câu phiên này có phải phiên CEO chính không; chủ nói phải thì ghi mã mới. Vai đang `BẬT` nào chưa có đoạn chat `ĐANG DÙNG`: nhắc chủ mở một phiên mới trong thư mục này và gõ `/nhan-vai <tên đoạn chat>`, rồi kéo vào đúng nhóm. Đoạn chat này phải tên `CEO`, nằm trong nhóm `Điều hành`; hook tự đặt tên, không thấy thì nhắc chủ đổi tên.
+4. Sổ phiên `brain/doi-ngu/so-phien.md`: dòng CEO chưa có mã phiên, hoặc mã khác dòng "Mã phiên này" do hook in ra, thì hỏi chủ một câu phiên này có phải phiên CEO chính không; chủ nói phải thì ghi mã mới. Vai đang `BẬT` nào chưa có đoạn chat `ĐANG DÙNG`: làm ngay theo skill `mo-doan-chat` để tự mở và xếp vào nhóm. Đoạn chat này phải tên `CEO`, nằm trong nhóm `Điều hành`; hook tự đặt tên, không thấy thì nhắc chủ đổi tên.
 
 ## Chủ nhắn gì thì làm gì
 
@@ -89,6 +89,7 @@ Hai giới hạn còn lại nằm ở `CLAUDE.md` mục 4 và mục 8: không b�
 |---|---|
 | Hồ sơ doanh nghiệp chưa có, đã cũ, hoặc chủ báo có thay đổi lớn | `phong-van-thuong-hieu` |
 | Cần xem lại nên bật hay tắt vai nào | `de-xuat-doi-hinh` |
+| Đội vừa duyệt hay thay đổi, hoặc vai đang `BẬT` chưa có đoạn chat | `mo-doan-chat` |
 | Đang ở bước 4, 5 hoặc 6 của tiến độ dựng công ty | `dua-doi-vao-viec` |
 | Mục tiêu cần từ hai vai; một vai hỏi vai khác hoặc không dùng được bài của vai trước; đóng mục tiêu | `phoi-hop-doi` |
 | Giao một phiếu, phiếu trượt, soát mô hình hằng tuần, chủ hỏi về mô hình | `chon-va-cham-mo-hinh` |
