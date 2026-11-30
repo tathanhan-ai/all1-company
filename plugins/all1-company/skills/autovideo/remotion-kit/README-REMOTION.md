@@ -61,8 +61,8 @@ node --version && python --version && ffmpeg -version && ffprobe -version
 ```
 
 - Cả 4 in ra phiên bản (Node ≥ 18) → sang bước tiếp, không nhắc gì thêm.
-- Thiếu cái nào → nói với người dùng bằng lời dễ hiểu ("Máy đang thiếu Node.js và ffmpeg, mình cài giúp nhé, bạn chỉ cần bấm đồng ý khi được hỏi"), rồi **tự cài phần thiếu** theo `references/setup.md` (Windows: `winget`, Mac: `brew`, Linux: `apt`). Không bắt người dùng tự gõ lệnh.
-- Cài xong **dặn người dùng tắt hẳn rồi mở lại ứng dụng đang chạy agent** (máy mới nhận lệnh vừa cài), rồi kiểm tra lại cho tới khi đủ.
+- Thiếu cái nào → nói với người dùng bằng lời dễ hiểu ("Máy đang thiếu Node.js và ffmpeg, mình cài giúp nhé, bạn chỉ cần bấm đồng ý khi được hỏi"), rồi cài phần thiếu. Trong gói ALL1: chạy skill `cai-dat` mức 3 (tự nạp lại PATH, không phải mở lại app). Ngoài gói ALL1: theo `references/setup.md`. Không bắt người dùng tự gõ lệnh.
+- Cài tay theo `setup.md` xong thì **dặn người dùng tắt hẳn rồi mở lại ứng dụng đang chạy agent**, rồi kiểm tra lại cho tới khi đủ.
 - Người dùng tự gõ mật khẩu máy / bấm "Yes" hộp thoại quyền quản trị. Agent không gõ mật khẩu hộ.
 - Người dùng là công ty trên 3 người → nhắc Remotion cần giấy phép công ty (remotion.dev); cá nhân / công ty ≤ 3 người miễn phí.
 
