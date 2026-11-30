@@ -152,13 +152,26 @@ Tổng 92 skill. Danh sách đầy đủ kèm "dùng khi nào": **[docs/00-danh-
 
 ## 4. Mô hình
 
+Mỗi phòng là một nhóm trên thanh bên, mỗi nhân sự là một đoạn chat có tên, và tác vụ của ai nằm ngay dưới người đó:
+
 ```
-Chủ doanh nghiệp: đặt mục tiêu, duyệt, chốt tiền
-└─ CEO AI: cửa duy nhất, làm việc với các trưởng phòng
-   ├─ Phòng: Trưởng phòng ── thành viên · thành viên
-   ├─ Phòng: Trưởng phòng ── thành viên
-   └─ ...    số phòng tuỳ mô hình doanh nghiệp
+Thanh bên của app, ví dụ khi bật 6 vai lõi
+Điều hành
+└─ CEO                              đoạn chat; chủ làm việc ở đây
+Phòng Chiến lược và Nội dung
+├─ Leader                           đoạn chat của trưởng phòng
+│  └─ tác vụ chấm, gộp
+├─ Nghiên cứu                       đoạn chat của thành viên
+│  └─ tác vụ quét nỗi đau
+├─ Content
+│  └─ tác vụ viết kịch bản
+└─ Social
+Phòng Hình ảnh và Video
+└─ Media                            phòng một người
+   └─ tác vụ bộ nhận diện
 ```
+
+Việc đi theo ba tầng: bạn ⇄ ＠[CEO] ⇄ ＠[trưởng phòng] ⇄ ＠[thành viên]. CEO giao phiếu phòng cho trưởng phòng; trưởng phòng chia phiếu con, nhắn từng thành viên; mỗi người sinh tác vụ của mình để làm, xong thì nhắn người chấm.
 
 Ví dụ khi bật đủ vai: Chiến lược và Nội dung (Leader: Nghiên cứu, Content, Social, [Seeding]) · Hình ảnh và Video (Media: [Sản xuất video]) · Kinh doanh ([Sản phẩm]: [Sale]) · Quảng cáo và Số liệu ([Số liệu]: [3 vai quảng cáo]) · Kỹ thuật ([Tech]: [Web]). `[ ]` là vai bật theo từng thương hiệu.
 

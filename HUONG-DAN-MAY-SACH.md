@@ -141,7 +141,7 @@ CEO sẽ dẫn bạn qua ba bước:
 | 5 | Huấn luyện từng vai bằng một việc thật, nhỏ | Xem bài, sửa chỗ lệch, nói rõ vì sao |
 | 6 | Ba bài kiểm ở mục 5 dưới đây | Tự gửi 3 câu, chấm kết quả |
 
-Mỗi nhân sự là một đoạn chat riêng. Bạn mở đoạn chat của vai nào là thấy vai đó đang làm gì. Phiếu việc nằm trong `brain\tasks\`.
+Mỗi nhân sự là một đoạn chat riêng. Bạn mở đoạn chat của vai nào là thấy vai đó đang làm gì; tác vụ người đó sinh ra hiện ngay dưới đoạn chat trên thanh bên. Phiếu việc nằm trong `brain\tasks\`.
 
 Trước khi nhắn `Bắt đầu bước 4.`, mở đoạn chat cho mọi nhân sự theo mục 16. CEO giao mọi việc, kể cả việc huấn luyện, bằng phiếu và tin nhắn ＠[tên].
 
