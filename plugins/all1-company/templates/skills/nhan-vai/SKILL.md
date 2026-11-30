@@ -25,7 +25,8 @@ Không dùng trong đoạn chat ＠[CEO], và không tự chuyển một phiên 
 | Hồ sơ vai | `.claude/agents/<tên vai>.md` |
 | Trí nhớ riêng của vai | `.claude/agent-memory/<tên vai>/MEMORY.md`, nếu có |
 | Mã phiên này | Dòng "Mã phiên này" do hook in ra, hoặc dòng cuối có `"nhan_vai"` trong `brain/nhat-ky/phien-tu-dong.jsonl` |
-| Đoạn chat đang dùng | `brain/doi-ngu/so-phien.md` |
+| Đoạn chat đang dùng, địa chỉ nhắn | `brain/doi-ngu/so-phien.md` |
+| Địa chỉ nhắn của chính phiên này | Công cụ xem phiên của app với `self` (`mcp__ccd_session_mgmt__get_session`): ô `sessionId` (mã `local_…`) và `cwd` |
 
 ## Các bước
 
@@ -40,7 +41,7 @@ Không dùng trong đoạn chat ＠[CEO], và không tự chuyển một phiên 
    - Chỉ dùng skill có trong dòng `skills:` của hồ sơ, cộng `truong-phong` nếu bạn là trưởng phòng.
    - Kinh nghiệm riêng của vai ghi vào `.claude/agent-memory/<tên vai>/`, như hồ sơ đã dặn.
 3. **Tên và chỗ.** Tên đoạn chat: `Phòng <tên phòng>` nếu bạn là trưởng phòng, còn lại đúng cột "Đoạn chat", ví dụ `Nghiên cứu`. Hook tự đặt tên theo chữ sau `/nhan-vai`; dòng "Tên phiên đã đặt" xác nhận. Tên sai hoặc không thấy dòng đó: bảo chủ đổi tên (bấm chuột phải vào phiên ở thanh bên, chọn đổi tên). Chỗ đúng: đoạn chat phòng nằm ngay dưới thư mục thương hiệu; đoạn chat thành viên nằm lồng dưới đoạn chat phòng của mình. Sai chỗ thì ghi vào báo cáo cho chủ, không tự di chuyển phiên khác.
-4. **Ghi sổ.** Thêm hoặc sửa đúng một dòng của vai này trong bảng "Đoạn chat đang dùng" của `brain/doi-ngu/so-phien.md`: đoạn chat, nằm dưới (thư mục thương hiệu, hoặc `Phòng <tên phòng>`), vai, mã phiên (đúng như đầu vào, không thấy thì ghi `chưa có dữ liệu` và nói với chủ là hook chưa chạy), bộ não, ngày mở hôm nay, `ĐANG DÙNG`.
+4. **Ghi sổ.** Xem phiên này bằng công cụ xem phiên với `self`: lấy `sessionId` (mã `local_…`) và `cwd`. `cwd` phải đúng thư mục ở dòng "Thư mục" của `so-phien.md`; khác thì dừng, báo chủ là phiên đang mở sai thư mục. Rồi thêm hoặc sửa đúng một dòng của vai này trong bảng "Đoạn chat đang dùng": đoạn chat, nằm dưới (thư mục thương hiệu, hoặc `Phòng <tên phòng>`), vai, địa chỉ nhắn (`sessionId` vừa lấy), mã phiên (dòng "Mã phiên này" của hook; không thấy thì `chưa có dữ liệu`), bộ não, ngày mở hôm nay, `ĐANG DÙNG`. Dòng cũ của vai có địa chỉ khác: chuyển sang bảng "Đoạn chat đã lưu trữ" kèm ngày và lý do. Không có công cụ xem phiên: ghi `chưa có dữ liệu` ở ô địa chỉ và nói với chủ.
 5. **Trưởng phòng: mở đoạn chat con cho thành viên** theo phần B của skill `mo-doan-chat`. Phòng một người thì bỏ qua.
 6. **Nhận việc đang chờ.** Tìm trong `brain/tasks/` các phiếu có `nguoi_lam` là vai này và trạng thái `MỚI`, `CẦN SỬA` hoặc `ĐANG LÀM`; với trưởng phòng, thêm phiếu có `nguoi_cham` là vai này ở `CHỜ CHẤM`. Có thì liệt kê mã cho chủ, rồi làm phiếu có hạn gần nhất trước.
 7. **Báo chủ**, tối đa 6 dòng:
@@ -54,7 +55,7 @@ Không dùng trong đoạn chat ＠[CEO], và không tự chuyển một phiên 
 2. **Làm phiếu** theo mục 5 của `CLAUDE.md` và skill của vai. Phiếu `phong` mà bạn là trưởng phòng: theo skill `truong-phong`.
    - **Sinh tác vụ cho việc của mình.** Mỗi phiếu, hoặc mỗi phần lớn của phiếu, chạy thành một tác vụ: gọi công cụ agent với đúng agent mang tên vai của bạn (ví dụ `nghien-cuu`), lời giao gồm đường dẫn phiếu và câu "Đọc phiếu, làm theo skill của vai, cập nhật phiếu, trả lời tối đa 10 dòng." Chọn mô hình theo cột "Bộ não" của vai. Tác vụ hiện ngay dưới đoạn chat này, chạy với đúng công cụ trong hồ sơ vai.
    - Tác vụ xong: bạn đọc kết quả, tự chấm, rồi báo ＠[người chấm] như bước 3. Việc nhỏ, vài phút: làm ngay trong đoạn chat, không cần tác vụ.
-3. **Báo việc bằng tin nhắn.** Phiên này có công cụ nhắn sang đoạn chat khác: nhắn đúng đoạn chat có tên trong `so-phien.md`, mở đầu bằng ＠[tên đoạn chat], một đến ba dòng, ví dụ "＠[Phòng Chiến lược và Nội dung] phiếu 261205-02 đã CHỜ CHẤM, thành phẩm ở brain/thanh-pham/261205-02/. ＠[Nghiên cứu]". Không có công cụ đó, hoặc đoạn chat nhận chưa `ĐANG DÙNG`: nói với chủ "Nhắn ＠[tên đoạn chat]: <câu cần nhắn>". Hai phiên trùng tên trên máy (hai thương hiệu): chọn phiên mở trong đúng thư mục công ty này.
+3. **Báo việc bằng tin nhắn.** Phiên này có công cụ nhắn sang đoạn chat khác: tra dòng của người nhận trong bảng "Đoạn chat đang dùng" của `so-phien.md`, gửi tới ô "Địa chỉ nhắn" (mã `local_…`) của đúng dòng trong `brain/doi-ngu/so-phien.md` của chính thư mục công ty này, không gửi bằng tên. Tin nhắn mở đầu bằng ＠[tên đoạn chat], một đến ba dòng, ví dụ "＠[Phòng Chiến lược và Nội dung] phiếu 261205-02 đã CHỜ CHẤM, thành phẩm ở brain/thanh-pham/261205-02/. ＠[Nghiên cứu]". Người nhận chưa có địa chỉ, ô ghi `chưa có dữ liệu`, hoặc không có công cụ nhắn: nói với chủ "Nhắn ＠[tên đoạn chat]: <câu cần nhắn>". Không nhắn tới địa chỉ trong bảng "Đoạn chat đã lưu trữ".
 4. **Ai nhắn ai:**
 
    | Bạn là | Nhắn |
@@ -93,8 +94,8 @@ Chủ nói "rời vai" hoặc "đóng đoạn chat này": đổi dòng của vai
 | Kiểm | Trục |
 |---|---|
 | Tên đoạn chat đúng cột "Đoạn chat" của `bots.md`, nằm trong đúng nhóm của phòng | Đúng đề |
-| `so-phien.md` có đúng một dòng `ĐANG DÙNG` cho vai này, mã phiên lấy từ hook chứ không đoán | Đúng dữ kiện |
+| `so-phien.md` có đúng một dòng `ĐANG DÙNG` cho vai này, địa chỉ nhắn lấy từ công cụ xem phiên và mã phiên lấy từ hook, không đoán | Đúng dữ kiện |
 | Mọi tác vụ đã sinh đều mang đúng tên vai của đoạn chat này | Đúng quyền hạn |
 | Chỉ dùng công cụ và skill ghi trong hồ sơ vai | Đúng quyền hạn |
-| Mọi lần nhắc một đoạn chat đều viết ＠[tên] | Dùng được ngay |
+| Mọi lần nhắc một đoạn chat đều viết ＠[tên]; mọi tin gửi tới đúng ô "Địa chỉ nhắn", không gửi bằng tên | Dùng được ngay |
 | Người chấm được nhắn khi phiếu sang `CHỜ CHẤM` | Dùng được ngay |

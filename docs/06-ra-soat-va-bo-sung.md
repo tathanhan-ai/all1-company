@@ -203,3 +203,18 @@ Rủi ro: mở cả đội cùng lúc tốn lượt dùng ngay từ đầu; skil
 Bổ sung sau khi ALL1.VN chạy thử bản 0.10.0: phiên mở bằng công cụ mở phiên nằm lồng dưới phiên đã mở nó, thành đoạn chat con. Cách đúng đã chạy thử ở ALL1.VN: tạo nhóm, mở phiên, tách phiên ra ngang hàng (`mcp__ccd_session_mgmt__detach_session`), rồi mới chuyển vào nhóm; chưa tách thì chuyển nhóm báo lỗi. Phiên đã tách không còn báo về phiên mở nó, nên mọi báo việc đi bằng tin nhắn ＠[tên]. Ở đoạn chat CEO, hook ghi được dòng `SubagentStop` có `"tac_vu":"ceo"` dù CEO không gọi công cụ agent; có thể là tác vụ nội bộ của app, nên `kiem-tra` chỉ tính dòng `PreToolUse`.
 
 Sửa thêm trong cùng bản 0.11.0, theo ảnh thanh bên mẫu `tuvihomnay.com → Phòng Dev → Code → Tác vụ xử lý` chủ gửi: không dùng nhóm tự đặt. Thư mục thương hiệu là gốc; mỗi phòng là một đoạn chat `Phòng <tên phòng>`, chính là trưởng phòng; thành viên là đoạn chat con do đoạn chat phòng mở và không tách ra; tác vụ nằm dưới từng thành viên. `mo-doan-chat` chia hai phần: phần A ở CEO mở và tách đoạn chat phòng, phần B ở đoạn chat phòng mở đoạn chat con. `bots.md` đổi cột "Nhóm trên thanh bên" thành "Đoạn chat của phòng"; `so-phien.md` đổi cột "Nhóm" thành "Nằm dưới". `nang-cap` hỏi chủ chuyển đoạn chat ra khỏi nhóm cũ và mở lại đoạn chat theo cây.
+
+## 15. Bổ sung ngày 2026-11-30: địa chỉ nhắn của từng đoạn chat (0.12.0)
+
+ALL1.VN chạy thử bản 0.11.0 đúng thiết kế: CEO mở 2 đoạn chat phòng rồi tách ra, cả hai nằm ngay dưới thư mục ALL1VN; phòng Chiến lược tự mở 3 đoạn chat con, công cụ liệt kê phiên cho thấy cả 3 do đoạn chat phòng mở; mỗi đoạn chat tự ghi một dòng vào sổ phiên.
+
+Chủ yêu cầu: lưu cấu hình các đoạn chat để sau gọi đúng, không nhầm khi có nhiều thương hiệu có phòng trùng tên. Công cụ nhắn tìm đoạn chat theo tên, nên hai thương hiệu cùng có `Phòng Chiến lược và Nội dung` thì tin có thể tới nhầm.
+
+Đã làm, theo mẫu ALL1.VN đã áp:
+- `so-phien.md`: dòng "Thương hiệu · Thư mục"; cột "Địa chỉ nhắn" là mã `local_…` của app, khác mã phiên của hook; bảng "Đoạn chat đã lưu trữ".
+- Luật chung mục 2 và 12, CEO, `nhan-vai`, `truong-phong`: gửi tin tới ô "Địa chỉ nhắn" trong sổ của chính thư mục mình, không gửi bằng tên; ＠[tên] chỉ để người đọc hiểu.
+- `mo-doan-chat`: ghi địa chỉ ngay sau mỗi lần mở phiên, ghi dòng thương hiệu và thư mục, chuyển đoạn chat bị thay sang bảng lưu trữ.
+- `nhan-vai`: đoạn chat tự lấy địa chỉ và thư mục của mình bằng công cụ xem phiên với `self` (đã thử ở phiên này: trả về `sessionId` dạng `local_…` và `cwd`), dừng nếu sai thư mục. Công cụ liệt kê phiên không trả về chính phiên gọi nó, nên không dùng cách lọc danh sách cho việc này.
+- `kiem-tra`: mục "Địa chỉ nhắn" báo dòng thiếu địa chỉ, địa chỉ ở thư mục khác, hoặc đã lưu trữ. `nang-cap`: điền địa chỉ cho sổ cũ, chỉ nhận phiên đúng thư mục và đúng tên.
+
+Chưa kiểm: hai thương hiệu cùng chạy trên một máy.

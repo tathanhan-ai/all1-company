@@ -94,7 +94,7 @@ Từ bản 0.11.0: thư mục thương hiệu chứa ＠[CEO] và đoạn chat `
 | Phiếu `CHỜ GIAO` | Đổi về `MỚI`, ghi một dòng nhật ký |
 | `.claude/skills/vao-phong/` | Bỏ; bản sao đã nằm trong thư mục sao lưu |
 | `.claude/settings.json` có `"deny"` chứa `"Agent"` hoặc `"Task"` | Bỏ hai mục đó: đoạn chat cần công cụ agent để sinh tác vụ |
-| `brain/doi-ngu/so-phien.md` theo mẫu cũ (cột "Nhóm", "Phiên riêng"…) | Thay bảng bằng mẫu mới của khuôn, cột "Nằm dưới"; giữ mã phiên đã có |
+| `brain/doi-ngu/so-phien.md` theo mẫu cũ: chưa có cột "Địa chỉ nhắn", dòng "Thương hiệu · Thư mục", bảng "Đoạn chat đã lưu trữ", hoặc còn cột "Nhóm", "Phiên riêng" | Thay phần bảng bằng mẫu mới của khuôn, cột "Nằm dưới" và "Địa chỉ nhắn"; giữ mã phiên đã có. Điền địa chỉ: phiên CEO bằng công cụ xem phiên với `self`; đoạn chat khác bằng công cụ liệt kê phiên, chỉ nhận phiên có `cwd` đúng thư mục công ty và tên đúng ô "Đoạn chat". Trùng hoặc không chắc: để `chưa có dữ liệu`, đoạn chat đó tự điền khi nhận vai lại |
 | Thanh bên có nhóm tự đặt `Điều hành` hay `Phòng …` do bản cũ tạo | Sau khi nâng cấp, phần A của `mo-doan-chat` hỏi chủ chuyển đoạn chat ra khỏi nhóm; xoá nhóm để chủ tự làm |
 | Đoạn chat đang mở theo bản cũ: thành viên nằm ngang hàng thay vì dưới đoạn chat phòng, hoặc trưởng phòng mang tên vai (ví dụ `Leader`) | Sau khi nâng cấp, mở lại theo `mo-doan-chat`; đoạn chat cũ đổi thành `NGHỈ` trong `so-phien.md`, chủ tự lưu trữ |
 
