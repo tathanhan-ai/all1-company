@@ -23,10 +23,12 @@ Kiểm tra thư mục đang mở, theo đúng thứ tự:
 | Có file đó, và cả 3 bước đầu đã `XONG` | Dừng. Nói với chủ: văn phòng đã dựng xong, các bước sau do CEO dẫn, hãy nhắn "Bắt đầu bước 4" |
 | Là thư mục gốc ổ đĩa, thư mục người dùng, Desktop, Documents hoặc Downloads | Dừng. Bảo chủ tạo một thư mục riêng cho thương hiệu rồi mở phiên mới ở đó |
 | Đã có `CLAUDE.md` hoặc `.claude/agents/` mà không có `brain/` | Dừng. Thư mục này đang dùng cho việc khác; bảo chủ chọn thư mục trống |
-| Có file khác nhưng không thuộc hai dòng trên | Liệt kê tối đa 5 file, hỏi chủ có chắc dùng thư mục này không. Chủ đồng ý mới làm tiếp |
+| Có file khác nhưng không thuộc hai dòng trên | Liệt kê tối đa 5 file, hỏi chủ bằng biểu mẫu: `Dùng thư mục này`, `Chọn thư mục khác` (Đề xuất). Chủ đồng ý mới làm tiếp |
 | Trống | Làm tiếp |
 
 Rồi nói với chủ trong 4 dòng: sẽ làm 3 bước, mất khoảng 30 đến 40 phút, chủ cần trả lời 6 lượt câu hỏi và duyệt 2 lần, dừng giữa chừng được.
+
+Mọi câu hỏi và lần duyệt trong skill này hỏi bằng công cụ hỏi có lựa chọn của app (`AskUserQuestion`) nếu phiên có: mỗi lần tối đa 4 câu, mỗi câu 2 đến 4 lựa chọn, phương án đề xuất đứng đầu, app tự thêm ô "Khác". Không gửi dãy câu hỏi dài bằng chữ. Không có công cụ đó thì hỏi từng câu, lựa chọn đánh số.
 
 ## Bước 0: Tạo bộ não trống
 

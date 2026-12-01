@@ -42,7 +42,7 @@ Trang trước được chủ duyệt rồi mới mở phiếu cho trang sau.
 | h | `tuyen-noi-dung.md` | `leader` | Skill `tuyen-noi-dung` |
 
 1. Trang do nhân sự viết: qua chấm chéo từ 8 điểm rồi mới gửi chủ.
-2. Gửi chủ toàn văn trang, hỏi duyệt. Chủ sửa: ghi điểm sửa vào phiếu, giao lại người làm.
+2. Gửi chủ toàn văn trang, hỏi duyệt bằng biểu mẫu: `Duyệt trang` (Đề xuất), `Sửa`, `Để sau`. Chủ sửa: ghi điểm sửa vào phiếu, giao lại người làm.
 3. Chủ duyệt: ghi nguyên văn lời duyệt và thời điểm vào mục "Chủ duyệt" của phiếu. Rồi chính bạn đổi trạng thái trang thành `ĐÃ DUYỆT` và ghi "Lịch sử duyệt", kể cả trang của nhân sự. Trang không có dòng trạng thái thì ghi ngày duyệt và mã phiếu vào dòng "Cập nhật". Với trang b, giao lại phiếu để `nghien-cuu` ghi các nơi quét đã duyệt vào bảng, kèm ngày và mã phiếu duyệt.
 
 ### Bước 5: Huấn luyện từng vai

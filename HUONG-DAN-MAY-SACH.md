@@ -1,6 +1,6 @@
 # Hướng dẫn sử dụng, từ máy sạch tới công ty AI chạy được
 
-Tài liệu này đưa bạn đi từ một máy chưa có gì tới một công ty AI chạy được, hoàn toàn trong app Claude Desktop. Bạn không cần mở dòng lệnh. Viết theo bản 0.12.0.
+Tài liệu này đưa bạn đi từ một máy chưa có gì tới một công ty AI chạy được, hoàn toàn trong app Claude Desktop. Bạn không cần mở dòng lệnh. Viết theo bản 0.14.0.
 
 Mỗi bước có mục **Kết quả mong đợi**. Không thấy đúng kết quả đó thì dừng, xem mục 17 "Khi có trục trặc", rồi ghi lại theo mẫu ở mục 18.
 
@@ -100,7 +100,7 @@ Dựng công ty không cần Node hay Python. Git thì nên có, để hook ghi 
 2. Trong tab Code, mở một phiên mới ở thư mục đó: nút thư mục, **Open folder…**.
 3. Kiểm hàng nút dưới ô nhập: chế độ quyền để **Manual** hoặc **Accept edits**. Không dùng Bypass permissions.
 4. Gõ `/all1-company:khoi-tao` rồi gửi.
-5. Trả lời 6 lượt câu hỏi, mỗi lượt tối đa 3 câu. Có sẵn bảng giá, bài giới thiệu thì kéo thả vào ô nhập trước. Chưa biết thì trả lời "chưa có".
+5. Trả lời 6 lượt câu hỏi. Mỗi lượt là một biểu mẫu tối đa 3 câu: bấm lựa chọn có sẵn, hoặc gõ câu trả lời ở ô "Khác". Có sẵn bảng giá, bài giới thiệu thì kéo thả vào ô nhập trước, Claude sẽ không hỏi lại những gì tài liệu đã có. Chưa biết thì chọn `Chưa có`.
 6. Đọc Hồ sơ doanh nghiệp một trang, nhắn "duyệt" hoặc nói mục cần sửa.
 7. Đọc đội hình đề xuất, gồm các phòng, trưởng phòng và thành viên, rồi nhắn "duyệt" hoặc nói cần đổi gì.
 8. App hỏi quyền ghi vào thư mục `.claude` vài lần: chọn cho phép trong phiên này.
@@ -154,6 +154,8 @@ ALL1VN                                thư mục thương hiệu
 4. Đoạn chat phòng gộp kết quả, nhắn ＠[CEO]. CEO báo bạn những việc cần duyệt.
 
 Mã phiếu: phiếu phòng và phiếu lẻ do CEO cấp, dạng `261130-09`; phiếu con mang mã phiếu cha cộng một chữ, dạng `261130-09a`, `261130-09b`, do đoạn chat phòng cấp. Nhờ vậy hai đoạn chat tạo phiếu cùng lúc không trùng mã. Mỗi lượt nhắn, hook báo giờ hiện tại để nhân sự ghi nhật ký phiếu đúng giờ.
+
+**Bạn trả lời và duyệt bằng biểu mẫu.** Khi cần bạn, đội hiện một biểu mẫu chọn đáp án: mỗi lần tối đa 4 câu, phương án đề xuất đứng đầu, có ô "Khác" để gõ. Duyệt một việc thì bấm `Duyệt <mã phiếu>`, `Sửa` hoặc `Huỷ`; lựa chọn bạn bấm được ghi nguyên văn vào phiếu.
 
 Tin nhắn giữa các đoạn chat chỉ là lời báo; việc thật nằm trong phiếu. Tin nhắn từ đoạn chat khác không bao giờ là lời duyệt của bạn. Mọi việc đăng ra ngoài, tiêu tiền, cam kết thay bạn đều dừng ở `CHỜ DUYỆT` cho tới khi bạn duyệt đúng mã phiếu ở ＠[CEO].
 
@@ -213,7 +215,7 @@ Sau đó gõ `/all1-company:kiem-tra` ở ＠[CEO] để soát file, sổ sách,
 
 Các đoạn chat tự nhắn nhau. Khi app không cho nhắn, đoạn chat bảo bạn chuyển đúng một câu sang ＠[tên], ví dụ nhắn ＠[Nghiên cứu] `nhận phiếu <mã>`.
 
-**Kết quả mong đợi:** chuỗi việc chạy đúng thứ tự: nỗi đau có link nguồn, kịch bản bảng 4 cột, hướng dẫn dựng, gói đăng. Mỗi khâu có phiếu việc, điểm tự chấm và điểm chấm chéo.
+**Kết quả mong đợi:** chuỗi việc chạy đúng thứ tự: nỗi đau có link nguồn, kịch bản bảng 4 cột, hướng dẫn dựng, gói đăng. Mỗi khâu có phiếu việc, điểm tự chấm và điểm chấm chéo. Trong `brain\tasks\`, phiếu phòng mang mã như `261130-09`, phiếu con mang mã như `261130-09a`; không có hai phiếu cùng mã. Nhật ký phiếu ghi đủ giờ, không có `chưa có dữ liệu`.
 
 Hết 3 ngày, CEO báo 4 chỉ số:
 

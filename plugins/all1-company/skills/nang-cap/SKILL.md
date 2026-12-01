@@ -119,7 +119,7 @@ Không thay cả file `settings.json`. Chỉ thêm mục `"hooks"`, và thêm `"
 
 ## Bước 3: Chủ duyệt
 
-Gửi chủ bảng sau và hỏi: "Anh/chị duyệt bảng thay đổi này chứ?"
+Gửi chủ bảng sau, rồi hỏi duyệt bằng biểu mẫu theo mục 12 của `CLAUDE.md`: câu chính có lựa chọn `Duyệt cả bảng` (Đề xuất), `Duyệt từng dòng`, `Chưa nâng cấp`. Có dòng "Bộ não mặc định mới" hay "Cần anh/chị quyết" thì thêm một câu chọn nhiều cho các vai hay file đó. Chủ chọn `Duyệt từng dòng`: hỏi tiếp bằng câu chọn nhiều, mỗi lựa chọn một dòng của bảng.
 
 ```markdown
 ## Nâng cấp từ bản [cũ] lên bản [mới]

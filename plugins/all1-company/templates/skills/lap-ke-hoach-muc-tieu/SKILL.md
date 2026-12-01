@@ -76,7 +76,7 @@ Ghi vào `brain/du-an/muc-tieu-okr.md` và các phiếu trong `brain/tasks/`. G�
 Trưởng phòng chia việc trong phòng sau khi anh/chị duyệt.
 
 Anh/chị sẽ duyệt [số] lần: [tên các việc].
-Anh/chị duyệt kế hoạch này chứ?
+[Hỏi duyệt bằng biểu mẫu: `Duyệt kế hoạch` (Đề xuất), `Sửa`, `Chưa làm`. Thiếu dòng nào trong 6 dòng thì hỏi dòng đó trước, cũng bằng biểu mẫu.]
 ```
 
 ## Danh sách kiểm
