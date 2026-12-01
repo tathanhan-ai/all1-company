@@ -34,6 +34,7 @@ Bạn không phải trưởng phòng của phòng ghi trong phiếu: đặt `K�
 2. Chia thành phiếu con, mỗi phiếu một người làm và một skill. Không chia khi một người làm được cả việc: một phiếu con là đủ.
 3. Người làm chỉ là thành viên đang `BẬT` của phòng bạn, hoặc chính bạn khi việc thuộc skill của vai bạn. Việc cần vai phòng khác: không tạo phiếu con cho vai đó; ghi vào mục "Gửi vai kế tiếp" của phiếu phòng: cần gì, từ phòng nào, rồi đặt phiếu phòng `KẸT`. CEO mở phiếu phòng cho phòng kia.
 4. Tạo mỗi phiếu con từ `brain/forms/phieu-viec.md`:
+   - `ma`: mã phiếu phòng cộng một chữ thường theo thứ tự, `a`, `b`, `c`… Ví dụ phiếu phòng `261205-01` có phiếu con `261205-01a`, `261205-01b`. Không lấy số mới trong dãy của CEO. Liệt kê lại `brain/tasks/` trước khi ghi; chữ đã dùng thì lấy chữ kế tiếp.
    - `loai_phieu: con`, `phieu_phong`: mã phiếu phòng, `phong`: phòng của bạn.
    - `nguoi_lam`, `loai_viec` (tên skill), `nac_quyen` lấy từ `bots.md`, `han` không trễ hơn hạn phiếu phòng.
    - `nguoi_cham`: bạn. Phiếu con do chính bạn làm: `nguoi_cham` là người chấm của phiếu phòng (cột "Người chấm trưởng phòng" trong `bots.md`).
@@ -68,6 +69,7 @@ Làm khi mọi phiếu con đã đạt từ 8.
 | Kiểm | Trục |
 |---|---|
 | Mỗi phiếu con có đúng một người làm, một skill, có "Xong khi" kiểm được | Đúng đề |
+| Mã phiếu con là mã phiếu phòng cộng một chữ, không trùng file nào trong `brain/tasks/` | Đúng dữ kiện |
 | Người làm của mọi phiếu con thuộc phòng mình và đang `BẬT` | Đúng quyền hạn |
 | Không phiếu con nào giao cho vai phòng khác | Đúng quyền hạn |
 | Hạn phiếu con không trễ hơn hạn phiếu phòng | Dùng được ngay |
@@ -81,8 +83,8 @@ Phiếu phòng `261205-01` của phòng Chiến lược và Nội dung, trưởn
 
 | Phiếu con | Người làm | Skill | Phụ thuộc |
 |---|---|---|---|
-| `261205-02` | `nghien-cuu` | `quet-noi-dau` | |
-| `261205-03` | `content` | `kich-ban-video-ngan` | `261205-02` |
+| `261205-01a` | `nghien-cuu` | `quet-noi-dau` | |
+| `261205-01b` | `content` | `kich-ban-video-ngan` | `261205-01a` |
 
 Ảnh bìa cần phòng Hình ảnh và Video: leader ghi vào "Gửi vai kế tiếp", không tạo phiếu con cho `media`.
 

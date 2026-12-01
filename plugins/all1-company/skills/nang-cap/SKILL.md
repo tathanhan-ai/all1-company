@@ -100,6 +100,10 @@ Từ bản 0.11.0: thư mục thương hiệu chứa ＠[CEO] và đoạn chat `
 
 Không tự ghi trước khi chủ duyệt.
 
+### Mã phiếu con (từ bản 0.13.0)
+
+Phiếu con tạo từ bản này mang mã phiếu phòng cha cộng một chữ, ví dụ `261130-09a`. Phiếu con cũ giữ nguyên mã, không đổi tên. Soát `brain/tasks/`: hai file cùng ô `ma` thì đưa vào bảng duyệt ở dòng "Trùng mã phiếu", đề xuất đổi mã phiếu tạo sau sang mã kế tiếp còn trống và chuyển thư mục thành phẩm theo. Không tự đổi trước khi chủ duyệt.
+
 ### Hook ghi phiên (từ bản 0.9.0)
 
 So mục `"hooks"` của `.claude/settings.json` với khuôn:
@@ -130,6 +134,7 @@ Gửi chủ bảng sau và hỏi: "Anh/chị duyệt bảng thay đổi này ch�
 | Cần anh/chị quyết | | |
 | Bộ não mặc định mới | | [vai: cũ → mới, mỗi vai một dòng; anh/chị chọn vai nào đổi] |
 | Phòng ban đề xuất | | [bảng Phòng ban, nếu công ty chưa có] |
+| Trùng mã phiếu | | [mã trùng, file, đề xuất đổi] |
 | Cây đoạn chat | | [cột Đoạn chat của phòng, cột Đoạn chat, bỏ vao-phong, số phiếu CHỜ GIAO đổi về MỚI, đoạn chat cũ cần mở lại] |
 | Hook ghi phiên | | [thêm mục hooks vào .claude/settings.json, chép .claude/hooks/ghi-phien.sh; hoặc: cần anh/chị quyết] |
 

@@ -48,6 +48,8 @@ Skill này soát một công ty đã dựng và trả về một bảng: mục n
 | Việc chờ chủ | Phiếu `CHỜ DUYỆT` quá 24 giờ | Mã phiếu |
 | Việc lạc | Thư mục trong `brain/thanh-pham/` không có phiếu cùng mã | Tên thư mục |
 | Phiếu thiếu ô | Phiếu thiếu `nguoi_lam`, `nguoi_cham` hoặc `han`; phiếu con thiếu `phieu_phong` | Mã phiếu |
+| Trùng mã phiếu | Hai file trong `brain/tasks/` có cùng ô `ma`, hoặc hai thư mục trong `brain/thanh-pham/` cùng thuộc một mã của hai phiếu khác nhau | Mã phiếu, tên các file. Báo CEO đổi mã phiếu tạo sau và chuyển thư mục thành phẩm theo |
+| Mã phiếu con sai dạng | Phiếu `con` có `ma` không bắt đầu bằng `phieu_phong` cộng một chữ thường | Mã phiếu |
 | Phiếu con lệch phòng | Phiếu `con` có người làm không thuộc phòng của phiếu phòng cha | Mã phiếu |
 | Phiếu trạng thái cũ | Còn phiếu `CHỜ GIAO` (trạng thái đã bỏ từ bản 0.10.0) | Mã phiếu; gợi ý chạy `/all1-company:nang-cap` |
 | Sổ phiên | Mỗi phòng có đúng một đoạn chat phòng `ĐANG DÙNG`, ô "Nằm dưới" là thư mục thương hiệu; mỗi thành viên đang `BẬT` có đúng một đoạn chat con `ĐANG DÙNG`, ô "Nằm dưới" là đoạn chat phòng của mình | Đoạn chat thiếu, thừa, sai tên hoặc sai chỗ |

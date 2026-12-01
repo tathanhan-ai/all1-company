@@ -218,3 +218,18 @@ Chủ yêu cầu: lưu cấu hình các đoạn chat để sau gọi đúng, kh�
 - `kiem-tra`: mục "Địa chỉ nhắn" báo dòng thiếu địa chỉ, địa chỉ ở thư mục khác, hoặc đã lưu trữ. `nang-cap`: điền địa chỉ cho sổ cũ, chỉ nhận phiên đúng thư mục và đúng tên.
 
 Chưa kiểm: hai thương hiệu cùng chạy trên một máy.
+
+## 16. Bổ sung ngày 2026-11-30: mã phiếu con, giờ hiện tại (0.13.0)
+
+ALL1.VN báo lỗi ở bản 0.12.0: CEO tạo phiếu phòng `261130-10` cho Phòng Hình ảnh, gần như cùng lúc Phòng Chiến lược tạo phiếu con `261130-10` cho Social; Media đã kịp ghi thành phẩm vào `brain/thanh-pham/261130-10/`. Nguyên nhân: từ khi mỗi phòng là một đoạn chat tự tạo phiếu con, nhiều đoạn chat cùng lấy chung một dãy số.
+
+Đã làm:
+- Phiếu `phong` và `le` vẫn do CEO cấp, dạng `YYMMDD-NN`. Phiếu `con` mang mã phiếu phòng cha cộng một chữ thường, ví dụ `261130-09a`, do trưởng phòng của phiếu cha cấp. Mỗi dãy chỉ có một người cấp nên không trùng. Ghi ở luật chung mục 5, `truong-phong`, `brain/tasks/README.md`, `brain/README.md`, mẫu `phieu-viec.md`.
+- Trước khi ghi phiếu mới: liệt kê lại `brain/tasks/`, mã đã có thì lấy mã kế tiếp, không ghi đè. Nhân sự không có công cụ chạy lệnh nên không dùng được lệnh tạo file báo lỗi khi đã tồn tại; bước liệt kê lại thay cho việc đó.
+- Hook nhận mã có chữ cuối (`[0-9]{6}-[0-9]{2}[a-z]?`).
+- `kiem-tra` báo hai file cùng ô `ma`, và mã phiếu con sai dạng. `nang-cap` đưa phiếu trùng mã vào bảng duyệt, không tự đổi.
+- Giờ hiện tại: nhân sự không có lệnh xem giờ nên nhật ký ghi `chưa có dữ liệu`. Hook in "Giờ hiện tại" vào ngữ cảnh ở mỗi lượt nhắn và lúc phiên mở; đoạn chat chép giờ đó vào lời giao tác vụ. Giờ là giờ của máy.
+
+Không chọn cách chia dãy số theo phòng (CEO 01–49, mỗi phòng một khoảng): dễ hết số trong ngày và phải sửa bảng mỗi khi thêm phòng.
+
+Chưa kiểm: hook in giờ chưa chạy trong phiên thật; tin nhắn từ đoạn chat khác có kích hoạt hook ở lượt đó hay không chưa rõ.

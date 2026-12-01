@@ -1,5 +1,5 @@
 ---
-ma: "[YYMMDD-NN]"
+ma: "[YYMMDD-NN cho phiếu phong và le; <mã phiếu phòng><a-z> cho phiếu con, ví dụ 261130-09a]"
 ten: "[Tên việc, một dòng, bắt đầu bằng động từ]"
 trang_thai: MỚI
 loai_phieu: "[phong | con | le]"

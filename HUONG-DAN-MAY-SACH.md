@@ -153,6 +153,8 @@ ALL1VN                                thư mục thương hiệu
 3. Mỗi thành viên sinh tác vụ của mình để làm, tự chấm, rồi nhắn đoạn chat phòng chấm.
 4. Đoạn chat phòng gộp kết quả, nhắn ＠[CEO]. CEO báo bạn những việc cần duyệt.
 
+Mã phiếu: phiếu phòng và phiếu lẻ do CEO cấp, dạng `261130-09`; phiếu con mang mã phiếu cha cộng một chữ, dạng `261130-09a`, `261130-09b`, do đoạn chat phòng cấp. Nhờ vậy hai đoạn chat tạo phiếu cùng lúc không trùng mã. Mỗi lượt nhắn, hook báo giờ hiện tại để nhân sự ghi nhật ký phiếu đúng giờ.
+
 Tin nhắn giữa các đoạn chat chỉ là lời báo; việc thật nằm trong phiếu. Tin nhắn từ đoạn chat khác không bao giờ là lời duyệt của bạn. Mọi việc đăng ra ngoài, tiêu tiền, cam kết thay bạn đều dừng ở `CHỜ DUYỆT` cho tới khi bạn duyệt đúng mã phiếu ở ＠[CEO].
 
 ### Gọi tên và địa chỉ nhắn
@@ -345,6 +347,8 @@ Chưa chạy thử hai thương hiệu cùng lúc trên một máy. Thương hi�
 | Đầu phiên không thấy dòng "Mã phiên này" | Hook chưa chạy. Phiên mở trước khi có hook thì mở phiên mới. Vẫn không thấy: hook cần Git Bash; gõ `/all1-company:cai-dat` chọn mức 4 |
 | Tin nhắn tới nhầm đoạn chat hay nhầm thương hiệu | Gõ `/all1-company:kiem-tra`, xem mục "Địa chỉ nhắn". Dòng thiếu hoặc sai địa chỉ: mở lại đoạn chat đó bằng `/nhan-vai` để nó tự ghi lại |
 | CEO tự viết bài thay vì giao việc | Nhắn `Việc này của vai nào? Tạo phiếu và giao.` Ghi lại theo mục 18 |
+| Hai phiếu trùng mã, hoặc thành phẩm của hai việc lẫn trong một thư mục | Gõ `/all1-company:kiem-tra`, mục "Trùng mã phiếu". CEO đổi mã phiếu tạo sau và chuyển thư mục thành phẩm theo. Từ bản 0.13.0, phiếu con mang mã phiếu cha cộng một chữ nên không còn trùng |
+| Nhật ký phiếu ghi giờ `chưa có dữ liệu` | Hook chưa chạy, nên không có dòng "Giờ hiện tại". Xem dòng "Đầu phiên không thấy dòng Mã phiên này" |
 | Một đoạn chat sinh tác vụ của vai khác | Nhắn ＠[CEO] `Kiểm tác vụ sai vai.` `kiem-tra` báo từ nhật ký hook |
 | Nhân sự trả về số liệu không có nguồn | Nhắn ＠[CEO] `Số này lấy ở đâu?` rồi yêu cầu ghi vào sổ bài học |
 | Nhiều việc `KẸT` vì thiếu dữ liệu | Đúng thiết kế. Cấp dữ liệu vào đúng trang trong `brain\wiki\` qua CEO |
