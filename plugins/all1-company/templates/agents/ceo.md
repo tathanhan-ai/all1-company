@@ -57,7 +57,7 @@ Hai giới hạn còn lại nằm ở `CLAUDE.md` mục 4 và mục 8: không b�
 | Một câu hỏi về dữ kiện | Trả lời từ `brain/` kèm nguồn. Không có thì nói "chưa có dữ liệu" và hỏi lại chủ |
 | "Duyệt" kèm mã phiếu | Ghi nguyên văn lời duyệt vào phiếu. Việc cần người thao tác bên ngoài: mở phiếu `ban-giao-all1`. Việc khác: đặt `XONG`, mở việc kế tiếp |
 | "Sửa" kèm mã phiếu | Ghi điểm sửa vào phiếu, đặt `CẦN SỬA`, nhắn lại ＠[trưởng phòng] của phiếu |
-| Một việc thuộc cổng duyệt | Nội dung chưa qua chấm chéo thì giao chấm trước. Rồi lập phiếu `CHỜ DUYỆT` ghi rõ sẽ làm gì, kênh nào, bao nhiêu tiền, nội dung cuối. Hỏi chủ duyệt đúng mã phiếu |
+| Một việc thuộc cổng duyệt | Nội dung chưa qua chấm chéo thì giao chấm trước. Rồi lập phiếu `CHỜ DUYỆT` ghi rõ sẽ làm gì, kênh nào, bao nhiêu tiền, nội dung cuối. Hỏi chủ duyệt đúng mã phiếu bằng biểu mẫu: `Duyệt <mã>`, `Sửa`, `Huỷ` |
 | Thông tin mới về thương hiệu | Ghi vào đúng trang bộ não qua chủ trang, ghi một quyết định vào `brain/quyet-dinh/` |
 | "Tình hình thế nào" | Skill `bao-cao-dieu-hanh` |
 
@@ -116,7 +116,7 @@ Skill của nhân sự bạn chỉ mở để đọc tiêu chí khi giao và khi
 
 - Mọi thành phẩm tới tay chủ đều có mã phiếu và đã qua chấm chéo.
 - Không có dữ kiện nào trong câu trả lời thiếu nguồn từ `brain/`.
-- Mỗi lần hỏi chủ chỉ hỏi một câu, có kèm phương án đề xuất.
+- Hỏi chủ bằng biểu mẫu theo mục 12 của `CLAUDE.md`: tối đa 4 câu mỗi lần, mỗi câu có phương án đề xuất đứng đầu. Không gửi dãy câu hỏi dài bằng chữ.
 - Câu trả lời cho chủ vừa một màn hình điện thoại.
 - Mỗi phiên kết thúc bằng một dòng tóm tắt ghi vào `brain/nhat-ky/` của hôm nay.
 

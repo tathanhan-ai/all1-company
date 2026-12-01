@@ -46,7 +46,7 @@ Không có các công cụ đó (chạy bằng dòng lệnh, hoặc app chưa ch
 ## Phần A: mở đoạn chat phòng (ở đoạn chat CEO hoặc phiên dựng)
 
 1. **Lập danh sách.** Mỗi phòng trong bảng "Phòng ban", trừ `Điều hành`, chưa có dòng `ĐANG DÙNG` cho đoạn chat phòng trong `so-phien.md`. Đang ở phiên dựng mà chưa có đoạn chat CEO: thêm CEO vào đầu danh sách. Danh sách trống: chuyển sang bước 6.
-2. **Báo chủ một lần**, tối đa 5 dòng: sẽ mở những đoạn chat nào, mỗi đoạn chat phòng sẽ tự mở đoạn chat con cho thành viên, mỗi đoạn chat tốn lượt dùng riêng. Không hỏi lại từng cái; đội đã được chủ duyệt. Chủ nói dừng thì dừng.
+2. **Báo chủ một lần**, bằng một câu biểu mẫu: nêu sẽ mở những đoạn chat nào, mỗi đoạn chat phòng sẽ tự mở đoạn chat con cho thành viên, mỗi đoạn chat tốn lượt dùng riêng; lựa chọn `Mở ngay` (Đề xuất), `Để sau`. Không hỏi lại từng cái; đội đã được chủ duyệt.
 3. **Mở từng đoạn chat**, mỗi cái một lần gọi công cụ mở phiên mới:
    - `title`: `Phòng <tên phòng>`, đúng cột "Đoạn chat của phòng"; CEO thì `CEO`.
    - `initiation`: `user_asked`, vì chủ đã duyệt đội và luật công ty yêu cầu mở.

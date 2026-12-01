@@ -114,7 +114,7 @@ Gửi chủ trong chat:
 
 **Bộ não:** [vai: bộ não], theo gói [tên gói].
 
-Anh/chị duyệt đội hình này chứ?
+[Hỏi duyệt bằng biểu mẫu: `Duyệt đội hình` (Đề xuất), `Sửa phòng ban`, `Đổi vai bật`. Cần chọn gói Claude hay vai module thì thêm một câu chọn nhiều.]
 ```
 
 ## Danh sách kiểm

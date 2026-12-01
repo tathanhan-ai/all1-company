@@ -23,13 +23,13 @@ Hỏi trước, dựng sau. Đội chỉ làm đúng khi hồ sơ doanh nghiệp
 
 ## Các bước
 
-1. Mở đầu bằng một câu: sẽ hỏi 6 lượt, mỗi lượt tối đa 3 câu, khoảng 15 phút; chủ có tài liệu sẵn thì gửi trước.
+1. Mở đầu bằng một câu: sẽ hỏi 6 lượt, mỗi lượt là một biểu mẫu tối đa 3 câu để chủ bấm chọn hoặc gõ, khoảng 15 phút; chủ có tài liệu sẵn thì gửi trước.
 2. Chủ gửi tài liệu: đọc hết, điền những gì tài liệu đã trả lời, rồi chỉ hỏi phần còn thiếu.
-3. Hỏi lần lượt từng lượt trong bộ câu hỏi. Mỗi tin nhắn tối đa 3 câu, đánh số. Đợi chủ trả lời xong mới sang lượt sau.
+3. Hỏi lần lượt từng lượt trong bộ câu hỏi, mỗi lượt một lần gọi biểu mẫu theo mục 12 của `CLAUDE.md`, tối đa 3 câu. Mỗi câu có 2 đến 4 lựa chọn gợi ý rút từ tài liệu chủ đã gửi hoặc từ câu trả lời các lượt trước, cộng `Chưa có`; câu cần con số, giá, tên thì để chủ gõ ở ô "Khác". Câu nào tài liệu đã trả lời thì không hỏi. Đợi chủ trả lời xong mới sang lượt sau.
 4. Sau mỗi lượt, chép nguyên văn câu trả lời vào `brain/nhat-ky/phong-van-<YYYY-MM-DD>.md`. Làm ngay, không đợi cuối buổi.
 5. Câu trả lời mơ hồ thì hỏi lại đúng một lần bằng một ví dụ cụ thể. Chủ nói "chưa có" thì ghi "chưa có dữ liệu" và đi tiếp.
 6. Hết 6 lượt: viết `brain/wiki/ho-so-doanh-nghiep.md` theo đúng các mục có sẵn trong trang. Dài tối đa một trang.
-7. Gửi chủ toàn văn hồ sơ và hỏi: "Anh/chị duyệt hồ sơ này chứ? Cần sửa chỗ nào thì nói số mục."
+7. Gửi chủ toàn văn hồ sơ, rồi hỏi duyệt bằng biểu mẫu: `Duyệt hồ sơ` (Đề xuất), `Sửa một mục` (chủ gõ số mục và chỗ sửa ở ô "Khác"), `Để sau`.
 8. Chủ duyệt: đổi dòng trạng thái thành `ĐÃ DUYỆT`, ghi ngày vào "Lịch sử duyệt". Chủ sửa: sửa đúng mục đó rồi hỏi duyệt lại.
 
 ## Mẫu đầu ra
@@ -54,7 +54,7 @@ Hai file:
 
 | Kiểm | Trục |
 |---|---|
-| Đã đi đủ 6 lượt, không tin nhắn nào quá 3 câu hỏi | Đúng đề |
+| Đã đi đủ 6 lượt, mỗi lượt một biểu mẫu không quá 3 câu, không gửi dãy câu hỏi dài bằng chữ | Đúng đề |
 | Hồ sơ dài tối đa một trang, đủ 9 mục | Đúng đề |
 | Mọi dòng trong hồ sơ truy được về một câu trả lời hoặc một tài liệu trong file nhật ký | Đúng dữ kiện |
 | Chỗ chủ chưa trả lời ghi "chưa có dữ liệu", không điền theo suy đoán | Đúng dữ kiện |

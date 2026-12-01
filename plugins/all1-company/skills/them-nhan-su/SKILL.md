@@ -80,7 +80,7 @@ Rồi:
 
 ## Bước 3: Xếp phòng
 
-Đọc bảng "Phòng ban" của `brain/doi-ngu/bots.md`. Hỏi chủ một câu, kèm đề xuất của bạn ở lựa chọn đầu:
+Đọc bảng "Phòng ban" của `brain/doi-ngu/bots.md`. Hỏi chủ bằng một câu biểu mẫu (công cụ hỏi có lựa chọn của app, nếu có), đề xuất của bạn ở lựa chọn đầu, mỗi lựa chọn là một dòng dưới đây:
 
 | Lựa chọn | Khi nào hợp | Ghi vào bảng "Phòng ban" |
 |---|---|---|

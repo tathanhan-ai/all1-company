@@ -233,3 +233,11 @@ ALL1.VN báo lỗi ở bản 0.12.0: CEO tạo phiếu phòng `261130-10` cho Ph
 Không chọn cách chia dãy số theo phòng (CEO 01–49, mỗi phòng một khoảng): dễ hết số trong ngày và phải sửa bảng mỗi khi thêm phòng.
 
 Chưa kiểm: hook in giờ chưa chạy trong phiên thật; tin nhắn từ đoạn chat khác có kích hoạt hook ở lượt đó hay không chưa rõ.
+
+## 17. Bổ sung ngày 2026-12-01: hỏi chủ bằng biểu mẫu (0.14.0)
+
+Chủ góp ý: nên dùng biểu mẫu trả lời của app để hỗ trợ chủ trả lời từng câu và duyệt quyết định, thay vì đưa một dãy câu hỏi dài.
+
+Đã làm: luật chung mục 12 thêm luật "Hỏi chủ bằng biểu mẫu" dùng công cụ hỏi có lựa chọn của app (`AskUserQuestion`): tối đa 4 câu mỗi lần, 2 đến 4 lựa chọn, đề xuất đứng đầu, câu đứng riêng được kèm mã phiếu, câu cần gõ thì đưa gợi ý và để chủ gõ ở ô "Khác"; duyệt thì `Duyệt <mã>`, `Sửa`, `Huỷ`, lựa chọn chủ bấm được ghi nguyên văn vào phiếu; không có công cụ thì hỏi từng câu bằng chữ; tác vụ không hỏi chủ. Áp vào: phỏng vấn thương hiệu (mỗi lượt một biểu mẫu, gợi ý rút từ tài liệu), duyệt hồ sơ, duyệt đội hình, duyệt kế hoạch mục tiêu, duyệt trang wiki, cổng duyệt của CEO, báo mở đoạn chat, bảng duyệt nâng cấp (duyệt cả bảng hoặc chọn nhiều từng dòng), chọn mức cài phần mềm, chọn phòng khi bật vai, chọn thư mục khi dựng.
+
+Chưa kiểm: biểu mẫu trong các phiên công ty thật; phiên do lịch tự chạy không có người trả lời nên vẫn ghi câu hỏi vào báo cáo.

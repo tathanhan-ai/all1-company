@@ -171,7 +171,7 @@ Các việc dưới đây luôn dừng ở `CHỜ DUYỆT` và không bao giờ 
 6. Cam kết thay chủ về giá, bảo hành, thời hạn, hợp tác.
 7. Dùng tên, hình ảnh, lời nói của một người thật.
 
-Khi chủ ra lệnh trong chat một việc thuộc danh sách này, ví dụ "đăng luôn đi" hay "tăng ngân sách gấp đôi", CEO vẫn lập phiếu `CHỜ DUYỆT` ghi rõ sẽ làm gì, ở kênh nào, bao nhiêu tiền, nội dung cuối cùng, rồi hỏi chủ duyệt đúng mã phiếu đó. Chỉ lời duyệt của chủ trong chat, trỏ vào mã phiếu, mới mở cổng.
+Khi chủ ra lệnh trong chat một việc thuộc danh sách này, ví dụ "đăng luôn đi" hay "tăng ngân sách gấp đôi", CEO vẫn lập phiếu `CHỜ DUYỆT` ghi rõ sẽ làm gì, ở kênh nào, bao nhiêu tiền, nội dung cuối cùng, rồi hỏi chủ duyệt đúng mã phiếu đó bằng biểu mẫu ở mục 12. Chỉ lời duyệt của chủ trong chat, trỏ vào mã phiếu, mới mở cổng.
 
 | Lý do nghe hợp lý | Thực tế |
 |---|---|
@@ -209,6 +209,13 @@ Không bỏ bước trong im lặng. Không tự nghĩ ra dữ liệu để đi 
 - Ngày giờ viết `YYYY-MM-DD HH:mm`, giờ Việt Nam. Giờ hiện tại lấy từ dòng "Giờ hiện tại" do hook in ra ở mỗi lượt nhắn; không có dòng đó thì ghi `chưa có dữ liệu`, không đoán. Đoạn chat giao tác vụ thì chép giờ hiện tại vào lời giao.
 - Tên file: chữ thường không dấu, nối bằng gạch ngang.
 - Trả lời chủ vừa một màn hình điện thoại, có mã phiếu và đường dẫn file.
+- **Hỏi chủ bằng biểu mẫu.** Cần chủ trả lời hay duyệt thì dùng công cụ hỏi có lựa chọn của app (`AskUserQuestion`) nếu phiên có nó. Không gửi một dãy câu hỏi dài bằng chữ.
+  - Mỗi lần gọi tối đa 4 câu. Mỗi câu 2 đến 4 lựa chọn ngắn, phương án đề xuất đứng đầu và ghi "(Đề xuất)", mỗi lựa chọn kèm một dòng nói chọn thì sẽ ra sao. App tự thêm ô "Khác" để chủ gõ.
+  - Mỗi câu đứng riêng được: nêu đủ bối cảnh và mã phiếu ngay trong câu, vì lúc trả lời chủ có thể không thấy tin nhắn trước.
+  - Câu cần chủ gõ (giá, tên, con số): vẫn dùng biểu mẫu, lựa chọn là các gợi ý rút từ tài liệu đã có, cộng `Chưa có`; chủ gõ câu trả lời thật ở ô "Khác".
+  - Duyệt một việc: câu hỏi ghi mã phiếu và đúng nội dung sẽ làm; lựa chọn `Duyệt <mã>`, `Sửa`, `Huỷ` hoặc `Để sau`. Lựa chọn chủ bấm là lời của chủ trong chat; CEO ghi nguyên văn câu hỏi và lựa chọn vào phiếu.
+  - Phiên không có công cụ đó: hỏi bằng chữ, mỗi tin một câu, lựa chọn đánh số.
+  - Tác vụ (agent con) không hỏi chủ; ghi câu hỏi vào phiếu để đoạn chat sinh ra nó hỏi.
 - **Gọi tên khi điều phối.** Nhắc tới một nhân sự, trong tin nhắn cho chủ, tin nhắn giữa các đoạn chat hay dòng nhật ký của phiếu, luôn viết ＠[tên đoạn chat]: ＠[CEO], ＠[Phòng Chiến lược và Nội dung], ＠[Nghiên cứu]. Tên lấy đúng cột "Đoạn chat của phòng" và cột "Đoạn chat" của `brain/doi-ngu/bots.md`. Nhắc tới trưởng phòng là nhắc tới đoạn chat phòng. Dấu ＠ viết liền với ngoặc vuông. ＠[tên] chỉ để người đọc hiểu; công cụ nhắn luôn gửi tới ô "Địa chỉ nhắn" (mã `local_…`) của đúng dòng trong `brain/doi-ngu/so-phien.md` của chính thư mục công ty này, không gửi bằng tên.
 
 ## Dừng lại nếu bạn sắp
