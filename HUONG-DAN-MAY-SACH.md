@@ -1,6 +1,6 @@
 # Hướng dẫn sử dụng, từ máy sạch tới công ty AI chạy được
 
-Tài liệu này đưa bạn đi từ một máy chưa có gì tới một công ty AI chạy được, hoàn toàn trong app Claude Desktop. Bạn không cần mở dòng lệnh. Viết theo bản 0.12.0.
+Tài liệu này đưa bạn đi từ một máy chưa có gì tới một công ty AI chạy được, hoàn toàn trong app Claude Desktop. Bạn không cần mở dòng lệnh. Viết theo bản 0.13.0.
 
 Mỗi bước có mục **Kết quả mong đợi**. Không thấy đúng kết quả đó thì dừng, xem mục 17 "Khi có trục trặc", rồi ghi lại theo mẫu ở mục 18.
 
@@ -213,7 +213,7 @@ Sau đó gõ `/all1-company:kiem-tra` ở ＠[CEO] để soát file, sổ sách,
 
 Các đoạn chat tự nhắn nhau. Khi app không cho nhắn, đoạn chat bảo bạn chuyển đúng một câu sang ＠[tên], ví dụ nhắn ＠[Nghiên cứu] `nhận phiếu <mã>`.
 
-**Kết quả mong đợi:** chuỗi việc chạy đúng thứ tự: nỗi đau có link nguồn, kịch bản bảng 4 cột, hướng dẫn dựng, gói đăng. Mỗi khâu có phiếu việc, điểm tự chấm và điểm chấm chéo.
+**Kết quả mong đợi:** chuỗi việc chạy đúng thứ tự: nỗi đau có link nguồn, kịch bản bảng 4 cột, hướng dẫn dựng, gói đăng. Mỗi khâu có phiếu việc, điểm tự chấm và điểm chấm chéo. Trong `brain\tasks\`, phiếu phòng mang mã như `261130-09`, phiếu con mang mã như `261130-09a`; không có hai phiếu cùng mã. Nhật ký phiếu ghi đủ giờ, không có `chưa có dữ liệu`.
 
 Hết 3 ngày, CEO báo 4 chỉ số:
 
