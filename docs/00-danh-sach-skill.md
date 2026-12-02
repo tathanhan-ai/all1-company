@@ -35,6 +35,7 @@ Gõ `/all1-company:<tên>` trong khung chat.
 | Skill | Dùng khi |
 |---|---|
 | [`autovideo`](../plugins/all1-company/skills/autovideo/SKILL.md) | Autovideo là đạo diễn kiêm người lên kế hoạch làm video AI. Nhận yêu cầu, phân tích video mẫu, chọn dạng video, viết kịch bản, lập kế hoạch sản xuất, viết prompt ảnh/video đúng phương ngữ ... |
+| [`tta-flow`](../plugins/all1-company/skills/tta-flow/SKILL.md) | Đồng hành cùng người dùng làm video trên app **TTA VideoFlow** qua MCP `tta-videoflow` (đã kèm sẵn trong `plugins/all1-company/mcp/tta-videoflow/`): chọn thể loại theo `autovideo`, chốt kịch bản, nạp bảng cảnh, tạo video và xuất MP4 |
 | [`dang-da-kenh-tu-dong`](../plugins/all1-company/skills/dang-da-kenh-tu-dong/SKILL.md) | Người dùng tự gõ lệnh để đăng công khai video hoặc bài đã chuẩn bị lên nhiều kênh mạng xã hội bằng trình duyệt của họ, đăng ngay hoặc đúng giờ đã chọn, hoặc cần soạn gói bàn giao để người ... |
 
 ## 2. Điều hành

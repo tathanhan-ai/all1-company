@@ -11,7 +11,7 @@
 # Dùng:
 #   bash cai-dat.sh kiem          chỉ kiểm, không thay đổi gì
 #   bash cai-dat.sh 1|2|3|4       cài theo mức (xem SKILL.md)
-#   bash cai-dat.sh phan node ffmpeg python python-day-du git zerotts
+#   bash cai-dat.sh phan node ffmpeg python python-day-du git zerotts videoflow
 #   bash cai-dat.sh go            gỡ mọi thứ script này đã cài
 # Biến môi trường: ALL1_HOME (thư mục cài), ALL1_KHONG_SUA_PATH=1 (không ghi ~/.zshrc, ~/.bashrc), ALL1_TAI_MOI=1.
 set -euo pipefail
@@ -97,6 +97,26 @@ python_chon() {
 
 nhap_duoc() { [ -n "$1" ] && "$1" -c "$2" >/dev/null 2>&1; }
 
+videoflow_app() {
+  if [ "$HE" = mac ]; then
+    for p in "$HOME/Applications/TTA VideoFlow.app/Contents/MacOS/tta-videoflow" "/Applications/TTA VideoFlow.app/Contents/MacOS/tta-videoflow" "$ALL1_HOME/apps/TTA VideoFlow.app/Contents/MacOS/tta-videoflow"; do
+      [ -x "$p" ] && { echo "$p"; return 0; }
+    done
+  else
+    for p in "$ALL1_HOME/apps/tta-videoflow/tta-videoflow" "$HOME/.local/bin/tta-videoflow"; do
+      [ -x "$p" ] && { echo "$p"; return 0; }
+    done
+  fi
+  return 1
+}
+
+videoflow_mcp() {
+  for p in "$TOOLS/videoflow-mcp/tta-videoflow-mcp" "$HOME/TTA-VideoFlow-MCP/tta-videoflow-mcp"; do
+    [ -x "$p" ] && { echo "$p"; return 0; }
+  done
+  return 1
+}
+
 trang_thai() { # phần -> 0 nếu đã có
   local py; py="$(python_chon)"
   case "$1" in
@@ -106,6 +126,7 @@ trang_thai() { # phần -> 0 nếu đã có
     python-day-du) nhap_duoc "$py" 'import PIL, scipy, playwright, rembg, yt_dlp, resemblyzer, torch' ;;
     git) co_lenh git && co_lenh gh ;;
     zerotts) nhap_duoc "$py" 'import zerotts' ;;
+    videoflow) videoflow_app >/dev/null 2>&1 && videoflow_mcp >/dev/null 2>&1 ;;
   esac
 }
 
@@ -116,7 +137,7 @@ in_trang_thai() {
   echo "Homebrew: $(co_lenh brew && echo có || echo không) | ổ đĩa trống: $(df -h "$HOME" | awk 'NR==2{print $4}')"
   echo
   local p
-  for p in node ffmpeg python python-day-du git zerotts; do
+  for p in node ffmpeg python python-day-du git zerotts videoflow; do
     if trang_thai "$p"; then printf '  [ OK ]  %s\n' "$p"; else printf '  [THIẾU] %s\n' "$p"; fi
   done
   echo
@@ -206,6 +227,115 @@ cai_git() {
   return "$thieu_git"
 }
 
+cai_videoflow() {
+  local vf_repo="${ALL1_VIDEOFLOW_REPO:-T-Thanh-An-Group/TTA-VideoFlow}"
+  local vf_tag="${ALL1_VIDEOFLOW_TAG:-}"
+  local script_dir plugin_root mcp_pkg mcp_dir plat arch_name sub
+  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  plugin_root="$(cd "$script_dir/../../.." && pwd)"
+  mcp_pkg="$plugin_root/mcp/tta-videoflow"
+  mcp_dir="$TOOLS/videoflow-mcp"
+
+  if [ "$HE" = mac ]; then
+    plat="macos"; arch_name="$( [ "$KT" = arm64 ] && echo arm64 || echo x86_64 )"
+    sub="macos-$( [ "$KT" = arm64 ] && echo arm64 || echo x64 )"
+  else
+    plat="linux"; arch_name="$( [ "$KT" = arm64 ] && echo aarch64 || echo x86_64 )"
+    sub="linux-$( [ "$KT" = arm64 ] && echo arm64 || echo x64 )"
+  fi
+
+  # 1. MCP: uu tien ban dong goi san trong plugin; chua co binary cho kien truc nay thi tai tu GitHub Releases.
+  if [ -x "$mcp_pkg/bin/$sub/tta-videoflow-mcp" ]; then
+    ghi "Cài MCP tta-videoflow từ gói plugin vào $mcp_dir"
+    bash "$mcp_pkg/install.sh" --install-dir "$mcp_dir" || return 1
+  else
+    local ep json meta tag name url sha
+    ep="$( [ -n "$vf_tag" ] && echo "repos/$vf_repo/releases/tags/$vf_tag" || echo "repos/$vf_repo/releases?per_page=5" )"
+    if co_lenh gh && gh auth status >/dev/null 2>&1; then
+      json="$(gh api "$ep")" || { ghi "Không đọc được release của $vf_repo"; return 1; }
+    else
+      json="$(curl -fsSL -H 'User-Agent: all1-cai-dat' "https://api.github.com/$ep")" || { ghi "Không đọc được release của $vf_repo (nếu kho riêng tư hãy chạy: gh auth login)"; return 1; }
+    fi
+    meta="$(python3 - "$json" "^tta-videoflow-mcp-${plat}-${arch_name}[.]tar[.]gz$" <<'PY'
+import json, re, sys
+data = json.loads(sys.argv[1])
+rel = data[0] if isinstance(data, list) and data else data
+pat = re.compile(sys.argv[2])
+for a in rel.get("assets", []):
+    if pat.match(a.get("name", "")):
+        d = a.get("digest") or ""
+        if d.startswith("sha256:"):
+            print(rel.get("tag_name", ""), a["name"], a["browser_download_url"], d[7:])
+            break
+PY
+)"
+    read -r tag name url sha <<< "$meta"
+    [ -n "${sha:-}" ] || { ghi "Chưa có gói MCP cho ${plat}-${arch_name} trên $vf_repo (chạy CI release-all1.yml trước)."; return 1; }
+    ghi "Tải $name ($tag) từ github.com/$vf_repo"
+    if co_lenh gh && gh auth status >/dev/null 2>&1; then
+      gh release download "$tag" -R "$vf_repo" -p "$name" -D "$TAI" --clobber || return 1
+      [ "$(sha256 "$TAI/$name")" = "$sha" ] || { rm -f "$TAI/$name"; ghi "Mã SHA256 không khớp cho $name"; return 1; }
+    else
+      tai_da_kiem "$url" "$sha" "$TAI/$name" || return 1
+    fi
+    local tam="$TAI/mcp-unpack"; rm -rf "$tam"; mkdir -p "$tam"
+    tar -xzf "$TAI/$name" -C "$tam" --strip-components 1 || return 1
+    cp "$mcp_pkg/mcp-rules.md" "$tam/mcp-rules.md"
+    bash "$tam/install.sh" --install-dir "$mcp_dir" || return 1
+  fi
+
+  # 2. App TTA VideoFlow
+  if videoflow_app >/dev/null 2>&1 && [ "${ALL1_TAI_MOI:-0}" != 1 ]; then
+    ghi "Ứng dụng TTA VideoFlow đã có sẵn tại: $(videoflow_app)"
+    return 0
+  fi
+  local app_pat ep json meta tag name url sha
+  if [ "$HE" = mac ]; then app_pat="^TTA-VideoFlow-[0-9.]+-macos-${arch_name}[.]dmg$"
+  else app_pat="^TTA-VideoFlow-[0-9.]+-linux-${arch_name}[.]tar[.]gz$"; fi
+  ep="$( [ -n "$vf_tag" ] && echo "repos/$vf_repo/releases/tags/$vf_tag" || echo "repos/$vf_repo/releases?per_page=5" )"
+  if co_lenh gh && gh auth status >/dev/null 2>&1; then
+    json="$(gh api "$ep")" || return 1
+  else
+    json="$(curl -fsSL -H 'User-Agent: all1-cai-dat' "https://api.github.com/$ep")" || { ghi "Kho $vf_repo đang riêng tư: hãy chạy gh auth login trước."; return 1; }
+  fi
+  meta="$(python3 - "$json" "$app_pat" <<'PY'
+import json, re, sys
+data = json.loads(sys.argv[1])
+rel = data[0] if isinstance(data, list) and data else data
+pat = re.compile(sys.argv[2])
+for a in rel.get("assets", []):
+    if pat.match(a.get("name", "")):
+        d = a.get("digest") or ""
+        if d.startswith("sha256:"):
+            print(rel.get("tag_name", ""), a["name"], a["browser_download_url"], d[7:])
+            break
+PY
+)"
+  read -r tag name url sha <<< "$meta"
+  [ -n "${sha:-}" ] || { ghi "Chưa có gói App TTA VideoFlow cho ${plat}-${arch_name} trên $vf_repo."; return 1; }
+  ghi "Tải $name ($tag) từ github.com/$vf_repo"
+  if co_lenh gh && gh auth status >/dev/null 2>&1; then
+    gh release download "$tag" -R "$vf_repo" -p "$name" -D "$TAI" --clobber || return 1
+    [ "$(sha256 "$TAI/$name")" = "$sha" ] || { rm -f "$TAI/$name"; ghi "Mã SHA256 không khớp cho $name"; return 1; }
+  else
+    tai_da_kiem "$url" "$sha" "$TAI/$name" || return 1
+  fi
+  if [ "$HE" = mac ]; then
+    local mnt="$TAI/dmg-mnt"; mkdir -p "$mnt" "$HOME/Applications"
+    hdiutil attach "$TAI/$name" -nobrowse -quiet -mountpoint "$mnt" || return 1
+    rm -rf "$HOME/Applications/TTA VideoFlow.app"
+    cp -R "$mnt/TTA VideoFlow.app" "$HOME/Applications/TTA VideoFlow.app"
+    hdiutil detach "$mnt" -quiet || true
+    ghi "Đã cài TTA VideoFlow tại $HOME/Applications/TTA VideoFlow.app"
+  else
+    local app_dir="$ALL1_HOME/apps/tta-videoflow"
+    rm -rf "$app_dir"; mkdir -p "$app_dir"
+    tar -xzf "$TAI/$name" -C "$app_dir" --strip-components 1 || return 1
+    them_path "$app_dir"
+    ghi "Đã cài TTA VideoFlow tại $app_dir"
+  fi
+}
+
 cai_phan() {
   local py
   case "$1" in
@@ -220,6 +350,7 @@ cai_phan() {
       uv_chay pip install --python "$py" --no-deps resemblyzer ;;
     git) cai_git ;;
     zerotts) py="$(python_all1)" || return 1; ghi "Cài zerotts (khoảng 900 MB giọng đọc tải ở lần đọc đầu)"; uv_chay pip install --python "$py" zerotts ;;
+    videoflow) cai_videoflow ;;
     *) echo "Không biết phần '$1'"; return 1 ;;
   esac
 }

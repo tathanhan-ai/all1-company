@@ -21,12 +21,13 @@
   4     đầy đủ: mức 3 cộng git (Git và GitHub CLI)
 
 .PARAMETER Phan
-  Chọn từng phần thay cho -Muc: node, ffmpeg, python, python-day-du, git, zerotts.
+  Chọn từng phần thay cho -Muc: node, ffmpeg, python, python-day-du, git, zerotts, videoflow.
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File cai-dat.ps1 -Muc kiem
   powershell -NoProfile -ExecutionPolicy Bypass -File cai-dat.ps1 -Muc 3
   powershell -NoProfile -ExecutionPolicy Bypass -File cai-dat.ps1 -Phan zerotts
+  powershell -NoProfile -ExecutionPolicy Bypass -File cai-dat.ps1 -Phan videoflow
   powershell -NoProfile -ExecutionPolicy Bypass -File cai-dat.ps1 -CapNhatPlugin
   powershell -NoProfile -ExecutionPolicy Bypass -File cai-dat.ps1 -Go
 #>
@@ -34,7 +35,7 @@
 param(
     [ValidateSet('kiem', '1', '2', '3', '4')]
     [string]$Muc = 'kiem',
-    [ValidateSet('node', 'ffmpeg', 'python', 'python-day-du', 'git', 'zerotts')]
+    [ValidateSet('node', 'ffmpeg', 'python', 'python-day-du', 'git', 'zerotts', 'videoflow')]
     [string[]]$Phan,
     [string]$ThuMuc = (Join-Path $env:LOCALAPPDATA 'all1'),
     [switch]$KhongSuaPath,   # không ghi PATH và biến môi trường của người dùng (dùng khi thử)
@@ -62,6 +63,7 @@ $GoiPythonDayDu = @('pillow', 'scipy', 'playwright', 'rembg', 'yt-dlp', 'librosa
 $LinkChinhThuc = @{
     node = 'https://nodejs.org'; ffmpeg = 'https://ffmpeg.org/download.html'; python = 'https://www.python.org/downloads/windows/'
     'python-day-du' = 'https://pypi.org'; git = 'https://git-scm.com/download/win  và  https://cli.github.com'; zerotts = 'https://pypi.org/project/zerotts/'
+    videoflow = 'https://github.com/T-Thanh-An-Group/TTA-VideoFlow/releases'
 }
 
 function Write-Buoc([string]$m) { Write-Host "==> $m" }
@@ -181,6 +183,26 @@ function Get-PythonChon {
     $null
 }
 
+function Get-VideoflowApp {
+    foreach ($p in @(
+        (Join-Path $ThuMuc 'apps\tta-videoflow\tta-videoflow.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\TTA VideoFlow\tta-videoflow.exe')
+    )) {
+        if (Test-Path -LiteralPath $p) { return $p }
+    }
+    $null
+}
+
+function Get-VideoflowMcp {
+    foreach ($p in @(
+        (Join-Path $Tools 'videoflow-mcp\tta-videoflow-mcp.exe'),
+        (Join-Path $env:USERPROFILE 'TTA-VideoFlow-MCP\tta-videoflow-mcp.exe')
+    )) {
+        if (Test-Path -LiteralPath $p) { return $p }
+    }
+    $null
+}
+
 function Get-TrangThai {
     $node = Get-Lenh 'node'; $ff = Get-Lenh 'ffmpeg'; $fp = Get-Lenh 'ffprobe'; $git = Get-Lenh 'git'; $gh = Get-Lenh 'gh'
     $nodeVer = if ($node) { Get-PhienBan $node @('-v') } else { '' }
@@ -194,6 +216,9 @@ function Get-TrangThai {
         $pyDayDu = Test-NhapDuoc $py 'import PIL, scipy, playwright, rembg, yt_dlp, resemblyzer, torch'
         $zerotts = Test-NhapDuoc $py 'import zerotts'
     }
+    $vfApp = Get-VideoflowApp
+    $vfMcp = Get-VideoflowMcp
+    $vfVer = if ($vfApp) { Get-PhienBan $vfApp @('--version') } else { '' }
     $os = Get-CimInstance Win32_OperatingSystem
     $laAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     $oDia = (Split-Path -Qualifier $ThuMuc)
@@ -210,6 +235,7 @@ function Get-TrangThai {
         'python-day-du' = [pscustomobject]@{ co = $pyDayDu }
         zerotts        = [pscustomobject]@{ co = $zerotts }
         git            = [pscustomobject]@{ co = [bool]($git -and $gh); noi = $git; phienBan = $(if ($git) { Get-PhienBan $git @('--version') } else { '' }); gh = $gh }
+        videoflow      = [pscustomobject]@{ co = [bool]($vfApp -and $vfMcp); app = $vfApp; mcp = $vfMcp; phienBan = $vfVer }
     }
 }
 
@@ -220,13 +246,15 @@ function Show-TrangThai($t) {
     if ($m.dieuKhienTuXa) { Write-Host "CHÚ Ý: đây là phiên điều khiển từ xa (Remote Desktop). Phần mềm sẽ cài trên máy '$($m.ten)', không phải máy bạn đang ngồi." }
     Write-Host ("Quyền quản trị: {0} (không bắt buộc) | winget: {1} | choco: {2} | ổ đĩa trống: {3} GB" -f $(if ($m.quanTri) { 'có' } else { 'không' }), $(if ($m.winget) { 'có' } else { 'không' }), $(if ($m.choco) { 'có' } else { 'không' }), $m.oDiaTrongGB)
     Write-Host ''
+    $vfGhiChu = if ($t.videoflow.co) { $t.videoflow.phienBan } elseif ($t.videoflow.app) { 'có app, thiếu MCP' } elseif ($t.videoflow.mcp) { 'có MCP, thiếu app' } else { '' }
     $hang = @(
         @('node', 'Node.js >= 20', $t.node.co, $t.node.phienBan),
         @('ffmpeg', 'FFmpeg + ffprobe', $t.ffmpeg.co, $t.ffmpeg.phienBan),
         @('python', 'Python ALL1 + thư viện video cơ bản', $t.python.co, $t.python.phienBan),
         @('python-day-du', 'Thư viện video đầy đủ (Pillow, rembg, torch...)', $t.'python-day-du'.co, ''),
         @('git', 'Git + GitHub CLI', $t.git.co, $t.git.phienBan),
-        @('zerotts', 'ZeroTTS (vai san-xuat)', $t.zerotts.co, '')
+        @('zerotts', 'ZeroTTS (vai san-xuat)', $t.zerotts.co, ''),
+        @('videoflow', 'TTA VideoFlow App + MCP (/tta-flow)', $t.videoflow.co, $vfGhiChu)
     )
     foreach ($h in $hang) { Write-Host ("  [{0}] {1,-14} {2,-48} {3}" -f $(if ($h[2]) { ' OK ' } else { 'THIẾU' }), $h[0], $h[1], $h[3]) }
     Write-Host ''
@@ -340,6 +368,70 @@ function Install-Git {
     }
 }
 
+function Install-Videoflow {
+    # 1. Cài và đăng ký MCP tta-videoflow có sẵn trong gói plugin (không cần tải mạng).
+    $pluginRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
+    $mcpScript = Join-Path $pluginRoot 'mcp\tta-videoflow\install.ps1'
+    if (-not (Test-Path -LiteralPath $mcpScript)) {
+        throw "Không thấy bộ cài MCP trong gói plugin: $mcpScript"
+    }
+    $mcpDir = Join-Path $Tools 'videoflow-mcp'
+    Write-Ghi "Cài máy chủ MCP tta-videoflow từ gói plugin vào $mcpDir"
+    & $mcpScript -InstallDir $mcpDir
+    if ($LASTEXITCODE -ne 0) { throw "Cài MCP tta-videoflow lỗi (mã $LASTEXITCODE)" }
+
+    # 2. Cài app TTA VideoFlow (bản portable) nếu máy chưa có.
+    if (-not $TaiMoi -and (Get-VideoflowApp)) {
+        Write-Ghi "Ứng dụng TTA VideoFlow đã có sẵn tại: $(Get-VideoflowApp)"
+        return
+    }
+    $vfRepo = if ($env:ALL1_VIDEOFLOW_REPO) { $env:ALL1_VIDEOFLOW_REPO } else { 'T-Thanh-An-Group/TTA-VideoFlow' }
+    $vfTag  = $env:ALL1_VIDEOFLOW_TAG
+    $mau    = '^TTA-VideoFlow-[\d.]+-windows-x86_64-portable\.zip$'
+    $tai    = New-ThuMucTai
+    $gh     = Get-Lenh 'gh'
+    $rel    = $null
+    if ($gh) {
+        $ep = if ($vfTag) { "repos/$vfRepo/releases/tags/$vfTag" } else { "repos/$vfRepo/releases?per_page=5" }
+        $raw = & $gh api $ep 2>$null
+        if ($LASTEXITCODE -eq 0 -and $raw) {
+            $parsed = $raw | ConvertFrom-Json
+            $rel = if ($parsed -is [array]) { $parsed | Select-Object -First 1 } else { $parsed }
+        }
+    }
+    if (-not $rel) {
+        $h = @{ 'User-Agent' = 'all1-cai-dat'; Accept = 'application/vnd.github+json' }
+        $ep = if ($vfTag) { "https://api.github.com/repos/$vfRepo/releases/tags/$vfTag" } else { "https://api.github.com/repos/$vfRepo/releases?per_page=5" }
+        try {
+            $parsed = Invoke-RestMethod $ep -Headers $h
+            $rel = if ($parsed -is [array]) { $parsed | Select-Object -First 1 } else { $parsed }
+        } catch {
+            throw "Không đọc được bản phát hành của $vfRepo (kho đang riêng tư thì hãy chạy 'gh auth login' trước rồi cài lại): $($_.Exception.Message)"
+        }
+    }
+    if (-not $rel) { throw "Kho $vfRepo chưa có bản phát hành nào." }
+    $a = @($rel.assets | Where-Object { $_.name -match $mau }) | Select-Object -First 1
+    if (-not $a) { throw "Bản phát hành $($rel.tag_name) của $vfRepo chưa có gói Windows portable ($mau)." }
+    if (-not $a.digest -or $a.digest -notmatch '^sha256:') {
+        throw "GitHub không cung cấp mã SHA256 cho $($a.name); dừng để an toàn."
+    }
+    $sha = $a.digest.Substring(7).ToUpper()
+    $zip = Join-Path $tai $a.name
+    Write-Ghi "Tải $($a.name) ($($rel.tag_name)) từ github.com/$vfRepo"
+    if ($gh) {
+        & $gh release download $rel.tag_name -R $vfRepo -p $a.name -D $tai --clobber
+        if ($LASTEXITCODE -ne 0) { throw "gh release download $($a.name) lỗi (mã $LASTEXITCODE)" }
+        $th = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
+        if ($th -ne $sha) { Remove-Item -LiteralPath $zip -Force; throw "Mã SHA256 không khớp cho $($a.name)" }
+    } else {
+        Save-DaKiem $a.browser_download_url $sha $zip
+    }
+    $appDir = Join-Path $ThuMuc 'apps\tta-videoflow'
+    Expand-VaoThuMuc $zip $appDir
+    Add-DuongDan $appDir
+    Write-Ghi "Đã cài TTA VideoFlow tại $appDir"
+}
+
 # ---------------- Cập nhật plugin, gỡ ----------------
 
 function Update-Plugin {
@@ -434,6 +526,7 @@ foreach ($p in $canCai) {
             'python-day-du' { Install-PythonDayDu }
             'git' { Install-Git }
             'zerotts' { Install-Zerotts }
+            'videoflow' { Install-Videoflow }
         }
         [void]$KetQua.Add([pscustomobject]@{ phan = $p; ketQua = 'đã cài' })
     } catch {

@@ -38,6 +38,7 @@ Người dùng nói rõ việc họ định làm thì chọn mức theo đó. Ch
 | 3 | Video đầy đủ (`autovideo` mọi bước) | ffmpeg, python, python-day-du, node | 1,2 GB |
 | 4 | Mức 3, cộng cập nhật gói qua Git | như mức 3, cộng git | 1,3 GB |
 | Thêm | Vai `san-xuat` | `-Phan zerotts` (Windows) hoặc `phan zerotts`, cộng node | thêm khoảng 900 MB khi đọc lần đầu |
+| Thêm | Làm & dựng video với app **TTA VideoFlow** (`/all1-company:tta-flow`) | `-Phan videoflow` (Windows) hoặc `phan videoflow` (đăng ký MCP có sẵn trong gói + tải app từ `T-Thanh-An-Group/TTA-VideoFlow` Releases) | ~135 MB (nếu máy chưa có app) |
 
 Dung lượng là ước lượng, gồm cả tệp tải tạm. Lần đầu dùng, faster-whisper và rembg còn tự tải mô hình (0,5 đến 1,6 GB).
 
@@ -129,7 +130,7 @@ Script tự nhận biết, không cần hỏi người dùng thuộc trường h
 ## Luật cứng
 
 - Không cài gì khi chưa được đồng ý cho đúng danh sách đó. Thêm phần mới thì hỏi lại.
-- Chỉ cài bằng script này, và script chỉ tải từ: nodejs.org, download.pytorch.org, pypi.org (qua uv), python-build-standalone (qua uv, uv tự kiểm), bản phát hành trên GitHub của `astral-sh/uv`, `BtbN/FFmpeg-Builds`, `git-for-windows/git`, `cli/cli`. Tệp tải từ GitHub hay nodejs.org không có mã SHA256 khớp thì script dừng; không bỏ qua bước kiểm.
+- Chỉ cài bằng script này, và script chỉ tải từ: nodejs.org, download.pytorch.org, pypi.org (qua uv), python-build-standalone (qua uv, uv tự kiểm), bản phát hành trên GitHub của `astral-sh/uv`, `BtbN/FFmpeg-Builds`, `git-for-windows/git`, `cli/cli`, và `T-Thanh-An-Group/TTA-VideoFlow` (cho phần `videoflow`). Tệp tải từ GitHub hay nodejs.org không có mã SHA256 khớp thì script dừng; không bỏ qua bước kiểm.
 - Không sửa script để tải từ nguồn khác. Không tải file `.exe` hay script từ link lạ. Không dùng `curl … | sh`.
 - Không nhập mật khẩu, khoá bản quyền hay thông tin thanh toán. Không tắt phần mềm diệt virus, không đổi cài đặt bảo mật, không bật chế độ đường dẫn dài của Windows.
 - Đăng nhập (GitHub, Google, công cụ video) do người dùng tự làm.

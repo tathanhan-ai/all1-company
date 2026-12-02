@@ -110,6 +110,7 @@ Bạn chỉ tự làm hai việc khi cần: đăng nhập GitHub (`gh auth login
 | Lệnh | Việc | Cần cài thêm |
 |---|---|---|
 | `/all1-company:autovideo` | Làm video AI từ video mẫu hoặc ý tưởng: kịch bản, dự toán, prompt, dựng, kiểm | `/all1-company:cai-dat` mức 2 hoặc 3. Chi tiết: [CAI-DAT.md](plugins/all1-company/skills/autovideo/CAI-DAT.md) |
+| `/all1-company:tta-flow` | Lên kịch bản theo `autovideo`, nạp bảng cảnh và điều khiển app **TTA VideoFlow** qua MCP `tta-videoflow` (đã tích hợp sẵn trong gói) | `/all1-company:cai-dat` phần `videoflow` |
 | `/all1-company:dang-da-kenh-tu-dong` | Soạn caption, hẹn giờ, đăng nhiều kênh sau khi bạn duyệt bảng | Claude in Chrome; ffmpeg nếu phải nén video |
 
 ### Các lệnh còn lại

@@ -67,6 +67,19 @@ Giới hạn an toàn riêng:
 
 Trước mắt, bàn giao tay: `brain/ban-giao/all1-workflow/<mã việc>/` gồm `BAN-GIAO.md` và bốn file trên. Người vận hành dựng, rồi để file video vào `brain/dau-vao/` hoặc báo đường dẫn.
 
+### Phụ lục 4A: Ánh xạ thực tế với TTA VideoFlow MCP (`tta-videoflow`)
+
+Trên nhánh `tich-hop-tta-videoflow`, gói đã kèm sẵn skill `/all1-company:tta-flow` và máy chủ MCP mỏng `plugins/all1-company/mcp/tta-videoflow/` kết nối trực tiếp tới cửa sổ **TTA VideoFlow** qua cổng cục bộ `127.0.0.1` + mã xác thực trong `com.tta.videoflow/automation.json`:
+
+| Nhóm lệnh chuẩn | Tool thực tế của `tta-videoflow` | Loại | Ghi chú |
+|---|---|---|---|
+| Kiểm tra kết nối & luật | `videoflow_version`, `mcp_rules`, `flow_status` | Đọc | Yêu cầu `mcp.mode == "window"` và người dùng đã tự bật Tự động hóa + đăng nhập Google Flow |
+| Đọc bảng cảnh & tài nguyên | `flow_get_plan`, `project_list`, `timeline_read`, `preview_frame` | Đọc | Trả danh sách giọng (`voices`), cảnh, `estimatedCredits`, `creditsLeft`, lỗi và khung xem trước |
+| Nạp kế hoạch (0 tín dụng) | `flow_set_plan`, `flow_redo_scene` | Ghi (không tiêu phí) | Ghi bảng cảnh vào `<dự-án>/flow-plan.json`; giữ nguyên video của cảnh không đổi |
+| Tạo video & xuất MP4 | `flow_run_plan` (bắt buộc `creditCap`), `flow_wait_plan`, `flow_stop_plan`, `flow_export_project` | Ghi (chờ người dùng xác nhận) | Chạy theo `mcp-rules.md`, chỉ kích hoạt khi người dùng đồng ý rõ |
+
+*Ghi chú đa nền tảng:* `tta-videoflow-mcp` và bộ dựng Timeline/Xuất MP4 hỗ trợ Windows, macOS và Linux (định danh `com.tta.videoflow`). Cửa sổ Google Flow tích hợp hiện hỗ trợ đầy đủ trên Windows (`WebView2`); macOS và Linux chạy đầy đủ dựng/xuất qua MCP.
+
 ## 5. ALL1 Chat
 
 Vai dùng: `sale-cskh`, `san-pham-dao-tao`, `nghien-cuu`.
