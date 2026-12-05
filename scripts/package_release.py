@@ -496,6 +496,9 @@ def _prepare_release_plan(repo_root: Path) -> tuple[dict[str, Any] | None, dict[
     top_dir = f"VanPhongAI-v{version}"
     rel_files = collect_release_files(root)
     planned_arcnames = [f"{top_dir}/{rel}" for rel in rel_files]
+    # The plugin zip is generated at write time (not a repo file) but is a required release entry.
+    if PLUGIN_ZIP_REL not in rel_files:
+        planned_arcnames.append(f"{top_dir}/{PLUGIN_ZIP_REL}")
 
     preflight_errors = audit_archive_entries(planned_arcnames, top_dir)
     if preflight_errors:

@@ -498,6 +498,8 @@ function Invoke-Uv([string[]]$thamSo) {
     $env:UV_PYTHON_BIN_DIR = Join-Path (Join-Path $ThuMuc 'python') 'bin'
     $env:UV_CACHE_DIR = Join-Path $ThuMuc 'cache'
     $env:UV_PYTHON_PREFERENCE = 'only-managed'
+    # uv in tiến trình ra stderr; PS 5.1 biến dòng đó thành lỗi khi đầu ra bị chuyển hướng (*> log) -> chỉ xét mã thoát.
+    $ErrorActionPreference = 'Continue'
     & $uv @thamSo
     if ($LASTEXITCODE -ne 0) { throw "uv $($thamSo -join ' ') báo lỗi (mã $LASTEXITCODE)" }
 }
