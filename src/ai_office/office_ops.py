@@ -59,6 +59,7 @@ from .roster_catalog import (
     get_canonical_role,
     resolve_canonical_slug,
 )
+from .bots_tables import sync_bots_tables
 from .text_vn import fold_vn, nfc
 
 VALID_ROSTER_PRESETS: frozenset[str] = frozenset({"legacy_9_elite", "modular_v5"})
@@ -1273,6 +1274,8 @@ class OfficeOperationsEngine:
         else:
             raw_existing = bots_path.read_text(encoding="utf-8-sig")
             existing = nfc(raw_existing.replace("\r\n", "\n").replace("\r", "\n"))
+            # VPS-05: keep "## Phòng ban", "## Vai lõi/module" and trust-level tables in step too.
+            existing = sync_bots_tables(existing, roster)
             s_idx = existing.find(BOTS_ROSTER_SYNC_START)
             e_idx = (
                 existing.find(BOTS_ROSTER_SYNC_END, s_idx + len(BOTS_ROSTER_SYNC_START))

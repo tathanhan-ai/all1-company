@@ -328,6 +328,11 @@ Write-Host ("Thư mục workspace      : {0}" -f $workspacePath)
 Write-Host ("Core API / Web UI      : http://127.0.0.1:{0}/api/overview" -f $CorePort)
 if ($pixelPid -gt 0) {
     Write-Host ("Văn phòng 2D/3D        : http://127.0.0.1:{0}" -f $PixelPort)
+    $pixelLocalUrl = Get-PixelOfficeLocalUrl -Port $PixelPort -WaitSeconds 8
+    if ($pixelLocalUrl -match '\?token=') {
+        Write-Host ("Mở lần đầu trên máy này: {0}" -f $pixelLocalUrl)
+        Write-Host '  (Liên kết có mã đăng nhập; không gửi cho người khác.)'
+    }
 }
 Write-Host ("Nhật ký vận hành       : {0}" -f $runtimeLogDir)
 exit 0

@@ -10,7 +10,10 @@
        hỏi ngắn gọn Tên thương hiệu + chọn số 1–6 cho Mẫu ngành, tự đổi mã `slug` không dấu,
        tự tạo thư mục `<Ổ_đĩa>:\CongTyAI\<slug>`, tự cấy `.mcp.json` & `.claude\settings.json`.
     3. Tự chép đường dẫn thư mục công ty vào Clipboard Windows để dán thẳng vào Claude Desktop.
-    4. Khởi chạy Python Core (:8080) + Văn phòng 2D/3D (:3100) và mở trình duyệt `http://127.0.0.1:3100`.
+    4. Khởi chạy Python Core (:8080) + Văn phòng 2D/3D (:3100) và mở trình duyệt
+       `http://127.0.0.1:3100/?token=<standalone-token>` (đổi lấy cookie đăng nhập khi bật AI_OFFICE_STRICT_AUTH).
+    5. Lần tạo công ty đầu tiên: nếu chưa có lịch `AI-Office-Startup`, hỏi 1 chạm để chạy
+       `register-tasks.ps1 -RunWithoutLogon` (lỗi thì thử lại kiểu Interactive) để VPS reboot vẫn tự bật lại.
 #>
 [CmdletBinding()]
 param(
@@ -21,7 +24,8 @@ param(
     [switch]$TaoCongTyMoi,
     [switch]$TuBoCai,
     [switch]$ChiTaoCongTy,
-    [switch]$KhongMoTrinhDuyet
+    [switch]$KhongMoTrinhDuyet,
+    [switch]$KhongHoiTuKhoiDong
 )
 
 $ErrorActionPreference = 'Stop'
@@ -253,16 +257,60 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
+# VPS-06: đăng ký lịch tự khởi động ngay lần tạo công ty đầu tiên để VPS mất điện/reboot vẫn tự bật lại.
+function Register-AiOfficeAutoStart {
+    $existing = $null
+    try { $existing = Get-ScheduledTask -TaskName 'AI-Office-Startup' -ErrorAction SilentlyContinue } catch {}
+    if ($null -ne $existing) { return }
+    Write-Host ''
+    $ans = Read-Host 'Đăng ký tự bật lại Văn phòng khi VPS khởi động lại hoặc mất điện? [C/k] (Enter = Có)'
+    if (-not [string]::IsNullOrWhiteSpace($ans) -and $ans.Trim() -notmatch '^(?i)(c|co|có|y|yes)$') {
+        Write-Host 'Đã bỏ qua. Đăng ký sau bằng: deploy\windows-vps\register-tasks.ps1 -RunWithoutLogon'
+        return
+    }
+    $regScript = Join-Path $PSScriptRoot 'register-tasks.ps1'
+    $psExe = Join-Path (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0') 'powershell.exe'
+    if (-not (Test-Path -LiteralPath $psExe -PathType Leaf)) { $psExe = 'powershell.exe' }
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $global:LASTEXITCODE = 0
+        & $psExe -NoProfile -ExecutionPolicy Bypass -File $regScript -RunWithoutLogon
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host '[OK] Đã đăng ký lịch chạy nền (S4U: chạy cả khi chưa đăng nhập).'
+            return
+        }
+        Write-Host 'Chế độ chạy khi chưa đăng nhập (S4U) không đăng ký được (thường cần quyền quản trị). Thử kiểu Interactive...'
+        $global:LASTEXITCODE = 0
+        & $psExe -NoProfile -ExecutionPolicy Bypass -File $regScript
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host '[OK] Đã đăng ký lịch chạy nền (Interactive: tự bật lại sau khi tài khoản này đăng nhập).'
+        } else {
+            Write-Host ("CẢNH BÁO: Không đăng ký được lịch (mã {0}). Chạy tay bằng PowerShell quản trị: deploy\windows-vps\register-tasks.ps1 -RunWithoutLogon" -f $LASTEXITCODE)
+        }
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+}
+
+$pixelLocalUrl = Get-PixelOfficeLocalUrl -Port 3100 -WaitSeconds 10
 if (-not $KhongMoTrinhDuyet) {
     try {
-        Start-Process 'http://127.0.0.1:3100' | Out-Null
+        Start-Process $pixelLocalUrl | Out-Null
     } catch {}
+}
+
+if ($needWizard -and -not $KhongHoiTuKhoiDong) {
+    Register-AiOfficeAutoStart
 }
 
 Write-Host ''
 Write-Host '======================================================================'
 Write-Host '  VĂN PHÒNG AI 2D/3D ĐÃ SẴN SÀNG!'
-Write-Host '  • Giao diện Web 2D/3D : http://127.0.0.1:3100'
+Write-Host ("  • Giao diện Web 2D/3D : {0}" -f $pixelLocalUrl)
+if ($pixelLocalUrl -match '\?token=') {
+    Write-Host '    (Liên kết có mã đăng nhập; không gửi cho người khác.)'
+}
 if (-not [string]::IsNullOrWhiteSpace($targetWsPath)) {
     Write-Host ("  • Mở trên Claude Desktop (Tab Code -> New Session -> Ctrl+V): {0}" -f $targetWsPath)
 }

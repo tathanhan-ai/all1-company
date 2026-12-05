@@ -291,6 +291,32 @@ function Test-LoopbackOverview {
     return $null
 }
 
+# VPS-06: :3100 chạy AI_OFFICE_STRICT_AUTH=1, lần mở đầu cần `?token=<standalone-token>` để nhận cookie
+# pa_session. Token do Pixel Office ghi ở %USERPROFILE%\.pixel-agents\standalone-token khi khởi động.
+function Get-PixelOfficeLocalUrl {
+    param(
+        [int]$Port = 3100,
+        [int]$WaitSeconds = 0
+    )
+    $baseUrl = "http://127.0.0.1:{0}" -f $Port
+    $profileDir = if (-not [string]::IsNullOrWhiteSpace($env:USERPROFILE)) { $env:USERPROFILE } else { [Environment]::GetFolderPath('UserProfile') }
+    $tokenFile = Join-Path (Join-Path $profileDir '.pixel-agents') 'standalone-token'
+    $deadline = (Get-Date).AddSeconds([Math]::Max(0, $WaitSeconds))
+    do {
+        if (Test-Path -LiteralPath $tokenFile -PathType Leaf) {
+            try {
+                $tok = ([System.IO.File]::ReadAllText($tokenFile)).Trim()
+                if ($tok -match '^[A-Za-z0-9-]{16,128}$') {
+                    return ("{0}/?token={1}" -f $baseUrl, [uri]::EscapeDataString($tok))
+                }
+            } catch {}
+        }
+        if ((Get-Date) -ge $deadline) { break }
+        Start-Sleep -Milliseconds 500
+    } while ($true)
+    return $baseUrl
+}
+
 function Start-DetachedOfficeProcess {
     <#
     .SYNOPSIS

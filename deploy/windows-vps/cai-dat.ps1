@@ -604,6 +604,53 @@ function Install-PixelOffice {
     if ($LASTEXITCODE -ne 0) { throw "npm run build cho pixel-office thất bại (mã $LASTEXITCODE)" }
 }
 
+# VPS-04: hộp "Tải lên Plugin" của Claude Desktop chỉ nhận tệp .zip có .claude-plugin\plugin.json
+# ngay ở gốc (không bọc thư mục con, dấu /). Dựng sẵn <EngineRoot>anphong-ai-plugin.zip.
+function New-VanPhongPluginZip {
+    $out = Join-Path $EngineRoot 'vanphong-ai-plugin.zip'
+    $srcDir = Join-Path $EngineRoot 'src'
+    $bundler = Join-Path (Join-Path $srcDir 'ai_office') 'plugin_bundle.py'
+    if (-not (Test-Path -LiteralPath $bundler -PathType Leaf)) {
+        if (Test-Path -LiteralPath $out -PathType Leaf) { return $out }
+        Write-Host "    LỖI: Thiếu srci_office\plugin_bundle.py để dựng $out."
+        return $null
+    }
+    $pyInfo = Get-PythonDeChayScript
+    if (-not $pyInfo) {
+        if (Test-Path -LiteralPath $out -PathType Leaf) { return $out }
+        Write-Host '    LỖI: Không tìm thấy Python để dựng vanphong-ai-plugin.zip.'
+        return $null
+    }
+    $prevPyPath = $env:PYTHONPATH
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $env:PYTHONPATH = $srcDir
+        $global:LASTEXITCODE = 0
+        $zipArgs = @()
+        if ($pyInfo.Prefix) { $zipArgs += $pyInfo.Prefix }
+        $zipArgs += @('-m', 'ai_office.plugin_bundle', '--engine-root', $EngineRoot, '--out', $out)
+        $outZip = @(& $pyInfo.Exe @zipArgs 2>&1 | ForEach-Object { "$_" })
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "    LỖI: Không dựng được $out (mã $LASTEXITCODE): $(($outZip -join ' ').Trim())"
+            if (Test-Path -LiteralPath $out -PathType Leaf) { return $out }
+            return $null
+        }
+    } finally {
+        $ErrorActionPreference = $prevEap
+        if ($null -ne $prevPyPath) { $env:PYTHONPATH = $prevPyPath } else { Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue }
+    }
+    return $out
+}
+
+function Show-HuongDanTaiPluginZip([string]$zipPath) {
+    if (-not $zipPath) { return }
+    Write-Buoc 'Cài Plugin vanphong-ai trên Claude Desktop (giao diện)'
+    Write-Ghi 'Claude Desktop -> Plugins -> Tải lên Plugin -> trong hộp thoại Open chọn thẳng tệp:'
+    Write-Ghi "    $zipPath"
+    Write-Ghi 'Chọn đúng tệp .zip này (không chọn thư mục, không chọn VanPhongAI-v*.zip bản phát hành).'
+}
+
 function Register-LocalClaudePlugin {
     $pluginDir = Join-Path $EngineRoot '.claude-plugin'
     $mktFile = Join-Path $pluginDir 'marketplace.json'
@@ -648,10 +695,15 @@ function Register-LocalClaudePlugin {
         $pluginSourceDir = $stagedDir
     }
 
+    $pluginZip = New-VanPhongPluginZip
     $claudeExe = Get-ClaudeLenh
     if (-not $claudeExe) {
         Write-Buoc 'Đăng ký Plugin nội bộ (vanphong-ai): chưa thấy lệnh claude trên PATH'
-        Write-Ghi "Claude Desktop: mở Plugins -> Add local marketplace -> chọn thư mục $pluginSourceDir"
+        if ($pluginZip) {
+            Show-HuongDanTaiPluginZip $pluginZip
+        } else {
+            Write-Ghi "Claude Desktop: mở Plugins -> Add local marketplace -> chọn thư mục $pluginSourceDir"
+        }
         Write-Ghi "Claude Code CLI (sau khi cài): claude plugin marketplace add `"$pluginSourceDir`"  và  claude plugin install vanphong-ai@vanphong-ai"
         return $true
     }
@@ -862,6 +914,8 @@ if ($DangKyPlugin) {
     if (-not (Register-LocalClaudePlugin)) {
         $loi++
     }
+} elseif ($canCai -contains 'vanphong-core') {
+    Show-HuongDanTaiPluginZip (New-VanPhongPluginZip)
 }
 
 $kiemVideo = Join-Path (Join-Path (Join-Path (Join-Path (Join-Path $EngineRoot 'templates') 'skills') 'autovideo') 'scripts') 'kiem_moi_truong.py'

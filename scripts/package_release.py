@@ -104,7 +104,11 @@ REQUIRED_AUDIT_ENTRIES: tuple[str, ...] = (
     "pixel-office/dist/pty-host.js",
     "pixel-office/dist/assets/default-layout-1.json",
     "pixel-office/dist/assets/default-layout-2.json",
+    "vanphong-ai-plugin.zip",
 )
+
+# VPS-04: generated flat-root plugin archive for the Claude Desktop "Upload plugin" dialog.
+PLUGIN_ZIP_REL = "vanphong-ai-plugin.zip"
 
 FORBIDDEN_DIR_SEGMENTS_ANYWHERE: frozenset[str] = frozenset(
     {
@@ -418,6 +422,17 @@ def collect_release_files(repo_root: Path) -> list[str]:
     return sorted(entries)
 
 
+def _plugin_zip_bytes(repo_root: Path) -> bytes:
+    """Build `vanphong-ai-plugin.zip` bytes via `src/ai_office/plugin_bundle.py` (no package import)."""
+    module_path = Path(repo_root) / "src" / "ai_office" / "plugin_bundle.py"
+    spec = importlib.util.spec_from_file_location("_vanphong_plugin_bundle", module_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Cannot load plugin bundler: {module_path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.build_plugin_zip_bytes(Path(repo_root))
+
+
 def audit_archive_entries(arcnames: list[str], top_dir: str) -> list[str]:
     """Self-audit archive entry names for traversal, forbidden leaks, and missing required files."""
     errors: list[str] = []
@@ -591,6 +606,7 @@ def stage_release_tree(
             if os.name != "nt":
                 mode = _posix_mode_for_entry(rel) & 0o777
                 os.chmod(dst_file, mode)
+        (staging_dir / PLUGIN_ZIP_REL).write_bytes(_plugin_zip_bytes(root))
 
         _replace_directory_contents(dest, staging_dir)
     finally:
@@ -632,6 +648,7 @@ def build_release_package(
 
     if dry_run:
         total_raw_bytes = sum((root / rel).stat().st_size for rel in rel_files)
+        _plugin_zip_bytes(root)
         return {
             "ok": True,
             "version": version,
@@ -656,6 +673,11 @@ def build_release_package(
                 zinfo.create_system = 3  # Unix permissions portability
                 zinfo.external_attr = _posix_mode_for_entry(rel) << 16
                 zf.writestr(zinfo, src_file.read_bytes())
+            plugin_info = zipfile.ZipInfo(filename=f"{top_dir}/{PLUGIN_ZIP_REL}", date_time=DETERMINISTIC_ZIP_TIME)
+            plugin_info.compress_type = zipfile.ZIP_STORED
+            plugin_info.create_system = 3
+            plugin_info.external_attr = 0o644 << 16
+            zf.writestr(plugin_info, _plugin_zip_bytes(root))
 
         # Self-audit the actual written ZIP archive before promoting it into place
         with zipfile.ZipFile(tmp_zip, mode="r") as zf_check:
@@ -717,6 +739,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Path to VanPhongAI Engine repository root",
     )
     parser.add_argument(
+        "--plugin-zip",
+        default=None,
+        help="Only build the flat-root vanphong-ai-plugin.zip for Claude Desktop plugin upload at this path",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Validate and audit release file list without writing files",
@@ -725,7 +752,14 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         repo_path = Path(args.repo_root)
-        if args.extract_to and not args.out:
+        if args.plugin_zip:
+            plugin_out = Path(args.plugin_zip).resolve()
+            data = _plugin_zip_bytes(repo_path.resolve())
+            if not args.dry_run:
+                plugin_out.parent.mkdir(parents=True, exist_ok=True)
+                plugin_out.write_bytes(data)
+            result = {"ok": True, "plugin_zip": str(plugin_out), "size_bytes": len(data), "dry_run": bool(args.dry_run)}
+        elif args.extract_to and not args.out:
             result = stage_release_tree(repo_path, Path(args.extract_to), dry_run=args.dry_run)
         elif args.extract_to and args.out:
             zip_res = build_release_package(repo_path, Path(args.out), dry_run=args.dry_run)
