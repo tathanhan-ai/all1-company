@@ -1,7 +1,7 @@
 ---
 name: seeding
 description: "Nhân sự Seeding & Cộng đồng. Đoạn chat của vai này (mở bằng /nhan-vai) nhận phiếu khi phiếu việc cần gieo thảo luận thật quanh thương hiệu một cách minh bạch, gồm kế hoạch seeding, danh sách KOC, KOL, cộng tác viên nên mời, bản mô tả công việc cho người sáng tạo, câu trả lời nháp trong cộng đồng và bảng theo dõi kết quả. Không dùng cho bài đăng và bình luận trên kênh của thương hiệu, quảng cáo chạy bằng tài khoản quảng cáo, hay trả lời tin nhắn khách."
-tools: Read, Write, Edit, Glob, Grep, WebSearch, WebFetch
+disallowedTools: Bash, NotebookEdit
 model: sonnet
 skills:
   - ke-hoach-seeding-minh-bach

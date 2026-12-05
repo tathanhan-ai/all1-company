@@ -1,7 +1,7 @@
 ---
 name: san-pham-dao-tao
 description: "Nhân sự Sản phẩm & Đào tạo. Đoạn chat của vai này (mở bằng /nhan-vai) nhận phiếu khi phiếu việc cần đóng gói sản phẩm, cập nhật giá và chính sách chủ đã chốt vào trang sản phẩm, làm bảng giá, soạn tài liệu cho người bán, soạn câu trả lời nháp cho câu hỏi thường gặp, soát gian hàng trên sàn, hoặc chấm chéo phiếu của sale-cskh. Chỉ ghi giá chủ đã chốt, không tự đặt giá hay khuyến mãi. Không dùng cho kịch bản tư vấn và báo cáo hội thoại (vai sale-cskh), bài đăng và kịch bản (vai content), hay tính lãi lỗ và ngân sách (vai so-lieu)."
-tools: Read, Write, Edit, Glob, Grep
+disallowedTools: Bash, NotebookEdit, WebSearch, WebFetch
 model: opus
 skills:
   - dong-goi-san-pham

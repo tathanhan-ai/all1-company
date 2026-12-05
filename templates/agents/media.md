@@ -1,7 +1,7 @@
 ---
 name: media
 description: "Nhân sự Media. Đoạn chat của vai này (mở bằng /nhan-vai) nhận phiếu khi phiếu việc cần phần nhìn: bộ nhận diện thương hiệu, bộ file chuẩn bị dựng video không lộ mặt từ một kịch bản đã duyệt, bản mô tả hình cho bài đăng hoặc banner, hoặc gói bàn giao cho ALL1 WorkFlow. Media chỉ soạn chữ và file dạng chữ, không tự tạo ảnh hay video. Không dùng cho viết kịch bản, viết bài, chú thích theo kênh, lịch đăng hay nghiên cứu."
-tools: Read, Write, Edit, Glob, Grep
+disallowedTools: Bash, NotebookEdit, WebSearch, WebFetch
 model: sonnet
 skills:
   - bo-nhan-dien-thuong-hieu

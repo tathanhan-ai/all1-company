@@ -98,7 +98,7 @@ Triệu chứng: CEO của Rang Sớm giao phiếu cho `so-lieu` nhưng báo kh�
 | Số | Mức | File | Dòng | Đang là | Nên là | Vì sao |
 |---|---|---|---|---|---|---|
 | 1 | Chặn việc | `.claude/agents/so-lieu.md` | 2 | `name: solieu` | `name: so-lieu` | Tên trong hồ sơ không khớp tên file và sổ đội ngũ |
-| 2 | Rủi ro | `.claude/agents/social.md` | 4 | `tools: Read, Write, Edit, Glob, Grep, Bash` | bỏ `Bash` | Nhân sự không có công cụ chạy lệnh |
+| 2 | Rủi ro | `.claude/agents/social.md` | 4 | `disallowedTools: NotebookEdit` | `disallowedTools: Bash, NotebookEdit, WebSearch, WebFetch` | Nhân sự không được chạy lệnh |
 
 Chuỗi trông như bí mật: `dau-vao/ghi-chu-shopee.md`, dòng 14, loại: mật khẩu.
 

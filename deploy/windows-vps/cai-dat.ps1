@@ -91,7 +91,7 @@ $LinkChinhThuc = @{
     git             = 'https://git-scm.com/download/win  và  https://cli.github.com'
     zerotts         = 'https://pypi.org/project/zerotts/'
     'vanphong-core' = 'pyproject.toml ([neural,web,creative])'
-    'pixel-office'  = 'npm --prefix pixel-office run build'
+    'pixel-office'  = 'cd pixel-office; npm.cmd install; npm.cmd run build'
 }
 
 function Write-Buoc([string]$m) { Write-Host "==> $m" }
@@ -124,6 +124,29 @@ function Set-BienNguoiDung([string]$ten, [string]$giaTri) {
 function Get-Lenh([string]$ten) {
     $c = Get-Command $ten -ErrorAction SilentlyContinue | Where-Object { $_.Source -notmatch '\\WindowsApps\\' } | Select-Object -First 1
     if ($c) { $c.Source } else { $null }
+}
+
+# VPS-02: luôn dùng npm.cmd (npm.ps1 có thể bị chặn bởi ExecutionPolicy hoặc làm lệch tham số).
+function Get-Npm {
+    $c = Get-Command 'npm.cmd' -ErrorAction SilentlyContinue | Where-Object { $_.Source -notmatch '\\WindowsApps\\' } | Select-Object -First 1
+    if ($c) { return $c.Source }
+    $p = Get-Lenh 'npm'
+    if ($p -and $p -match '\.ps1$') {
+        $cmd = [System.IO.Path]::ChangeExtension($p, '.cmd')
+        if (Test-Path -LiteralPath $cmd -PathType Leaf) { return $cmd }
+    }
+    return $p
+}
+
+# VPS-02: Node 22.x có bản npm bỏ qua --prefix khi đọc package.json (ENOENT ở thư mục đang đứng).
+# Chạy npm ngay trong thư mục dự án thay vì dựa vào --prefix.
+function Invoke-NpmTai([string]$npm, [string]$thuMuc, [string[]]$thamSo) {
+    Push-Location -LiteralPath $thuMuc
+    try {
+        & $npm @thamSo
+    } finally {
+        Pop-Location
+    }
 }
 
 function Get-PhienBan([string]$exe, [string[]]$thamSo) {
@@ -517,7 +540,7 @@ function Install-PixelOffice {
     if (-not (Test-Path -LiteralPath (Join-Path $pixelDir 'package.json') -PathType Leaf)) {
         throw "Không tìm thấy pixel-office\package.json tại $pixelDir"
     }
-    $npm = Get-Lenh 'npm'
+    $npm = Get-Npm
     if (-not $npm) {
         Write-Ghi 'Chưa có npm trên PATH — tự động cài Node.js LTS portable trước khi cài Pixel Office...'
         Install-Node
@@ -526,7 +549,7 @@ function Install-PixelOffice {
         if (Test-Path -LiteralPath $nodeDir -PathType Container) {
             Add-DuongDan $nodeDir
         }
-        $npm = Get-Lenh 'npm'
+        $npm = Get-Npm
         if (-not $npm) {
             $npmLocal = Join-Path $nodeDir 'npm.cmd'
             if (Test-Path -LiteralPath $npmLocal -PathType Leaf) { $npm = $npmLocal }
@@ -549,7 +572,7 @@ function Install-PixelOffice {
         }
         if ($TaiMoi -or -not (Test-Path -LiteralPath $fastifyDir -PathType Container)) {
             Write-Ghi "Gói .zip dựng sẵn (dist\): chỉ cài gói runtime (--omit=dev) tại $pixelDir"
-            & $npm --prefix $pixelDir install --omit=dev --ignore-scripts --workspaces=false --no-save
+            Invoke-NpmTai $npm $pixelDir @('install', '--omit=dev', '--ignore-scripts', '--workspaces=false', '--no-save')
             if ($LASTEXITCODE -ne 0) { throw "npm install --omit=dev cho pixel-office thất bại (mã $LASTEXITCODE)" }
         } else {
             Write-Ghi 'Pixel Office đã dựng sẵn và đủ gói runtime Fastify, bỏ qua bước cài lại.'
@@ -560,7 +583,7 @@ function Install-PixelOffice {
     if ($hasPrebuiltDist -and -not $TaiMoi) {
         if (-not (Test-Path -LiteralPath $fastifyDir -PathType Container)) {
             Write-Ghi "Phát hiện Pixel Office đã dựng sẵn (dist\); chỉ cài gói runtime (--omit=dev) tại $pixelDir"
-            & $npm --prefix $pixelDir install --omit=dev --ignore-scripts --workspaces=false --no-save
+            Invoke-NpmTai $npm $pixelDir @('install', '--omit=dev', '--ignore-scripts', '--workspaces=false', '--no-save')
             if ($LASTEXITCODE -ne 0) { throw "npm install --omit=dev cho pixel-office thất bại (mã $LASTEXITCODE)" }
         } else {
             Write-Ghi 'Pixel Office đã dựng sẵn và đủ gói runtime Fastify, bỏ qua bước build lại.'
@@ -574,10 +597,10 @@ function Install-PixelOffice {
 
     Write-Ghi "Kiểm tra & dựng Pixel Office 2D/3D tại $pixelDir"
     if ($TaiMoi -or -not (Test-Path -LiteralPath $nodeMods -PathType Container)) {
-        & $npm --prefix $pixelDir install
+        Invoke-NpmTai $npm $pixelDir @('install')
         if ($LASTEXITCODE -ne 0) { throw "npm install cho pixel-office thất bại (mã $LASTEXITCODE)" }
     }
-    & $npm --prefix $pixelDir run build
+    Invoke-NpmTai $npm $pixelDir @('run', 'build')
     if ($LASTEXITCODE -ne 0) { throw "npm run build cho pixel-office thất bại (mã $LASTEXITCODE)" }
 }
 

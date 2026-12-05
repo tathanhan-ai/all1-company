@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import sqlite3
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -62,6 +63,9 @@ def resolve_registry_dir() -> Path:
         return Path(env_home).expanduser()
     if os.name == "nt":
         local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
+        if local_app_data and _MSIX_LOCALCACHE_RE.search(local_app_data):
+            # VPS-03: MSIX-virtualised %LOCALAPPDATA% (Claude Desktop from the Store) — use the real profile.
+            local_app_data = ""
         base = Path(local_app_data) if local_app_data else (Path.home() / "AppData" / "Local")
         return base / "ai-office"
     return Path.home() / ".ai-office"
@@ -636,6 +640,78 @@ def _engine_python_launcher(engine_root: Path) -> Path:
     return engine_root / "bin" / name
 
 
+_MSIX_LOCALCACHE_RE = re.compile(r"[\\/]Packages[\\/][^\\/]+[\\/]LocalCache[\\/]Local(?:[\\/]|$)", re.IGNORECASE)
+
+
+def _venv_python(home: Path) -> Path:
+    if os.name == "nt":
+        return home / "venv" / "Scripts" / "python.exe"
+    return home / "venv" / "bin" / "python"
+
+
+def _real_ai_office_home_candidates() -> list[Path]:
+    r"""Candidate AI Office homes, de-virtualising MSIX `%LOCALAPPDATA%` redirection (VPS-03).
+
+    Claude Desktop installed from the Microsoft Store (MSIX) can hand child processes a
+    `%LOCALAPPDATA%` under `...\Packages\Claude_<id>\LocalCache\Local`, where the real
+    venv does not exist. `%USERPROFILE%` is not redirected, so it is tried first on Windows.
+    """
+    out: list[Path] = []
+    env_home = os.environ.get("AI_OFFICE_HOME", "").strip()
+    if env_home:
+        out.append(Path(env_home).expanduser())
+    if os.name == "nt":
+        profile = os.environ.get("USERPROFILE", "").strip()
+        if profile:
+            out.append(Path(profile) / "AppData" / "Local" / "ai-office")
+        lad = os.environ.get("LOCALAPPDATA", "").strip()
+        if lad and not _MSIX_LOCALCACHE_RE.search(lad):
+            out.append(Path(lad) / "ai-office")
+        out.append(Path.home() / "AppData" / "Local" / "ai-office")
+    else:
+        out.append(Path.home() / ".ai-office")
+    seen: set[str] = set()
+    uniq: list[Path] = []
+    for c in out:
+        key = os.path.normcase(str(c))
+        if key not in seen:
+            seen.add(key)
+            uniq.append(c)
+    return uniq
+
+
+def _resolve_runtime_env(engine_root: Path) -> dict[str, str]:
+    r"""Absolute interpreter/home/PYTHONPATH to pin into `.mcp.json` & `.claude/settings.json` (VPS-03).
+
+    Only keys whose target actually exists are returned, so a missing venv never writes a dead path.
+    """
+    env: dict[str, str] = {}
+    src_dir = Path(engine_root) / "src"
+    if src_dir.is_dir():
+        env["PYTHONPATH"] = str(src_dir.resolve())
+
+    python_exe: Path | None = None
+    home_found: Path | None = None
+    engine_venv = Path(engine_root) / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if engine_venv.is_file():
+        python_exe = engine_venv
+    for home in _real_ai_office_home_candidates():
+        if _venv_python(home).is_file():
+            home_found = home
+            if python_exe is None:
+                python_exe = _venv_python(home)
+            break
+    if python_exe is None:
+        exe = Path(sys.executable) if sys.executable else None
+        if exe is not None and exe.is_file() and "windowsapps" not in str(exe).lower():
+            python_exe = exe
+    if home_found is not None:
+        env["AI_OFFICE_HOME"] = str(home_found.resolve())
+    if python_exe is not None:
+        env["AI_OFFICE_PYTHON"] = str(python_exe.resolve())
+    return env
+
+
 def _build_mcp_config(engine_root: Path, workspace_root: Path) -> dict[str, Any]:
     launcher = _engine_python_launcher(engine_root)
     mcp_script = engine_root / "mcp" / "office_memory_mcp.py"
@@ -645,11 +721,46 @@ def _build_mcp_config(engine_root: Path, workspace_root: Path) -> dict[str, Any]
                 "command": str(launcher),
                 "args": [str(mcp_script)],
                 "env": {
+                    **_resolve_runtime_env(engine_root),
                     "AI_OFFICE_ROOT": nfc(str(workspace_root)),
                 },
             }
         }
     }
+
+
+def refresh_workspace_runtime_env(workspace_root: Path, engine_root: Path) -> bool:
+    """Re-pin absolute runtime paths in an existing workspace's configs, keeping every other key (VPS-03)."""
+    ws_root = Path(workspace_root)
+    runtime = _resolve_runtime_env(Path(engine_root))
+    if not runtime:
+        return False
+    changed = False
+    mcp_path = ws_root / ".mcp.json"
+    if mcp_path.is_file():
+        try:
+            data = json.loads(mcp_path.read_text(encoding="utf-8-sig"))
+            srv = data.get("mcpServers", {}).get("ai-office-memory")
+            if isinstance(srv, dict):
+                env = srv.setdefault("env", {})
+                if isinstance(env, dict) and any(env.get(k) != v for k, v in runtime.items()):
+                    env.update(runtime)
+                    _write_json_atomic(mcp_path, data)
+                    changed = True
+        except (OSError, ValueError, AttributeError):
+            pass
+    settings_path = ws_root / ".claude" / "settings.json"
+    if settings_path.is_file():
+        try:
+            data = json.loads(settings_path.read_text(encoding="utf-8-sig"))
+            env = data.setdefault("env", {}) if isinstance(data, dict) else None
+            if isinstance(env, dict) and any(env.get(k) != v for k, v in runtime.items()):
+                env.update(runtime)
+                _write_json_atomic(settings_path, data)
+                changed = True
+        except (OSError, ValueError):
+            pass
+    return changed
 
 
 def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str, Any]:
@@ -664,6 +775,7 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
             "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP": "3",
             "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL": "1h",
             "ENABLE_TOOL_SEARCH": "auto",
+            **_resolve_runtime_env(engine_root),
             "AI_OFFICE_ROOT": nfc(str(workspace_root)),
         },
         "permissions": {
@@ -984,8 +1096,19 @@ def switch_active_company(slug: str) -> dict[str, Any]:
     registry["active_company"] = clean_slug
     _write_json_atomic(_registry_file_path(), registry)
 
+    runtime_env_refreshed = False
+    eng_for_target = target.get("engine_root") or registry.get("engine_root")
+    if eng_for_target:
+        try:
+            runtime_env_refreshed = refresh_workspace_runtime_env(
+                Path(target["workspace_path"]), Path(eng_for_target)
+            )
+        except OSError:
+            runtime_env_refreshed = False
+
     return {
         "ok": True,
+        "runtime_env_refreshed": runtime_env_refreshed,
         "active_company": clean_slug,
         "previous_company": prev_slug,
         "workspace_path": target["workspace_path"],

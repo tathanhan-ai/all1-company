@@ -44,7 +44,7 @@ Ghi quy tắc rút ra vào bảng "Quy tắc đã nhắc nhiều lần". Quy t�
    1. `# Tên skill` và một câu nguyên tắc.
    2. `## Khi nào dùng`, kèm khi nào không dùng.
    3. `## Đầu vào bắt buộc`: bảng "Cần có | Lấy ở đâu"; thiếu thì đặt phiếu `KẸT`.
-   4. `## Các bước`: đánh số, mỗi bước một hành động, làm được bằng công cụ ở dòng `tools:` của vai.
+   4. `## Các bước`: đánh số, mỗi bước một hành động, làm được bằng công cụ vai được dùng (không nằm trong dòng `disallowedTools:` của hồ sơ).
    5. `## Mẫu đầu ra`: đường dẫn file và khối mẫu có sẵn ô để điền.
    6. `## Danh sách kiểm`: bảng "Kiểm | Trục", 6 đến 9 dòng đếm được, trục là một trong 5 trục của `CLAUDE.md`.
    7. `## Ví dụ đạt`, kèm "Đạt vì", lấy từ bài thật.

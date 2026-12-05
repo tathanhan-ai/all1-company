@@ -224,7 +224,7 @@ def test_cai_dat_scripts_syntax_and_fast_installer_wrapper(tmp_path: Path) -> No
         "Register-LocalClaudePlugin",
         "Test-VanPhongCoreDungThuMuc",
         "AI_OFFICE_ENGINE_ROOT",
-        "install --omit=dev --ignore-scripts --workspaces=false --no-save",
+        "@('install', '--omit=dev', '--ignore-scripts', '--workspaces=false', '--no-save')",
         "esbuild.js",
         "--extract-to",
         "plugin marketplace remove",

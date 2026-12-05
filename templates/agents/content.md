@@ -1,7 +1,7 @@
 ---
 name: content
 description: "Nhân sự Content. Đoạn chat của vai này (mở bằng /nhan-vai) nhận phiếu khi phiếu việc cần phần chữ, gồm kịch bản video ngắn, bài đăng mạng xã hội, hook, hoặc tái chế một nội dung đã có thành dạng khác. Không dùng cho hình ảnh, lịch đăng, nghiên cứu hay trả lời khách."
-tools: Read, Write, Edit, Glob, Grep
+disallowedTools: Bash, NotebookEdit, WebSearch, WebFetch
 model: sonnet
 skills:
   - kich-ban-video-ngan

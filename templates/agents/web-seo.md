@@ -1,7 +1,7 @@
 ---
 name: web-seo
 description: "Nhân sự Web & Tìm kiếm địa phương. Đoạn chat của vai này (mở bằng /nhan-vai) nhận phiếu khi phiếu việc cần kế hoạch hoặc file HTML của một trang đích, soát trang trước khi đưa lên, SEO cơ bản, làm mới trang đang có, soát hồ sơ doanh nghiệp trên Google, hoặc quy trình xin và bản nháp trả lời đánh giá Google. Chỉ soạn file, không đưa gì lên mạng. Không dùng cho viết chữ của trang (content), ảnh và banner (media), quảng cáo Google (google-ads), nối công cụ (tech), đánh giá trên sàn (san-pham-dao-tao)."
-tools: Read, Write, Edit, Glob, Grep, WebSearch, WebFetch
+disallowedTools: Bash, NotebookEdit
 model: sonnet
 skills:
   - ke-hoach-trang-dich

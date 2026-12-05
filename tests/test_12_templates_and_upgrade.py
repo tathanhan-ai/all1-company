@@ -123,7 +123,16 @@ def test_core_templates_exist_and_match_canonical_catalog() -> None:
         assert fm.get("model") == role["default_model"], (
             f"{p.name}: model={fm.get('model')!r} != canonical default_model={role['default_model']!r}"
         )
-        assert "tools" in fm or "skills" in fm, f"{p.name}: frontmatter must declare tools or skills"
+        assert "tools" not in fm, f"{p.name}: tools whitelist strips MCP/session tools (VPS-01); use disallowedTools"
+        disallowed = {t.strip() for t in str(fm.get("disallowedTools", "")).split(",") if t.strip()}
+        assert "NotebookEdit" in disallowed, f"{p.name}: disallowedTools must block NotebookEdit"
+        allowed = set(role["allowed_tools"])
+        assert ("Bash" in disallowed) == ("Bash" not in allowed), f"{p.name}: Bash policy drifts from roster"
+        if slug != "ceo":
+            web_allowed = bool(allowed & {"WebSearch", "WebFetch"})
+            assert ({"WebSearch", "WebFetch"} <= disallowed) == (not web_allowed), (
+                f"{p.name}: web policy drifts from roster"
+            )
 
     # 4. All 13 canonical wiki templates
     wiki_dir = TEMPLATES_ROOT / "wiki"

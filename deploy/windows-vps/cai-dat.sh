@@ -334,7 +334,7 @@ cai_pixel_office() {
     fi
     if [ "${ALL1_TAI_MOI:-0}" = 1 ] || [ ! -d "$pixel_dir/node_modules/fastify" ]; then
       ghi "Gói .zip dựng sẵn (dist/): chỉ cài gói runtime (--omit=dev) tại $pixel_dir"
-      npm --prefix "$pixel_dir" install --omit=dev --ignore-scripts --workspaces=false --no-save || return 1
+      ( cd "$pixel_dir" && npm install --omit=dev --ignore-scripts --workspaces=false --no-save ) || return 1
     else
       ghi "Pixel Office đã dựng sẵn và đủ gói runtime Fastify, bỏ qua bước cài lại."
     fi
@@ -343,7 +343,7 @@ cai_pixel_office() {
   if [ "$has_prebuilt" -eq 1 ] && [ "${ALL1_TAI_MOI:-0}" != 1 ]; then
     if [ ! -d "$pixel_dir/node_modules/fastify" ]; then
       ghi "Phát hiện Pixel Office đã dựng sẵn (dist/); chỉ cài gói runtime (--omit=dev) tại $pixel_dir"
-      npm --prefix "$pixel_dir" install --omit=dev --ignore-scripts --workspaces=false --no-save || return 1
+      ( cd "$pixel_dir" && npm install --omit=dev --ignore-scripts --workspaces=false --no-save ) || return 1
     else
       ghi "Pixel Office đã dựng sẵn và đủ gói runtime Fastify, bỏ qua bước build lại."
     fi
@@ -354,9 +354,9 @@ cai_pixel_office() {
     return 1
   fi
   if [ "${ALL1_TAI_MOI:-0}" = 1 ] || [ ! -d "$pixel_dir/node_modules" ]; then
-    npm --prefix "$pixel_dir" install || return 1
+    ( cd "$pixel_dir" && npm install ) || return 1
   fi
-  npm --prefix "$pixel_dir" run build
+  ( cd "$pixel_dir" && npm run build )
 }
 
 dang_ky_plugin() {

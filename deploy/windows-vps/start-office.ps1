@@ -207,7 +207,7 @@ $pixelPid = 0
 if (-not $SkipPixel) {
     $pixelEntry = Join-Path (Join-Path (Join-Path $EngineRoot 'pixel-office') 'dist') 'cli.js'
     if (-not (Test-Path -LiteralPath $pixelEntry -PathType Leaf)) {
-        Write-Host "[start] CẢNH BÁO: Chưa có $pixelEntry. Chạy 'npm --prefix pixel-office run build' hoặc 'cai-dat.ps1 -Phan pixel-office' để bật Văn phòng 2D/3D."
+        Write-Host "[start] CẢNH BÁO: Chưa có $pixelEntry. Chạy 'cd pixel-office; npm.cmd run build' hoặc 'cai-dat.ps1 -Phan pixel-office' để bật Văn phòng 2D/3D."
     } else {
         $nodeExe = $null
         $nodeCmd = Get-Command 'node' -ErrorAction SilentlyContinue | Where-Object { $_.Source -notmatch '\\WindowsApps\\' } | Select-Object -First 1
@@ -222,6 +222,37 @@ if (-not $SkipPixel) {
         if (-not $nodeExe) {
             Write-Host "[start] CẢNH BÁO: Không tìm thấy node trên PATH hoặc tools\node\node.exe; bỏ qua Pixel Office (:$PixelPort)."
         } else {
+            # VPS-02: thiếu gói runtime (fastify...) thì :3100 thoát ngay với MODULE_NOT_FOUND.
+            # Tự cài bằng npm.cmd, chạy ngay trong thư mục pixel-office (không dùng --prefix).
+            $pixelDir = Join-Path $EngineRoot 'pixel-office'
+            $fastifyDir = Join-Path (Join-Path $pixelDir 'node_modules') 'fastify'
+            if (-not (Test-Path -LiteralPath $fastifyDir -PathType Container)) {
+                $npmExe = $null
+                $npmCmd = Get-Command 'npm.cmd' -ErrorAction SilentlyContinue | Where-Object { $_.Source -notmatch '\\WindowsApps\\' } | Select-Object -First 1
+                if ($null -ne $npmCmd) {
+                    $npmExe = $npmCmd.Source
+                } else {
+                    $npmNextToNode = Join-Path (Split-Path -Parent $nodeExe) 'npm.cmd'
+                    if (Test-Path -LiteralPath $npmNextToNode -PathType Leaf) { $npmExe = $npmNextToNode }
+                }
+                if (-not $npmExe) {
+                    Write-Host "[start] CẢNH BÁO: Thiếu $fastifyDir và không tìm thấy npm.cmd. Chạy 'cai-dat.ps1 -Phan pixel-office' rồi bật lại."
+                } else {
+                    Write-Host "[start] Thiếu gói runtime của Pixel Office (fastify). Đang cài bằng $npmExe tại $pixelDir ..."
+                    Push-Location -LiteralPath $pixelDir
+                    try {
+                        & $npmExe install --omit=dev --ignore-scripts --workspaces=false --no-save
+                        if ($LASTEXITCODE -ne 0) {
+                            Write-Host ("[start] CẢNH BÁO: npm install cho pixel-office thất bại (mã {0})." -f $LASTEXITCODE)
+                        }
+                    } finally {
+                        Pop-Location
+                    }
+                    if (-not (Test-Path -LiteralPath $fastifyDir -PathType Container)) {
+                        Write-Host "[start] CẢNH BÁO: Vẫn thiếu $fastifyDir sau khi cài; :$PixelPort có thể thoát với MODULE_NOT_FOUND."
+                    }
+                }
+            }
             $prevPyUrl = $env:AI_OFFICE_PYTHON_URL
             $prevStrict = $env:AI_OFFICE_STRICT_AUTH
             $prev20x = $env:AI_OFFICE_CLAUDE_20X_ONLY

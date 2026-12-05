@@ -52,10 +52,10 @@ Không có các công cụ đó (chạy bằng dòng lệnh, hoặc app chưa ch
    - `initiation`: `user_asked`, vì chủ đã duyệt đội và luật công ty yêu cầu mở.
    - `context`: `fresh`. Không dùng worktree: đoạn chat phải ở chính thư mục công ty.
    - `prompt`: đúng một dòng `/nhan-vai Phòng <tên phòng>`. CEO thì `Đọc CLAUDE.md, cho chủ biết bạn là ai và việc tiếp theo.`
-   - `background`: "Đoạn chat của công ty AI trong thư mục này. Làm theo skill nhan-vai: đọc hồ sơ vai, ghi sổ phiên, mở đoạn chat con cho thành viên nếu là trưởng phòng, nhận phiếu đang chờ."
+   - `background`: "Đoạn chat của công ty AI trong thư mục này. Làm theo skill nhan-vai: đọc hồ sơ vai, ghi sổ phiên (giữ nguyên mã local_ đã có sẵn trong sổ), mở đoạn chat con cho thành viên nếu là trưởng phòng, nhận phiếu đang chờ."
 4. **Tách ra.** Ngay sau khi mở, tách phiên vừa mở khỏi phiên hiện tại bằng công cụ tách phiên, để nó nằm ngay dưới thư mục thương hiệu, ngang hàng ＠[CEO]. Phiên đã tách không còn báo về phiên mở nó; mọi báo việc đi bằng tin nhắn ＠[tên].
    **Ghi địa chỉ ngay.** Mỗi lần mở xong một phiên, ghi ngay một dòng vào bảng "Đoạn chat đang dùng" của `so-phien.md`: đoạn chat, nằm dưới, vai, địa chỉ nhắn là mã `local_…` công cụ mở phiên vừa trả về, bộ não, ngày mở, `ĐANG DÙNG`. Không đợi đoạn chat mới tự ghi. Ô mã phiên để đoạn chat mới tự điền.
-5. **Đặt bộ não**, nếu công cụ có: theo cột "Bộ não" của trưởng phòng. App hỏi chủ khi mô hình đắt hơn.
+5. **Đặt bộ não** ngay bằng `set_session_model` với mã `local_…` vừa nhận: `opus`, `sonnet` hoặc `haiku` theo cột "Bộ não" của trưởng phòng. App hỏi chủ khi mô hình đắt hơn. Không đặt được thì ghi vào báo cáo.
 6. **Thanh bên xếp theo thư mục.** Xem cách thanh bên đang xếp. Phiên không thuộc nhóm tự đặt nào đang không xếp theo thư mục dự án: hỏi chủ một câu có muốn chuyển sang xếp theo thư mục không. Công ty từng có nhóm `Điều hành` hay `Phòng …` do bản cũ tạo: hỏi chủ một câu có muốn chuyển các đoạn chat ra khỏi nhóm đó không; chủ đồng ý thì chuyển, việc xoá nhóm để chủ tự làm.
 
 ## Phần B: mở đoạn chat con cho thành viên (ở đoạn chat phòng)
@@ -65,7 +65,9 @@ Chạy ngay sau khi đoạn chat phòng nhận vai, và mỗi khi phòng có th�
 1. **Lập danh sách.** Mỗi thành viên đang `BẬT` của phòng chưa có dòng `ĐANG DÙNG` trong `so-phien.md`. Phòng một người: không có ai, dừng.
 2. **Mở từng đoạn chat con**: như bước 3 phần A, nhưng `title` là cột "Đoạn chat" của thành viên, ví dụ `Nghiên cứu`, và `prompt` là `/nhan-vai <tên đoạn chat>`.
 3. **Ghi địa chỉ ngay** như phần A, ô "Nằm dưới" là `Phòng <tên phòng>`. **Không tách.** Đoạn chat thành viên giữ nguyên chỗ lồng dưới đoạn chat phòng, như `Code` dưới `Phòng Dev`. Nhờ vậy đoạn chat phòng được app báo khi thành viên làm xong một lượt.
-4. **Đặt bộ não** theo cột "Bộ não" của thành viên, nếu công cụ có.
+4. **Đặt bộ não** bằng `set_session_model` theo cột "Bộ não" của thành viên (`opus`/`sonnet`/`haiku`).
+
+**Dự phòng: đoạn chat phòng không có công cụ mở phiên.** Trước hết tải công cụ bằng ToolSearch (`select:mcp__ccd_session__start_session`). Vẫn không có: không bắt chủ gõ tay, nhắn ＠[CEO] một tin "mở đoạn chat thành viên cho Phòng <tên phòng>: <tên đoạn chat>, ...". ＠[CEO] mở từng đoạn chat như bước 2 đến 4, **không tách**, ghi ô "Nằm dưới" là `Phòng <tên phòng>`, và báo chủ một câu: đoạn chat này đang nằm dưới ＠[CEO] trên thanh bên, chưa lồng dưới đoạn chat phòng như cây ở đầu skill.
 
 ## Kiểm và báo
 
