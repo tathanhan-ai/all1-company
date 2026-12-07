@@ -1,0 +1,645 @@
+"""Bot Telegram riêng của chủ doanh nghiệp (docs/21 giai đoạn 5).
+
+Chủ vận hành từ điện thoại mà không cần mở web:
+
+* nhận thẻ **Làn Đỏ** mới trong `ops/DECISIONS.md` với nút Duyệt / Yêu cầu sửa / Bác bỏ. Duyệt phải bấm
+  xác nhận lần hai, sửa thì gõ nội dung cần sửa;
+* gõ tin nhắn thường = "Chỉ đạo nhanh" gửi Trực ban, câu trả lời của Trực ban được chuyển về Telegram;
+* được báo khi Trực ban cần chủ (chưa đăng nhập Windows, chưa nhận ca, watchdog bó tay) và khi trực lại.
+
+Bot là một tiến trình riêng, **chỉ gọi API của máy chủ `:8080`** (cùng đường ghi quyết định với web), nên luôn
+làm việc với công ty đang dùng. Token bot nằm ngoài thư mục công ty (`<AI_OFFICE_HOME>/secrets/telegram.json`),
+không bao giờ in ra log. Bot chỉ nghe đúng một tài khoản Telegram: tài khoản đã ghép bằng mã 6 số tạo trên web
+hoặc bằng lệnh `ai-office telegram ma-ghep` (mã sống 10 phút, sai 5 lần là huỷ).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import secrets
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from .text_vn import nfc
+
+CONFIG_NAME = "telegram.json"
+STATE_NAME = "telegram-bot.json"
+TOKEN_RE = re.compile(r"^\d{5,15}:[A-Za-z0-9_-]{30,64}$")
+PAIR_TTL_S = 600
+PAIR_MAX_WRONG = 5
+CONFIRM_TTL_S = 300
+NOTE_TTL_S = 600
+MAX_CARDS_PER_SYNC = 5
+MAX_MESSAGE_CHARS = 3500
+SYNC_EVERY_S = 10.0
+DEFAULT_OFFICE_URL = "http://127.0.0.1:8080"
+ACTOR = "CEO qua Telegram"
+# What the owner must do personally: told once, then again only after it changed.
+NEEDS_OWNER = frozenset({"can_dang_nhap", "chua_nhan_ca", "can_chu"})
+
+HELP_TEXT = (
+    "Bot Văn Phòng AI của anh/chị.\n"
+    "• Gõ tin nhắn bình thường = chỉ đạo gửi Trực ban (CEO). Trực ban trả lời sẽ hiện ở đây.\n"
+    "• /duyet: xem các đề xuất Làn Đỏ đang chờ.\n"
+    "• /trangthai: Trực ban có đang trực không.\n"
+    "• /huy: thôi gõ nội dung yêu cầu sửa.\n"
+    "Bấm Duyệt trên thẻ sẽ được hỏi xác nhận lần hai."
+)
+
+
+class TelegramError(RuntimeError):
+    pass
+
+
+class OfficeError(RuntimeError):
+    pass
+
+
+# --- cấu hình (token, chủ đã ghép) -------------------------------------------------------------
+
+
+def _home(home: Path | None = None) -> Path:
+    if home is not None:
+        return Path(home)
+    from .workspace_manager import resolve_registry_dir
+
+    return resolve_registry_dir()
+
+
+def config_path(home: Path | None = None) -> Path:
+    return _home(home) / "secrets" / CONFIG_NAME
+
+
+def state_path(home: Path | None = None) -> Path:
+    return _home(home) / "state" / STATE_NAME
+
+
+def _read_json(path: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write_json(path: Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, path)
+    if os.name != "nt":
+        os.chmod(path, 0o600)
+
+
+def load_config(home: Path | None = None) -> dict[str, Any]:
+    return _read_json(config_path(home))
+
+
+def save_config(cfg: dict[str, Any], home: Path | None = None) -> None:
+    _write_json(config_path(home), cfg)
+
+
+def valid_token(token: str) -> bool:
+    return bool(TOKEN_RE.match(str(token or "").strip()))
+
+
+def set_token(token: str, bot_username: str, home: Path | None = None) -> dict[str, Any]:
+    """Store a checked bot token. A different bot forgets the paired owner (they must pair again)."""
+    clean = str(token or "").strip()
+    if not valid_token(clean):
+        raise ValueError("Token không đúng dạng <số>:<chuỗi> do @BotFather cấp.")
+    cfg = load_config(home)
+    if cfg.get("token") != clean:
+        cfg = {"token": clean}
+    cfg["bot_username"] = str(bot_username or "").lstrip("@")
+    save_config(cfg, home)
+    return public_status(home)
+
+
+def new_pair_code(home: Path | None = None, *, now: float | None = None) -> dict[str, Any]:
+    cfg = load_config(home)
+    if not cfg.get("token"):
+        raise ValueError("Chưa cài token bot. Chạy: deploy\\windows-vps\\telegram.ps1 -CaiToken")
+    t = time.time() if now is None else now
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    cfg["pair"] = {"code": code, "het_han": t + PAIR_TTL_S, "sai": 0}
+    save_config(cfg, home)
+    return {"ma": code, "het_han": t + PAIR_TTL_S, "bot": cfg.get("bot_username", ""), "giay": PAIR_TTL_S}
+
+
+def public_status(home: Path | None = None, *, now: float | None = None) -> dict[str, Any]:
+    """What the web may show: never the token, never the owner's Telegram ids."""
+    cfg = load_config(home)
+    t = time.time() if now is None else now
+    pair = cfg.get("pair") or {}
+    return {
+        "da_co_token": bool(cfg.get("token")),
+        "bot": cfg.get("bot_username", ""),
+        "da_ghep": bool(cfg.get("owner_id")),
+        "ten_chu": cfg.get("owner_name", ""),
+        "dang_cho_ghep": bool(pair.get("code")) and float(pair.get("het_han") or 0) > t,
+    }
+
+
+def telegram_targets(home: Path | None = None) -> tuple[str, list[str]]:
+    """Bot token + owner chat for other senders (tunnel link). Empty when not paired."""
+    cfg = load_config(home)
+    token = str(cfg.get("token") or "")
+    chat = cfg.get("owner_chat_id")
+    return (token, [str(chat)]) if token and chat else ("", [])
+
+
+# --- HTTP ------------------------------------------------------------------------------------------
+
+Opener = Callable[[urllib.request.Request, float], Any]
+
+
+def _default_open(req: urllib.request.Request, timeout: float) -> Any:
+    return urllib.request.urlopen(req, timeout=timeout)  # noqa: S310 - fixed https/loopback URLs
+
+
+class TelegramApi:
+    def __init__(self, token: str, *, opener: Opener | None = None) -> None:
+        self._token = token
+        self._open = opener or _default_open
+
+    def call(self, method: str, payload: dict[str, Any] | None = None, *, timeout: float = 15.0) -> Any:
+        body = json.dumps(payload or {}, ensure_ascii=False).encode("utf-8")
+        req = urllib.request.Request(
+            f"https://api.telegram.org/bot{self._token}/{method}",
+            data=body,
+            headers={"Content-Type": "application/json; charset=utf-8"},
+            method="POST",
+        )
+        try:
+            with self._open(req, timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+        except urllib.error.HTTPError as exc:
+            try:
+                data = json.loads(exc.read().decode("utf-8", errors="replace"))
+            except ValueError:
+                data = {"ok": False, "description": f"HTTP {exc.code}"}
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            # Never echo the request URL: it carries the token.
+            raise TelegramError(f"Không gọi được Telegram ({type(exc).__name__}).") from None
+        if not data.get("ok"):
+            raise TelegramError(str(data.get("description") or "Telegram báo lỗi"))
+        return data.get("result")
+
+
+class OfficeApi:
+    def __init__(self, base_url: str = DEFAULT_OFFICE_URL, *, opener: Opener | None = None) -> None:
+        self._base = base_url.rstrip("/")
+        self._open = opener or _default_open
+
+    def request(self, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        data = None if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8")
+        req = urllib.request.Request(
+            self._base + path,
+            data=data,
+            headers={"Content-Type": "application/json; charset=utf-8"},
+            method=method,
+        )
+        try:
+            with self._open(req, 20.0) as resp:
+                return json.loads(resp.read().decode("utf-8", errors="replace"))
+        except urllib.error.HTTPError as exc:
+            try:
+                detail = json.loads(exc.read().decode("utf-8", errors="replace")).get("detail")
+            except (ValueError, AttributeError):
+                detail = None
+            raise OfficeError(str(detail or f"Máy chủ văn phòng báo lỗi {exc.code}")) from None
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            raise OfficeError("Máy chủ văn phòng (:8080) chưa chạy.") from exc
+
+    def get(self, path: str) -> dict[str, Any]:
+        return self.request("GET", path)
+
+    def post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        return self.request("POST", path, body)
+
+
+# --- bot ---------------------------------------------------------------------------------------------
+
+
+def _short(text: str, limit: int = MAX_MESSAGE_CHARS) -> str:
+    clean = nfc(str(text or "")).strip()
+    return clean if len(clean) <= limit else clean[: limit - 1].rstrip() + "…"
+
+
+def _card_key(decision_id: str) -> str:
+    return hashlib.sha1(decision_id.encode("utf-8")).hexdigest()[:10]
+
+
+def decision_card(item: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    did = str(item.get("decision_id") or item.get("id"))
+    key = _card_key(did)
+    text = _short(
+        f"🔴 {item.get('lane') or 'Làn Đỏ'} chờ duyệt [{did}]\n"
+        f"Phòng: {item.get('department', '')} · Ngày: {item.get('date', '')}\n\n"
+        f"{item.get('proposal', '')}\n\n"
+        f"Phương án: {item.get('options', '')}"
+    )
+    keyboard = {
+        "inline_keyboard": [
+            [
+                {"text": "✅ Duyệt", "callback_data": f"d:a:{key}"},
+                {"text": "✏️ Yêu cầu sửa", "callback_data": f"d:s:{key}"},
+                {"text": "🛑 Bác bỏ", "callback_data": f"d:r:{key}"},
+            ]
+        ]
+    }
+    return text, keyboard
+
+
+class OwnerBot:
+    """One bot for the machine; everything about the office goes through the `:8080` API."""
+
+    def __init__(
+        self,
+        *,
+        tg: TelegramApi,
+        office: OfficeApi,
+        home: Path | None = None,
+        clock: Callable[[], float] = time.time,
+        log: Callable[[str], None] | None = None,
+    ) -> None:
+        self.tg = tg
+        self.office = office
+        self.home = home
+        self.clock = clock
+        self.log = log or (lambda _m: None)
+        self.state = _read_json(state_path(home))
+        self._last_sync = 0.0
+
+    # state ------------------------------------------------------------------------------------------
+    def _save_state(self) -> None:
+        _write_json(state_path(self.home), self.state)
+
+    def _ws(self, key: str) -> dict[str, Any]:
+        spaces = self.state.setdefault("cong_ty", {})
+        return spaces.setdefault(key or "?", {})
+
+    # sending ----------------------------------------------------------------------------------------
+    def _owner_chat(self) -> int | None:
+        chat = load_config(self.home).get("owner_chat_id")
+        return int(chat) if chat else None
+
+    def send(self, text: str, keyboard: dict[str, Any] | None = None, *, chat_id: int | None = None) -> Any:
+        target = chat_id if chat_id is not None else self._owner_chat()
+        if target is None:
+            return None
+        payload: dict[str, Any] = {"chat_id": target, "text": _short(text), "disable_web_page_preview": True}
+        if keyboard:
+            payload["reply_markup"] = keyboard
+        return self.tg.call("sendMessage", payload)
+
+    def _drop_buttons(self, chat_id: int, message_id: int | None) -> None:
+        if not message_id:
+            return
+        try:
+            self.tg.call(
+                "editMessageReplyMarkup",
+                {"chat_id": chat_id, "message_id": message_id, "reply_markup": {"inline_keyboard": []}},
+            )
+        except TelegramError:
+            pass
+
+    # inbound ----------------------------------------------------------------------------------------
+    def handle_update(self, update: dict[str, Any]) -> None:
+        if "callback_query" in update:
+            self._handle_callback(update["callback_query"])
+        elif "message" in update:
+            self._handle_message(update["message"])
+
+    def _is_owner(self, user: dict[str, Any] | None, chat: dict[str, Any] | None) -> bool:
+        owner = load_config(self.home).get("owner_id")
+        return bool(owner) and user is not None and int(user.get("id", 0)) == int(owner) and (
+            chat is None or chat.get("type") == "private"
+        )
+
+    def _try_pair(self, msg: dict[str, Any], code: str) -> None:
+        cfg = load_config(self.home)
+        pair = cfg.get("pair") or {}
+        chat = msg.get("chat") or {}
+        if chat.get("type") != "private" or not pair.get("code") or float(pair.get("het_han") or 0) < self.clock():
+            return
+        if not secrets.compare_digest(str(pair["code"]), code):
+            pair["sai"] = int(pair.get("sai") or 0) + 1
+            if pair["sai"] >= PAIR_MAX_WRONG:
+                cfg.pop("pair", None)
+            else:
+                cfg["pair"] = pair
+            save_config(cfg, self.home)
+            return
+        user = msg.get("from") or {}
+        cfg.pop("pair", None)
+        cfg["owner_id"] = int(user["id"])
+        cfg["owner_chat_id"] = int(chat["id"])
+        cfg["owner_name"] = nfc(str(user.get("first_name") or ""))[:64]
+        save_config(cfg, self.home)
+        self.log("Đã ghép tài khoản Telegram của chủ.")
+        self.send("Đã ghép xong. Từ giờ bot chỉ nghe tài khoản này.\n\n" + HELP_TEXT, chat_id=int(chat["id"]))
+
+    def _handle_message(self, msg: dict[str, Any]) -> None:
+        text = nfc(str(msg.get("text") or "")).strip()
+        parts = text.split(maxsplit=1)
+        if parts and parts[0].split("@")[0] == "/start" and len(parts) == 2 and parts[1].strip().isdigit():
+            self._try_pair(msg, parts[1].strip())
+            return
+        if not self._is_owner(msg.get("from"), msg.get("chat")):
+            return  # stranger or group: say nothing
+        if not text:
+            self.send("Bot chỉ đọc chữ. Gõ nội dung chỉ đạo bằng chữ nhé.")
+            return
+        command = parts[0].split("@")[0].lower() if text.startswith("/") else ""
+        if command in ("/start", "/giup", "/help"):
+            self.send(HELP_TEXT)
+        elif command == "/trangthai":
+            self._send_status()
+        elif command == "/duyet":
+            self._send_pending(resend=True)
+        elif command == "/huy":
+            self.state.pop("cho_ghi_chu", None)
+            self._save_state()
+            self.send("Đã thôi.")
+        elif command:
+            self.send("Không có lệnh này.\n\n" + HELP_TEXT)
+        elif self._waiting_note():
+            self._apply_note(text)
+        else:
+            self._send_instruction(text)
+
+    def _waiting_note(self) -> dict[str, Any] | None:
+        note = self.state.get("cho_ghi_chu")
+        if note and float(note.get("het_han") or 0) > self.clock():
+            return note
+        self.state.pop("cho_ghi_chu", None)
+        return None
+
+    def _handle_callback(self, cb: dict[str, Any]) -> None:
+        message = cb.get("message") or {}
+        chat = message.get("chat") or {}
+        if not self._is_owner(cb.get("from"), chat):
+            return
+        try:
+            self.tg.call("answerCallbackQuery", {"callback_query_id": cb.get("id")})
+        except TelegramError:
+            pass
+        bits = str(cb.get("data") or "").split(":")
+        if len(bits) != 3 or bits[0] != "d":
+            return
+        action, key = bits[1], bits[2]
+        chat_id = int(chat.get("id") or 0)
+        card_msg = message.get("message_id")
+        if action in ("a", "s", "r"):
+            did = self.state.get("the", {}).get(key)
+            if not did:
+                self.send("Thẻ này đã cũ. Gõ /duyet để xem các đề xuất đang chờ.")
+                return
+            if action == "a":
+                nonce = secrets.token_hex(4)
+                self.state.setdefault("xac_nhan", {})[nonce] = {
+                    "id": did,
+                    "het_han": self.clock() + CONFIRM_TTL_S,
+                    "the": card_msg,
+                }
+                self._save_state()
+                self.send(
+                    f"Chắc chắn DUYỆT [{did}]? Đây là việc Làn Đỏ, duyệt xong các phòng sẽ làm thật.",
+                    {
+                        "inline_keyboard": [
+                            [
+                                {"text": f"✅ Xác nhận duyệt {did}"[:60], "callback_data": f"d:ok:{nonce}"},
+                                {"text": "Huỷ", "callback_data": f"d:no:{nonce}"},
+                            ]
+                        ]
+                    },
+                )
+            elif action == "s":
+                self.state["cho_ghi_chu"] = {"id": did, "het_han": self.clock() + NOTE_TTL_S, "the": card_msg}
+                self._save_state()
+                self.send(f"Gõ nội dung cần sửa cho [{did}] (gõ /huy để thôi).")
+            else:
+                self._apply_verdict(did, "reject", "", card_msg=card_msg, chat_id=chat_id)
+        elif action in ("ok", "no"):
+            pending = self.state.get("xac_nhan", {}).pop(key, None)
+            self._save_state()
+            self._drop_buttons(chat_id, card_msg)
+            if not pending or float(pending.get("het_han") or 0) < self.clock():
+                self.send("Nút xác nhận đã hết hạn. Bấm Duyệt trên thẻ lần nữa.")
+            elif action == "no":
+                self.send(f"Chưa duyệt [{pending['id']}].")
+            else:
+                self._apply_verdict(pending["id"], "approve", "", card_msg=pending.get("the"), chat_id=chat_id)
+
+    def _apply_note(self, text: str) -> None:
+        note = self.state.pop("cho_ghi_chu", {})
+        self._save_state()
+        self._apply_verdict(note["id"], "revise", text, card_msg=note.get("the"), chat_id=self._owner_chat())
+
+    def _apply_verdict(
+        self, decision_id: str, action: str, note: str, *, card_msg: int | None, chat_id: int | None
+    ) -> None:
+        try:
+            current = next(
+                (
+                    d
+                    for d in self.office.get("/api/decisions").get("decisions", [])
+                    if str(d.get("decision_id", "")).upper() == decision_id.upper()
+                ),
+                None,
+            )
+            if current is None:
+                self.send(f"Không còn thấy [{decision_id}] trong ops/DECISIONS.md.")
+                return
+            if current.get("state") != "pending":
+                self.send(f"[{decision_id}] đã được xử lý trước đó: {current.get('ceo_decision', '')}")
+                if chat_id:
+                    self._drop_buttons(chat_id, card_msg)
+                return
+            res = self.office.post(
+                "/api/decisions/verdict",
+                {"decision_id": decision_id, "action": action, "actor_name": ACTOR, "note": note, "nguon": "telegram"},
+            )
+        except OfficeError as exc:
+            self.send(f"Chưa ghi được quyết định cho [{decision_id}]: {exc}")
+            return
+        if chat_id:
+            self._drop_buttons(chat_id, card_msg)
+        report = res.get("bao_truc_ban") or {}
+        tail = (
+            "Đã báo Trực ban làm bước tiếp."
+            if report.get("online")
+            else "Trực ban chưa online: lệnh đã xếp hàng, sẽ chạy khi Claude Desktop sẵn sàng."
+        )
+        self.send(f"Đã ghi {res.get('verdict_label', action)} cho [{decision_id}] vào ops/DECISIONS.md. {tail}")
+
+    def _send_instruction(self, text: str) -> None:
+        try:
+            res = self.office.post(
+                "/api/v5/truc-ban/lenh", {"noi_dung": text, "loai": "chi_dao", "du_lieu": {"nguon": "telegram"}}
+            )
+            space = self._ws(self._workspace_key())
+        except OfficeError as exc:
+            self.send(f"Chưa gửi được: {exc}")
+            return
+        inbox = space.setdefault("lenh_tu_telegram", [])
+        inbox.append(int(res["inbox_id"]))
+        del inbox[:-200]
+        self._save_state()
+        self.send(f"Đã gửi Trực ban (#{res['inbox_id']}). {res.get('ghi_chu', '')}")
+
+    def _workspace_key(self) -> str:
+        return str(self.office.get("/api/v5/cay-phien").get("thu_muc") or "?")
+
+    def _send_status(self) -> None:
+        try:
+            tree = self.office.get("/api/v5/cay-phien")
+            pending = [d for d in self.office.get("/api/decisions").get("decisions", []) if d.get("state") == "pending"]
+        except OfficeError as exc:
+            self.send(str(exc))
+            return
+        duty = tree.get("truc_ban") or {}
+        conn = tree.get("ket_noi") or {}
+        self.send(
+            f"Công ty: {tree.get('thuong_hieu') or tree.get('thu_muc')}\n"
+            f"Trực ban: {'đang trực' if duty.get('online') else 'chưa online'}"
+            f" · lệnh chờ: {duty.get('pending', 0)}\n"
+            f"{conn.get('ghi_chu', '')}\n"
+            f"Đề xuất Làn Đỏ đang chờ: {len(pending)}"
+        )
+
+    # outbound ---------------------------------------------------------------------------------------
+    def _send_pending(self, *, resend: bool = False) -> None:
+        try:
+            tree = self.office.get("/api/v5/cay-phien")
+            decisions = self.office.get("/api/decisions").get("decisions", [])
+        except OfficeError as exc:
+            if resend:
+                self.send(str(exc))
+            return
+        self._sync_decisions(self._ws(str(tree.get("thu_muc") or "?")), decisions, resend=resend)
+        self._save_state()
+
+    def _sync_decisions(self, space: dict[str, Any], decisions: list[dict[str, Any]], *, resend: bool) -> None:
+        seen = set(space.get("da_gui", []))
+        pending = [d for d in decisions if d.get("state") == "pending"]
+        todo = pending if resend else [d for d in pending if str(d.get("decision_id")) not in seen]
+        if resend and not pending:
+            self.send("Không có đề xuất Làn Đỏ nào đang chờ.")
+        cards = self.state.setdefault("the", {})
+        for item in todo[:MAX_CARDS_PER_SYNC]:
+            did = str(item.get("decision_id"))
+            text, keyboard = decision_card(item)
+            cards[_card_key(did)] = did
+            self.send(text, keyboard)
+        if len(todo) > MAX_CARDS_PER_SYNC:
+            self.send(f"Còn {len(todo) - MAX_CARDS_PER_SYNC} đề xuất khác đang chờ. Gõ /duyet để xem lại.")
+        space["da_gui"] = sorted(seen | {str(d.get("decision_id")) for d in todo})[-500:]
+        if len(cards) > 300:
+            for old in list(cards)[:-300]:
+                cards.pop(old, None)
+
+    def _sync_replies(self, space: dict[str, Any]) -> None:
+        if "tra_loi_cuoi" not in space:
+            last = 0
+            while True:  # first sight of this company: start after what already exists
+                batch = self.office.get(f"/api/v5/truc-ban/tra-loi?after_id={last}&limit=500").get("tra_loi", [])
+                if not batch:
+                    break
+                last = int(batch[-1]["id"])
+                if len(batch) < 500:
+                    break
+            space["tra_loi_cuoi"] = last
+            return
+        mine = set(space.get("lenh_tu_telegram", []))
+        replies = self.office.get(f"/api/v5/truc-ban/tra-loi?after_id={int(space['tra_loi_cuoi'])}&limit=100").get(
+            "tra_loi", []
+        )
+        for reply in replies:
+            space["tra_loi_cuoi"] = int(reply["id"])
+            kind = str(reply.get("kind"))
+            if reply.get("inbox_id") in mine or kind == "de_xuat":
+                label = {"de_xuat": "Đề xuất", "loi": "Lỗi", "tien_do": "Tiến độ", "hoan_tat": "Xong"}.get(kind, "Trả lời")
+                ref = f" #{reply['inbox_id']}" if reply.get("inbox_id") else ""
+                self.send(f"Trực ban · {label}{ref}:\n{reply.get('content', '')}")
+
+    def _sync_connection(self, space: dict[str, Any], tree: dict[str, Any]) -> None:
+        conn = tree.get("ket_noi") or {}
+        viec = str(conn.get("viec") or "")
+        if not viec:
+            return
+        before = str(space.get("viec_cuoi") or "")
+        if viec in NEEDS_OWNER and viec != before:
+            self.send(f"⚠️ {conn.get('ghi_chu', '')}")
+        elif viec == "on" and before and before != "on":
+            self.send("✅ Trực ban đã trực lại.")
+        space["viec_cuoi"] = viec
+
+    def sync(self, *, force: bool = False) -> None:
+        if self._owner_chat() is None:
+            return
+        now = self.clock()
+        if not force and now - self._last_sync < SYNC_EVERY_S:
+            return
+        self._last_sync = now
+        try:
+            tree = self.office.get("/api/v5/cay-phien")
+            space = self._ws(str(tree.get("thu_muc") or "?"))
+            self._sync_decisions(space, self.office.get("/api/decisions").get("decisions", []), resend=False)
+            self._sync_replies(space)
+            self._sync_connection(space, tree)
+        except OfficeError as exc:
+            self.log(f"Chưa đồng bộ được: {exc}")
+        finally:
+            self._save_state()
+
+    # loop -------------------------------------------------------------------------------------------
+    def poll_once(self, *, timeout: int = 25) -> int:
+        offset = int(self.state.get("offset") or 0)
+        updates = self.tg.call(
+            "getUpdates",
+            {"offset": offset, "timeout": timeout, "allowed_updates": ["message", "callback_query"]},
+            timeout=timeout + 10,
+        ) or []
+        for update in updates:
+            self.state["offset"] = int(update["update_id"]) + 1
+            try:
+                self.handle_update(update)
+            except (TelegramError, OfficeError, KeyError, ValueError) as exc:
+                self.log(f"Bỏ qua một tin: {type(exc).__name__}")
+            self._save_state()
+        self.sync()
+        return len(updates)
+
+
+def build_bot(home: Path | None = None, *, office_url: str = DEFAULT_OFFICE_URL, log: Callable[[str], None] | None = None) -> OwnerBot:
+    cfg = load_config(home)
+    if not cfg.get("token"):
+        raise ValueError("Chưa cài token bot. Chạy: deploy\\windows-vps\\telegram.ps1 -CaiToken")
+    return OwnerBot(tg=TelegramApi(str(cfg["token"])), office=OfficeApi(office_url), home=home, log=log)
+
+
+def run_forever(home: Path | None = None, *, office_url: str = DEFAULT_OFFICE_URL, log: Callable[[str], None] = print) -> None:
+    bot = build_bot(home, office_url=office_url, log=log)
+    delay = 2.0
+    while True:
+        try:
+            bot.poll_once()
+            delay = 2.0
+        except TelegramError as exc:
+            log(f"Telegram: {exc}")
+            time.sleep(delay)
+            delay = min(delay * 2, 120.0)
+        except OfficeError as exc:
+            log(str(exc))
+            time.sleep(delay)
+            delay = min(delay * 2, 60.0)

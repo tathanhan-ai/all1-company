@@ -1,4 +1,5 @@
 // typescript ~5.9 / src/portal-v2/components/layout/CreateCompanyModal.tsx / Zero-CLI Company Workspace Provisioning Modal
+import type { CeoSessionInfo } from '@v2/api/portalApi.js';
 import { createWorkspaceApi, suggestCompanySlug } from '@v2/api/portalApi.js';
 import { Button } from '@v2/components/ui/button.js';
 import {
@@ -24,9 +25,16 @@ const INDUSTRY_OPTIONS = [
   { id: 'phan-mem-ung-dung', label: 'Phần mềm & Sản phẩm số', desc: 'SaaS, ứng dụng, công cụ AI' },
 ] as const;
 
+export interface CreatedCompany {
+  activeSlug: string;
+  workspacePath: string;
+  displayName: string;
+  ceoSession?: CeoSessionInfo;
+}
+
 export interface CreateCompanyFormProps {
   onClose: () => void;
-  onCreated: (result: { activeSlug: string; workspacePath: string; displayName: string }) => void;
+  onCreated: (result: CreatedCompany) => void;
   onBusyChange?: (busy: boolean) => void;
 }
 
@@ -70,6 +78,7 @@ export function CreateCompanyForm({ onClose, onCreated, onBusyChange }: CreateCo
         activeSlug: res.data.active_company || effectiveSlug,
         workspacePath: res.data.workspace_path || '',
         displayName: cleanName,
+        ceoSession: res.data.ceo_session,
       });
     } finally {
       setBusyState(false);
@@ -174,7 +183,7 @@ export function CreateCompanyForm({ onClose, onCreated, onBusyChange }: CreateCo
 export interface CreateCompanyModalProps {
   open: boolean;
   onClose: () => void;
-  onCreated: (result: { activeSlug: string; workspacePath: string; displayName: string }) => void;
+  onCreated: (result: CreatedCompany) => void;
 }
 
 export function CreateCompanyModal({ open, onClose, onCreated }: CreateCompanyModalProps) {

@@ -58,7 +58,7 @@ Plugin cục bộ tại `.claude-plugin/` chỉ đăng ký đúng **9 lệnh vò
 
 1. **Giải nén gói bàn giao** `VanPhongAI-v5.0.0.zip` vào một thư mục cố định (ví dụ `C:\VanPhongAI` hoặc `D:\VanPhongAI`). Không đặt workspace công ty bên trong thư mục này.
 2. **Chạy trình cài đặt 1-click:**
-   - **Windows:** Nhấp đúp tệp **`CAI-DAT-NHANH.cmd`** ngay tại thư mục vừa giải nén (tự chạy `deploy\windows-vps\cai-dat.ps1 -Muc 1 -DangKyPlugin` để tự kiểm/cài Node.js LTS >= 20 nếu máy sạch chưa có, dựng môi trường Python bền vững ở `%LOCALAPPDATA%\ai-office`, cài nhanh gói runtime Fastify cho bản `pixel-office/dist` dựng sẵn, đặt biến `AI_OFFICE_ENGINE_ROOT`, và tự đăng ký Plugin nội bộ `vanphong-ai`; nếu gọi riêng `-Muc 0` thì script vẫn tự động cài Node.js LTS portable nếu máy thiếu `npm`).
+   - **Windows:** Nhấp đúp tệp **`CAI-DAT-NHANH.cmd`** ngay tại thư mục vừa giải nén (tự chạy `deploy\windows-vps\cai-dat.ps1 -Muc 1 -DangKyPlugin` để tự kiểm/cài Node.js LTS >= 20 nếu máy sạch chưa có, dựng môi trường Python bền vững ở `%USERPROFILE%\.ai-office`, cài nhanh gói runtime Fastify cho bản `pixel-office/dist` dựng sẵn, đặt biến `AI_OFFICE_ENGINE_ROOT`, và tự đăng ký Plugin nội bộ `vanphong-ai`; nếu gọi riêng `-Muc 0` thì script vẫn tự động cài Node.js LTS portable nếu máy thiếu `npm`).
    - **macOS / Linux:**
      ```bash
      AI_OFFICE_DANG_KY_PLUGIN=1 bash deploy/windows-vps/cai-dat.sh 1
@@ -72,9 +72,11 @@ Plugin cục bộ tại `.claude-plugin/` chỉ đăng ký đúng **9 lệnh vò
      ```
    - Nếu sau này cần thêm dây chuyền video đầy đủ (FFmpeg + thư viện xử lý ảnh/giọng đọc), chỉ cần chạy `/vanphong-ai:cai-dat` (hoặc `CAI-DAT-NHANH.cmd -Muc 3 -DangKyPlugin`).
 4. **Nâng cấp khi nhận bản `.zip` mới:**
-   - Giải nén bản `.zip` mới sang thư mục mới, nhấp đúp **`CAI-DAT-NHANH.cmd`** để trỏ `AI_OFFICE_ENGINE_ROOT` và Plugin sang bản mới (dữ liệu trong `%LOCALAPPDATA%\ai-office`, `workspaces.json` và `secrets/` được giữ nguyên), rồi mở từng workspace chạy `/vanphong-ai:nang-cap`.
+   - Giải nén bản `.zip` mới sang thư mục mới, nhấp đúp **`CAI-DAT-NHANH.cmd`** để trỏ `AI_OFFICE_ENGINE_ROOT` và Plugin sang bản mới (dữ liệu trong `%USERPROFILE%\.ai-office`, `workspaces.json` và `secrets/` được giữ nguyên), rồi mở từng workspace chạy `/vanphong-ai:nang-cap`.
 
-> **Quy tắc bảo mật bí mật bắt buộc:** Mọi khóa API / token (`CLAUDE_CODE_OAUTH_TOKEN`, `SEPAY_WEBHOOK_API_KEY`, `TELEGRAM_BOT_TOKEN`...) chỉ đặt ngoài workspace tại `%LOCALAPPDATA%\ai-office\secrets\<slug>.env` (Windows) hoặc `~/.ai-office/secrets/<slug>.env` (macOS/Linux). Tuyệt đối không đặt `.env` bên trong thư mục workspace công ty.
+> **Thư mục dữ liệu máy (`AI_OFFICE_HOME`):** từ bản 5.1.2 mặc định là `%USERPROFILE%\.ai-office`. Claude Desktop bản MSIX ảo hoá thư mục `AppData` của mọi lệnh chạy từ đoạn chat, nên thư mục tạo trong `%LOCALAPPDATA%` từ Claude chỉ nằm trong kho riêng của app; task và dịch vụ chạy ngoài không thấy (VPS-07). Bản cài cũ đã có `%USERPROFILE%\.ai-office` thì giữ nguyên chỗ cũ.
+
+> **Quy tắc bảo mật bí mật bắt buộc:** Mọi khóa API / token (`CLAUDE_CODE_OAUTH_TOKEN`, `SEPAY_WEBHOOK_API_KEY`, `TELEGRAM_BOT_TOKEN`...) chỉ đặt ngoài workspace tại `%USERPROFILE%\.ai-office\secrets\<slug>.env` (Windows) hoặc `~/.ai-office/secrets/<slug>.env` (macOS/Linux). Tuyệt đối không đặt `.env` bên trong thư mục workspace công ty.
 
 ---
 

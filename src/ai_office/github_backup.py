@@ -534,8 +534,8 @@ from .company_backup import _online_sqlite_backup_bytes
 from .skill_evolution import ensure_skill_evolution_schema
 from .text_vn import fold_vn
 from .wiki_sync import sync_all_wiki_pages
+from .version import ENGINE_VERSION
 from .workspace_manager import (
-    SCHEMA_VERSION,
     init_company_workspace,
     load_company_secrets,
     resolve_registry_dir,
@@ -801,7 +801,7 @@ def _github_request(
     headers: dict[str, str] = {
         "Accept": accept,
         "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": f"VanPhongAI-Backup/{SCHEMA_VERSION}",
+        "User-Agent": f"VanPhongAI-Backup/{ENGINE_VERSION}",
     }
     if token:
         headers["Authorization"] = f"Bearer {token}"

@@ -48,6 +48,8 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { TelegramPairCard } from './TelegramPairCard.js';
+
 const COACHING_DEPARTMENTS = [
   { slug: 'content', label: 'Đội Nội dung' },
   { slug: 'ads', label: 'Phòng Quảng cáo' },
@@ -58,6 +60,7 @@ const COACHING_DEPARTMENTS = [
 
 export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
   const [busy, setBusy] = useState(false);
+  const [verdictNotice, setVerdictNotice] = useState('');
 
   // Copy QA state
   const [copyDraft, setCopyDraft] = useState('');
@@ -209,16 +212,31 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
   ) => {
     setBusy(true);
     try {
-      const res = await postJson<{ ok?: boolean; ceo_command?: string }>(
+      const res = await postJson<{
+        ok?: boolean;
+        ceo_command?: string;
+        verdict_label?: string;
+        bao_truc_ban?: { inbox_id: number | null; online: boolean } | null;
+      }>(
         '/api/decisions/verdict',
         {
           decision_id: decisionId,
           action,
           actor_name: 'CEO',
           note: normalizeNfc(note),
+          nguon: 'web',
         },
       );
-      if (action === 'approve') {
+      const report = res.data.bao_truc_ban;
+      if (res.ok && report?.inbox_id) {
+        // Giai đoạn 5: the server already queued the verdict for the Trực ban — nothing to paste.
+        setVerdictNotice(
+          `Đã ghi ${res.data.verdict_label ?? action} cho ${decisionId}. ` +
+            (report.online
+              ? `Đã báo Trực ban (#${report.inbox_id}) làm bước tiếp.`
+              : `Trực ban chưa online: lệnh #${report.inbox_id} đã xếp hàng, sẽ chạy khi Claude Desktop sẵn sàng.`),
+        );
+      } else if (action === 'approve') {
         ctx.onNotifyCeoCommand(
           res.data.ceo_command || `＠[CEO] Đã phê duyệt đề xuất ${decisionId} ${note}`.trim(),
           `Đã phê duyệt đề xuất ${decisionId}`,
@@ -324,6 +342,7 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
         </TabsList>
 
         <TabsContent value="needs_you" className="space-y-3.5">
+          <TelegramPairCard />
           {/* 1. Claude Cowork AskUserQuestion Queue */}
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -348,7 +367,7 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
                     busy={busy}
                     onSubmit={(qid, ans) => void ctx.onAnswerQuestion(qid, 'answer', ans)}
                     onDelegateToClaude={(qid) =>
-                      void ctx.onAnswerQuestion(qid, 'delegate_to_claude', {})
+                      void ctx.onAnswerQuestion(qid, 'claude_tu_quyet', {})
                     }
                   />
                 ))}
@@ -379,6 +398,14 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
                 <p className="text-xs text-muted-foreground">
                   AI không bao giờ tự chi tiền hoặc tự đăng công khai khi chưa có lệnh duyệt của bạn
                 </p>
+                {verdictNotice ? (
+                  <p
+                    className="rounded-md border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs text-foreground"
+                    data-testid="verdict-duty-notice"
+                  >
+                    {verdictNotice}
+                  </p>
+                ) : null}
               </div>
               {pendingDecisions.length > 3 ? (
                 <div className="relative min-w-48 sm:w-64">

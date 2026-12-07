@@ -16,6 +16,7 @@
 | **VPS-04** | **P1** | Nút "Tải lên Plugin" của Claude Desktop GUI chỉ nhận tệp `.zip`/`.plugin` có `.claude-plugin/plugin.json` ngay cấp gốc (không nhận thư mục giải nén, và bản `.zip` không sinh `plugin-src`) | `scripts/package_release.py`, `deploy/windows-vps/cai-dat.ps1`, `docs/HUONG-DAN-SETUP-VPS-CLAUDE-DESKTOP-v5.0.pdf` | Đã vá |
 | **VPS-05** | **P1** | Bật thêm vai module trên Web `:3100` chỉ cập nhật bảng cuối `ops/bots.md` (`BẬT`) mà để bảng đầu file là `TẮT` → AI dừng lại báo lệch 2 bảng | `src/ai_office/office_ops.py` (`_sync_bots_markdown`) | Đã vá |
 | **VPS-06** | **P1** | `khoi-dong-nhanh.ps1` mở `http://127.0.0.1:3100` thiếu `?token=<standalone-token>` khi bật `AI_OFFICE_STRICT_AUTH=1` & chưa tự gắn lịch `register-tasks.ps1 -RunWithoutLogon` chống sập nguồn VPS | `deploy/windows-vps/khoi-dong-nhanh.ps1`, `deploy/windows-vps/start-office.ps1`, `deploy/windows-vps/register-tasks.ps1` | Đã vá |
+| **VPS-07** | **P0** | (Thêm ngày 06/12/2026) Lệnh chạy từ đoạn chat Claude Desktop MSIX tạo thư mục mới trong `%LOCALAPPDATA%` thì thư mục đó chỉ nằm trong kho riêng của app → cài `ai-office` từ đoạn chat thì junction Python của uv gãy, task chạy ngoài không thấy bản cài | `src/ai_office/workspace_manager.py`, `deploy/windows-vps/_common.ps1`, `cai-dat.ps1`, `telegram.ps1`, `tu-xa.ps1`, `register-tasks.ps1`, `go-cai-dat.ps1`, `bin/ai-office-python.cmd` | Đã vá (5.1.2) |
 
 ---
 
@@ -98,3 +99,20 @@
 - **VPS-05:** Module mới `src/ai_office/bots_tables.py` (`sync_bots_tables`), gọi từ `_sync_bots_markdown()`: cột "Trạng thái" của bảng `## Vai lõi` / `## Vai module` (giữ `DỰ KIẾN` khi vai còn tắt); bảng `## Phòng ban` (bỏ vai đã tắt khỏi "Thành viên đang bật", vai mới bật vào phòng đã ghi nó hoặc phòng theo sổ nhân sự, trưởng phòng mới bật thì mở dòng phòng mới và kéo các thành viên đang xếp tạm ở phòng `leader` về, còn lại xếp tạm vào phòng `leader`); bảng `## Nấc quyền theo loại việc` thêm dòng nấc 1 cho skill của vai mới bật. Chỉ sửa đúng các ô cần đổi, chạy lại nhiều lần không đổi thêm gì.
 - **VPS-06:** `_common.ps1` thêm `Get-PixelOfficeLocalUrl` (đọc `%USERPROFILE%\.pixel-agents\standalone-token`, chờ tối đa vài giây sau khi `:3100` bật). `start-office.ps1` in liên kết kèm `?token=`; `khoi-dong-nhanh.ps1` mở trình duyệt bằng liên kết đó. Lần tạo công ty đầu tiên, nếu chưa có `AI-Office-Startup`, hỏi `[C/k] (Enter = Có)` rồi chạy `register-tasks.ps1 -RunWithoutLogon`, lỗi thì thử lại kiểu Interactive; bỏ hỏi bằng `-KhongHoiTuKhoiDong`. `register-tasks.ps1` không cần sửa (đăng ký lỗi đã trả mã khác 0).
 - **Kiểm thử:** `tests/test_23_vps_p1_fixes.py`. Chưa kiểm thực tế trên VPS: hộp Tải lên Plugin của Claude Desktop, đăng ký lịch S4U.
+
+## VPS-07: thư mục dữ liệu máy rời khỏi `AppData` (06/12/2026, bản 5.1.2)
+
+- **Hiện tượng:**
+  - Cài lại từ gói 5.1.1, chạy `cai-dat.ps1` từ đoạn chat Claude Desktop: uv báo "Missing expected target directory for Python minor version link".
+  - Trước đó, Python của bản cài cũ cũng hỏng ngay trước lần gỡ thứ hai (uv báo "entity not found").
+- **Nguyên nhân (đã kiểm bằng task chạy ngoài app):**
+  - Mọi tiến trình bật từ Claude Desktop (lệnh của Claude, hook, máy chủ MCP, terminal trong app) chạy trong vùng chứa MSIX.
+  - Thư mục hay file **mới** tạo dưới `%LOCALAPPDATA%` đi vào `AppData\Local\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\...`. Tiến trình ngoài app (Task Scheduler, dịch vụ) không thấy. Junction của uv trỏ đường dẫn tuyệt đối nên gãy trong đó.
+  - Gốc thư mục người dùng (`%USERPROFILE%\.ai-office`, `.pixel-agents`, `.claude`) **không** bị ảo hoá. Ghi `HKCU\Environment` từ trong app vẫn tới registry thật.
+  - **Sửa lại ghi chú VPS-03:** app không đổi biến `%LOCALAPPDATA%`; nó chuyển hướng việc ghi file. Biến môi trường của tiến trình con là biến lúc app khởi động, nên `AI_OFFICE_HOME` trong tiến trình con có thể là giá trị cũ.
+- **Cách khắc phục:**
+  1. `AI_OFFICE_HOME` mặc định là `%USERPROFILE%\.ai-office`. Máy đã có `%USERPROFILE%\AppData\Local\ai-office` (có `workspaces.json` hoặc venv) thì giữ chỗ cũ. Python (`resolve_registry_dir`), `_common.ps1` (`Get-AiOfficeHome`), `cai-dat.ps1`, `telegram.ps1`, `tu-xa.ps1` theo cùng thứ tự; `bin\ai-office-python.cmd` dò `%USERPROFILE%\.ai-office` trước.
+  2. Script bỏ qua `AI_OFFICE_HOME` của tiến trình khi đường dẫn không tồn tại và biến người dùng trong registry đang trống (biến cũ còn sót trong app).
+  3. `go-cai-dat.ps1` dời cả `AppData\Local\ai-office` cũ nếu còn và khác thư mục đang dùng.
+  4. Dịch vụ `:8080`/`:3100` nên bật qua task `AI-Office-Startup` (chạy ngoài app). Bật từ đoạn chat thì tiến trình nằm trong vùng chứa của app.
+- **Kiểm thử:** `tests/test_22_vps_p0_fixes.py` (`test_new_install_home_is_profile_root_not_appdata`, `test_existing_appdata_install_keeps_its_home`, `test_powershell_home_matches_python`). Đã kiểm thật: cài 5.1.2 từ đoạn chat, không còn gì trong `AppData`, task chạy ngoài app bật web bình thường.

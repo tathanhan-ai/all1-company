@@ -18,7 +18,7 @@ Bộ công cụ này giúp vận hành **VanPhongAI v5.0** theo **Mô hình Lai 
 
 ## 2. Cài Đặt Môi Trường (Không Cần Admin, Không Cần `winget`, Kiểm `SHA256`)
 
-Toàn bộ phần mềm nhị phân (`Node.js LTS`, `FFmpeg GPL`, `uv`, `PortableGit`, `GitHub CLI`) được kiểm tra mã băm **SHA256** trước khi giải nén vào `%LOCALAPPDATA%\ai-office` (hoặc biến môi trường `AI_OFFICE_HOME`):
+Toàn bộ phần mềm nhị phân (`Node.js LTS`, `FFmpeg GPL`, `uv`, `PortableGit`, `GitHub CLI`) được kiểm tra mã băm **SHA256** trước khi giải nén vào `%USERPROFILE%\.ai-office` (hoặc biến môi trường `AI_OFFICE_HOME`):
 
 ```powershell
 # Bước 1: Kiểm tra chỉ đọc 100% (không tạo file, không sửa PATH)
@@ -44,16 +44,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\windows-vps\cai-dat
 
 **TUYỆT ĐỐI KHÔNG** tạo tệp `.env` hoặc lưu mật khẩu/token bên trong thư mục workspace của doanh nghiệp (`D:\CongTyAI\<slug>\`).
 
-Mọi bí mật đặt tập trung bên ngoài tại `%LOCALAPPDATA%\ai-office\secrets\` (hoặc `$env:AI_OFFICE_HOME\secrets\`):
+> Từ bản 5.1.2, thư mục dữ liệu máy mặc định là `%USERPROFILE%\.ai-office` thay cho `%LOCALAPPDATA%\ai-office`: Claude Desktop bản MSIX ảo hoá `AppData` của các lệnh chạy từ đoạn chat (VPS-07). Bản cài cũ ở `AppData` giữ nguyên chỗ cũ.
 
-1. **Bí mật cấp máy (`%LOCALAPPDATA%\ai-office\secrets\_runtime.env`):**
+Mọi bí mật đặt tập trung bên ngoài tại `%USERPROFILE%\.ai-office\secrets\` (hoặc `$env:AI_OFFICE_HOME\secrets\`):
+
+1. **Bí mật cấp máy (`%USERPROFILE%\.ai-office\secrets\_runtime.env`):**
    ```dotenv
    # Dùng cho gói Claude Max 20x / Pro khi chạy headless `claude -p` (Lv.5)
    CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-...
    ```
    > **Cấm đặt `ANTHROPIC_API_KEY` cho lịch tự chạy:** Cả `run-scheduled-ops.ps1` và `headless_runner.py` đều chủ động tẩy `ANTHROPIC_API_KEY` khỏi môi trường tiến trình con để tránh phát sinh phí API ngoài gói thuê bao.
 
-2. **Bí mật riêng từng doanh nghiệp (`%LOCALAPPDATA%\ai-office\secrets\<slug>.env`):**
+2. **Bí mật riêng từng doanh nghiệp (`%USERPROFILE%\.ai-office\secrets\<slug>.env`):**
    ```dotenv
    SEPAY_WEBHOOK_API_KEY=...
    TELEGRAM_BOT_TOKEN=...
@@ -66,7 +68,7 @@ Mọi bí mật đặt tập trung bên ngoài tại `%LOCALAPPDATA%\ai-office\s
 ## 4. Khởi Tạo & Chạy Doanh Nghiệp Đầu Tiên
 
 ```powershell
-# 1. Khởi tạo workspace doanh nghiệp độc lập (tự ghi vào %LOCALAPPDATA%\ai-office\workspaces.json)
+# 1. Khởi tạo workspace doanh nghiệp độc lập (tự ghi vào %USERPROFILE%\.ai-office\workspaces.json)
 .\bin\ai-office.cmd init-company --slug nha-khoa-a --name "Nha Khoa A" --path "D:\CongTyAI\nha-khoa-a" --industry dich-vu-dia-phuong
 
 # 2. Kiểm tra sức khỏe & kiểm toán an toàn workspace

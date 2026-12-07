@@ -25,7 +25,7 @@ Chạy lệnh dry-run (KHÔNG truyền `--apply`) để Engine quét và phân l
 ai-office --workspace "<Đường dẫn workspace>" upgrade-company
 ```
 
-(Mặc định Engine lấy `engine_root` trong `company.json`; nếu vừa nhận gói `.zip` bàn giao mới, hãy giải nén sang thư mục mới, chạy `CAI-DAT-NHANH.cmd` hoặc `cai-dat.ps1 -Muc 1 -DangKyPlugin` để trỏ lại editable venv `vanphong-core`, `AI_OFFICE_ENGINE_ROOT` và Plugin `vanphong-ai` sang bản mới, rồi truyền `--engine-root "<Thư mục gói zip mới>"` khi chạy `upgrade-company` — toàn bộ `%LOCALAPPDATA%\ai-office`, `wiki/`, `ops/` và `.memory/` đều được giữ nguyên 100%.)
+(Mặc định Engine lấy `engine_root` trong `company.json`; nếu vừa nhận gói `.zip` bàn giao mới, hãy giải nén sang thư mục mới, chạy `CAI-DAT-NHANH.cmd` hoặc `cai-dat.ps1 -Muc 1 -DangKyPlugin` để trỏ lại editable venv `vanphong-core`, `AI_OFFICE_ENGINE_ROOT` và Plugin `vanphong-ai` sang bản mới, rồi truyền `--engine-root "<Thư mục gói zip mới>"` khi chạy `upgrade-company` — toàn bộ thư mục dữ liệu máy (`AI_OFFICE_HOME`, mặc định `%USERPROFILE%\.ai-office`), `wiki/`, `ops/` và `.memory/` đều được giữ nguyên 100%.)
 
 ### Phạm vi file được Engine quản lý
 

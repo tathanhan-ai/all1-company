@@ -5,7 +5,7 @@
     - Pixel Office 2D/3D (127.0.0.1:3100, `node pixel-office/dist/cli.js`)
 
 .DESCRIPTION
-  Đọc `active_company` từ `<AI_OFFICE_HOME>\workspaces.json` (mặc định `%LOCALAPPDATA%\ai-office`),
+  Đọc `active_company` từ `<AI_OFFICE_HOME>\workspaces.json` (mặc định `%USERPROFILE%\.ai-office`; bản cài cũ: `%LOCALAPPDATA%\ai-office`),
   nạp bí mật riêng của công ty từ `<AI_OFFICE_HOME>\secrets\<slug>.env` vào tiến trình `:8080`
   (tuyệt đối không đọc `.env` trong workspace, không in giá trị bí mật ra log/stdout, không truyền
   `ANTHROPIC_API_KEY`), ghi PID vào `<AI_OFFICE_HOME>\pids.json` và kiểm chứng

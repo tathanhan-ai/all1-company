@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from .text_vn import nfc
+from .version import ENGINE_VERSION
 
 PIXEL_AGENTS_DIR_NAME = ".pixel-agents"
 STANDALONE_TOKEN_FILE = "standalone-token"
@@ -318,6 +319,7 @@ def notify_ceo_tunnel_url(
     sepay_webhook_url: str = "",
     env: Mapping[str, str] | None = None,
     http_post: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
+    owner_fallback: bool | None = None,
 ) -> dict[str, Any]:
     """
     Push the active Cloudflare Tunnel link (with `?token=`) to CEO's Telegram & Lark.
@@ -337,7 +339,7 @@ def notify_ceo_tunnel_url(
     )
 
     msg_text = nfc(
-        "🌐 VN AI OFFICE v5.0.0 — CỔNG CLOUDFLARE TUNNEL ĐÃ SẴN SÀNG\n"
+        f"🌐 VN AI OFFICE v{ENGINE_VERSION} — CỔNG CLOUDFLARE TUNNEL ĐÃ SẴN SÀNG\n"
         f"• Chế độ: {mode_label}\n"
         f"• Thời điểm: {now_str}\n\n"
         "👉 Link vào Văn Phòng 2D/3D (đã kèm khóa điều hành CEO):\n"
@@ -351,6 +353,15 @@ def notify_ceo_tunnel_url(
     errors: list[str] = []
 
     bot_token, chat_ids = resolve_telegram_targets(e)
+    use_owner_bot = (env is None) if owner_fallback is None else bool(owner_fallback)
+    if use_owner_bot and not (bot_token and chat_ids):
+        # Giai đoạn 5: the owner's paired bot (`ai-office telegram`) when no TELEGRAM_* variables are set.
+        try:
+            from .owner_telegram import telegram_targets
+
+            bot_token, chat_ids = telegram_targets()
+        except Exception:  # noqa: BLE001 - the link must still print without Telegram
+            bot_token, chat_ids = "", []
     if bot_token and chat_ids:
         tg_url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
         for chat_id in chat_ids:
@@ -541,8 +552,11 @@ def run_tunnel_supervisor(
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         bufsize=1,
         env=child_env,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
 
     state_lock = threading.Lock()
@@ -625,6 +639,7 @@ def run_tunnel_supervisor(
                 sepay_webhook_url=wh_url,
                 env=e,
                 http_post=http_post,
+                owner_fallback=env is None,
             )
             if notify_res["errors"]:
                 sys.stderr.write(

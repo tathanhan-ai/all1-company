@@ -24,6 +24,7 @@ import { MobileBottomNav } from '@v2/components/layout/MobileBottomNav.js';
 import { PortalHeader } from '@v2/components/layout/PortalHeader.js';
 import { PortalSidebar } from '@v2/components/layout/PortalSidebar.js';
 import { OnboardingModalV2 } from '@v2/components/onboarding/OnboardingModalV2.js';
+import { TeamOpenBanner } from '@v2/components/org-chart/TeamOpenBanner.js';
 import { Button } from '@v2/components/ui/button.js';
 import {
   Credenza,
@@ -111,7 +112,7 @@ export interface PortalV2Context {
   onJumpToAgentDesk: (roleSlug: string, seatUid?: string) => void;
   onAnswerQuestion: (
     questionId: string,
-    action: 'answer' | 'delegate_to_claude' | 'skip',
+    action: 'answer' | 'delegate_to_claude' | 'claude_tu_quyet' | 'skip',
     answers: Record<string, string>,
   ) => Promise<void>;
 }
@@ -237,6 +238,7 @@ export function PortalV2App({
     cmd: string;
     message: string;
     copied: boolean;
+    link?: { href: string; label: string };
   } | null>(null);
 
   const seenTaskCodesRef = useRef<Set<string> | null>(null);
@@ -408,7 +410,7 @@ export function PortalV2App({
   const handleAnswerQuestion = useCallback(
     async (
       questionId: string,
-      action: 'answer' | 'delegate_to_claude' | 'skip',
+      action: 'answer' | 'delegate_to_claude' | 'claude_tu_quyet' | 'skip',
       answers: Record<string, string>,
     ) => {
       setSubmittingQuestion(true);
@@ -576,6 +578,7 @@ export function PortalV2App({
             className="@container/main flex-1 overflow-y-auto p-3.5 pb-20 sm:px-5 sm:py-3.5 md:pb-3.5"
           >
             <div className="mx-auto w-full max-w-380">
+              <TeamOpenBanner />
               {ceoCommandNotice ? (
                 <div
                   className="mb-3.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/8 px-4 py-2.5 text-sm"
@@ -612,6 +615,13 @@ export function PortalV2App({
                       <Network className="size-3.5" />
                       Xem luồng giao việc (Sơ đồ 2D)
                     </Button>
+                    {ceoCommandNotice.link ? (
+                      <Button asChild size="sm" variant="outline" className="h-8 gap-1.5 text-xs">
+                        <a href={ceoCommandNotice.link.href} data-testid="crm-open-desktop-link">
+                          {ceoCommandNotice.link.label}
+                        </a>
+                      </Button>
+                    ) : null}
                     <Button
                       type="button"
                       size="sm"
@@ -683,7 +693,7 @@ export function PortalV2App({
               busy={submittingQuestion}
               onSubmit={(qid, ans) => void handleAnswerQuestion(qid, 'answer', ans)}
               onDelegateToClaude={(qid) =>
-                void handleAnswerQuestion(qid, 'delegate_to_claude', {})
+                void handleAnswerQuestion(qid, 'claude_tu_quyet', {})
               }
               onMinimize={() => setQuestionModalMinimized(true)}
             />
@@ -706,17 +716,28 @@ export function PortalV2App({
       <CreateCompanyModal
         open={showCreateCompany}
         onClose={() => setShowCreateCompany(false)}
-        onCreated={({ activeSlug, workspacePath, displayName }) => {
+        onCreated={({ activeSlug, workspacePath, displayName, ceoSession }) => {
           setShowCreateCompany(false);
           seenTaskCodesRef.current = null;
           lastDispatchedSlugsRef.current = new Set();
           setDispatchedSlugs(null);
           setActiveCompanySlug(activeSlug);
-          if (workspacePath) {
+          // App Claude Desktop chỉ mở phiên mới khi chủ bấm: hoặc "Mở ngay" trong đoạn chat CEO đang trực,
+          // hoặc liên kết dưới đây (mở Desktop ở thư mục mới, /truc-ban điền sẵn, chủ nhấn Enter).
+          const folder = ceoSession?.thu_muc || workspacePath;
+          if (folder) {
             notifyCeoCommand(
-              workspacePath,
-              `Đã dựng xong "${displayName}" — mở thư mục này trong tab Code của Claude Desktop`,
+              folder,
+              ceoSession?.cach === 'truc_ban'
+                ? `Đã dựng xong "${displayName}" — bấm "Mở ngay" trong đoạn chat CEO trên Claude Desktop, hoặc bấm "Mở Claude Desktop" rồi nhấn Enter`
+                : `Đã dựng xong "${displayName}" — bấm "Mở Claude Desktop" rồi nhấn Enter để CEO nhận ca`,
             );
+            if (ceoSession?.deeplink) {
+              const href = ceoSession.deeplink;
+              setCeoCommandNotice((prev) =>
+                prev ? { ...prev, link: { href, label: 'Mở Claude Desktop' } } : prev,
+              );
+            }
           }
           setShowOnboarding(true);
           void refreshAll();

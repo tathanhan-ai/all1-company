@@ -33,20 +33,20 @@ Mọi câu hỏi và lần duyệt trong skill này hỏi bằng công cụ hỏ
 
 ## Bước 0: Khởi tạo khung workspace độc lập
 
-Trước khi dựng khung, kiểm tra xem lệnh `ai-office` CLI (hoặc môi trường Python bền vững tại `%LOCALAPPDATA%\ai-office\venv` trên Windows / `~/.ai-office/venv` trên macOS/Linux) đã sẵn sàng trên máy chưa.
+Trước khi dựng khung, kiểm tra xem lệnh `ai-office` CLI (hoặc môi trường Python bền vững tại `%USERPROFILE%\.ai-office\venv` trên Windows / `~/.ai-office/venv` trên macOS/Linux) đã sẵn sàng trên máy chưa.
 
-- **Nếu máy CHƯA có `ai-office` CLI hoặc `%LOCALAPPDATA%\ai-office\venv`**, dừng lại và hỏi chủ **ĐÚNG MỘT LẦN** chọn 1 trong 2 phương án:
-  1. **Đầy đủ (Khuyên dùng):** Chạy `<ENGINE_ROOT>\CAI-DAT-NHANH.cmd` (hoặc `<ENGINE_ROOT>\deploy\windows-vps\cai-dat.ps1 -Muc 1 -DangKyPlugin` trên Windows; trên macOS/Linux chạy `AI_OFFICE_DANG_KY_PLUGIN=1 bash "<ENGINE_ROOT>/deploy/windows-vps/cai-dat.sh" 1`) để tự kiểm/cài Node.js LTS >= 20 nếu thiếu, dựng Python SQLite/MCP + Pixel Office 2D/3D bền vững ở `%LOCALAPPDATA%\ai-office` (hoặc `~/.ai-office`), sau đó chạy `ai-office init-company` ngay bên dưới (chế độ `-Muc 0` cũng tự cài Node.js LTS nếu máy chưa có `npm`).
+- **Nếu máy CHƯA có `ai-office` CLI hoặc `%USERPROFILE%\.ai-office\venv`**, dừng lại và hỏi chủ **ĐÚNG MỘT LẦN** chọn 1 trong 2 phương án:
+  1. **Đầy đủ (Khuyên dùng):** Chạy `<ENGINE_ROOT>\CAI-DAT-NHANH.cmd` (hoặc `<ENGINE_ROOT>\deploy\windows-vps\cai-dat.ps1 -Muc 1 -DangKyPlugin` trên Windows; trên macOS/Linux chạy `AI_OFFICE_DANG_KY_PLUGIN=1 bash "<ENGINE_ROOT>/deploy/windows-vps/cai-dat.sh" 1`) để tự kiểm/cài Node.js LTS >= 20 nếu thiếu, dựng Python SQLite/MCP + Pixel Office 2D/3D bền vững ở `%USERPROFILE%\.ai-office` (hoặc `~/.ai-office`), sau đó chạy `ai-office init-company` ngay bên dưới (chế độ `-Muc 0` cũng tự cài Node.js LTS nếu máy chưa có `npm`).
   2. **Nhẹ tức thì (Thuần Markdown, chưa cần cài Python/Node ngay):** Chép thẳng từ `<ENGINE_ROOT>/templates/` vào thư mục workspace: `CLAUDE.md` (từ `LUAT-CHUNG.md`), đủ 13 trang `wiki/*.md`, 11 `forms/*.md`, các sổ `ops/` & `campaigns/`, 6 hồ sơ vai lõi `.claude/agents/*.md` (`ceo`, `leader`, `nghien-cuu`, `content`, `media`, `social`), 40 core + 7 lifecycle skills vào `.claude/skills/`, đồng thời chụp bản gốc vào `luu-tru/khuon-goc/`. Ghi rõ trong `ops/phien-ban.md` là chế độ thuần Markdown và nhắc chủ có thể bổ sung bộ nhớ SQLite/MCP + Văn phòng 2D/3D bất kỳ lúc nào bằng `/vanphong-ai:cai-dat`.
 
-- **Khi máy ĐÃ có `ai-office` CLI (hoặc sau khi chủ chọn phương án 1 Đầy đủ):** Chạy lệnh CLI chuẩn của VanPhongAI để tạo workspace cô lập, đăng ký vào sổ host (`%LOCALAPPDATA%\ai-office\workspaces.json` trên Windows hoặc `~/.ai-office/workspaces.json` trên Linux/macOS), khởi tạo SQLite `.memory/office_brain.db`, bảng 10 bước `onboarding_steps` và chép khuôn mẫu lõi kèm bản gốc `luu-tru/khuon-goc/`:
+- **Khi máy ĐÃ có `ai-office` CLI (hoặc sau khi chủ chọn phương án 1 Đầy đủ):** Chạy lệnh CLI chuẩn của VanPhongAI để tạo workspace cô lập, đăng ký vào sổ host (`%USERPROFILE%\.ai-office\workspaces.json` trên Windows hoặc `~/.ai-office/workspaces.json` trên Linux/macOS), khởi tạo SQLite `.memory/office_brain.db`, bảng 10 bước `onboarding_steps` và chép khuôn mẫu lõi kèm bản gốc `luu-tru/khuon-goc/`:
 
 ```powershell
 ai-office init-company --slug <ma-cong-ty> --name "<Tên Thương Hiệu>" --path "<Đường-dẫn-workspace>" --industry <mau-nganh> --preset modular_v5
 ```
 
 - `<mau-nganh>` chọn từ 6 mẫu trong `templates/mau-doanh-nghiep/`: `an-uong`, `ban-hang-online`, `b2b-dich-vu`, `dich-vu-dia-phuong`, `giao-duc-chuyen-gia`, `phan-mem-ung-dung`.
-- **Bảo mật bí mật ngoài workspace:** Lệnh tự tạo tệp bí mật riêng nằm **tuyệt đối ngoài thư mục workspace** tại `%LOCALAPPDATA%\ai-office\secrets\<slug>.env` (Windows) hoặc `~/.ai-office/secrets/<slug>.env` (POSIX). Tuyệt đối không đặt `.env`, mật khẩu, token hay API key bên trong thư mục workspace.
+- **Bảo mật bí mật ngoài workspace:** Lệnh tự tạo tệp bí mật riêng nằm **tuyệt đối ngoài thư mục workspace** tại `%USERPROFILE%\.ai-office\secrets\<slug>.env` (Windows) hoặc `~/.ai-office/secrets/<slug>.env` (POSIX). Tuyệt đối không đặt `.env`, mật khẩu, token hay API key bên trong thư mục workspace.
 - Tạo hoặc đồng bộ `ops/tien-do-trien-khai.md` theo 10 bước chuẩn.
 
 **Xong khi:** `CLAUDE.md`, `ops/so-phien.md`, `ops/tien-do-trien-khai.md`, 6 hồ sơ vai lõi `.claude/agents/*.md`, 13 trang `wiki/*.md` (trạng thái `CHƯA DUYỆT`) và `luu-tru/khuon-goc/` đã tồn tại đầy đủ (và ở chế độ Đầy đủ có thêm `company.json`, `CURRENT_RULES.md`, `.mcp.json`, `.claude/settings.json` và `.memory/office_brain.db`).

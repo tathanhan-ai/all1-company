@@ -194,7 +194,7 @@ export function CrmAppShell({
 
   const handleAnswerQuestion = async (
     questionId: string,
-    action: 'answer' | 'delegate_to_claude' | 'skip',
+    action: 'answer' | 'delegate_to_claude' | 'claude_tu_quyet' | 'skip',
     answers: Record<string, string>,
   ) => {
     setSubmittingQuestion(true);

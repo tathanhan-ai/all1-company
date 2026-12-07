@@ -20,10 +20,11 @@ import os
 from pathlib import Path
 import re
 import threading
+import urllib.parse
 from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -59,6 +60,29 @@ from ..github_backup import (
     test_github_connection,
 )
 from ..copy_qa import verify_vietnamese_copy
+from ..desktop_bridge import (
+    bridge_status,
+    conversation_page,
+    enqueue_web_instruction,
+    ensure_desktop_bridge_schema,
+    full_session_tree,
+    list_instructions,
+    list_replies,
+    new_company_session_instruction,
+    team_open_status,
+)
+from ..web_interview import (
+    FINAL_TOPIC,
+    decide_proposal,
+    ensure_web_interview_schema,
+    get_proposal,
+    interview_snapshot,
+    notify_decision,
+    record_result,
+    send_owner_message,
+    start_interview,
+    survey_payload_from_proposal,
+)
 from ..finance_reconciliation import (
     apply_ledger_adjustment,
     chat_with_accountant,
@@ -97,6 +121,7 @@ from ..skill_evolution import (
     validate_skill_slug,
 )
 from ..text_vn import fold_vn, nfc, slugify_vn
+from ..version import ENGINE_VERSION
 from ..wiki_sync import (
     CANONICAL_WIKI_PAGES,
     STEP4_CORE_WIKI_ORDER,
@@ -158,6 +183,7 @@ class DecisionVerdictRequest(BaseModel):
     action: str
     actor_name: str = "CEO"
     note: str = ""
+    nguon: str = "web"
 
 
 class DecisionEnqueueRequest(BaseModel):
@@ -241,6 +267,21 @@ class TrustIncidentRequest(BaseModel):
 
 class QuickCommandRequest(BaseModel):
     command_text: str
+
+
+class TrucBanInstructionRequest(BaseModel):
+    noi_dung: str = Field(min_length=1, max_length=8000)
+    loai: str = "chi_dao"
+    du_lieu: dict[str, Any] = Field(default_factory=dict)
+
+
+class InterviewMessageRequest(BaseModel):
+    noi_dung: str = Field(min_length=1, max_length=8000)
+
+
+class ProposalDecisionRequest(BaseModel):
+    quyet_dinh: str
+    ghi_chu: str = Field(default="", max_length=2000)
 
 
 class CreateOrderRequest(BaseModel):
@@ -713,6 +754,24 @@ def _seed_starter_memories_if_empty(store: OfficeMemoryStore) -> None:
     )
 
 
+_LOCK_FREE_API_PATHS = frozenset({"/api/v5/truc-ban/su-kien"})
+
+
+def _sse_snapshot(db_path: str, after_id: int) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Read new replies + bridge status on a private connection (SSE runs outside the API lock)."""
+    import sqlite3
+
+    conn = sqlite3.connect(db_path, timeout=10.0)
+    conn.row_factory = sqlite3.Row
+    try:
+        replies = list_replies(conn, after_id=after_id, limit=100)
+        status = bridge_status(conn)
+    finally:
+        conn.close()
+    status.pop("seconds_since_seen", None)
+    return replies, status
+
+
 def create_app(
     office_root: Path | None = None,
     db_path: Path | str | None = None,
@@ -730,6 +789,8 @@ def create_app(
     effective_db: Path | str = db_path if db_path is not None else (root / ".memory" / "office_brain.db")
     store = OfficeMemoryStore(db_path=effective_db, office_root=root, enable_neural=enable_neural)
     ensure_channel_outbox_schema(store.conn)
+    ensure_desktop_bridge_schema(store.conn)
+    ensure_web_interview_schema(store.conn)
     ensure_backup_schema(store.conn)
     ensure_github_sync_schema(store.conn)
     ops_engine = OfficeOperationsEngine(store, roster_preset=roster_preset)
@@ -793,7 +854,7 @@ def create_app(
 
     app = FastAPI(
         title="VN AI Office Command Center",
-        version="5.0.0",
+        version=ENGINE_VERSION,
         description="Hệ Điều Hành Văn Phòng AI 2D/3D (Modular 16-Role Roster + Thang 5 Nấc + Multi-Company)",
         lifespan=_lifespan,
     )
@@ -805,7 +866,7 @@ def create_app(
 
     @app.middleware("http")
     async def _serialize_sqlite_api_requests(request: Request, call_next: Any) -> Response:
-        if request.url.path.startswith("/api/"):
+        if request.url.path.startswith("/api/") and request.url.path not in _LOCK_FREE_API_PATHS:
             async with api_lock:
                 return await call_next(request)
         return await call_next(request)
@@ -855,7 +916,7 @@ def create_app(
 
         return {
             "ok": True,
-            "version": "5.0.0",
+            "version": ENGINE_VERSION,
             "stats": store.stats(),
             "decisions_summary": {
                 "total": len(decisions),
@@ -873,6 +934,28 @@ def create_app(
             "daily_21h_report": ops_engine.build_21h_mobile_report(),
             "finance_roi": ops_engine.compute_finance_and_bot_roi(),
         }
+
+    def _report_verdict_to_duty(conn: Any, decision_id: str, label: str, note: str, source: str) -> dict[str, Any]:
+        """Queue the owner's verdict for the Trực ban (giai đoạn 5) so nobody has to paste it into Desktop."""
+        where = "Telegram" if str(source).strip().lower() == "telegram" else "web"
+        clean_note = nfc(str(note or "")).strip()
+        text = (
+            f"Chủ đã chọn {label} cho đề xuất [{decision_id}] (bấm trên {where})."
+            + (f" Ghi chú của chủ: {clean_note}" if clean_note else "")
+            + f" Đọc lại dòng [{decision_id}] trong ops/DECISIONS.md rồi làm bước kế tiếp: DUYỆT thì giao phòng"
+            " thực hiện đúng phạm vi đã duyệt; YÊU CẦU SỬA thì chuyển ghi chú cho phòng sửa và trình lại;"
+            " BÁC BỎ thì dừng việc liên quan. Báo kết quả bằng tra_loi_web."
+        )
+        try:
+            inbox_id = enqueue_web_instruction(
+                conn,
+                text[:8000],
+                kind="duyet",
+                meta={"decision_id": decision_id, "quyet_dinh": label, "nguon": where.lower()},
+            )
+        except ValueError:
+            return {"inbox_id": None, "online": False}
+        return {"inbox_id": inbox_id, "online": bool(bridge_status(conn)["online"])}
 
     @app.get("/api/decisions")
     def api_list_decisions() -> dict[str, Any]:
@@ -955,6 +1038,10 @@ def create_app(
                 "synced_tasks": noop_tasks,
             }
 
+        was_pending = any(
+            str(d.get("decision_id", "")).upper() == clean_did and d.get("state") == "pending"
+            for d in list_decisions(decisions_file)
+        )
         res = apply_ceo_decision_to_blackboard(
             decisions_file,
             decision_id=req.decision_id,
@@ -1035,19 +1122,29 @@ def create_app(
                 bubble_text=f"CEO đã xử lý [{resolved_did}] → {req.action.upper()}!",
                 badge_tone="success" if req.action == "approve" else "warning",
             )
-        verdict_msg = f"[WEB-CRM] Chủ đã phán quyết [{resolved_did}] -> {req.action.upper()}. {nfc(req.note).strip()}".strip()
-        enqueue_channel_notification(
-            store.conn,
-            event_kind="decision_verdict",
-            content_text=verdict_msg,
-            meta={"decision_id": resolved_did, "verdict": req.action},
+        # Only a decision that was still waiting reaches the Trực ban: re-deciding must not run the work twice.
+        report_to_duty = (
+            _report_verdict_to_duty(store.conn, resolved_did, str(res.get("verdict_label") or req.action), req.note, req.nguon)
+            if was_pending
+            else None
         )
+        if report_to_duty is None or report_to_duty.get("inbox_id") is None:
+            # The Trực ban claims every `ceo` event: send the old one-liner only when `web_duyet` was not queued,
+            # otherwise it would get the same verdict twice.
+            verdict_msg = f"[WEB-CRM] Chủ đã phán quyết [{resolved_did}] -> {req.action.upper()}. {nfc(req.note).strip()}".strip()
+            enqueue_channel_notification(
+                store.conn,
+                event_kind="decision_verdict",
+                content_text=verdict_msg,
+                meta={"decision_id": resolved_did, "verdict": req.action},
+            )
         return {
             **res,
             "decisions": list_decisions(decisions_file),
             "synced_task": synced_tasks[0] if synced_tasks else None,
             "synced_tasks": synced_tasks,
             "synced_skill_proposal": skill_proposal_sync,
+            "bao_truc_ban": report_to_duty,
             "ceo_copy_command": build_ceo_copy_command(f"Phán quyết {resolved_did}: {req.action}"),
         }
 
@@ -1626,6 +1723,11 @@ def create_app(
 
     @app.post("/api/v4/onboarding/brand-survey")
     def api_v4_onboarding_brand_survey(req: BrandSurveySubmitRequest) -> dict[str, Any]:
+        return _apply_brand_survey(req)
+
+    def _apply_brand_survey(req: BrandSurveySubmitRequest, *, source: str = "") -> dict[str, Any]:
+        """Ghi nhật ký phỏng vấn, hồ sơ doanh nghiệp, wiki nháp và bật vai. Dùng chung cho biểu mẫu cũ và
+        đề xuất tổng kết của phỏng vấn web do Claude dẫn (docs/21 §6.2)."""
         today = dt.date.today().isoformat()
         brand = _clean_survey_field(req.brand_name)
         pitch = _clean_survey_field(req.one_line_pitch)
@@ -1703,6 +1805,7 @@ def create_app(
             f"{work_prefs}\n\n"
             "## Lịch sử duyệt\n\n"
             f"- {today}: Khởi tạo từ bộ câu hỏi Web CRM\n"
+            + (f"- {today}: Nội dung do Claude tổng hợp từ {source}, chủ bấm duyệt trên web\n" if source else "")
         )
         ho_so_md = sanitize_wiki_content_for_safety_audit(ho_so_md)
         ho_so_path.write_text(ho_so_md, encoding="utf-8", newline="\n")
@@ -1954,6 +2057,205 @@ def create_app(
     @app.post("/api/v4/commands/quick")
     def api_v4_quick_command(req: QuickCommandRequest) -> dict[str, Any]:
         return ops_engine.execute_quick_command(req.command_text)
+
+    # --- v5: web ↔ Claude Desktop Trực ban bridge (docs/21) -------------------------------------
+
+    def _desktop_connection(conn: Any) -> dict[str, Any] | None:
+        """What the watchdog is doing / what the owner should do to get the Trực ban on duty (giai đoạn 4)."""
+        try:
+            from ai_office.desktop_watchdog import current_plan
+
+            return current_plan(conn, app.state.office_root)
+        except Exception:  # noqa: BLE001 - status must never fail because of the hint
+            return None
+
+    def _team_open() -> dict[str, Any] | None:
+        """Bước "Mở đội ngay": chủ đã duyệt đội (bước 2 tiến độ XONG) mà phòng chưa có đoạn chat."""
+        try:
+            from ai_office.desktop_watchdog import session_link
+
+            steps = app.state.ops.get_onboarding_progress()
+            approved = any(int(s["step_number"]) == 2 and s["status"] == "done" for s in steps)
+            status = team_open_status(app.state.office_root, team_approved=approved)
+            local_id = status["ceo_local_id"]
+            status["ceo_link"] = session_link(local_id) if local_id else ""
+            return status
+        except Exception:  # noqa: BLE001 - the tree must never fail because of the hint
+            return None
+
+    @app.get("/api/v5/truc-ban/status")
+    def api_v5_truc_ban_status() -> dict[str, Any]:
+        cur = app.state.store
+        return {
+            "ok": True,
+            **bridge_status(cur.conn),
+            "cay_phien": full_session_tree(cur.conn, app.state.office_root),
+            "ket_noi": _desktop_connection(cur.conn),
+            "mo_doi": _team_open(),
+        }
+
+    @app.get("/api/v5/cay-phien")
+    def api_v5_session_tree() -> dict[str, Any]:
+        cur = app.state.store
+        return {
+            "ok": True,
+            **full_session_tree(cur.conn, app.state.office_root),
+            "truc_ban": bridge_status(cur.conn),
+            "ket_noi": _desktop_connection(cur.conn),
+            "mo_doi": _team_open(),
+        }
+
+    @app.post("/api/v5/truc-ban/lenh")
+    def api_v5_truc_ban_enqueue(req: TrucBanInstructionRequest) -> dict[str, Any]:
+        cur = app.state.store
+        try:
+            inbox_id = enqueue_web_instruction(cur.conn, req.noi_dung, kind=req.loai, meta=req.du_lieu)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        status = bridge_status(cur.conn)
+        return {
+            "ok": True,
+            "inbox_id": inbox_id,
+            "truc_ban": status,
+            "ghi_chu": (
+                "Trực ban đang trực, lệnh sẽ được nhận trong vài giây."
+                if status["online"]
+                else "Trực ban chưa online: lệnh được xếp hàng và chạy khi Claude Desktop sẵn sàng."
+            ),
+        }
+
+    @app.get("/api/v5/telegram")
+    def api_v5_telegram_status() -> dict[str, Any]:
+        from ai_office.owner_telegram import public_status
+
+        return {"ok": True, **public_status()}
+
+    @app.post("/api/v5/telegram/ma-ghep")
+    def api_v5_telegram_pair_code() -> dict[str, Any]:
+        from ai_office.owner_telegram import new_pair_code
+
+        try:
+            return {"ok": True, **new_pair_code()}
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/v5/phong-van")
+    def api_v5_interview_state() -> dict[str, Any]:
+        cur = app.state.store
+        return {"ok": True, **interview_snapshot(cur.conn), "truc_ban": bridge_status(cur.conn)}
+
+    @app.post("/api/v5/phong-van/bat-dau")
+    def api_v5_interview_start() -> dict[str, Any]:
+        cur = app.state.store
+        inbox_id = start_interview(cur.conn)
+        return {"ok": True, "inbox_id": inbox_id, "truc_ban": bridge_status(cur.conn)}
+
+    @app.post("/api/v5/phong-van/tin-nhan")
+    def api_v5_interview_message(req: InterviewMessageRequest) -> dict[str, Any]:
+        cur = app.state.store
+        try:
+            inbox_id = send_owner_message(cur.conn, req.noi_dung)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"ok": True, "inbox_id": inbox_id, "truc_ban": bridge_status(cur.conn)}
+
+    @app.post("/api/v5/de-xuat/{proposal_id}/quyet-dinh")
+    def api_v5_proposal_decide(proposal_id: int, req: ProposalDecisionRequest) -> dict[str, Any]:
+        cur = app.state.store
+        before = get_proposal(cur.conn, proposal_id)
+        if before is None:
+            raise HTTPException(status_code=404, detail=f"Không có đề xuất #{proposal_id}")
+        payload: dict[str, Any] | None = None
+        if before["chu_de"] == FINAL_TOPIC and req.quyet_dinh.strip().lower() == "duyet":
+            try:
+                payload = survey_payload_from_proposal(before)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=f"Đề xuất tổng kết chưa hợp lệ: {exc}") from exc
+        try:
+            proposal = decide_proposal(cur.conn, proposal_id, req.quyet_dinh, req.ghi_chu)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        summary = ""
+        result: dict[str, Any] | None = None
+        if payload is not None:
+            result = _apply_brand_survey(
+                BrandSurveySubmitRequest(**payload), source=f"phỏng vấn web, đề xuất #{proposal_id}"
+            )
+            result.pop("ceo_copy_command", None)
+            record_result(cur.conn, proposal_id, result)
+            summary = (
+                "Máy chủ đã ghi wiki/ho-so-doanh-nghiep.md"
+                + (" (ĐÃ DUYỆT)" if result.get("wiki_approved") else "")
+                + ", nháp chờ duyệt: "
+                + (", ".join(result.get("preseeded_pages") or []) or "không có")
+                + "; vai module đã bật: "
+                + (", ".join(result.get("enabled_modules") or []) or "không có")
+                + ". Bước 1 và 2 của tiến độ triển khai đã ghi XONG."
+            )
+            proposal = get_proposal(cur.conn, proposal_id) or proposal
+        inbox_id = notify_decision(cur.conn, proposal, result_summary=summary)
+        return {"ok": True, "de_xuat": proposal, "ket_qua": result, "inbox_id": inbox_id}
+
+    @app.get("/api/v5/truc-ban/lenh")
+    def api_v5_truc_ban_instructions(limit: int = 50) -> dict[str, Any]:
+        return {"ok": True, "lenh": list_instructions(app.state.store.conn, limit=limit)}
+
+    @app.get("/api/v5/truc-ban/hoi-thoai")
+    def api_v5_truc_ban_conversation(
+        truoc_o: int | None = None,
+        truoc_r: int | None = None,
+        sau_o: int | None = None,
+        sau_r: int | None = None,
+        gioi_han: int = 30,
+    ) -> dict[str, Any]:
+        """Owner ↔ CEO conversation, one keyset page at a time (docs/24)."""
+        cur = app.state.store
+        page = conversation_page(
+            cur.conn, truoc_o=truoc_o, truoc_r=truoc_r, sau_o=sau_o, sau_r=sau_r, limit=gioi_han
+        )
+        return {"ok": True, **page, "truc_ban": bridge_status(cur.conn)}
+
+    @app.get("/api/v5/truc-ban/tra-loi")
+    def api_v5_truc_ban_replies(after_id: int = 0, limit: int = 100) -> dict[str, Any]:
+        return {"ok": True, "tra_loi": list_replies(app.state.store.conn, after_id=after_id, limit=limit)}
+
+    @app.get("/api/v5/truc-ban/su-kien")
+    async def api_v5_truc_ban_events(request: Request, after_id: int = 0) -> StreamingResponse:
+        """SSE stream of Trực ban replies; resumes from `Last-Event-ID`. Uses its own SQLite connection
+        and is exempt from the API lock (see `_LOCK_FREE_API_PATHS`)."""
+        try:
+            start_id = int(request.headers.get("last-event-id") or after_id or 0)
+        except ValueError:
+            start_id = 0
+        db_path = app.state.store.db_path_str
+
+        async def _stream() -> AsyncIterator[bytes]:
+            last_id = max(0, start_id)
+            last_status = ""
+            idle_ticks = 0
+            yield b"retry: 3000\n\n"
+            while not await request.is_disconnected():
+                replies, status = await asyncio.to_thread(_sse_snapshot, db_path, last_id)
+                for item in replies:
+                    last_id = int(item["id"])
+                    payload = json.dumps(item, ensure_ascii=False)
+                    yield f"id: {last_id}\nevent: tra_loi\ndata: {payload}\n\n".encode("utf-8")
+                status_json = json.dumps(status, ensure_ascii=False, sort_keys=True)
+                if status_json != last_status:
+                    last_status = status_json
+                    yield f"event: trang_thai\ndata: {status_json}\n\n".encode("utf-8")
+                idle_ticks = 0 if replies else idle_ticks + 1
+                if idle_ticks and idle_ticks % 15 == 0:
+                    yield b": ping\n\n"
+                await asyncio.sleep(1.0)
+
+        return StreamingResponse(
+            _stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
 
     @app.post("/api/v4/orders/create")
     def api_v4_create_order(req: CreateOrderRequest) -> dict[str, Any]:
@@ -2411,11 +2713,52 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+        # Giai đoạn 3 (docs/21): Trực ban của công ty đang mở (nếu đang trực) tự mở đoạn chat CEO trong
+        # thư mục mới. Phải xếp lệnh vào kho CŨ trước khi đổi sang công ty mới.
+        ceo_session = _queue_new_company_ceo_session(clean_name, target_ws, clean_slug)
         activated = _activate_registered_workspace(clean_slug)
         return {
             **activated,
             "created": True,
             "workspace_path": nfc(str(target_ws)),
+            "ceo_session": ceo_session,
+        }
+
+    def _queue_new_company_ceo_session(display_name: str, workspace: Path, slug: str) -> dict[str, Any]:
+        path_text = nfc(str(workspace))
+        deeplink = "claude://code/new?" + urllib.parse.urlencode(
+            {"folder": path_text, "q": "/truc-ban"}, quote_via=urllib.parse.quote
+        )
+        manual = {
+            "cach": "thu_cong",
+            "deeplink": deeplink,
+            "thu_muc": path_text,
+            "ghi_chu": (
+                "Chưa có Trực ban nào đang trực để tự mở đoạn chat. Bấm liên kết để mở Claude Desktop ở thư mục "
+                "mới với lệnh /truc-ban đã điền sẵn, rồi nhấn Enter."
+            ),
+        }
+        try:
+            cur = app.state.store
+            if not bridge_status(cur.conn).get("online"):
+                return manual
+            inbox_id = enqueue_web_instruction(
+                cur.conn,
+                new_company_session_instruction(display_name=display_name, workspace_path=path_text, slug=slug),
+                kind="he_thong",
+                meta={"viec": "mo_phien_cong_ty", "thu_muc": path_text, "slug": slug},
+            )
+        except Exception:  # noqa: BLE001 - tạo công ty vẫn thành công, chỉ rơi về cách thủ công
+            return manual
+        return {
+            "cach": "truc_ban",
+            "inbox_id": inbox_id,
+            "deeplink": deeplink,
+            "thu_muc": path_text,
+            "ghi_chu": (
+                "Trên Claude Desktop, đoạn chat CEO đang trực sẽ hỏi mở đoạn chat cho công ty mới: bấm \"Mở ngay\". "
+                "Hoặc bấm nút Mở Claude Desktop ở đây rồi nhấn Enter."
+            ),
         }
 
     @app.get("/api/v4/skills")

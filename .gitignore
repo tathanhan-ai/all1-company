@@ -30,3 +30,8 @@ playwright-report/
 # Commercial release archives & ephemeral planning scratchpad
 dist/
 /plan.md
+
+# Generated Claude Desktop plugin upload archive (cai-dat.ps1 / package_release.py)
+/vanphong-ai-plugin.zip
+
+/.venv/

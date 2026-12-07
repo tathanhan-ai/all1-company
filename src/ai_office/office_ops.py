@@ -70,6 +70,16 @@ ONBOARDING_STATUS_LABELS: dict[str, str] = {
     "in_progress": "ĐANG LÀM",
     "done": "XONG",
 }
+# Owner's answer to a Claude Desktop AskUserQuestion shown on the web (hook `handle_ask_user_question_pre_tool`):
+# - answer: the chosen options go back to Claude;
+# - claude_tu_quyet: "Giao quyền Claude tự quyết", Claude picks and reports on the web;
+# - delegate_to_claude / skip: answer in Claude Desktop's own question box instead;
+# - het_han: the hook stopped waiting (set by the hook, only while still pending).
+QUESTION_DECIDE_YOURSELF = "claude_tu_quyet"
+QUESTION_EXPIRED = "het_han"
+QUESTION_ACTIONS: frozenset[str] = frozenset(
+    {"answer", "delegate_to_claude", QUESTION_DECIDE_YOURSELF, "skip", QUESTION_EXPIRED}
+)
 MODEL_TIER_LADDER: tuple[str, ...] = ("haiku", "sonnet", "opus")
 DEFAULT_ONBOARDING_STEPS: tuple[tuple[int, str, str], ...] = (
     (1, "Khảo sát & Phỏng vấn chủ doanh nghiệp", "ceo"),
@@ -5180,8 +5190,11 @@ class OfficeOperationsEngine:
         if row is None:
             raise KeyError(f"Question not found: {clean_id}")
         clean_action = nfc(str(action or "")).strip().lower()
-        if clean_action not in {"answer", "delegate_to_claude", "skip"}:
+        if clean_action not in QUESTION_ACTIONS:
             raise ValueError(f"Unsupported question action: {action!r}")
+        if clean_action == QUESTION_EXPIRED and str(row["status"]) != "pending":
+            # The hook gave up waiting, but an answer may have landed a moment earlier: keep it.
+            return self._row_to_question_dict(row)
 
         now = now_iso()
         if clean_action == "answer":

@@ -16,8 +16,8 @@ import {
 import { Input } from '@v2/components/ui/input.js';
 import { Label } from '@v2/components/ui/label.js';
 import { cn } from '@v2/lib/utils.js';
-import { Check, Sparkles } from 'lucide-react';
-import { useState } from 'react';
+import { Bot, Check, ListChecks, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
 
 import {
   BRAND_SURVEY_ROUNDS,
@@ -26,6 +26,8 @@ import {
   type IndustryTemplateOption,
   TEN_MODULE_ROLES,
 } from '../../../crm/questions/OnboardingWizard.js';
+import { fetchInterviewSnapshot } from './interviewApi.js';
+import { InterviewChatV2 } from './InterviewChatV2.js';
 
 export interface OnboardingModalV2Props {
   open: boolean;
@@ -50,6 +52,22 @@ export function OnboardingModalV2({
   );
   const [approveWiki, setApproveWiki] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  // 'chat' = Claude (đoạn chat Trực ban) dẫn phỏng vấn; 'form' = biểu mẫu cố định, dự phòng khi chưa có Trực ban.
+  const [mode, setMode] = useState<'chat' | 'form'>('form');
+  const [modeChecked, setModeChecked] = useState(false);
+
+  useEffect(() => {
+    if (!open || modeChecked) return;
+    let cancelled = false;
+    void fetchInterviewSnapshot().then((snap) => {
+      if (cancelled) return;
+      setModeChecked(true);
+      if (snap?.ok && (snap.truc_ban.online || snap.tin_nhan.length > 0)) setMode('chat');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, modeChecked]);
 
   const totalSteps = 8;
   const activeRound = stepIdx >= 1 && stepIdx <= 6 ? BRAND_SURVEY_ROUNDS[stepIdx - 1] : null;
@@ -93,6 +111,48 @@ export function OnboardingModalV2({
         ? activeRound.title
         : 'Chốt đội hình 6 vai lõi + vai module mở rộng';
 
+  if (mode === 'chat') {
+    return (
+      <Credenza
+        open={open}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) onSkip();
+        }}
+        forceMode={forceMode}
+        renderInlineForSsr={renderInlineForSsr}
+      >
+        <CredenzaContent className="sm:max-w-3xl">
+          <CredenzaHeader>
+            <Badge variant="default" className="w-fit gap-1 text-xs">
+              <Bot className="size-3" />
+              Thiết lập Doanh nghiệp AI · Phỏng vấn cùng Claude
+            </Badge>
+            <CredenzaTitle className="mt-1.5">Kể cho Claude về doanh nghiệp của bạn</CredenzaTitle>
+            <CredenzaDescription>
+              Claude hỏi lần lượt 6 chủ đề, cuối mỗi chủ đề gửi bản tóm tắt để bạn bấm duyệt. Bản
+              cuối được ghi vào Kho Wiki và dựng đội hình AI.
+            </CredenzaDescription>
+          </CredenzaHeader>
+          <CredenzaBody>
+            <InterviewChatV2
+              onSwitchToForm={() => setMode('form')}
+              onFinished={() => onComplete()}
+            />
+          </CredenzaBody>
+          <CredenzaFooter className="flex-row items-center justify-between gap-2">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setMode('form')}>
+              <ListChecks className="size-4" />
+              Dùng biểu mẫu cố định
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={onSkip}>
+              Để sau
+            </Button>
+          </CredenzaFooter>
+        </CredenzaContent>
+      </Credenza>
+    );
+  }
+
   return (
     <Credenza
       open={open}
@@ -109,10 +169,21 @@ export function OnboardingModalV2({
               <Sparkles className="size-3" />
               Thiết lập Doanh nghiệp AI · Bước {stepIdx + 1}/{totalSteps}
             </Badge>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1 text-xs"
+              onClick={() => setMode('chat')}
+            >
+              <Bot className="size-3.5" />
+              Phỏng vấn cùng Claude
+            </Button>
           </div>
           <CredenzaTitle className="mt-1.5">{stepTitle}</CredenzaTitle>
           <CredenzaDescription>
-            Hồ sơ này nạp trực tiếp vào Kho 13 Wiki để toàn bộ nhân sự AI bám đúng sự thật thương hiệu.
+            Hồ sơ này nạp trực tiếp vào Kho 13 Wiki để toàn bộ nhân sự AI bám đúng sự thật thương
+            hiệu.
           </CredenzaDescription>
         </CredenzaHeader>
 
@@ -195,8 +266,8 @@ export function OnboardingModalV2({
           {stepIdx === 7 ? (
             <div className="space-y-3">
               <p className="text-xs text-muted-foreground">
-                6 vai lõi (CEO, Trưởng phòng Chiến lược, Nghiên cứu, Content, Thiết kế Media, Chăm sóc
-                MXH + Kỹ thuật) luôn bật sẵn. Tích chọn các vai module cần bật thêm ngay:
+                6 vai lõi (CEO, Trưởng phòng Chiến lược, Nghiên cứu, Content, Thiết kế Media, Chăm
+                sóc MXH + Kỹ thuật) luôn bật sẵn. Tích chọn các vai module cần bật thêm ngay:
               </p>
               <div className="grid gap-2 sm:grid-cols-2">
                 {TEN_MODULE_ROLES.map((mod) => {

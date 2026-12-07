@@ -24,7 +24,7 @@
 
 1. **Chẩn đoán chỉ-đọc toàn diện (`doctor --audit-safety`):** Gọi `office_brief(department="tech")` và `memory_recall(verified_only=True)`. Chạy lệnh:
    - `ai-office --workspace <duong-dan> doctor --audit-safety` (chú ý đặt `--workspace` trước tên lệnh con `doctor`) để kiểm tra đồng bộ SQLite WAL, neural index, hook bảo vệ `office_hook.py`, lỗi Unicode NFD và rò rỉ SĐT/secret.
-2. **Kiểm tra tách biệt Engine vs Workspace & Bí mật ngoài workspace:** Xác minh toàn bộ API key, token Telegram/Zalo, `SEPAY_WEBHOOK_API_KEY` nằm ở `%LOCALAPPDATA%\ai-office\secrets\<slug>.env` (hoặc `~/.ai-office/secrets/<slug>.env`), **0 byte bí mật** lọt vào `ops/`, `wiki/`, `.claude/` hay `departments/`.
+2. **Kiểm tra tách biệt Engine vs Workspace & Bí mật ngoài workspace:** Xác minh toàn bộ API key, token Telegram/Zalo, `SEPAY_WEBHOOK_API_KEY` nằm ở `<AI_OFFICE_HOME>\secrets\<slug>.env` (Windows mặc định `%USERPROFILE%\.ai-office`; Linux `~/.ai-office`), **0 byte bí mật** lọt vào `ops/`, `wiki/`, `.claude/` hay `departments/`.
 3. **Chuẩn bị bản sao lưu & Rollback `< 5 phút` trước mọi thay đổi:**
    - Khi tạm dừng hoặc chuyển công ty, chạy `ai-office --workspace <duong-dan> pause` để **checkpoint SQLite WAL** sạch sẽ, tránh hỏng file `.memory/office_brain.db`.
    - Khi nâng cấp mẫu hệ thống, **luôn chạy dry-run trước**: `ai-office --workspace <duong-dan> upgrade-company` (chưa truyền `--apply`), rà từng dòng phân loại (`identical` / `custom_modified` / `replaceable` / `unknown`), xác nhận có điểm khôi phục `luu-tru/truoc-nang-cap-<YYMMDD>/`.

@@ -34,7 +34,8 @@ from typing import Any
 
 from .roster_catalog import CANONICAL_ROLE_BY_SLUG, CORE_ROLE_SLUGS, resolve_canonical_slug
 from .text_vn import nfc
-from .workspace_manager import SCHEMA_VERSION, _SLUG_RE, _TEXT_TEMPLATE_SUFFIXES
+from .version import read_engine_version
+from .workspace_manager import _SLUG_RE, _TEXT_TEMPLATE_SUFFIXES
 
 _UPGRADE_TEXT_SUFFIXES: frozenset[str] = _TEXT_TEMPLATE_SUFFIXES | frozenset(
     {".py", ".js", ".ts", ".tsx", ".css", ".html", ".srt", ".csv", ".svg"}
@@ -460,6 +461,7 @@ def _update_phien_ban_md(
     applied: list[str],
     skipped: list[str],
     preserved_models: dict[str, str],
+    engine_version: str,
 ) -> None:
     ops_dir = ws_root / "ops"
     ops_dir.mkdir(parents=True, exist_ok=True)
@@ -482,7 +484,7 @@ def _update_phien_ban_md(
         "| :--- | :--- | ---: | :--- | :--- |",
     ]
     history_row = (
-        f"| {timestamp_iso} | `{SCHEMA_VERSION}` | {len(applied)}{model_note} "
+        f"| {timestamp_iso} | `{engine_version}` | {len(applied)}{model_note} "
         f"| {skipped_cell} | `{backup_rel}/` |"
     )
 
@@ -491,7 +493,7 @@ def _update_phien_ban_md(
         "",
         "| Mục | Giá trị |",
         "| :--- | :--- |",
-        f"| Phiên bản hiện tại | `{SCHEMA_VERSION}` |",
+        f"| Phiên bản hiện tại | `{engine_version}` |",
         f"| Lần nâng cấp gần nhất | {timestamp_iso} |",
         "| Bản gốc khuôn mẫu | `luu-tru/khuon-goc/` |",
         f"| Bản sao lưu gần nhất | `{backup_rel}/` |",
@@ -711,6 +713,14 @@ def apply_company_upgrade(
             # custom_modified / unknown not explicitly approved -> never overwrite, never fabricate baseline
             skipped.append(rel_path)
 
+    # settings.json is never overwritten by templates (protected), but hooks of a newer engine are merged in.
+    from .workspace_manager import ensure_truc_ban_settings
+
+    try:
+        settings_merged = ensure_truc_ban_settings(ws_root, eng_root)
+    except OSError:
+        settings_merged = False
+
     _update_phien_ban_md(
         ws_root,
         timestamp_iso=now.isoformat(),
@@ -718,6 +728,7 @@ def apply_company_upgrade(
         applied=applied,
         skipped=skipped,
         preserved_models=preserved_models,
+        engine_version=read_engine_version(eng_root),
     )
 
     return {
@@ -727,6 +738,7 @@ def apply_company_upgrade(
         "backup_dir": nfc(str(backup_dir)),
         "applied": applied,
         "skipped": skipped,
+        "settings_merged": settings_merged,
         "preserved_models": preserved_models,
         "counts": plan["counts"],
     }

@@ -14,6 +14,9 @@
        `http://127.0.0.1:3100/?token=<standalone-token>` (đổi lấy cookie đăng nhập khi bật AI_OFFICE_STRICT_AUTH).
     5. Lần tạo công ty đầu tiên: nếu chưa có lịch `AI-Office-Startup`, hỏi 1 chạm để chạy
        `register-tasks.ps1 -RunWithoutLogon` (lỗi thì thử lại kiểu Interactive) để VPS reboot vẫn tự bật lại.
+    6. (giai đoạn 4) Đăng ký watchdog `AI-Office-Desktop` nếu thiếu, kiểm Claude Desktop đã cài, hỏi bật tự đăng
+       nhập Windows (mặc định KHÔNG; bật phải gõ "đồng ý" trong `tu-dang-nhap.ps1`), rồi mở Claude Desktop ở thư mục
+       công ty với `/truc-ban` điền sẵn: chủ chỉ cần nhấn Enter (và bấm Tin cậy lần đầu).
 #>
 [CmdletBinding()]
 param(
@@ -25,7 +28,8 @@ param(
     [switch]$TuBoCai,
     [switch]$ChiTaoCongTy,
     [switch]$KhongMoTrinhDuyet,
-    [switch]$KhongHoiTuKhoiDong
+    [switch]$KhongHoiTuKhoiDong,
+    [switch]$KhongHoiTuDangNhap
 )
 
 $ErrorActionPreference = 'Stop'
@@ -304,6 +308,78 @@ if ($needWizard -and -not $KhongHoiTuKhoiDong) {
     Register-AiOfficeAutoStart
 }
 
+# --- Giai đoạn 4: Claude Desktop tự vào ca --------------------------------------------------
+function Test-ClaudeDesktopDaCai {
+    try {
+        if (Get-AppxPackage -Name 'Claude' -ErrorAction SilentlyContinue) { return $true }
+    } catch {}
+    foreach ($p in @("$env:LOCALAPPDATA\AnthropicClaude\claude.exe", "$env:LOCALAPPDATA\Programs\Claude\Claude.exe")) {
+        if ($p -and (Test-Path -LiteralPath $p -PathType Leaf)) { return $true }
+    }
+    return $false
+}
+
+function Register-AiOfficeDesktopWatch {
+    $hasStartup = $null; $hasWatch = $null
+    try { $hasStartup = Get-ScheduledTask -TaskName 'AI-Office-Startup' -ErrorAction SilentlyContinue } catch {}
+    try { $hasWatch = Get-ScheduledTask -TaskName 'AI-Office-Desktop' -ErrorAction SilentlyContinue } catch {}
+    if ($null -eq $hasStartup -or $null -ne $hasWatch) { return }
+    $regScript = Join-Path $PSScriptRoot 'register-tasks.ps1'
+    $psExe = Join-Path (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0') 'powershell.exe'
+    if (-not (Test-Path -LiteralPath $psExe -PathType Leaf)) { $psExe = 'powershell.exe' }
+    Write-Host '==> Đăng ký watchdog Claude Desktop (AI-Office-Desktop: mỗi 2 phút gọi Trực ban vào ca nếu mất tín hiệu)...'
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $global:LASTEXITCODE = 0
+        & $psExe -NoProfile -ExecutionPolicy Bypass -File $regScript -ChiDesktop
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host ("CẢNH BÁO: chưa đăng ký được watchdog (mã {0}). Chạy tay: deploy\windows-vps\register-tasks.ps1 -ChiDesktop" -f $LASTEXITCODE)
+        }
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+}
+
+function Request-AiOfficeTuDangNhap {
+    $props = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -ErrorAction SilentlyContinue
+    if ($props -and $props.PSObject.Properties['AutoAdminLogon'] -and [string]$props.AutoAdminLogon -eq '1') { return }
+    Write-Host ''
+    Write-Host 'Claude Desktop chỉ chạy khi có người đăng nhập Windows. Sau khi VPS khởi động lại, nếu không bật tự đăng nhập'
+    Write-Host 'thì cần đăng nhập Remote Desktop 1 lần để Trực ban vào ca (web sẽ nhắc).'
+    $ans = Read-Host 'Bật tự đăng nhập Windows? Mật khẩu lưu dạng bí mật LSA, ai mở được màn hình máy là vào được. [c/K] (Enter = Không)'
+    if ([string]::IsNullOrWhiteSpace($ans) -or $ans.Trim() -notmatch '^(?i)(c|co|có|y|yes)$') {
+        Write-Host 'Đã bỏ qua. Bật sau bằng PowerShell quản trị: deploy\windows-vps\tu-dang-nhap.ps1 -Bat'
+        return
+    }
+    & (Join-Path $PSScriptRoot 'tu-dang-nhap.ps1') -Bat
+}
+
+function Open-AiOfficeCeoChat([string]$wsPath) {
+    if ([string]::IsNullOrWhiteSpace($wsPath)) { return '' }
+    $duty = Join-Path $wsPath '.claude\state\truc_ban.json'
+    if (Test-Path -LiteralPath $duty -PathType Leaf) { return '' }
+    $link = 'claude://code/new?folder=' + [Uri]::EscapeDataString($wsPath) + '&q=' + [Uri]::EscapeDataString('/truc-ban')
+    if (-not $KhongMoTrinhDuyet) {
+        try { Start-Process $link | Out-Null } catch {}
+    }
+    return $link
+}
+
+Register-AiOfficeDesktopWatch
+$desktopDaCai = Test-ClaudeDesktopDaCai
+if (-not $desktopDaCai) {
+    Write-Host ''
+    Write-Host 'CHƯA THẤY CLAUDE DESKTOP. Tải và cài từ https://claude.ai/download , đăng nhập tài khoản Claude, rồi chạy lại tệp này.'
+    if (-not $KhongMoTrinhDuyet) {
+        try { Start-Process 'https://claude.ai/download' | Out-Null } catch {}
+    }
+}
+if ($needWizard -and -not $KhongHoiTuDangNhap) {
+    Request-AiOfficeTuDangNhap
+}
+$ceoLink = if ($desktopDaCai) { Open-AiOfficeCeoChat $targetWsPath } else { '' }
+
 Write-Host ''
 Write-Host '======================================================================'
 Write-Host '  VĂN PHÒNG AI 2D/3D ĐÃ SẴN SÀNG!'
@@ -311,8 +387,11 @@ Write-Host ("  • Giao diện Web 2D/3D : {0}" -f $pixelLocalUrl)
 if ($pixelLocalUrl -match '\?token=') {
     Write-Host '    (Liên kết có mã đăng nhập; không gửi cho người khác.)'
 }
-if (-not [string]::IsNullOrWhiteSpace($targetWsPath)) {
-    Write-Host ("  • Mở trên Claude Desktop (Tab Code -> New Session -> Ctrl+V): {0}" -f $targetWsPath)
+if (-not [string]::IsNullOrWhiteSpace($ceoLink)) {
+    Write-Host '  • Claude Desktop đã mở đoạn chat CEO với /truc-ban điền sẵn: nhấn Enter (lần đầu bấm Tin cậy thư mục).'
+    Write-Host '    Từ đó web tự gửi việc cho CEO; không cần mở Claude Desktop nữa.'
+} elseif (-not [string]::IsNullOrWhiteSpace($targetWsPath)) {
+    Write-Host ("  • Thư mục công ty trên Claude Desktop: {0}" -f $targetWsPath)
 }
 Write-Host '======================================================================'
 exit 0

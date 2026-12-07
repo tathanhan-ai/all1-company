@@ -43,10 +43,14 @@ Công cụ của app Claude Desktop. Phiên có thể phải tải chúng trư�
 
 Không có các công cụ đó (chạy bằng dòng lệnh, hoặc app chưa cho phép): làm mục "Làm tay" ở cuối.
 
+Hook của công ty cho phép sẵn các công cụ này khi dùng trong đội: mở đoạn chat trong chính thư mục công ty với tên có trong `ops/bots.md` (CEO, cột "Đoạn chat của phòng", cột "Đoạn chat" của vai `BẬT`); tách, đặt bộ não và nhắn tin tới đoạn chat có trong `so-phien.md` hoặc vừa mở. Chủ không phải bấm cho phép từng lần, nên đừng dừng hỏi chủ trước khi gọi. Ngoài phạm vi đó (thư mục khác, tên lạ, mở trùng một vai đang dùng) app sẽ hỏi chủ như thường. App vẫn hỏi chủ khi đặt bộ não đắt hơn bộ não của đoạn chat đang gọi.
+
 ## Phần A: mở đoạn chat phòng (ở đoạn chat CEO hoặc phiên dựng)
 
 1. **Lập danh sách.** Mỗi phòng trong bảng "Phòng ban", trừ `Điều hành`, chưa có dòng `ĐANG DÙNG` cho đoạn chat phòng trong `so-phien.md`. Đang ở phiên dựng mà chưa có đoạn chat CEO: thêm CEO vào đầu danh sách. Danh sách trống: chuyển sang bước 6.
 2. **Báo chủ một lần**, bằng một câu biểu mẫu (`AskUserQuestion`): nêu sẽ mở những đoạn chat nào, mỗi đoạn chat phòng sẽ tự mở đoạn chat con cho thành viên, mỗi đoạn chat tốn lượt dùng riêng; lựa chọn `Mở ngay` (Đề xuất), `Để sau`. Không hỏi lại từng cái; đội đã được chủ duyệt.
+   **Bỏ câu hỏi này** khi chủ đã bấm Duyệt bản tổng kết phỏng vấn trên web (khối `web_duyet` của chủ đề `tong_ket`, skill `phong-van-web`): cú bấm đó đã đồng ý mở đội. Chủ không ngồi trước Claude Desktop nên câu biểu mẫu sẽ treo cả buổi.
+   **App chỉ cho mở phiên mới trong lượt do chủ khởi động** (chủ gõ hoặc bấm nút). Lượt do web hay tin nhắn của đoạn chat khác đánh thức thì app từ chối: ở lượt đó không gọi công cụ mở phiên, mà báo web rồi kết thúc lượt bằng nút "Mở đội ngay" như skill `phong-van-web`. Lượt chủ bấm nút đó thì mở luôn, không hỏi lại, rồi báo danh sách đã mở qua `tra_loi_web`.
 3. **Mở từng đoạn chat**, mỗi cái một lần gọi công cụ mở phiên mới:
    - `title`: `Phòng <tên phòng>`, đúng cột "Đoạn chat của phòng"; CEO thì `CEO`.
    - `initiation`: `user_asked`, vì chủ đã duyệt đội và luật công ty yêu cầu mở.
@@ -67,7 +71,12 @@ Chạy ngay sau khi đoạn chat phòng nhận vai, và mỗi khi phòng có th�
 3. **Ghi địa chỉ ngay** như phần A, ô "Nằm dưới" là `Phòng <tên phòng>`. **Không tách.** Đoạn chat thành viên giữ nguyên chỗ lồng dưới đoạn chat phòng, như `Code` dưới `Phòng Dev`. Nhờ vậy đoạn chat phòng được app báo khi thành viên làm xong một lượt.
 4. **Đặt bộ não** bằng `set_session_model` theo cột "Bộ não" của thành viên (`opus`/`sonnet`/`haiku`).
 
-**Dự phòng: đoạn chat phòng không có công cụ mở phiên.** Trước hết tải công cụ bằng ToolSearch (`select:mcp__ccd_session__start_session`). Vẫn không có: không bắt chủ gõ tay, nhắn ＠[CEO] một tin "mở đoạn chat thành viên cho Phòng <tên phòng>: <tên đoạn chat>, ...". ＠[CEO] mở từng đoạn chat như bước 2 đến 4, **không tách**, ghi ô "Nằm dưới" là `Phòng <tên phòng>`, và báo chủ một câu: đoạn chat này đang nằm dưới ＠[CEO] trên thanh bên, chưa lồng dưới đoạn chat phòng như cây ở đầu skill.
+**App từ chối mở phiên.** Lượt đầu của đoạn chat phòng do ＠[CEO] mở chứ không do chủ khởi động, nên app có thể từ chối. Khi đó **không nhắn ＠[CEO] nhờ mở**: lượt của CEO khi nhận tin nhắn cũng bị từ chối. Làm như sau:
+1. Ghi vào báo cáo những thành viên chưa có đoạn chat. Trong lúc chờ, việc của họ chạy bằng tác vụ của phòng.
+2. Kết thúc lượt bằng ô bước tiếp: câu hỏi "Mở đoạn chat cho thành viên của Phòng <tên phòng>?", nút đầu `Mở ngay`, `blocked=true`.
+3. Chủ bấm nút đó thì làm lại bước 2 đến 4 ở trên.
+
+**Dự phòng: đoạn chat phòng không có công cụ mở phiên.** Trước hết tải công cụ bằng ToolSearch (`select:mcp__ccd_session__start_session`). Vẫn không có (chạy bằng dòng lệnh): làm mục "Làm tay" cho phòng này.
 
 ## Kiểm và báo
 
@@ -87,7 +96,7 @@ Không có công cụ của app: đưa chủ đúng danh sách sau rồi dừng.
 
 - Chỉ mở đoạn chat cho phòng và vai đang `BẬT`. Không mở hai đoạn chat `ĐANG DÙNG` cho cùng một vai.
 - Đoạn chat phòng do CEO hay phiên dựng mở, rồi tách ra. Đoạn chat thành viên do chính đoạn chat phòng mở, không tách. Không đoạn chat thành viên nào mở đoạn chat khác; việc của thành viên chạy bằng tác vụ.
-- Không tạo nhóm tự đặt trên thanh bên. Không mở phiên ở thư mục khác, không dùng worktree, không mở phiên trên đám mây.
+- Không tạo nhóm tự đặt trên thanh bên. Không mở phiên ở thư mục khác (ngoại lệ duy nhất là mục 2a của skill `truc-ban`: mở đoạn chat CEO cho công ty chủ vừa tạo trên web), không dùng worktree, không mở phiên trên đám mây.
 - Không đổi tên, không xoá, không lưu trữ phiên đã có của chủ.
 - Không dùng skill này để giao việc. Việc tới bằng phiếu và tin nhắn ＠[tên].
 

@@ -16,7 +16,7 @@ Mọi việc cài do bộ script portable có kiểm mã SHA256 của **VanPhong
 
 Chạy trên Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File "<ENGINE_ROOT>\deploy\windows-vps\cai-dat.ps1" <tham số>` (thêm `-DangKyPlugin` để tự đăng ký Plugin nội bộ `vanphong-ai`, hoặc nhấp đúp `<ENGINE_ROOT>\CAI-DAT-NHANH.cmd`). Chạy trên macOS/Linux: `bash "<ENGINE_ROOT>/deploy/windows-vps/cai-dat.sh" <tham số>`. Không chuyển hướng stderr của script (`2>&1`).
 
-Script không cần winget, Homebrew (trừ FFmpeg trên macOS) hay quyền quản trị. Mọi công cụ portable được đặt gọn trong `AI_OFFICE_HOME` (mặc định `%LOCALAPPDATA%\ai-office` trên Windows hoặc `~/.ai-office` trên macOS/Linux), dùng lại phần mềm máy đã có, không đụng Python đang có trên máy, kiểm mã SHA256 từng tệp tải về, và tự kiểm lại sau khi cài.
+Script không cần winget, Homebrew (trừ FFmpeg trên macOS) hay quyền quản trị. Mọi công cụ portable được đặt gọn trong `AI_OFFICE_HOME` (mặc định `%USERPROFILE%\.ai-office` trên Windows hoặc `~/.ai-office` trên macOS/Linux), dùng lại phần mềm máy đã có, không đụng Python đang có trên máy, kiểm mã SHA256 từng tệp tải về, và tự kiểm lại sau khi cài.
 
 ## Bước 1: Kiểm máy (100% chỉ đọc)
 
@@ -108,13 +108,13 @@ Nêu những việc cần tài khoản cá nhân của chủ, mỗi việc một
 | Việc | Khi nào | Cách làm |
 |---|---|---|
 | Đăng nhập GitHub | Đã cài mức 4 | Chạy `gh auth login` |
-| Khoá Gemini API / SePay / kênh ngoài | Muốn agent xem video mẫu hoặc đối soát thanh toán | Điền vào tệp bí mật ngoài workspace tại `%LOCALAPPDATA%\ai-office\secrets\<slug>.env` (Windows) hoặc `~/.ai-office/secrets/<slug>.env` (macOS/Linux). **Tuyệt đối không dán khoá vào chat hay lưu `.env` trong workspace** |
+| Khoá Gemini API / SePay / kênh ngoài | Muốn agent xem video mẫu hoặc đối soát thanh toán | Điền vào tệp bí mật ngoài workspace tại `%USERPROFILE%\.ai-office\secrets\<slug>.env` (Windows) hoặc `~/.ai-office/secrets/<slug>.env` (macOS/Linux). **Tuyệt đối không dán khoá vào chat hay lưu `.env` trong workspace** |
 
 ## Cập nhật và gỡ công cụ portable
 
 | Chủ muốn | Làm gì |
 |---|---|
-| Cập nhật mã nguồn Engine VanPhongAI (Git hoặc gói `.zip` bàn giao mới) | Kéo bản mới qua Git **hoặc** giải nén gói `.zip` bàn giao mới rồi chạy lại `CAI-DAT-NHANH.cmd` (`cai-dat.ps1 -Muc 1 -DangKyPlugin` / `AI_OFFICE_DANG_KY_PLUGIN=1 bash cai-dat.sh 1`) để trỏ lại editable venv `vanphong-core`, cập nhật `AI_OFFICE_ENGINE_ROOT` và Plugin `vanphong-ai` mà không làm mất `%LOCALAPPDATA%\ai-office`, `wiki/`, `ops/` hay `.memory/`; sau đó chạy `/nang-cap` (`ai-office --workspace "<ws>" upgrade-company`) trong từng công ty để so sánh 3 chiều an toàn |
+| Cập nhật mã nguồn Engine VanPhongAI (Git hoặc gói `.zip` bàn giao mới) | Kéo bản mới qua Git **hoặc** giải nén gói `.zip` bàn giao mới rồi chạy lại `CAI-DAT-NHANH.cmd` (`cai-dat.ps1 -Muc 1 -DangKyPlugin` / `AI_OFFICE_DANG_KY_PLUGIN=1 bash cai-dat.sh 1`) để trỏ lại editable venv `vanphong-core`, cập nhật `AI_OFFICE_ENGINE_ROOT` và Plugin `vanphong-ai` mà không làm mất `%USERPROFILE%\.ai-office`, `wiki/`, `ops/` hay `.memory/`; sau đó chạy `/nang-cap` (`ai-office --workspace "<ws>" upgrade-company`) trong từng công ty để so sánh 3 chiều an toàn |
 | Gỡ công cụ portable đã cài | Hỏi xác nhận trước, rồi chạy `cai-dat.ps1 -Go` hoặc `cai-dat.sh go`. Script chỉ xoá `tools/`, `venv/`, `python/`, `cache/`, `tai-ve/` và dòng PATH của nó trong `AI_OFFICE_HOME`, **giữ nguyên 100% `workspaces.json`, `secrets/` và mọi workspace doanh nghiệp** |
 | Cài lại một phần bị hỏng | Hỏi xác nhận trước, rồi chạy `cai-dat.ps1 -Phan <phần> -TaiMoi` (Windows) hoặc `ALL1_TAI_MOI=1 bash cai-dat.sh phan <phần>` (macOS/Linux) |
 

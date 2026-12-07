@@ -2,8 +2,8 @@
 Per-Company Isolated Workspace & External Secrets Manager (`ai_office.workspace_manager`)
 =========================================================================================
 Separates the immutable VanPhongAI Engine from per-company workspaces (`AI_OFFICE_ROOT`)
-registered under `%LOCALAPPDATA%\\ai-office\\workspaces.json` (Windows) or `~/.ai-office/workspaces.json`
-(POSIX), while keeping secrets strictly outside the workspace directory under `secrets/<slug>.env`.
+registered under `~/.ai-office/workspaces.json` (`%USERPROFILE%\\.ai-office` on Windows; installs made
+before VPS-07 keep `%LOCALAPPDATA%\\ai-office`), while keeping secrets strictly outside the workspace directory under `secrets/<slug>.env`.
 """
 
 from __future__ import annotations
@@ -20,7 +20,10 @@ from typing import Any
 
 from .roster_catalog import CORE_ROLE_SLUGS, resolve_canonical_slug
 from .text_vn import nfc
+from .version import ENGINE_VERSION
 
+# Format version of company.json and backup bundles. Not the engine version:
+# the installed build number is ENGINE_VERSION (from the engine pyproject.toml).
 SCHEMA_VERSION = "5.0.0"
 
 _TEXT_TEMPLATE_SUFFIXES: frozenset[str] = frozenset({".md", ".txt", ".json", ".yaml", ".yml", ".sh", ".ps1", ".cmd"})
@@ -62,13 +65,32 @@ def resolve_registry_dir() -> Path:
     if env_home:
         return Path(env_home).expanduser()
     if os.name == "nt":
-        local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
-        if local_app_data and _MSIX_LOCALCACHE_RE.search(local_app_data):
-            # VPS-03: MSIX-virtualised %LOCALAPPDATA% (Claude Desktop from the Store) — use the real profile.
-            local_app_data = ""
-        base = Path(local_app_data) if local_app_data else (Path.home() / "AppData" / "Local")
-        return base / "ai-office"
+        # VPS-07: Claude Desktop (MSIX) virtualises AppData for its child processes, so a folder first created
+        # under %LOCALAPPDATA% from a Claude chat lands in the app's private LocalCache, where scheduled tasks
+        # and services never see it. The profile root is not virtualised: new installs live in ~/.ai-office.
+        legacy = _legacy_windows_home()
+        if legacy is not None:
+            return legacy
+        return _windows_profile() / ".ai-office"
     return Path.home() / ".ai-office"
+
+
+def _windows_profile() -> Path:
+    profile = os.environ.get("USERPROFILE", "").strip()
+    return Path(profile) if profile else Path.home()
+
+
+def _legacy_windows_home() -> Path | None:
+    """Return the pre-VPS-07 home `%LOCALAPPDATA%\\ai-office` only when an install already lives there."""
+    bases: list[Path] = [_windows_profile() / "AppData" / "Local"]
+    local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
+    if local_app_data and not _MSIX_LOCALCACHE_RE.search(local_app_data):
+        bases.append(Path(local_app_data))
+    for base in bases:
+        home = base / "ai-office"
+        if (home / "workspaces.json").is_file() or _venv_python(home).is_file():
+            return home
+    return None
 
 
 def get_company_secret_env_path(slug: str) -> Path:
@@ -663,10 +685,12 @@ def _real_ai_office_home_candidates() -> list[Path]:
     if os.name == "nt":
         profile = os.environ.get("USERPROFILE", "").strip()
         if profile:
+            out.append(Path(profile) / ".ai-office")
             out.append(Path(profile) / "AppData" / "Local" / "ai-office")
         lad = os.environ.get("LOCALAPPDATA", "").strip()
         if lad and not _MSIX_LOCALCACHE_RE.search(lad):
             out.append(Path(lad) / "ai-office")
+        out.append(Path.home() / ".ai-office")
         out.append(Path.home() / "AppData" / "Local" / "ai-office")
     else:
         out.append(Path.home() / ".ai-office")
@@ -729,6 +753,74 @@ def _build_mcp_config(engine_root: Path, workspace_root: Path) -> dict[str, Any]
     }
 
 
+def ensure_truc_ban_settings(workspace_root: Path, engine_root: Path) -> bool:
+    """Merge the Trực ban hooks + MCP permissions into an existing workspace settings.json (idempotent).
+
+    Only adds what is missing; every other key and hook the owner customised is kept.
+    """
+    settings_path = Path(workspace_root) / ".claude" / "settings.json"
+    if not settings_path.is_file():
+        return False
+    try:
+        data = json.loads(settings_path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(data, dict):
+        return False
+    wanted = _build_claude_settings(Path(engine_root), Path(workspace_root))
+    changed = False
+
+    hooks = data.setdefault("hooks", {})
+    if not isinstance(hooks, dict):
+        return False
+    for event in ("UserPromptSubmit", "Stop", "SessionStart"):
+        groups = hooks.setdefault(event, [])
+        if not isinstance(groups, list):
+            continue
+        present = any(
+            "truc_ban_hook.py" in str(h.get("command", ""))
+            for g in groups
+            if isinstance(g, dict)
+            for h in (g.get("hooks") or [])
+            if isinstance(h, dict)
+        )
+        if present:
+            continue
+        for wanted_group in wanted["hooks"][event]:
+            new_hooks = [h for h in wanted_group["hooks"] if "truc_ban_hook.py" in str(h.get("command", ""))]
+            if not new_hooks:
+                continue
+            group: dict[str, Any] = {"hooks": new_hooks}
+            if wanted_group.get("matcher"):
+                group = {"matcher": wanted_group["matcher"], **group}
+            groups.append(group)
+            changed = True
+
+    # Tool hooks added in later engine versions (matched by their `matcher`): add the missing groups only.
+    for event in ("PreToolUse", "PostToolUse"):
+        groups = hooks.setdefault(event, [])
+        if not isinstance(groups, list):
+            continue
+        have = {str(g.get("matcher") or "") for g in groups if isinstance(g, dict)}
+        for wanted_group in wanted["hooks"][event]:
+            if wanted_group.get("matcher") and wanted_group["matcher"] not in have:
+                groups.append(wanted_group)
+                changed = True
+
+    perms = data.setdefault("permissions", {})
+    if isinstance(perms, dict):
+        allow = perms.setdefault("allow", [])
+        if isinstance(allow, list):
+            for rule in wanted["permissions"]["allow"]:
+                if rule not in allow:
+                    allow.append(rule)
+                    changed = True
+
+    if changed:
+        _write_json_atomic(settings_path, data)
+    return changed
+
+
 def refresh_workspace_runtime_env(workspace_root: Path, engine_root: Path) -> bool:
     """Re-pin absolute runtime paths in an existing workspace's configs, keeping every other key (VPS-03)."""
     ws_root = Path(workspace_root)
@@ -763,10 +855,32 @@ def refresh_workspace_runtime_env(workspace_root: Path, engine_root: Path) -> bo
     return changed
 
 
+TRUC_BAN_MCP_TOOLS = (
+    "nhan_lenh_web",
+    "tra_loi_web",
+    "tuc_truc",
+    "dang_ky_phien",
+    "trang_thai_truc_ban",
+    "phong_van_trang_thai",
+    "phong_van_tien_do",
+    "phong_van_de_xuat",
+)
+TRUC_BAN_HOOK_TIMEOUT_S = 86400
+# The app's session tools the company hook may pre-approve inside the team (office_hook.TEAM_SESSION_TOOLS).
+TEAM_SESSION_TOOLS_MATCHER = (
+    "mcp__ccd_session__start_session|mcp__ccd_session_mgmt__detach_session|"
+    "mcp__ccd_session_mgmt__set_session_model|mcp__ccd_session_mgmt__send_message|"
+    "mcp__ccd_session_mgmt__get_session|SendMessage"
+)
+TEAM_START_TOOL_MATCHER = "mcp__ccd_session__start_session"
+
+
 def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str, Any]:
     launcher = _engine_python_launcher(engine_root)
     hook_script = engine_root / "src" / "ai_office" / "hooks" / "office_hook.py"
     hook_cmd = f'"{launcher}" "{hook_script}"'
+    truc_ban_script = engine_root / "src" / "ai_office" / "hooks" / "truc_ban_hook.py"
+    truc_ban_cmd = f'"{launcher}" "{truc_ban_script}"'
     return {
         "agent": "ceo",
         "idleCompaction": False,
@@ -791,6 +905,7 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 "Edit(.claude/settings.json)",
                 "Write(.claude/settings.json)",
             ],
+            "allow": [f"mcp__ai-office-memory__{tool}" for tool in TRUC_BAN_MCP_TOOLS],
             "deny": [
                 "Bash(rm -rf *)",
                 "Bash(git push --force*)",
@@ -803,11 +918,27 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 {
                     "matcher": "startup|compact|resume",
                     "hooks": [{"type": "command", "command": hook_cmd, "timeout": 15}],
-                }
+                },
+                # Trực ban: Claude Desktop restarted the chat's process (app/machine restart, chat reopened)
+                # → go straight back to waiting for web instructions; only acts for the session on duty.
+                {
+                    "matcher": "startup|resume",
+                    "hooks": [
+                        {
+                            "type": "command",
+                            "command": truc_ban_cmd,
+                            "timeout": TRUC_BAN_HOOK_TIMEOUT_S,
+                            "asyncRewake": True,
+                        }
+                    ],
+                },
             ],
             "UserPromptSubmit": [
                 {
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                    "hooks": [
+                        {"type": "command", "command": hook_cmd, "timeout": 10},
+                        {"type": "command", "command": truc_ban_cmd, "timeout": 10},
+                    ],
                 }
             ],
             "PreToolUse": [
@@ -819,12 +950,22 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                     "matcher": "AskUserQuestion",
                     "hooks": [{"type": "command", "command": hook_cmd, "timeout": 600}],
                 },
+                # The team opens its chats and messages itself without asking the owner for every call
+                # (only inside this company; anything else still asks).
+                {
+                    "matcher": TEAM_SESSION_TOOLS_MATCHER,
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                },
             ],
             "PostToolUse": [
                 {
                     "matcher": "Edit|Write",
                     "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
-                }
+                },
+                {
+                    "matcher": TEAM_START_TOOL_MATCHER,
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                },
             ],
             "SubagentStart": [
                 {
@@ -850,7 +991,17 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
             ],
             "Stop": [
                 {
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                    "hooks": [
+                        {"type": "command", "command": hook_cmd, "timeout": 10},
+                        # Trực ban: waits for web instructions in the background and wakes the idle
+                        # session (exit 2) — only acts for the session that ran /truc-ban.
+                        {
+                            "type": "command",
+                            "command": truc_ban_cmd,
+                            "timeout": TRUC_BAN_HOOK_TIMEOUT_S,
+                            "asyncRewake": True,
+                        },
+                    ],
                 }
             ],
         },
@@ -1048,7 +1199,7 @@ def init_company_workspace(
         "roster_preset": roster_preset,
         "enabled_modules": modules,
         "status": status,
-        "engine_version": SCHEMA_VERSION,
+        "engine_version": ENGINE_VERSION,
         "created_at": prev_entry.get("created_at", now),
         "last_switched_at": now if status == "active" else prev_entry.get("last_switched_at"),
     }
@@ -1097,6 +1248,7 @@ def switch_active_company(slug: str) -> dict[str, Any]:
     _write_json_atomic(_registry_file_path(), registry)
 
     runtime_env_refreshed = False
+    truc_ban_settings_added = False
     eng_for_target = target.get("engine_root") or registry.get("engine_root")
     if eng_for_target:
         try:
@@ -1105,10 +1257,15 @@ def switch_active_company(slug: str) -> dict[str, Any]:
             )
         except OSError:
             runtime_env_refreshed = False
+        try:
+            truc_ban_settings_added = ensure_truc_ban_settings(Path(target["workspace_path"]), Path(eng_for_target))
+        except OSError:
+            truc_ban_settings_added = False
 
     return {
         "ok": True,
         "runtime_env_refreshed": runtime_env_refreshed,
+        "truc_ban_settings_added": truc_ban_settings_added,
         "active_company": clean_slug,
         "previous_company": prev_slug,
         "workspace_path": target["workspace_path"],

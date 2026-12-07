@@ -7,6 +7,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -17,6 +18,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+RELEASE_VERSION = re.search(r'(?m)^version\s*=\s*"([^"]+)"', (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")).group(1)
 
 EXPECTED_GLOBAL_SKILLS: frozenset[str] = frozenset(
     {
@@ -127,7 +129,7 @@ def test_claude_plugin_manifests_valid_and_expose_only_9_global_skills() -> None
     plg = json.loads(plg_path.read_text(encoding="utf-8"))
     assert plg["name"] == "vanphong-ai"
     assert plg["displayName"] == "VanPhongAI OS v5.0"
-    assert plg["version"] == "5.0.0"
+    assert plg["version"] == RELEASE_VERSION
     assert plg["license"] == "Apache-2.0"
     assert isinstance(plg.get("description"), str) and len(plg["description"].strip()) >= 20
     assert isinstance(plg.get("keywords"), list) and len(plg["keywords"]) >= 3
@@ -138,7 +140,7 @@ def test_claude_plugin_manifests_valid_and_expose_only_9_global_skills() -> None
         f"Expected exact 9 global plugin skills, got {sorted(exposed)}"
     )
 
-    # Company-scoped 40 core skills (non-autovideo) and 45 module skills must NOT be exposed globally
+    # Company-scoped 41 core skills (non-autovideo, incl. truc-ban) and 45 module skills must NOT be exposed globally
     all_core_non_av = {
         p.parent.name
         for p in (REPO_ROOT / "templates" / "skills").glob("*/SKILL.md")
@@ -147,7 +149,7 @@ def test_claude_plugin_manifests_valid_and_expose_only_9_global_skills() -> None
     all_module_skills = {
         p.parent.name for p in (REPO_ROOT / "templates" / "modules").glob("*/skills/*/SKILL.md")
     }
-    assert len(all_core_non_av) == 40
+    assert len(all_core_non_av) == 42
     assert len(all_module_skills) == 45
     # Only `xuat-tai-lieu` intentionally exists in both core & lifecycle; all other 39 core + 45 module stay scoped
     assert (all_core_non_av - {"xuat-tai-lieu"}).isdisjoint(exposed)
@@ -191,7 +193,7 @@ def test_cai_dat_scripts_syntax_and_fast_installer_wrapper(tmp_path: Path) -> No
 
     vps_dir = REPO_ROOT / "deploy" / "windows-vps"
     ps1_scripts = sorted(vps_dir.glob("*.ps1"))
-    assert len(ps1_scripts) == 8, f"Expected 8 .ps1 files in deploy/windows-vps/, found {len(ps1_scripts)}"
+    assert len(ps1_scripts) == 13, f"Expected 13 .ps1 files in deploy/windows-vps/, found {len(ps1_scripts)}"
 
     for script in ps1_scripts:
         raw = script.read_bytes()
@@ -355,7 +357,7 @@ def test_package_release_builds_clean_commercial_zip_without_leaks(tmp_path: Pat
     dry_res = json.loads(proc_dry.stdout)
     assert dry_res["ok"] is True
     assert dry_res["dry_run"] is True
-    assert dry_res["version"] == "5.0.0"
+    assert dry_res["version"] == RELEASE_VERSION
     assert dry_res["files_count"] > 100
     assert not dry_zip.exists()
     assert not Path(f"{dry_zip}.sha256").exists()
@@ -376,7 +378,7 @@ def test_package_release_builds_clean_commercial_zip_without_leaks(tmp_path: Pat
     res = json.loads(proc.stdout)
     assert res["ok"] is True
     assert res["dry_run"] is False
-    assert res["version"] == "5.0.0"
+    assert res["version"] == RELEASE_VERSION
     assert Path(res["zip_path"]).resolve() == out_zip.resolve()
     assert res["files_count"] > 100
     assert res["size_bytes"] == out_zip.stat().st_size > 0

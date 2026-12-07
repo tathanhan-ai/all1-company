@@ -133,11 +133,11 @@ def test_autovideo_and_san_xuat_assets_vendored_cleanly() -> None:
             assert STALE_ALL1_CMD_RE.search(text) is None, f"Stale /all1-company: prefix in {file_path}"
             assert STALE_CAI_DAT_CMD_RE.search(text) is None, f"Stale /cai-dat ref in {file_path}"
 
-    # 7. Global template validator passes cleanly with autovideo added (41 core + 45 module skills)
+    # 7. Global template validator passes cleanly with autovideo + truc-ban (42 core + 45 module skills)
     validate_template_tree = _load_validate_template_tree()
     report = validate_template_tree(TEMPLATES_ROOT)
     assert report["ok"] is True, f"validate_template_tree failed: {report}"
-    assert report["core_skills_count"] == 41
+    assert report["core_skills_count"] == 43
     assert report["module_skills_count"] == 45
     assert report["stale_brain_refs"] == []
     assert report["stale_all1_cmds"] == []
@@ -1855,9 +1855,11 @@ def test_i6_stop_office_waits_for_worker_lock_and_checkpoints_wal(tmp_path: Path
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     lock_path.write_text('{"pid": 1}\n', encoding="utf-8")
 
+    # docs/22: stop-office.ps1 sweeps processes by port as a fallback. Use ports nothing real listens
+    # on, so running the suite on a machine with a live office never stops its :8080/:3100.
     proc = _run_ps1(
         stop_ps1,
-        ["-LockWaitSec", "1"],
+        ["-LockWaitSec", "1", "-CorePort", "18979", "-PixelPort", "13979"],
         env={"AI_OFFICE_HOME": str(home_dir)},
     )
     assert proc.returncode == 0, f"stop-office.ps1 failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"

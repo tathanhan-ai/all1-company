@@ -85,13 +85,22 @@ def test_openmausbot_vietnamese_patch_and_cli_doctor() -> None:
 
     # Verify `./bin/ai-office doctor` (or `bin/ai-office.cmd` on Windows) CLI
     cli_bin = REPO_ROOT / "bin" / ("ai-office.cmd" if os.name == "nt" else "ai-office")
-    doc_proc = subprocess.run(
-        [str(cli_bin), "doctor"],
-        cwd=str(REPO_ROOT),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    # doctor treats the code folder as the sample company and rewrites ops/*.md (e.g. TRUST_LADDER.md
+    # with CRLF on Windows). Put the tracked files back so a test run leaves the repo clean.
+    ops_before = {p: p.read_bytes() for p in (REPO_ROOT / "ops").glob("*.md")}
+    try:
+        doc_proc = subprocess.run(
+            [str(cli_bin), "doctor"],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",  # the launcher sets PYTHONUTF8=1
+            check=False,
+        )
+    finally:
+        for p, data in ops_before.items():
+            if p.read_bytes() != data:
+                p.write_bytes(data)
     assert doc_proc.returncode == 0, doc_proc.stderr or doc_proc.stdout
     doc_json = json.loads(doc_proc.stdout)
     assert doc_json["healthy"] is True

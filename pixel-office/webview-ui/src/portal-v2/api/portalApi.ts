@@ -326,6 +326,15 @@ export async function switchWorkspaceApi(slug: string, fetchImpl: typeof fetch =
   );
 }
 
+/** Cách mở đoạn chat CEO cho công ty vừa tạo (giai đoạn 3, docs/21). */
+export interface CeoSessionInfo {
+  cach: 'truc_ban' | 'thu_cong';
+  deeplink?: string;
+  thu_muc?: string;
+  ghi_chu?: string;
+  inbox_id?: number;
+}
+
 export async function createWorkspaceApi(
   payload: {
     display_name: string;
@@ -339,6 +348,7 @@ export async function createWorkspaceApi(
     created?: boolean;
     active_company?: string;
     workspace_path?: string;
+    ceo_session?: CeoSessionInfo;
     detail?: string;
   }>(
     '/api/v4/workspaces/create',

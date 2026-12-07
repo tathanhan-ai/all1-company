@@ -589,7 +589,7 @@ def stage_release_tree(
             "version": version,
             "top_dir": top_dir,
             "extract_dir": str(dest),
-            "files_count": len(rel_files),
+            "files_count": len(rel_files) + 1,  # + generated vanphong-ai-plugin.zip
             "size_bytes": total_raw_bytes,
             "dry_run": True,
         }
@@ -621,7 +621,7 @@ def stage_release_tree(
         "version": version,
         "top_dir": top_dir,
         "extract_dir": str(dest),
-        "files_count": len(rel_files),
+        "files_count": len(rel_files) + 1,  # + generated vanphong-ai-plugin.zip
         "size_bytes": total_raw_bytes,
         "dry_run": False,
     }
@@ -659,7 +659,7 @@ def build_release_package(
             "zip_path": str(zip_path),
             "sha256_path": str(sha256_path),
             "sha256": "",
-            "files_count": len(rel_files),
+            "files_count": len(rel_files) + 1,  # + generated vanphong-ai-plugin.zip
             "size_bytes": total_raw_bytes,
             "dry_run": True,
         }
@@ -713,7 +713,7 @@ def build_release_package(
         "zip_path": str(zip_path),
         "sha256_path": str(sha256_path),
         "sha256": digest,
-        "files_count": len(rel_files),
+        "files_count": len(rel_files) + 1,  # + generated vanphong-ai-plugin.zip
         "size_bytes": zip_path.stat().st_size,
         "dry_run": False,
     }

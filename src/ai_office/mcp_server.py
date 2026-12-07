@@ -25,7 +25,24 @@ from typing import Any
 
 from .channel_outbox import ChannelOutboxPoller
 from .copy_qa import verify_vietnamese_copy
+from .desktop_bridge import (
+    TRUC_BAN_ROLE,
+    bridge_status,
+    format_instruction_for_claude,
+    post_reply,
+    read_truc_ban_state,
+    register_session,
+    session_tree,
+    touch_heartbeat,
+    wait_for_instruction,
+)
 from .memory_store import OfficeMemoryStore
+from .web_interview import (
+    TOPIC_SLUGS,
+    create_proposal,
+    interview_snapshot,
+    set_topic_progress,
+)
 from .sales_enablement import score_vn_champ_bant
 from .security import sanitize_untrusted_web_content
 from .video_pipeline import (
@@ -35,6 +52,7 @@ from .video_pipeline import (
     video_qa_delivery,
 )
 from .wiki_sync import approve_canonical_wiki_page
+from .version import ENGINE_VERSION
 
 MCP_TOOLS_V3: list[dict[str, Any]] = [
     {
@@ -225,6 +243,114 @@ MCP_TOOLS_V3: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "nhan_lenh_web",
+        "description": (
+            "Trực ban: lấy lệnh kế tiếp chủ gửi từ trang web (chờ tối đa `cho_toi_da_giay`, mặc định 20, tối đa 50). "
+            "Dùng giữa một lượt dài để kiểm tra lệnh mới; khi rảnh, hook Stop tự đánh thức phiên."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"cho_toi_da_giay": {"type": "integer", "default": 20, "minimum": 0, "maximum": 50}},
+        },
+    },
+    {
+        "name": "tra_loi_web",
+        "description": (
+            "Trực ban: gửi kết quả/câu trả lời về trang web. `loai`: tra_loi | de_xuat (thẻ chờ chủ duyệt) | "
+            "tien_do | loi | hoan_tat. Luôn truyền `inbox_id` của lệnh đang xử lý."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["noi_dung"],
+            "properties": {
+                "noi_dung": {"type": "string"},
+                "inbox_id": {"type": "integer"},
+                "loai": {
+                    "type": "string",
+                    "default": "tra_loi",
+                    "enum": ["tra_loi", "de_xuat", "tien_do", "loi", "hoan_tat"],
+                },
+                "du_lieu": {"type": "object", "description": "Dữ liệu có cấu trúc kèm theo (ví dụ nội dung đề xuất)."},
+            },
+        },
+    },
+    {
+        "name": "tuc_truc",
+        "description": "Trực ban: báo vẫn đang trực (cập nhật nhịp tim cho web). Gọi khi hook nhắc giữ phiên.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "dang_ky_phien",
+        "description": (
+            "Ghi một phiên Claude Desktop vừa mở (local_…) vào cây phiên để web vẽ CEO → Phòng → thành viên. "
+            "Gọi ngay sau start_session; `phien_cha` là local_… của phiên mở nó."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["local_id", "vai"],
+            "properties": {
+                "local_id": {"type": "string"},
+                "vai": {"type": "string", "description": "slug vai, ví dụ ceo, leader, nghien-cuu"},
+                "tieu_de": {"type": "string"},
+                "phien_cha": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "trang_thai_truc_ban",
+        "description": "Xem trạng thái cầu nối web: Trực ban online?, số lệnh đang chờ, cây phiên đã đăng ký.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "phong_van_trang_thai",
+        "description": (
+            "Phỏng vấn khởi tạo trên web: xem 6 chủ đề + tổng kết đang ở trạng thái nào (chua / dang_hoi / "
+            "cho_duyet / da_duyet), các đề xuất (kèm dữ liệu chủ đã duyệt) và các tin nhắn gần nhất."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"so_tin": {"type": "integer", "minimum": 0, "maximum": 100, "default": 20}},
+        },
+    },
+    {
+        "name": "phong_van_tien_do",
+        "description": (
+            "Báo web đang hỏi chủ đề nào (thanh tiến độ). Chỉ được đặt 'dang_hoi' hoặc 'chua'; "
+            "'cho_duyet' tự có khi gửi đề xuất, 'da_duyet' chỉ do chủ bấm trên web."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["chu_de"],
+            "properties": {
+                "chu_de": {"type": "string", "enum": list(TOPIC_SLUGS)},
+                "trang_thai": {"type": "string", "enum": ["dang_hoi", "chua"], "default": "dang_hoi"},
+                "ghi_chu": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "phong_van_de_xuat",
+        "description": (
+            "Gửi đề xuất của một chủ đề để chủ duyệt trên web (thẻ Duyệt / Yêu cầu sửa / Từ chối). "
+            "`noi_dung` là bản chủ đọc, viết lại đúng lời chủ. Với chu_de='tong_ket', `du_lieu` BẮT BUỘC "
+            "chỉ gồm các trường của biểu mẫu khảo sát (brand_name, one_line_pitch, industry_template, "
+            "main_products, target_customer, why_choose_us, competitors, channels_and_budget, goal_90_days, "
+            "taboo_and_rules, working_preferences: chuỗi; enabled_modules: danh sách slug vai module); "
+            "khi chủ duyệt, máy chủ tự ghi hồ sơ, wiki nháp và bật vai."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["chu_de", "noi_dung"],
+            "properties": {
+                "chu_de": {"type": "string", "enum": list(TOPIC_SLUGS)},
+                "tieu_de": {"type": "string"},
+                "noi_dung": {"type": "string"},
+                "du_lieu": {"type": "object", "description": "Dữ liệu có cấu trúc của đề xuất."},
+                "inbox_id": {"type": "integer", "description": "Lệnh web đang trả lời."},
+            },
+        },
+    },
 ]
 
 
@@ -368,6 +494,8 @@ def dispatch_tool(store: OfficeMemoryStore, name: str, args: dict[str, Any]) -> 
             )
         except (FileNotFoundError, ValueError, TypeError, OverflowError, OSError) as exc:
             return {"ok": False, "mp4_path": raw_mp4, "error": str(exc)}
+    if name in DESKTOP_BRIDGE_TOOLS:
+        return _dispatch_desktop_bridge(store, name, args)
     raise ValueError(f"Unknown MCP tool: {name}")
 
 
@@ -395,6 +523,11 @@ def run_stdio_server(
         mem_store = store
 
     poller = ChannelOutboxPoller(db_path=mem_store.db_path_str)
+    # Channel push only reaches sessions launched with `--channels` (CLI). In Claude Desktop the
+    # notification is silently dropped while the row is marked delivered, losing web instructions;
+    # there the Trực ban Stop hook (`truc_ban_hook`) claims the queue instead. Opt in explicitly.
+    channel_push = os.environ.get("AI_OFFICE_CHANNEL_PUSH", "").strip() == "1"
+    enable_background_poller = enable_background_poller and channel_push
     try:
         for raw_line in sys.stdin:
             line = raw_line.strip()
@@ -410,7 +543,8 @@ def run_stdio_server(
             if msg_id is None:
                 if method == "notifications/initialized":
                     poller.mark_initialized()
-                    poller.drain_once()
+                    if channel_push:
+                        poller.drain_once()
                     if enable_background_poller and poller.is_ready():
                         poller.start_background()
                 continue
@@ -426,7 +560,7 @@ def run_stdio_server(
                         },
                         "serverInfo": {
                             "name": "ai-office-memory",
-                            "version": "5.0.0",
+                            "version": ENGINE_VERSION,
                             "neuralVecEnabled": mem_store.vec_enabled,
                         },
                     }
@@ -461,13 +595,113 @@ def run_stdio_server(
 
             poller.write_jsonrpc_line(response)
             if post_drain:
-                poller.drain_once()
+                if channel_push:
+                    poller.drain_once()
                 if enable_background_poller and poller.is_ready():
                     poller.start_background()
     finally:
         poller.stop()
         if owns_store:
             mem_store.close()
+
+
+DESKTOP_BRIDGE_TOOLS = frozenset(
+    {
+        "nhan_lenh_web",
+        "tra_loi_web",
+        "tuc_truc",
+        "dang_ky_phien",
+        "trang_thai_truc_ban",
+        "phong_van_trang_thai",
+        "phong_van_tien_do",
+        "phong_van_de_xuat",
+    }
+)
+
+
+def _duty_session_id(store: OfficeMemoryStore) -> str:
+    return str(read_truc_ban_state(Path(store.office_root)).get("session_id") or "mcp")
+
+
+def _dispatch_desktop_bridge(store: OfficeMemoryStore, name: str, args: dict[str, Any]) -> Any:
+    sid = _duty_session_id(store)
+    if name == "nhan_lenh_web":
+        try:
+            wait_s = max(0, min(int(args.get("cho_toi_da_giay", 20)), 50))
+        except (TypeError, ValueError):
+            wait_s = 20
+        item = wait_for_instruction(store.db_path_str, session_id=sid, timeout_s=float(wait_s))
+        if item is None:
+            return {"ok": True, "co_lenh": False}
+        return {"ok": True, "co_lenh": True, "inbox_id": item["id"], "lenh": format_instruction_for_claude(item)}
+    if name == "tra_loi_web":
+        meta = args.get("du_lieu") if isinstance(args.get("du_lieu"), dict) else {}
+        try:
+            reply_id = post_reply(
+                store.conn,
+                content=str(args.get("noi_dung") or ""),
+                inbox_id=args.get("inbox_id"),
+                kind=str(args.get("loai") or "tra_loi"),
+                session_id=sid,
+                meta=meta,
+            )
+        except (TypeError, ValueError) as exc:
+            return {"ok": False, "error": str(exc)}
+        touch_heartbeat(store.db_path_str, session_id=sid, role=TRUC_BAN_ROLE, state="dang_lam", detail="tra loi web")
+        return {"ok": True, "reply_id": reply_id}
+    if name == "tuc_truc":
+        touch_heartbeat(store.db_path_str, session_id=sid, role=TRUC_BAN_ROLE, state="cho_lenh", detail="tuc truc")
+        return {"ok": True}
+    if name == "dang_ky_phien":
+        try:
+            return register_session(
+                store.conn,
+                local_id=str(args.get("local_id") or ""),
+                role_slug=str(args.get("vai") or ""),
+                title=str(args.get("tieu_de") or ""),
+                parent_local_id=args.get("phien_cha"),
+            )
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+    if name == "trang_thai_truc_ban":
+        return {"ok": True, **bridge_status(store.conn), "cay_phien": session_tree(store.conn)}
+    if name == "phong_van_trang_thai":
+        try:
+            n_msgs = max(0, min(int(args.get("so_tin", 20)), 100))
+        except (TypeError, ValueError):
+            n_msgs = 20
+        snap = interview_snapshot(store.conn, history_limit=max(1, n_msgs))
+        if n_msgs == 0:
+            snap["tin_nhan"] = []
+        return {"ok": True, **snap}
+    if name == "phong_van_tien_do":
+        try:
+            topic = set_topic_progress(
+                store.conn,
+                str(args.get("chu_de") or ""),
+                str(args.get("trang_thai") or "dang_hoi"),
+                str(args.get("ghi_chu") or ""),
+            )
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True, "chu_de": topic}
+    if name == "phong_van_de_xuat":
+        data = args.get("du_lieu") if isinstance(args.get("du_lieu"), dict) else {}
+        try:
+            proposal = create_proposal(
+                store.conn,
+                topic=str(args.get("chu_de") or ""),
+                title=str(args.get("tieu_de") or ""),
+                content=str(args.get("noi_dung") or ""),
+                data=data,
+                inbox_id=args.get("inbox_id"),
+                session_id=sid,
+            )
+        except (TypeError, ValueError) as exc:
+            return {"ok": False, "error": str(exc)}
+        touch_heartbeat(store.db_path_str, session_id=sid, role=TRUC_BAN_ROLE, state="dang_lam", detail="de xuat")
+        return {"ok": True, "de_xuat_id": proposal["id"], "trang_thai": proposal["trang_thai"]}
+    raise ValueError(f"Unknown MCP tool: {name}")
 
 
 if __name__ == "__main__":

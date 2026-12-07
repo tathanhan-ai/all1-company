@@ -1,5 +1,6 @@
 // typescript ~5.9 / src/portal-v2/features/overview/OverviewPage.tsx / Executive Overview & Structured 21:00 Digest
-import { formatRoiPct, formatVnd, normalizeNfc, postJson } from '@v2/api/portalApi.js';
+import { formatRoiPct, formatVnd } from '@v2/api/portalApi.js';
+import { CeoChatPanel } from '@v2/components/ceo-chat/CeoChatPanel.js';
 import { Badge } from '@v2/components/ui/badge.js';
 import { Button } from '@v2/components/ui/button.js';
 import {
@@ -9,7 +10,6 @@ import {
   CardHeader,
   CardTitle,
 } from '@v2/components/ui/card.js';
-import { Input } from '@v2/components/ui/input.js';
 import {
   PaginationBar,
   useClientPagination,
@@ -23,11 +23,10 @@ import {
   CalendarClock,
   CheckCircle2,
   Database,
-  Send,
   ShieldAlert,
   TrendingUp,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import {
   Bar,
   BarChart,
@@ -39,13 +38,6 @@ import {
 } from 'recharts';
 
 import { CANONICAL_SIX_DEPARTMENTS } from '../../../crm/crmTypes.js';
-
-const QUICK_CEO_PRESETS = [
-  { label: 'Báo cáo tiến độ hôm nay', cmd: 'Báo cáo nhanh' },
-  { label: 'Ai đang vướng việc?', cmd: 'Ai đang kẹt?' },
-  { label: 'Có gì chờ tôi duyệt?', cmd: 'Duyệt gì hôm nay?' },
-  { label: 'Tổng kết hiệu quả tuần', cmd: 'Tổng kết tuần' },
-] as const;
 
 interface OverviewTooltipItem {
   name?: string;
@@ -81,9 +73,6 @@ function OverviewChartTooltip({
 }
 
 export function OverviewPage({ ctx }: { ctx: PortalV2Context }) {
-  const [quickCmd, setQuickCmd] = useState('');
-  const [sendingCmd, setSendingCmd] = useState(false);
-
   const activeRoles = useMemo(
     () => ctx.fullRoster.filter((r) => r.active !== false),
     [ctx.fullRoster],
@@ -135,23 +124,6 @@ export function OverviewPage({ ctx }: { ctx: PortalV2Context }) {
     digest.awaitingApproval.length > 0 ||
     digest.tomorrowPlan.length > 0;
 
-  const submitDirective = async (rawCommand: string) => {
-    const clean = normalizeNfc(rawCommand.trim());
-    if (!clean) return;
-    setSendingCmd(true);
-    try {
-      const res = await postJson<{ ok?: boolean; ceo_command?: string }>(
-        '/api/v4/commands/quick',
-        { command_text: clean },
-      );
-      const cmd = res.data.ceo_command || `＠[CEO] Chỉ đạo mới từ trang Quản trị: ${clean}`;
-      ctx.onNotifyCeoCommand(cmd, 'Đã ghi nhận chỉ đạo nhanh & chuyển cho Ban Điều hành AI');
-      setQuickCmd('');
-      await ctx.onRefresh();
-    } finally {
-      setSendingCmd(false);
-    }
-  };
 
   return (
     <div className="space-y-4" data-testid="v2-overview-page">
@@ -220,56 +192,8 @@ export function OverviewPage({ ctx }: { ctx: PortalV2Context }) {
         </Card>
       </div>
 
-      {/* Guided 1-Tap CEO Directive Bar */}
-      <Card className="py-3.5">
-        <CardContent className="space-y-2.5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Badge variant="default" className="shrink-0">
-              Chỉ đạo nhanh
-            </Badge>
-            <Input
-              value={quickCmd}
-              onChange={(e) => setQuickCmd(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') void submitDirective(quickCmd);
-              }}
-              placeholder="Gõ chỉ đạo cho đội AI (VD: Dồn lực 3 bài mở bán cuối tuần) hoặc bấm nút gợi ý bên dưới..."
-              className="h-9 min-w-60 flex-1 text-sm"
-            />
-            <Button
-              type="button"
-              size="sm"
-              disabled={sendingCmd || !quickCmd.trim()}
-              onClick={() => void submitDirective(quickCmd)}
-              className="h-9 gap-1.5"
-            >
-              <Send className="size-3.5" aria-hidden="true" />
-              <span>Gửi chỉ đạo</span>
-            </Button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-muted-foreground">Hỏi nhanh 1 chạm:</span>
-            {QUICK_CEO_PRESETS.map((item) => (
-              <button
-                key={item.cmd}
-                type="button"
-                disabled={sendingCmd}
-                onClick={() => {
-                  if (item.cmd === 'Duyệt gì hôm nay?') {
-                    ctx.onNavigateSection('approvals');
-                    return;
-                  }
-                  void submitDirective(item.cmd);
-                }}
-                className="rounded-full border bg-muted/35 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/8"
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+      {/* Owner ↔ CEO conversation: directives go to the Trực ban queue, history stays readable (docs/24) */}
+      <CeoChatPanel onOpenApprovals={() => ctx.onNavigateSection('approvals')} />
 
       {/* Main Analytics + Handoff Grid */}
       <div className="grid gap-4 @4xl/main:grid-cols-7">

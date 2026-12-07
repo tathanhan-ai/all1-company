@@ -19,6 +19,10 @@ from ai_office.memory_store import OfficeMemoryStore
 from ai_office.office_ops import OfficeOperationsEngine
 from ai_office.workspace_manager import _build_claude_settings
 
+# The loopback server and the tests' "web" threads share one SQLite connection; the real server serializes
+# /api/ requests with its own lock, so do the same here (an unlocked race made these tests flaky).
+_DB_LOCK = threading.Lock()
+
 
 def _start_loopback_question_server(ops: OfficeOperationsEngine) -> tuple[ThreadingHTTPServer, str]:
     class _Handler(BaseHTTPRequestHandler):
@@ -34,6 +38,14 @@ def _start_loopback_question_server(ops: OfficeOperationsEngine) -> tuple[Thread
             self.wfile.write(raw)
 
         def do_POST(self) -> None:  # noqa: N802
+            with _DB_LOCK:
+                self._post()
+
+        def do_GET(self) -> None:  # noqa: N802
+            with _DB_LOCK:
+                self._get()
+
+        def _post(self) -> None:
             length = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
             if self.path == "/api/v4/questions/enqueue":
@@ -45,9 +57,15 @@ def _start_loopback_question_server(ops: OfficeOperationsEngine) -> tuple[Thread
                 )
                 self._send_json(200, {"ok": True, "question": q})
                 return
+            prefix, suffix = "/api/v4/questions/", "/answer"
+            if self.path.startswith(prefix) and self.path.endswith(suffix):
+                qid = self.path[len(prefix) : -len(suffix)]
+                q = ops.resolve_question(qid, action=str(body.get("action") or ""), answers=body.get("answers") or {})
+                self._send_json(200, {"ok": True, "question": q})
+                return
             self._send_json(404, {"ok": False})
 
-        def do_GET(self) -> None:  # noqa: N802
+        def _get(self) -> None:
             prefix = "/api/v4/questions/"
             if self.path.startswith(prefix):
                 qid = self.path[len(prefix) :]
@@ -145,13 +163,15 @@ def test_ask_user_question_hook_returns_updated_input_answers(tmp_path: Path) ->
 
         def _answer_from_web() -> None:
             for _ in range(40):
-                pending = ops.list_questions(status="pending")
+                with _DB_LOCK:
+                    pending = ops.list_questions(status="pending")
                 if pending:
-                    ops.resolve_question(
-                        pending[0]["question_id"],
-                        action="answer",
-                        answers={"Duyệt kế hoạch tuần này chứ?": "Duyệt kế hoạch (Đề xuất)"},
-                    )
+                    with _DB_LOCK:
+                        ops.resolve_question(
+                            pending[0]["question_id"],
+                            action="answer",
+                            answers={"Duyệt kế hoạch tuần này chứ?": "Duyệt kế hoạch (Đề xuất)"},
+                        )
                     return
                 time.sleep(0.03)
 
@@ -196,10 +216,11 @@ def test_ask_user_question_hook_delegates_to_claude_when_skipped(tmp_path: Path)
 
         def _delegate_from_web() -> None:
             for _ in range(40):
-                pending = ops.list_questions(status="pending")
-                if pending:
-                    ops.resolve_question(pending[0]["question_id"], action="delegate_to_claude")
-                    return
+                with _DB_LOCK:
+                    pending = ops.list_questions(status="pending")
+                    if pending:
+                        ops.resolve_question(pending[0]["question_id"], action="delegate_to_claude")
+                        return
                 time.sleep(0.03)
 
         threading.Thread(target=_delegate_from_web, daemon=True).start()
@@ -212,9 +233,114 @@ def test_ask_user_question_hook_delegates_to_claude_when_skipped(tmp_path: Path)
             max_wait_sec=3.0,
         )
         assert out is None
+        # "Trả lời trên Claude" really reached the hook (not a timeout): the question stays delegated, not expired.
+        assert len(ops.list_questions(status="delegate_to_claude")) == 1
     finally:
         srv.shutdown()
         store.close()
+
+
+def _two_questions() -> dict[str, Any]:
+    return {
+        "hook_event_name": "PreToolUse",
+        "session_id": "sess-03",
+        "tool_name": "AskUserQuestion",
+        "tool_input": {
+            "questions": [
+                {
+                    "question": "Mở Phòng Kinh doanh không?",
+                    "header": "Phòng KD",
+                    "options": [{"label": "Giữ, mở (Đề xuất)"}, {"label": "Không"}],
+                    "multiSelect": False,
+                },
+                {
+                    "question": "Nguồn quét nào?",
+                    "header": "Nguồn",
+                    "options": [{"label": "Từ khoá"}, {"label": "Nhóm Facebook"}],
+                    "multiSelect": False,
+                },
+            ]
+        },
+    }
+
+
+def test_decide_yourself_on_web_answers_for_the_owner(tmp_path: Path) -> None:
+    """2026-12-06: "Giao quyền Claude tự quyết" opened Claude Desktop's own question box, which waited for the
+    owner again. Now the hook answers each question with the hand-over, and Claude reports back on the web."""
+    from ai_office.hooks.office_hook import DECIDE_YOURSELF_ANSWER
+
+    store = OfficeMemoryStore(db_path=tmp_path / ".memory" / "office_brain.db", office_root=tmp_path, enable_neural=False)
+    ops = OfficeOperationsEngine(store, roster_preset="modular_v5")
+    srv, core_url = _start_loopback_question_server(ops)
+    try:
+        def _decide_from_web() -> None:
+            for _ in range(60):
+                with _DB_LOCK:
+                    pending = ops.list_questions(status="pending")
+                    if pending:
+                        ops.resolve_question(pending[0]["question_id"], action="claude_tu_quyet")
+                        return
+                time.sleep(0.03)
+
+        threading.Thread(target=_decide_from_web, daemon=True).start()
+        payload = _two_questions()
+        out = handle_ask_user_question_pre_tool(
+            payload, tmp_path, tmp_path / ".claude" / "state", core_url=core_url, poll_interval_sec=0.05, max_wait_sec=3.0
+        )
+        assert out is not None
+        hook_out = out["hookSpecificOutput"]
+        assert hook_out["permissionDecision"] == "allow"
+        assert hook_out["updatedInput"]["questions"] == payload["tool_input"]["questions"]
+        assert hook_out["updatedInput"]["answers"] == {
+            "Mở Phòng Kinh doanh không?": DECIDE_YOURSELF_ANSWER,
+            "Nguồn quét nào?": DECIDE_YOURSELF_ANSWER,
+        }
+        assert "tra_loi_web" in DECIDE_YOURSELF_ANSWER and "Làn Đỏ" in DECIDE_YOURSELF_ANSWER
+        assert unicodedata.is_normalized("NFC", DECIDE_YOURSELF_ANSWER)
+    finally:
+        srv.shutdown()
+        store.close()
+
+
+def test_hook_timeout_takes_the_question_off_the_web(tmp_path: Path) -> None:
+    store = OfficeMemoryStore(db_path=tmp_path / ".memory" / "office_brain.db", office_root=tmp_path, enable_neural=False)
+    ops = OfficeOperationsEngine(store, roster_preset="modular_v5")
+    srv, core_url = _start_loopback_question_server(ops)
+    try:
+        out = handle_ask_user_question_pre_tool(
+            _two_questions(), tmp_path, tmp_path / ".claude" / "state", core_url=core_url,
+            poll_interval_sec=0.05, max_wait_sec=0.3,
+        )
+        assert out is None
+        assert ops.list_questions(status="pending") == []
+        assert [q["status"] for q in ops.list_questions(status="het_han")] == ["het_han"]
+    finally:
+        srv.shutdown()
+        store.close()
+
+
+def test_expiry_never_overrides_an_answer(tmp_path: Path) -> None:
+    store = OfficeMemoryStore(db_path=tmp_path / ".memory" / "office_brain.db", office_root=tmp_path, enable_neural=False)
+    try:
+        ops = OfficeOperationsEngine(store, roster_preset="modular_v5")
+        q = ops.enqueue_question(session_id="s", role_slug="ceo", role_title="CEO", questions=_two_questions()["tool_input"]["questions"])
+        ops.resolve_question(q["question_id"], action="answer", answers={"Nguồn quét nào?": "Từ khoá"})
+        after = ops.resolve_question(q["question_id"], action="het_han")
+        assert after["status"] == "answered"
+        assert after["answers"] == {"Nguồn quét nào?": "Từ khoá"}
+        with pytest.raises(ValueError):
+            ops.resolve_question(q["question_id"], action="lam-bua")
+    finally:
+        store.close()
+
+
+def test_question_status_names_match_between_hook_and_store() -> None:
+    from ai_office.hooks import office_hook
+    from ai_office import office_ops
+
+    assert office_hook.QUESTION_DECIDE_YOURSELF == office_ops.QUESTION_DECIDE_YOURSELF
+    assert office_hook.QUESTION_EXPIRED == office_ops.QUESTION_EXPIRED
+    assert {office_hook.QUESTION_DECIDE_YOURSELF, office_hook.QUESTION_EXPIRED} <= office_ops.QUESTION_ACTIONS
 
 
 def test_ask_user_question_hook_fails_open_fast_when_core_offline(tmp_path: Path) -> None:
@@ -336,6 +462,7 @@ def test_mcp_stdio_server_advertises_claude_channel_and_emits_notification(
         fake_out = io.StringIO()
         monkeypatch.setattr("sys.stdin", fake_in)
         monkeypatch.setattr("sys.stdout", fake_out)
+        monkeypatch.setenv("AI_OFFICE_CHANNEL_PUSH", "1")
 
         mcp_server.run_stdio_server(store=store, enable_background_poller=False)
 
@@ -345,6 +472,43 @@ def test_mcp_stdio_server_advertises_claude_channel_and_emits_notification(
         channel_msgs = [m for m in out_msgs if m.get("method") == "notifications/claude/channel"]
         assert len(channel_msgs) == 1
         assert channel_msgs[0]["params"]["meta"]["decision_id"] == "DEC-001"
+    finally:
+        store.close()
+
+
+def test_mcp_stdio_server_keeps_queue_when_channel_push_disabled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Claude Desktop sessions have no `--channels`: pushing would mark rows delivered and lose them."""
+    import io
+    from ai_office.channel_outbox import enqueue_channel_notification
+    from ai_office import mcp_server
+
+    store = OfficeMemoryStore(db_path=tmp_path / ".memory" / "office_brain.db", office_root=tmp_path, enable_neural=False)
+    try:
+        enqueue_channel_notification(store.conn, event_kind="decision_verdict", content_text="[WEB-CRM] DUYỆT DEC-002")
+        stdin_lines = [
+            json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}),
+            json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "tools/call",
+                    "params": {"name": "office_brief", "arguments": {"department": "executive"}},
+                }
+            ),
+        ]
+        fake_out = io.StringIO()
+        monkeypatch.setattr("sys.stdin", io.StringIO("\n".join(stdin_lines) + "\n"))
+        monkeypatch.setattr("sys.stdout", fake_out)
+        monkeypatch.delenv("AI_OFFICE_CHANNEL_PUSH", raising=False)
+
+        mcp_server.run_stdio_server(store=store, enable_background_poller=False)
+
+        assert "notifications/claude/channel\"" not in fake_out.getvalue()
+        pending = store.conn.execute("SELECT COUNT(*) FROM channel_outbox WHERE delivered_at IS NULL").fetchone()[0]
+        assert pending == 1
     finally:
         store.close()
 

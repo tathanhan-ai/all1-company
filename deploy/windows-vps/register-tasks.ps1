@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Đăng ký hoặc gỡ bỏ 7 lịch Windows Task Scheduler chạy nền 24/7 cho VanPhongAI.
+  Đăng ký hoặc gỡ bỏ 8 lịch Windows Task Scheduler chạy nền 24/7 cho VanPhongAI.
 
 .DESCRIPTION
   Đăng ký các tác vụ trỏ tuyệt đối vào `start-office.ps1` và `run-scheduled-ops.ps1`:
@@ -11,6 +11,10 @@
     5. AI-Office-Daily-21h    (Báo cáo CEO 21:00 + Lv.5 tong-ket-21h)
     6. AI-Office-Daily-22h    (Đối soát doanh thu/ROI 22:00 + Lv.5 doi-soat-22h)
     7. AI-Office-Backup-03h   (Sao lưu nguyên tử SQLite & WAL checkpoint 03:00)
+    8. AI-Office-Desktop      (Watchdog mỗi 2 phút trong phiên Windows của chủ: mở lại Claude Desktop, gọi Trực ban
+                               vào ca sau khi app/máy khởi động lại. Luôn kiểu Interactive vì phải mở được ứng dụng.)
+
+  `-ChiDesktop` chỉ đăng ký/gỡ task số 8 (máy đã có 7 task cũ).
 
   Hỗ trợ `-DryRun` (xem trước không đụng Task Scheduler thật) và `-Unregister` (gỡ lịch sạch).
 
@@ -25,7 +29,8 @@ param(
     [switch]$Unregister,
     [string]$TaskPrefix = 'AI-Office',
     [string]$UserId = '',
-    [switch]$RunWithoutLogon
+    [switch]$RunWithoutLogon,
+    [switch]$ChiDesktop
 )
 
 $ErrorActionPreference = 'Stop'
@@ -41,6 +46,19 @@ $opsScript = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'run-scheduled-
 $psExe = Join-Path (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0') 'powershell.exe'
 if (-not (Test-Path -LiteralPath $psExe -PathType Leaf)) {
     $psExe = 'powershell.exe'
+}
+
+# Watchdog Claude Desktop (giai đoạn 4): pythonw để không hiện cửa sổ mỗi 2 phút.
+$aiHome = Get-AiOfficeHome
+$pythonw = Join-Path $aiHome 'venv\Scripts\pythonw.exe'
+$desktopSpec = [pscustomobject]@{
+    Name        = "$TaskPrefix-Desktop"
+    Schedule    = 'AtLogOn + every 2 min'
+    TriggerKind = 'logon-watch'
+    At          = ''
+    Execute     = $pythonw
+    Arguments   = '-m ai_office.cli desktop-watch'
+    Description = 'Watchdog Claude Desktop: mở lại app và gọi Trực ban vào ca sau khi app hoặc máy khởi động lại (docs/21).'
 }
 
 $taskSpecs = @(
@@ -99,8 +117,10 @@ $taskSpecs = @(
         At          = '03:00'
         Arguments   = ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -Job 03h' -f $opsScript)
         Description = 'Sao lưu nguyên tử SQLite office_brain.db + checkpoint WAL & kiểm toán an toàn 03:00.'
-    }
+    },
+    $desktopSpec
 )
+if ($ChiDesktop) { $taskSpecs = @($desktopSpec) }
 
 if ($Unregister) {
     if ($DryRun) {
@@ -124,11 +144,12 @@ if ($Unregister) {
 }
 
 if ($DryRun) {
-    Write-Host '[DRY-RUN] Danh sách 7 tác vụ Windows Task Scheduler dự kiến đăng ký (không thay đổi hệ thống):'
-    Write-Host ("  Tài khoản chạy : {0} (LogonType: {1})" -f $UserId, $(if ($RunWithoutLogon) { 'S4U' } else { 'Interactive' }))
+    Write-Host ("[DRY-RUN] Danh sách {0} tác vụ Windows Task Scheduler dự kiến đăng ký (không thay đổi hệ thống):" -f $taskSpecs.Count)
+    Write-Host ("  Tài khoản chạy : {0} (LogonType: {1}; {2}-Desktop luôn Interactive)" -f $UserId, $(if ($RunWithoutLogon) { 'S4U' } else { 'Interactive' }), $TaskPrefix)
     Write-Host ''
     foreach ($spec in $taskSpecs) {
-        Write-Host ("  [TASK] {0,-24} | {1,-22} | {2} {3}" -f $spec.Name, $spec.Schedule, $psExe, $spec.Arguments)
+        $exe = if ($spec.PSObject.Properties['Execute']) { $spec.Execute } else { $psExe }
+        Write-Host ("  [TASK] {0,-24} | {1,-22} | {2} {3}" -f $spec.Name, $spec.Schedule, $exe, $spec.Arguments)
     }
     exit 0
 }
@@ -142,8 +163,29 @@ $settings = New-ScheduledTaskSettingsSet `
     -ExecutionTimeLimit (New-TimeSpan -Hours 1) `
     -MultipleInstances IgnoreNew
 
+$interactivePrincipal = New-ScheduledTaskPrincipal -UserId $UserId -LogonType Interactive -RunLevel Limited
+$watchSettings = New-ScheduledTaskSettingsSet `
+    -AllowStartIfOnBatteries `
+    -DontStopIfGoingOnBatteries `
+    -StartWhenAvailable `
+    -ExecutionTimeLimit (New-TimeSpan -Minutes 5) `
+    -MultipleInstances IgnoreNew
+
+$registered = 0
 foreach ($spec in $taskSpecs) {
-    $action = New-ScheduledTaskAction -Execute $psExe -Argument $spec.Arguments -WorkingDirectory $PSScriptRoot
+    $taskPrincipal = $principal
+    $taskSettings = $settings
+    if ($spec.TriggerKind -eq 'logon-watch') {
+        if (-not (Test-Path -LiteralPath $spec.Execute -PathType Leaf)) {
+            Write-Host ("[skip] {0}: không thấy {1} (cài môi trường Python trước: cai-dat.ps1 -Muc 1)." -f $spec.Name, $spec.Execute)
+            continue
+        }
+        $action = New-ScheduledTaskAction -Execute $spec.Execute -Argument $spec.Arguments -WorkingDirectory $aiHome
+        $taskPrincipal = $interactivePrincipal
+        $taskSettings = $watchSettings
+    } else {
+        $action = New-ScheduledTaskAction -Execute $psExe -Argument $spec.Arguments -WorkingDirectory $PSScriptRoot
+    }
     switch ($spec.TriggerKind) {
         'startup' {
             $trigger = New-ScheduledTaskTrigger -AtStartup
@@ -155,20 +197,29 @@ foreach ($spec in $taskSpecs) {
         'daily' {
             $trigger = New-ScheduledTaskTrigger -Daily -At $spec.At
         }
+        'logon-watch' {
+            $trigger = New-ScheduledTaskTrigger -AtLogOn -User $UserId
+            $trigger.Delay = 'PT1M'
+            $trigger.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 2)).Repetition
+            # Phiên Windows đang mở lúc đăng ký: bắt đầu lặp ngay, không phải đợi lần đăng nhập sau.
+            $nowTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 2)
+            $trigger = @($trigger, $nowTrigger)
+        }
     }
 
     Register-ScheduledTask `
         -TaskName $spec.Name `
         -Action $action `
         -Trigger $trigger `
-        -Settings $settings `
-        -Principal $principal `
+        -Settings $taskSettings `
+        -Principal $taskPrincipal `
         -Description $spec.Description `
         -Force | Out-Null
 
     Write-Host ("[register] Đã đăng ký: {0,-24} ({1})" -f $spec.Name, $spec.Schedule)
+    $registered++
 }
 
 Write-Host ''
-Write-Host 'Hoàn tất đăng ký 7 tác vụ 24/7. Kiểm tra bằng: Get-ScheduledTask -TaskName "AI-Office-*"'
+Write-Host ('Hoàn tất đăng ký {0} tác vụ. Kiểm tra bằng: Get-ScheduledTask -TaskName "AI-Office-*"' -f $registered)
 exit 0

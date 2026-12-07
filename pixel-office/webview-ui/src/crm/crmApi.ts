@@ -93,7 +93,7 @@ export async function fetchFullRoster(
 
 export async function answerPendingQuestionApi(
   questionId: string,
-  action: 'answer' | 'delegate_to_claude' | 'skip',
+  action: 'answer' | 'delegate_to_claude' | 'claude_tu_quyet' | 'skip',
   answers: Record<string, string>,
   fetchImpl: typeof fetch = fetch,
 ) {

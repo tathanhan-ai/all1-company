@@ -1088,6 +1088,8 @@ export function resolveLiveAgentIdBySlug(store: AgentStateStore, rawSlug: unknow
 
 const PROXIED_PREFIXES = [
   '/api/v4/',
+  // v5: web ↔ Claude Desktop Trực ban bridge + Claude-led onboarding interview (docs/21).
+  '/api/v5/',
   '/api/overview',
   '/api/decisions',
   '/api/memory/',
@@ -1112,7 +1114,10 @@ function resolveDefaultBridgeAllowedHosts(): ReadonlySet<string> {
   }
   const cfHost = process.env['CLOUDFLARE_TUNNEL_HOSTNAME']?.trim();
   if (cfHost) {
-    const cleanCf = cfHost.replace(/^https?:\/\//i, '').split('/')[0]?.trim();
+    const cleanCf = cfHost
+      .replace(/^https?:\/\//i, '')
+      .split('/')[0]
+      ?.trim();
     if (cleanCf) extra.push(cleanCf);
   }
   return privilegedHostnames('127.0.0.1', extra);
@@ -1440,8 +1445,7 @@ export function registerVnOfficeBridgeRoutes(
           let bodyPayload: BodyInit | undefined;
           if (hasBody && request.body !== undefined && request.body !== null) {
             if (Buffer.isBuffer(request.body)) {
-              bodyPayload =
-                request.body.length > 0 ? new Uint8Array(request.body) : undefined;
+              bodyPayload = request.body.length > 0 ? new Uint8Array(request.body) : undefined;
             } else if (typeof request.body === 'string') {
               bodyPayload = request.body;
             } else {

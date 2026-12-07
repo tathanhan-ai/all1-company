@@ -19,7 +19,7 @@ Báo người dùng bằng lời dễ hiểu: "Máy đang thiếu X, Y. Mình c�
 
 ## 2. Cài phần thiếu
 
-**Trong VanPhongAI:** chạy bộ cài `deploy/windows-vps/cai-dat.ps1 -Muc 3` (Windows VPS) hoặc `deploy/windows-vps/cai-dat.sh` (Linux/macOS), rồi kiểm lại bằng `ai-office video check-env`. Script tự tải bản zip chính thức, kiểm SHA256, cài Python 3.12 riêng vào `%LOCALAPPDATA%\ai-office`, không cần winget hay quyền quản trị, và tự nạp lại PATH. Có biến `AI_OFFICE_VIDEO_PYTHON` (hoặc `ALL1_PYTHON`) thì chạy Python bằng biến đó. Các lệnh bên dưới chỉ dành cho khi dùng kit ngoài VanPhongAI.
+**Trong VanPhongAI:** chạy bộ cài `deploy/windows-vps/cai-dat.ps1 -Muc 3` (Windows VPS) hoặc `deploy/windows-vps/cai-dat.sh` (Linux/macOS), rồi kiểm lại bằng `ai-office video check-env`. Script tự tải bản zip chính thức, kiểm SHA256, cài Python 3.12 riêng vào `AI_OFFICE_HOME` (mặc định `%USERPROFILE%\.ai-office`), không cần winget hay quyền quản trị, và tự nạp lại PATH. Có biến `AI_OFFICE_VIDEO_PYTHON` (hoặc `ALL1_PYTHON`) thì chạy Python bằng biến đó. Các lệnh bên dưới chỉ dành cho khi dùng kit ngoài VanPhongAI.
 
 
 **Windows** (dùng `winget`, có sẵn trong Windows 10/11):

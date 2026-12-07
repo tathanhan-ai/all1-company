@@ -91,6 +91,8 @@ Hai giới hạn còn lại nằm ở `CLAUDE.md` mục 4 và mục 8: không b�
 | Hồ sơ doanh nghiệp chưa có, đã cũ, hoặc chủ báo có thay đổi lớn | `phong-van-thuong-hieu` |
 | Cần xem lại nên bật hay tắt vai nào | `de-xuat-doi-hinh` |
 | Đội vừa duyệt hay thay đổi, hoặc phòng chưa có đoạn chat | `mo-doan-chat`, phần A |
+| Chủ gõ `/truc-ban`, hoặc nhận khối `[LỆNH TỪ WEB #…]` từ trang web | `truc-ban` |
+| Nhận khối `[LỆNH TỪ WEB #… · web_phong_van]` hoặc `web_duyet` của buổi phỏng vấn khởi tạo trên web | `phong-van-web` |
 | Đang ở bước 4, 5 hoặc 6 của tiến độ dựng công ty | `dua-doi-vao-viec` |
 | Mục tiêu cần từ hai vai; một vai hỏi vai khác hoặc không dùng được bài của vai trước; đóng mục tiêu | `phoi-hop-doi` |
 | Giao một phiếu, phiếu trượt, soát mô hình hằng tuần, chủ hỏi về mô hình | `chon-va-cham-mo-hinh` |

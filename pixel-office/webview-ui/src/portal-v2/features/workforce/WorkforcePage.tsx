@@ -8,6 +8,7 @@ import {
 } from '@v2/api/portalApi.js';
 import { EnterpriseDataTable } from '@v2/components/data-table/EnterpriseDataTable.js';
 import { OrgChartCanvas } from '@v2/components/org-chart/OrgChartCanvas.js';
+import { SessionTreePanel } from '@v2/components/org-chart/SessionTreePanel.js';
 import { Badge } from '@v2/components/ui/badge.js';
 import { Button } from '@v2/components/ui/button.js';
 import {
@@ -36,6 +37,7 @@ import {
   Bot,
   Compass,
   Flame,
+  MessagesSquare,
   Network,
   Puzzle,
   Search,
@@ -102,7 +104,7 @@ export function WorkforcePage({
   defaultTab = 'org_chart',
 }: {
   ctx: PortalV2Context;
-  defaultTab?: 'org_chart' | 'roster_table' | 'modules_skills';
+  defaultTab?: 'org_chart' | 'desktop_sessions' | 'roster_table' | 'modules_skills';
 }) {
   const [busySlug, setBusySlug] = useState<string | null>(null);
   const [skillFilter, setSkillFilter] = useState('');
@@ -319,6 +321,10 @@ export function WorkforcePage({
               <Network className="size-3.5" />
               Sơ đồ Cây Tổ chức AI
             </TabsTrigger>
+            <TabsTrigger value="desktop_sessions" className="gap-1.5 text-xs">
+              <MessagesSquare className="size-3.5" />
+              Đoạn chat Claude Desktop
+            </TabsTrigger>
             <TabsTrigger value="roster_table" className="gap-1.5 text-xs">
               <Users className="size-3.5" />
               Danh bạ & Thang Tin cậy ({tableRows.length})
@@ -348,6 +354,10 @@ export function WorkforcePage({
               if (found) void handleToggleModuleRole(found, nextActive);
             }}
           />
+        </TabsContent>
+
+        <TabsContent value="desktop_sessions">
+          <SessionTreePanel />
         </TabsContent>
 
         <TabsContent value="roster_table">

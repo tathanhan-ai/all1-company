@@ -21,8 +21,16 @@ if defined AI_OFFICE_HOME (
   )
 )
 
-rem VPS-03: Claude Desktop ban MSIX (Microsoft Store) ao hoa %LOCALAPPDATA% sang
-rem ...\Packages\Claude_*\LocalCache\Local; %USERPROFILE% khong bi chuyen huong.
+rem VPS-07: ban cai moi o %USERPROFILE%\.ai-office: Claude Desktop ban MSIX ao hoa thu muc AppData
+rem (thu muc moi tao tu doan chat nam o ...\Packages\Claude_*\LocalCache\Local), goc ho so thi khong.
+if defined USERPROFILE (
+  if exist "%USERPROFILE%\.ai-office\venv\Scripts\python.exe" (
+    set "PY_CMD=%USERPROFILE%\.ai-office\venv\Scripts\python.exe"
+    goto :run_py
+  )
+)
+
+rem VPS-03: ban cai cu o AppData.
 if defined USERPROFILE (
   if exist "%USERPROFILE%\AppData\Local\ai-office\venv\Scripts\python.exe" (
     set "PY_CMD=%USERPROFILE%\AppData\Local\ai-office\venv\Scripts\python.exe"

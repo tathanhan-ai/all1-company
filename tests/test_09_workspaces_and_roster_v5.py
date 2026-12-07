@@ -41,9 +41,13 @@ def test_switch_company_isolates_secrets_and_checkpoints_wal(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     if os.name == "nt":
+        # VPS-07: a fresh machine keeps machine data in %USERPROFILE%\.ai-office (AppData is MSIX-virtualised).
+        profile = tmp_path / "profile"
         monkeypatch.delenv("AI_OFFICE_HOME", raising=False)
-        monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "localappdata"))
-        assert resolve_registry_dir() == tmp_path / "localappdata" / "ai-office"
+        monkeypatch.setenv("USERPROFILE", str(profile))
+        monkeypatch.setenv("LOCALAPPDATA", str(profile / "AppData" / "Local"))
+        monkeypatch.setattr(Path, "home", classmethod(lambda cls: profile))
+        assert resolve_registry_dir() == profile / ".ai-office"
 
     home_dir = tmp_path / "ai-office-home"
     monkeypatch.setenv("AI_OFFICE_HOME", str(home_dir))
@@ -224,11 +228,13 @@ def test_windows_cmd_launcher_runs_ai_office_help() -> None:
     if os.name != "nt":
         pytest.skip("Windows .cmd launcher test only runs on Windows")
 
+    # The launcher sets PYTHONUTF8=1, so output is UTF-8 whatever the console code page is.
     help_proc = subprocess.run(
         [str(REPO_ROOT / "bin" / "ai-office.cmd"), "--help"],
         cwd=str(REPO_ROOT),
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=False,
     )
     assert help_proc.returncode == 0, help_proc.stderr or help_proc.stdout
@@ -239,6 +245,7 @@ def test_windows_cmd_launcher_runs_ai_office_help() -> None:
         cwd=str(REPO_ROOT),
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=False,
     )
     assert py_proc.returncode == 0, py_proc.stderr or py_proc.stdout

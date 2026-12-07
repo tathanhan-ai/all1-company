@@ -4,7 +4,8 @@
 
 .DESCRIPTION
   Port & mở rộng bộ cài SHA256 của all1-company cho nền tảng VanPhongAI v5.0.
-  Mọi công cụ tải về đặt gọn trong thư mục người dùng (mặc định AI_OFFICE_HOME hoặc %LOCALAPPDATA%\ai-office):
+  Mọi công cụ tải về đặt gọn trong thư mục người dùng (mặc định AI_OFFICE_HOME hoặc %USERPROFILE%\.ai-office;
+  bản cài cũ đã có ở %LOCALAPPDATA%\ai-office thì giữ chỗ cũ):
     tools\node    Node.js LTS bản zip từ nodejs.org (kiểm SHASUMS256.txt)
     tools\ffmpeg  FFmpeg bản GPL từ github.com/BtbN/FFmpeg-Builds (kiểm SHA256 của GitHub)
     tools\uv      uv từ github.com/astral-sh/uv (kiểm SHA256 của GitHub)
@@ -59,11 +60,27 @@ try {
 } catch {}
 
 if ([string]::IsNullOrWhiteSpace($ThuMuc)) {
-    if ($env:AI_OFFICE_HOME -and $env:AI_OFFICE_HOME.Trim()) {
-        $ThuMuc = $env:AI_OFFICE_HOME.Trim()
+    # VPS-07: không đặt trong %LOCALAPPDATA% (Claude Desktop MSIX ảo hoá AppData, task chạy ngoài không thấy).
+    $cu = Join-Path $env:USERPROFILE 'AppData\Local\ai-office'
+    # Biến trong tiến trình có thể đã cũ: Claude Desktop mở lúc bản cài cũ ở AppData còn, rồi bộ gỡ xoá
+    # thư mục và biến người dùng. Chỉ bỏ qua đúng trường hợp đó. Đường dẫn đặt có chủ ý vẫn được dùng,
+    # kể cả khi thư mục chưa tạo.
+    $homeTienTrinh = if ($env:AI_OFFICE_HOME) { $env:AI_OFFICE_HOME.Trim() } else { '' }
+    $homeNguoiDung = [string][Environment]::GetEnvironmentVariable('AI_OFFICE_HOME', 'User')
+    $laChoCu = $false
+    if ($homeTienTrinh) {
+        try { $laChoCu = [System.IO.Path]::GetFullPath($homeTienTrinh).TrimEnd('\') -ieq [System.IO.Path]::GetFullPath($cu).TrimEnd('\') } catch {}
+    }
+    if ($laChoCu -and -not $homeNguoiDung.Trim() -and -not (Test-Path -LiteralPath $homeTienTrinh)) { $homeTienTrinh = '' }
+    if ($homeTienTrinh) {
+        $ThuMuc = $homeTienTrinh
     } else {
-        $localApp = if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { Join-Path $env:USERPROFILE 'AppData\Local' }
-        $ThuMuc = Join-Path $localApp 'ai-office'
+        if ((Test-Path -LiteralPath (Join-Path $cu 'workspaces.json') -PathType Leaf) -or
+            (Test-Path -LiteralPath (Join-Path $cu 'venv\Scripts\python.exe') -PathType Leaf)) {
+            $ThuMuc = $cu
+        } else {
+            $ThuMuc = Join-Path $env:USERPROFILE '.ai-office'
+        }
     }
 }
 

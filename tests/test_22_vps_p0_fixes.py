@@ -142,6 +142,116 @@ def test_configs_pin_runtime_env_and_refresh_keeps_other_keys(
 
 def test_python_launcher_checks_userprofile_before_localappdata() -> None:
     cmd = (REPO_ROOT / "bin" / "ai-office-python.cmd").read_text(encoding="utf-8")
+    new_home = cmd.index(r'"%USERPROFILE%\.ai-office\venv\Scripts\python.exe"')
     up = cmd.index(r'"%USERPROFILE%\AppData\Local\ai-office\venv\Scripts\python.exe"')
     lad = cmd.index(r'"%LOCALAPPDATA%\ai-office\venv\Scripts\python.exe"')
-    assert up < lad
+    assert new_home < up < lad
+
+
+# --- VPS-07: AI_OFFICE_HOME leaves AppData -------------------------------------
+
+
+@pytest.mark.skipif(os.name != "nt", reason="MSIX virtualisation is Windows-only")
+def test_new_install_home_is_profile_root_not_appdata(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Claude Desktop (MSIX) virtualises AppData: a folder created there from a chat is invisible to scheduled
+    # tasks. A fresh machine therefore gets %USERPROFILE%\.ai-office.
+    profile = tmp_path / "profile"
+    (profile / "AppData" / "Local").mkdir(parents=True)
+    monkeypatch.delenv("AI_OFFICE_HOME", raising=False)
+    monkeypatch.setenv("USERPROFILE", str(profile))
+    monkeypatch.setenv("LOCALAPPDATA", str(profile / "AppData" / "Local"))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: profile))
+    assert wm.resolve_registry_dir() == profile / ".ai-office"
+
+    # A venv in the new home wins over a leftover one in AppData when pinning runtime env.
+    new_py = wm._venv_python(profile / ".ai-office")
+    new_py.parent.mkdir(parents=True)
+    new_py.write_text("", encoding="utf-8")
+    engine = tmp_path / "engine"
+    (engine / "src").mkdir(parents=True)
+    assert wm._resolve_runtime_env(engine)["AI_OFFICE_HOME"] == str((profile / ".ai-office").resolve())
+
+
+@pytest.mark.skipif(os.name != "nt", reason="MSIX virtualisation is Windows-only")
+def test_existing_appdata_install_keeps_its_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    profile = tmp_path / "profile"
+    legacy = profile / "AppData" / "Local" / "ai-office"
+    legacy.mkdir(parents=True)
+    (legacy / "workspaces.json").write_text("{}", encoding="utf-8")
+    monkeypatch.delenv("AI_OFFICE_HOME", raising=False)
+    monkeypatch.setenv("USERPROFILE", str(profile))
+    monkeypatch.setenv("LOCALAPPDATA", str(profile / "AppData" / "Local"))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: profile))
+    assert wm.resolve_registry_dir() == legacy
+
+
+@pytest.mark.skipif(os.name != "nt", reason="PowerShell scripts are Windows-only")
+@pytest.mark.parametrize("legacy", [False, True])
+def test_powershell_home_matches_python(tmp_path: Path, legacy: bool) -> None:
+    import subprocess
+
+    profile = tmp_path / "profile"
+    (profile / "AppData" / "Local").mkdir(parents=True)
+    if legacy:
+        (profile / "AppData" / "Local" / "ai-office").mkdir()
+        (profile / "AppData" / "Local" / "ai-office" / "workspaces.json").write_text("{}", encoding="utf-8")
+    common = REPO_ROOT / "deploy" / "windows-vps" / "_common.ps1"
+    env = {k: v for k, v in os.environ.items() if k.upper() != "AI_OFFICE_HOME"}
+    env["USERPROFILE"] = str(profile)
+    proc = subprocess.run(
+        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", f". '{common}'; Get-AiOfficeHome"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
+        timeout=60,
+    )
+    assert proc.returncode == 0, proc.stderr
+    want = profile / "AppData" / "Local" / "ai-office" if legacy else profile / ".ai-office"
+    assert proc.stdout.strip() == str(want)
+
+
+def _user_env_home() -> str:
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+            return str(winreg.QueryValueEx(key, "AI_OFFICE_HOME")[0] or "").strip()
+    except OSError:
+        return ""
+
+
+@pytest.mark.skipif(os.name != "nt", reason="PowerShell scripts are Windows-only")
+@pytest.mark.parametrize("case", ["explicit_new_dir", "stale_appdata"])
+def test_powershell_home_explicit_vs_stale_process_var(tmp_path: Path, case: str) -> None:
+    """An explicit AI_OFFICE_HOME for a folder not created yet is kept; only the stale AppData value is dropped.
+
+    The stale value comes from Claude Desktop started while an old AppData install existed: the uninstaller
+    removed the folder and the user variable, but the app still hands the old value to its child processes.
+    """
+    import subprocess
+
+    profile = tmp_path / "profile"
+    (profile / "AppData" / "Local").mkdir(parents=True)
+    if case == "explicit_new_dir":
+        value = tmp_path / "chua-tao" / "ai-office-home"
+        want = value
+    else:
+        if _user_env_home():
+            pytest.skip("AI_OFFICE_HOME is set for the user on this machine: the stale case cannot happen")
+        value = profile / "AppData" / "Local" / "ai-office"
+        want = profile / ".ai-office"
+    common = REPO_ROOT / "deploy" / "windows-vps" / "_common.ps1"
+    env = dict(os.environ)
+    env["USERPROFILE"] = str(profile)
+    env["AI_OFFICE_HOME"] = str(value)
+    proc = subprocess.run(
+        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", f". '{common}'; Get-AiOfficeHome"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
+        timeout=60,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.strip() == str(want)

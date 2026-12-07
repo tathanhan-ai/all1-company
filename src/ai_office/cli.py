@@ -88,8 +88,31 @@ from .workspace_manager import (
     switch_active_company,
 )
 from .workspace_upgrade import apply_company_upgrade, plan_company_upgrade
+from .version import ENGINE_VERSION
 
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _looks_like_workspace(path: Path) -> bool:
+    """A dev checkout doubles as a demo company (it has `ops/`); a release engine has neither marker."""
+    return (path / "company.json").is_file() or (path / "ops").is_dir()
+
+
+def _active_company_root() -> Path | None:
+    """Folder of the active company in the host registry (`workspaces.json`), if it exists on disk."""
+    from .workspace_manager import _load_registry
+
+    try:
+        registry = _load_registry()
+    except (OSError, ValueError):
+        return None
+    slug = registry.get("active_company")
+    entry = (registry.get("companies") or {}).get(slug) if slug else None
+    raw = entry.get("workspace_path") if isinstance(entry, dict) else None
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    path = Path(raw).expanduser()
+    return path.resolve() if path.is_dir() else None
 
 
 def _resolve_root(explicit_root: Path | None = None) -> Path:
@@ -99,9 +122,16 @@ def _resolve_root(explicit_root: Path | None = None) -> Path:
     if env_root:
         return Path(env_root).expanduser().resolve()
     env_engine = os.environ.get("AI_OFFICE_ENGINE_ROOT", "").strip()
-    if env_engine:
-        return Path(env_engine).expanduser().resolve()
-    return ENGINE_ROOT
+    engine = Path(env_engine).expanduser().resolve() if env_engine else ENGINE_ROOT
+    # docs/22: an installed engine (C:\VanPhongAI, unpacked from the release zip; the installer also
+    # sets AI_OFFICE_ENGINE_ROOT to it) is never a company folder. Without --workspace, commands act
+    # on the active company instead of writing runtime data (.memory/, ops/) into the install folder,
+    # where the next update would overwrite it.
+    if not _looks_like_workspace(engine):
+        active = _active_company_root()
+        if active is not None:
+            return active
+    return engine
 
 
 def _resolve_engine_root(ws_root: Path, explicit_engine_root: Path | None = None) -> Path:
@@ -200,7 +230,7 @@ def run_doctor(
             paperclip_check = validate_paperclip_package(ws_root)
 
         checks: dict[str, Any] = {
-            "version": "5.0.0",
+            "version": ENGINE_VERSION,
             "python_version": sys.version.split()[0],
             "office_root": nfc(str(ws_root)),
             "roster_preset": ops.roster_preset,
@@ -451,6 +481,21 @@ def main(argv: list[str] | None = None) -> int:
 
     p_bench = sub.add_parser("benchmark", help="Chạy bộ kiểm chứng khoa học 20 truy vấn tiếng Việt + Bảo mật")
     p_bench.add_argument("--out", type=Path, default=None)
+
+    p_watch = sub.add_parser(
+        "desktop-watch",
+        help="Một vòng watchdog: mở lại Claude Desktop / gọi Trực ban vào ca sau khi app hoặc máy khởi động lại",
+    )
+    p_watch.add_argument("--dry-run", action="store_true", help="Chỉ in việc sẽ làm, không mở gì")
+
+    p_tg = sub.add_parser("telegram", help="Bot Telegram của chủ: cài token, ghép tài khoản, chạy bot (giai đoạn 5)")
+    p_tg.add_argument(
+        "viec",
+        choices=["cai-token", "ma-ghep", "trang-thai", "chay", "xoa"],
+        help="cai-token (gõ token ẩn), ma-ghep (mã 6 số sống 10 phút), trang-thai, chay (chạy bot), xoa (xoá token)",
+    )
+    p_tg.add_argument("--may-chu", default="http://127.0.0.1:8080", help="Địa chỉ máy chủ văn phòng")
+    p_tg.add_argument("--xac-nhan", action="store_true", help="Bắt buộc với `xoa`")
 
     p_serve = sub.add_parser("serve", help="Khởi chạy Singleton Python FastAPI Core (:8080)")
     p_serve.add_argument("--host", default="127.0.0.1")
@@ -999,6 +1044,61 @@ def main(argv: list[str] | None = None) -> int:
         print(f"\nSaved JSON report -> {out_path}")
         return 0
 
+    if args.cmd == "telegram":
+        from . import owner_telegram as tg
+
+        if args.viec == "trang-thai":
+            print(json.dumps(tg.public_status(), ensure_ascii=False))
+            return 0
+        if args.viec == "ma-ghep":
+            try:
+                code = tg.new_pair_code()
+            except ValueError as exc:
+                print(str(exc))
+                return 1
+            print(f"Trong 10 phút, mở Telegram, nhắn cho @{code['bot']}:  /start {code['ma']}")
+            return 0
+        if args.viec == "cai-token":
+            import getpass
+
+            token = getpass.getpass("Dán token bot do @BotFather cấp (chữ không hiện ra), rồi nhấn Enter: ").strip()
+            if not tg.valid_token(token):
+                print("Token không đúng dạng <số>:<chuỗi>. Chưa lưu gì.")
+                return 1
+            try:
+                me = tg.TelegramApi(token).call("getMe")
+            except tg.TelegramError as exc:
+                print(f"Telegram không nhận token này: {exc}. Chưa lưu gì.")
+                return 1
+            status = tg.set_token(token, str(me.get("username") or ""))
+            print(f"Đã lưu token cho bot @{status['bot']} (ngoài thư mục công ty).")
+            if not status["da_ghep"]:
+                print("Bước tiếp: trên web bấm 'Tạo mã ghép' hoặc chạy `ai-office telegram ma-ghep`, rồi nhắn /start <mã> cho bot.")
+            return 0
+        if args.viec == "xoa":
+            if not args.xac_nhan:
+                print("Thêm --xac-nhan để xoá token và tài khoản đã ghép.")
+                return 1
+            tg.config_path().unlink(missing_ok=True)
+            print("Đã xoá cấu hình bot Telegram.")
+            return 0
+        try:
+            tg.run_forever(office_url=args.may_chu)
+        except ValueError as exc:
+            print(str(exc))
+            return 1
+        return 0
+
+    if args.cmd == "desktop-watch":
+        from .desktop_watchdog import active_workspace, run_once
+
+        ws = Path(args.workspace).expanduser().resolve() if args.workspace else active_workspace()
+        if ws is None or not (ws / ".memory" / "office_brain.db").is_file():
+            print(json.dumps({"viec": "bo_qua", "ghi_chu": "Chưa có công ty đang hoạt động."}, ensure_ascii=False))
+            return 0
+        print(json.dumps(run_once(ws, dry_run=args.dry_run), ensure_ascii=False))
+        return 0
+
     if args.cmd == "serve":
         import uvicorn
 
@@ -1056,6 +1156,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd in ("tunnel", "tunnel-url"):
         action = "url" if args.cmd == "tunnel-url" else args.action
         if action == "run":
+            if sys.stdout is None or sys.stderr is None:
+                # pythonw (task AI-Office-Tunnel) has no console: keep cloudflared's lines in a log.
+                # The tokenized link is printed only to a terminal, never to this file.
+                from .workspace_manager import resolve_registry_dir
+
+                log_dir = resolve_registry_dir() / "logs"
+                log_dir.mkdir(parents=True, exist_ok=True)
+                log_fh = open(log_dir / "tunnel.log", "a", encoding="utf-8", buffering=1)  # noqa: SIM115
+                sys.stdout = log_fh
+                sys.stderr = log_fh
             return run_tunnel_supervisor(
                 mode_arg=args.mode,
                 upstream_url=args.upstream,

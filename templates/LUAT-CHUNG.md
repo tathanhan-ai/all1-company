@@ -5,7 +5,7 @@ Chỉ chủ doanh nghiệp được đổi luật. Thương hiệu đang phục 
 
 > **Tách biệt tuyệt đối Engine vs Workspace & Bí mật ngoài workspace:**
 > - Mã nguồn Engine (`VanPhongAI`) cố định và chỉ đọc từ phía công ty. Mọi dữ liệu riêng của từng doanh nghiệp (`.memory/office_brain.db`, `wiki/`, `ops/`, `tasks/`, `thanh-pham/`, `campaigns/`, `dau-vao/`, `ban-giao/`, `quyet-dinh/`, `de-xuat/`, `nhat-ky/`, `luu-tru/khuon-goc/`, `.claude/`) nằm trọn trong thư mục workspace độc lập của doanh nghiệp đó.
-> - Mọi bí mật theo doanh nghiệp (API key, `SEPAY_WEBHOOK_API_KEY`, thông tin ngân hàng nhận VietQR, token Telegram/Zalo/Lark/WordPress/Postiz) **bắt buộc lưu ngoài thư mục workspace** tại `%LOCALAPPDATA%\ai-office\secrets\<slug>.env` (Windows) hoặc `~/.ai-office/secrets/<slug>.env` (Linux/macOS); token phiên máy chủ lưu tại `secrets/_runtime.env`. Nhân sự AI tuyệt đối không đọc, không hỏi và không ghi bất kỳ bí mật nào vào file trong workspace.
+> - Mọi bí mật theo doanh nghiệp (API key, `SEPAY_WEBHOOK_API_KEY`, thông tin ngân hàng nhận VietQR, token Telegram/Zalo/Lark/WordPress/Postiz) **bắt buộc lưu ngoài thư mục workspace** tại `%USERPROFILE%\.ai-office\secrets\<slug>.env` (Windows) hoặc `~/.ai-office/secrets/<slug>.env` (Linux/macOS); token phiên máy chủ lưu tại `secrets/_runtime.env`. Nhân sự AI tuyệt đối không đọc, không hỏi và không ghi bất kỳ bí mật nào vào file trong workspace.
 
 ## 1. Bạn là ai trong phiên này
 

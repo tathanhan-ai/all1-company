@@ -872,7 +872,9 @@ def test_upgrade_preserves_custom_model_and_edited_skills(
     assert "DEC-MODEL-01" in pb_after
     assert "Thương hiệu đã tự sửa" in pb_after
     assert "Lịch sử nâng cấp" in pb_after
-    assert "5.0.0" in pb_after
+    from ai_office.version import ENGINE_VERSION
+
+    assert f"`{ENGINE_VERSION}`" in pb_after
 
     # Second upgrade on the same day creates a non-clobbering backup and sees content.md as identical
     plan2 = plan_company_upgrade(wroot, tmp_engine)
@@ -1362,10 +1364,10 @@ def test_all1_93_skills_and_lifecycle_parity_and_init_provisioning(
         "xuat-tai-lieu",
     }
     assert lifecycle_skills == expected_lifecycle
-    assert len(core_skills) == 41
+    assert len(core_skills) == 43  # +truc-ban, +phong-van-web (docs/21)
     assert len(module_skills) == 45
     assert len(lifecycle_skills - core_skills) == 7
-    assert len(core_skills | module_skills | lifecycle_skills) == 93
+    assert len(core_skills | module_skills | lifecycle_skills) == 95  # 43 core + 45 module + 8 lifecycle - 1 shared (xuat-tai-lieu)
 
     # Verify VanPhongAI v5 adaptations inside cai-dat and van-phong lifecycle skills
     cai_dat_text = (TEMPLATES_ROOT / "lifecycle-skills" / "cai-dat" / "SKILL.md").read_text(encoding="utf-8")
@@ -1420,7 +1422,7 @@ def test_all1_93_skills_and_lifecycle_parity_and_init_provisioning(
         for p in (wroot / "luu-tru" / "khuon-goc" / ".claude" / "skills").glob("*/SKILL.md")
     }
     expected_initial_skills = (core_skills - {"autovideo"}) | (lifecycle_skills - core_skills)
-    assert len(expected_initial_skills) == 47
+    assert len(expected_initial_skills) == 49
     assert installed_skills == expected_initial_skills
     assert baseline_skills == expected_initial_skills
     assert "autovideo" not in installed_skills

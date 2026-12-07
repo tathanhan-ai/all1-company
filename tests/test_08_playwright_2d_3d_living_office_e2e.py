@@ -28,6 +28,7 @@ import pytest
 import uvicorn
 
 pytest.importorskip("playwright")
+from browser_launch import launch_chromium
 from playwright.sync_api import sync_playwright
 
 from ai_office.webapp.server import create_app
@@ -115,6 +116,10 @@ def test_2d_3d_living_office_webgl_and_stations_e2e(tmp_path: Path) -> None:
     web_port = _free_port()
     env = os.environ.copy()
     env["HOME"] = str(fake_home)
+    # Node's os.homedir() reads USERPROFILE on Windows, not HOME. Without it the test server used the real
+    # ~/.pixel-agents: it found the installed office's registry, "reused" a server instead of listening on
+    # web_port, and left its own entry behind in the real server.json.
+    env["USERPROFILE"] = str(fake_home)
     env["AI_OFFICE_PYTHON_URL"] = f"http://127.0.0.1:{py_port}"
     env["AI_OFFICE_CLAUDE_20X_ONLY"] = "1"
 
@@ -148,10 +153,13 @@ def test_2d_3d_living_office_webgl_and_stations_e2e(tmp_path: Path) -> None:
                 break
             time.sleep(0.1)
 
-        url = f"http://127.0.0.1:{web_port}/" + (f"?token={token}" if token else "")
+        # This test drives the full-screen living office (top control bar, 3D diorama, stations). The page
+        # opens on the CRM by default now; `?view=office` asks for the office (resolveInitialWorkspaceLayout).
+        url = f"http://127.0.0.1:{web_port}/?view=office" + (f"&token={token}" if token else "")
 
         with sync_playwright() as p:
-            browser = p.chromium.launch(
+            browser = launch_chromium(
+                p,
                 headless=True,
                 args=[
                     "--enable-webgl",

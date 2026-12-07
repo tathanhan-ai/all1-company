@@ -6,8 +6,8 @@
   Được nạp (dot-source) bởi start-office.ps1, stop-office.ps1, switch-company.ps1,
   run-scheduled-ops.ps1 và register-tasks.ps1.
   Bảo đảm thống nhất quy tắc:
-    - Tách Engine vs Company Workspace (AI_OFFICE_HOME / %LOCALAPPDATA%\ai-office)
-    - Bí mật nằm hoàn toàn ngoài thư mục công ty (%LOCALAPPDATA%\ai-office\secrets\<slug>.env)
+    - Tách Engine vs Company Workspace (AI_OFFICE_HOME / %USERPROFILE%\.ai-office)
+    - Bí mật nằm hoàn toàn ngoài thư mục công ty (<AI_OFFICE_HOME>\secrets\<slug>.env)
     - Không bao giờ in giá trị bí mật ra stdout/log và không truyền ANTHROPIC_API_KEY vào claude -p
     - Dừng tiến trình an toàn có xác minh dòng lệnh (không giết nhầm PID tái sử dụng)
 #>
@@ -26,15 +26,28 @@ function Initialize-AiOfficeConsole {
 }
 
 function Get-AiOfficeHome {
+    # VPS-07: Claude Desktop (MSIX) ảo hoá AppData của tiến trình con. Thư mục mới tạo trong %LOCALAPPDATA%
+    # từ một đoạn chat Claude nằm ở kho riêng của app; task và dịch vụ chạy ngoài không thấy. Gốc hồ sơ người
+    # dùng thì không bị ảo hoá, nên bản cài mới dùng %USERPROFILE%\.ai-office. Bản cài cũ ở AppData giữ nguyên chỗ.
+    $profileDir = if ($env:USERPROFILE -and $env:USERPROFILE.Trim()) { $env:USERPROFILE.Trim() } else { [Environment]::GetFolderPath('UserProfile') }
+    $cu = Join-Path $profileDir 'AppData\Local\ai-office'
     if ($env:AI_OFFICE_HOME -and $env:AI_OFFICE_HOME.Trim()) {
-        return $env:AI_OFFICE_HOME.Trim()
+        $h = $env:AI_OFFICE_HOME.Trim()
+        # Biến trong tiến trình có thể đã cũ: Claude Desktop mở lúc bản cài cũ ở AppData còn, rồi bộ gỡ xoá
+        # thư mục và biến người dùng. Chỉ bỏ qua đúng trường hợp đó. Đường dẫn đặt có chủ ý vẫn được dùng,
+        # kể cả khi thư mục chưa tạo.
+        $reg = [string][Environment]::GetEnvironmentVariable('AI_OFFICE_HOME', 'User')
+        $laChoCu = $false
+        try { $laChoCu = [System.IO.Path]::GetFullPath($h).TrimEnd('\') -ieq [System.IO.Path]::GetFullPath($cu).TrimEnd('\') } catch {}
+        if (-not ($laChoCu -and -not $reg.Trim() -and -not (Test-Path -LiteralPath $h))) {
+            return $h
+        }
     }
-    $localApp = if ($env:LOCALAPPDATA -and $env:LOCALAPPDATA.Trim()) {
-        $env:LOCALAPPDATA.Trim()
-    } else {
-        Join-Path $env:USERPROFILE 'AppData\Local'
+    if ((Test-Path -LiteralPath (Join-Path $cu 'workspaces.json') -PathType Leaf) -or
+        (Test-Path -LiteralPath (Join-Path $cu 'venv\Scripts\python.exe') -PathType Leaf)) {
+        return $cu
     }
-    return (Join-Path $localApp 'ai-office')
+    return (Join-Path $profileDir '.ai-office')
 }
 
 function Get-AiOfficeEngineRoot {

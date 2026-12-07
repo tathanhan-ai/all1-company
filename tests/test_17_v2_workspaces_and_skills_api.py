@@ -6,6 +6,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 import pytest
 
+from ai_office.version import ENGINE_VERSION
 from ai_office.webapp.server import create_app
 from ai_office.workspace_manager import init_company_workspace
 
@@ -59,7 +60,7 @@ def test_v4_workspaces_list_and_hot_switch_updates_live_app_state(
         assert client.get("/media/banner-a.txt").status_code == 200
         assert client.get("/media/banner-a.txt").text == "Banner Tra Viet"
         assert client.get("/media/banner-b.txt").status_code == 404
-        assert client.get("/api/overview").json()["version"] == "5.0.0"
+        assert client.get("/api/overview").json()["version"] == ENGINE_VERSION
 
         list_res = client.get("/api/v4/workspaces")
         assert list_res.status_code == 200

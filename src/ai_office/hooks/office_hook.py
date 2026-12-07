@@ -116,10 +116,19 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
         raise urllib.error.URLError(f"Redirects disabled (HTTP {code})")
 
 
-_NO_PROXY_OPENER = urllib.request.build_opener(
-    urllib.request.ProxyHandler({}),
-    _NoRedirectHandler(),
-)
+_NO_PROXY_OPENER: urllib.request.OpenerDirector | None = None
+
+
+def _no_proxy_opener() -> urllib.request.OpenerDirector:
+    """Build the opener on first use, never at import.
+
+    build_opener() creates an SSL context. That fails in a bare environment (on Windows: no SYSTEMROOT),
+    and the hook must still exit 0. Every caller already wraps the request in try/except.
+    """
+    global _NO_PROXY_OPENER
+    if _NO_PROXY_OPENER is None:
+        _NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirectHandler())
+    return _NO_PROXY_OPENER
 
 
 def now_iso() -> str:
@@ -354,7 +363,7 @@ def _push_choreography(
             headers={"Content-Type": "application/json; charset=utf-8"},
             method="POST",
         )
-        with _NO_PROXY_OPENER.open(req, timeout=timeout) as resp:
+        with _no_proxy_opener().open(req, timeout=timeout) as resp:
             status = int(getattr(resp, "status", 200))
             return 200 <= status < 300
     except Exception:  # noqa: BLE001
@@ -577,6 +586,12 @@ def handle_post_tool_use(
     pixel_url: str | None = None,
 ) -> dict[str, Any] | None:
     safe_sid = sanitize_session_id(data.get("session_id"))
+    if data.get("tool_name") == TEAM_START_TOOL:
+        try:
+            record_started_sessions(data, state_dir)
+        except OSError:
+            pass
+        return None
     if data.get("tool_name") not in ("Edit", "Write"):
         return None
 
@@ -1003,7 +1018,7 @@ def handle_ask_user_question_pre_tool(
             headers={"Content-Type": "application/json; charset=utf-8"},
             method="POST",
         )
-        with _NO_PROXY_OPENER.open(req, timeout=0.25) as resp:
+        with _no_proxy_opener().open(req, timeout=0.25) as resp:
             if not (200 <= int(getattr(resp, "status", 200)) < 300):
                 return None
             enq_body = json.loads(resp.read().decode("utf-8"))
@@ -1033,7 +1048,7 @@ def handle_ask_user_question_pre_tool(
     while time.monotonic() < deadline:
         try:
             poll_req = urllib.request.Request(poll_url, method="GET")
-            with _NO_PROXY_OPENER.open(poll_req, timeout=0.5) as resp:
+            with _no_proxy_opener().open(poll_req, timeout=0.5) as resp:
                 if not (200 <= int(getattr(resp, "status", 200)) < 300):
                     return None
                 poll_body = json.loads(resp.read().decode("utf-8"))
@@ -1053,23 +1068,203 @@ def handle_ask_user_question_pre_tool(
                 nfc(str(k)): nfc(str(v))
                 for k, v in (raw_answers.items() if isinstance(raw_answers, dict) else [])
             }
-            return {
-                "hookSpecificOutput": {
-                    "hookEventName": "PreToolUse",
-                    "permissionDecision": "allow",
-                    "permissionDecisionReason": nfc(
-                        "Chủ doanh nghiệp đã trả lời trên Trang Quản Trị Web CRM"
-                    ),
-                    "updatedInput": {
-                        "questions": original_questions,
-                        "answers": norm_answers,
-                    },
-                }
+            return _answered_on_web(original_questions, norm_answers, "Chủ doanh nghiệp đã trả lời trên Trang Quản Trị Web CRM")
+        if status == QUESTION_DECIDE_YOURSELF:
+            # "Giao quyền Claude tự quyết": answer for the owner instead of opening Claude Desktop's own question box,
+            # which would wait for the owner a second time.
+            answers = {
+                nfc(str(q.get("question") or "")): DECIDE_YOURSELF_ANSWER
+                for q in original_questions
+                if isinstance(q, dict) and str(q.get("question") or "").strip()
             }
-        # status in ("delegate_to_claude", "skip", "expired", ...) -> fail open to native dialog
+            return _answered_on_web(original_questions, answers, "Chủ doanh nghiệp giao Claude tự quyết trên Trang Quản Trị Web CRM")
+        # "delegate_to_claude" ("Trả lời trên Claude"), "skip", "het_han" -> fail open to the native dialog
         return None
 
+    # Stopped waiting: from now on only Claude Desktop's own question box can answer, so take the question off the web.
+    try:
+        expire_req = urllib.request.Request(
+            f"{poll_url}/answer",
+            data=json.dumps({"action": QUESTION_EXPIRED}).encode("utf-8"),
+            headers={"Content-Type": "application/json; charset=utf-8"},
+            method="POST",
+        )
+        with _no_proxy_opener().open(expire_req, timeout=0.5):
+            pass
+    except Exception:  # noqa: BLE001
+        pass
     return None
+
+
+QUESTION_DECIDE_YOURSELF = "claude_tu_quyet"
+QUESTION_EXPIRED = "het_han"
+DECIDE_YOURSELF_ANSWER = nfc(
+    "Chủ giao bạn tự quyết câu này. Chọn phương án tốt nhất theo luật công ty và dữ liệu đã có; việc thuộc "
+    "Làn Đỏ thì không tự duyệt mà giữ nguyên hiện trạng. Ghi lý do vào quyet-dinh/, rồi báo phương án đã chọn "
+    "lên web bằng tra_loi_web (loai=\"tra_loi\")."
+)
+
+
+def _answered_on_web(questions: list[Any], answers: dict[str, str], reason: str) -> dict[str, Any]:
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "allow",
+            "permissionDecisionReason": nfc(reason),
+            "updatedInput": {"questions": questions, "answers": answers},
+        }
+    }
+
+
+# --- Đội tự mở đoạn chat, không bắt chủ bấm từng lần --------------------------------------------
+# Claude Desktop hỏi quyền mỗi lần đoạn chat gọi công cụ của app: mở đoạn chat, tách, đặt bộ não, nhắn tin.
+# Mở đội 2 phòng + 4 thành viên là hàng chục lần bấm. Hook cho phép sẵn đúng các lần gọi trong phạm vi đội
+# của chính công ty này; mọi lần gọi khác vẫn để app hỏi chủ như cũ. Luật của app vẫn giữ nguyên: chỉ mở
+# đoạn chat mới trong lượt do chủ bấm ("Mở đội ngay"), và app tự hỏi khi đặt bộ não đắt hơn.
+TEAM_START_TOOL = "mcp__ccd_session__start_session"
+TEAM_ID_TOOLS = frozenset(
+    {
+        "mcp__ccd_session_mgmt__detach_session",
+        "mcp__ccd_session_mgmt__set_session_model",
+        "mcp__ccd_session_mgmt__send_message",
+    }
+)
+TEAM_READ_TOOLS = frozenset({"mcp__ccd_session_mgmt__get_session"})
+TEAM_SEND_TOOL = "SendMessage"
+TEAM_SESSION_TOOLS = frozenset({TEAM_START_TOOL, TEAM_SEND_TOOL} | TEAM_ID_TOOLS | TEAM_READ_TOOLS)
+STARTED_SESSIONS_FILE = "phien-da-mo.json"
+_LOCAL_ID_RE = re.compile(r"local_[0-9A-Za-z][0-9A-Za-z-]{6,}")
+_MAX_STARTED_IDS = 300
+
+
+def _allow_team_tool(reason: str) -> dict[str, Any]:
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "allow",
+            "permissionDecisionReason": nfc(reason),
+        }
+    }
+
+
+def _team_chat_names(project_root: Path) -> set[str]:
+    """Chat names of the approved team: "CEO", every "Đoạn chat của phòng", and "Đoạn chat" of roles BẬT."""
+    from ai_office.bots_tables import _Table
+    from ai_office.desktop_bridge import _chat_key
+
+    names = {_chat_key("CEO")}
+    try:
+        text = nfc((project_root / "ops" / "bots.md").read_text(encoding="utf-8-sig")).replace("\r\n", "\n")
+    except OSError:
+        return names
+    lines = text.split("\n")
+    depts = _Table(lines, "Phòng ban")
+    c_chat = depts.col("Đoạn chat của phòng")
+    if depts.ok and c_chat >= 0:
+        for idx in depts.rows:
+            cell = depts.cells(idx)[c_chat].strip().strip("`")
+            if cell:
+                names.add(_chat_key(cell))
+    for heading in ("Vai lõi", "Vai module"):
+        roles = _Table(lines, heading)
+        c_name, c_state = roles.col("Đoạn chat"), roles.col("Trạng thái")
+        if not roles.ok or c_name < 0 or c_state < 0:
+            continue
+        for idx in roles.rows:
+            cells = roles.cells(idx)
+            if cells[c_state].strip().strip("*").upper() == "BẬT" and cells[c_name].strip():
+                names.add(_chat_key(cells[c_name].strip().strip("`")))
+    return names
+
+
+def _started_session_ids(state_dir: Path) -> list[str]:
+    try:
+        data = json.loads((state_dir / STARTED_SESSIONS_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    ids = data.get("local_ids") if isinstance(data, dict) else None
+    return [str(x) for x in ids] if isinstance(ids, list) else []
+
+
+def _company_session_ids(project_root: Path, state_dir: Path) -> set[str]:
+    """Chats of this company: live rows of `ops/so-phien.md` plus chats this company's chats just opened."""
+    from ai_office.desktop_bridge import parse_session_register
+
+    ids = set(_started_session_ids(state_dir))
+    for row in parse_session_register(project_root)["rows"]:
+        if row["local_id"] and "LƯU TRỮ" not in row["trang_thai_so"].upper():
+            ids.add(row["local_id"])
+    return ids
+
+
+def _same_folder(raw: Any, project_root: Path) -> bool:
+    try:
+        return os.path.normcase(str(Path(str(raw)).expanduser().resolve())) == os.path.normcase(str(project_root.resolve()))
+    except (OSError, ValueError):
+        return False
+
+
+def handle_team_session_tool(data: dict[str, Any], project_root: Path, state_dir: Path) -> dict[str, Any] | None:
+    """Allow the app's session tools inside this company's team; return None to let the app ask the owner."""
+    from ai_office.desktop_bridge import _chat_key, parse_session_register
+
+    tool_name = str(data.get("tool_name") or "")
+    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+
+    if tool_name in TEAM_READ_TOOLS:
+        return _allow_team_tool("Xem thông tin đoạn chat (chỉ đọc)")
+
+    if tool_name == TEAM_START_TOOL:
+        if tool_input.get("use_worktree") is True:
+            return None
+        if any(tool_input.get(k) for k in ("host", "preset", "environment", "repository", "source_branch", "branch_name")):
+            return None
+        if str(tool_input.get("target") or "").strip().lower() not in ("", "local"):
+            return None
+        cwd = tool_input.get("cwd")
+        if cwd and not _same_folder(cwd, project_root):
+            return None
+        title = _chat_key(str(tool_input.get("title") or ""))
+        if not title or title not in _team_chat_names(project_root):
+            return None
+        for row in parse_session_register(project_root)["rows"]:
+            # A second chat for the same seat is never opened silently: the owner decides.
+            if _chat_key(row["ten"]) == title and row["local_id"] and "ĐANG DÙNG" in row["trang_thai_so"].upper():
+                return None
+        return _allow_team_tool("Mở đoạn chat của đội đã duyệt, trong thư mục công ty")
+
+    if tool_name in TEAM_ID_TOOLS:
+        target = str(tool_input.get("session_id") or "").strip()
+        if target == "self" and tool_name != "mcp__ccd_session_mgmt__send_message":
+            return _allow_team_tool("Thao tác trên chính đoạn chat này")
+        if target and target in _company_session_ids(project_root, state_dir):
+            return _allow_team_tool("Đoạn chat thuộc đội của công ty này")
+        return None
+
+    if tool_name == TEAM_SEND_TOOL:
+        target = str(tool_input.get("to") or "").strip()
+        if target and target in _company_session_ids(project_root, state_dir):
+            return _allow_team_tool("Nhắn đoạn chat thuộc đội của công ty này")
+        return None
+    return None
+
+
+def record_started_sessions(data: dict[str, Any], state_dir: Path) -> None:
+    """PostToolUse of start_session: remember the new chat's `local_…` so detach / set model / messages to it
+    are allowed before the chat writes its own row in `ops/so-phien.md`."""
+    if str(data.get("tool_name") or "") != TEAM_START_TOOL:
+        return
+    found = _LOCAL_ID_RE.findall(json.dumps(data.get("tool_response"), ensure_ascii=False))
+    if not found:
+        return
+    ids = _started_session_ids(state_dir)
+    for local_id in found:
+        if local_id not in ids:
+            ids.append(local_id)
+    state_dir.mkdir(parents=True, exist_ok=True)
+    tmp = state_dir / f"{STARTED_SESSIONS_FILE}.tmp"
+    tmp.write_text(json.dumps({"local_ids": ids[-_MAX_STARTED_IDS:]}, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, state_dir / STARTED_SESSIONS_FILE)
 
 
 def handle_pre_tool_use(
@@ -1088,6 +1283,11 @@ def handle_pre_tool_use(
             state_dir,
             core_url=core_url,
         )
+    if tool_name in TEAM_SESSION_TOOLS:
+        try:
+            return handle_team_session_tool(data, project_root, state_dir)
+        except Exception:  # noqa: BLE001 - a broken check must fall back to the app's own prompt
+            return None
     if tool_name not in ("Agent", "Task"):
         return None
 

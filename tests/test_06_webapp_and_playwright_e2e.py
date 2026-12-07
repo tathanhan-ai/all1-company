@@ -12,6 +12,7 @@ import pytest
 import uvicorn
 
 pytest.importorskip("playwright")
+from browser_launch import launch_chromium
 from playwright.sync_api import sync_playwright
 
 from ai_office.webapp.server import create_app
@@ -57,7 +58,7 @@ def test_webapp_live_playwright_browser_e2e(tmp_path: Path) -> None:
 
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            browser = launch_chromium(p, headless=True)
             page = browser.new_page(viewport={"width": 1360, "height": 900})
             page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
             page.on("pageerror", lambda exc: page_errors.append(str(exc)))

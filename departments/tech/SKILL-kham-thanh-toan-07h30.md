@@ -18,7 +18,7 @@
 | URL trang bán, cổng checkout & webhook endpoint | `ops/TASKS_BOARD.md`, `CURRENT_RULES.md`, `wiki/kenh-tai-nguyen.md`, `ai_office/bridges/sepay_bridge.py` | Đặt phiếu `KẸT`, yêu cầu xác định đúng URL thật |
 | Bảng giá sản phẩm chuẩn đối chiếu mã QR | `ops/FACT_LEDGER.md`, `memory_recall(verified_only=True)` | Không thể kiểm tra `qr_amount_matches_price` nếu thiếu giá |
 | Sổ đơn hàng kiểm chứng SQLite | Bảng `orders_ledger` trong `.memory/office_brain.db` | Đặt `KẸT` nếu DB khóa hoặc bảng chưa khởi tạo |
-| Biến môi trường bí mật ngoài workspace | `%LOCALAPPDATA%\ai-office\secrets\<slug>.env` (hoặc `~/.ai-office/secrets/<slug>.env`) | **Cấm đọc/in giá trị bí mật**; chỉ kiểm xem biến môi trường có nạp hay chưa |
+| Biến môi trường bí mật ngoài workspace | `<AI_OFFICE_HOME>\secrets\<slug>.env` (Windows mặc định `%USERPROFILE%\.ai-office`; Linux `~/.ai-office`) | **Cấm đọc/in giá trị bí mật**; chỉ kiểm xem biến môi trường có nạp hay chưa |
 
 ## 3. Quy trình thực thi từng bước
 

@@ -3,7 +3,7 @@
   Bộ chạy nhịp vận hành tự động 24/7 trên Windows Task Scheduler cho VanPhongAI.
 
 .DESCRIPTION
-  Đọc `active_company` từ `<AI_OFFICE_HOME>\workspaces.json` (mặc định `%LOCALAPPDATA%\ai-office`).
+  Đọc `active_company` từ `<AI_OFFICE_HOME>\workspaces.json` (mặc định `%USERPROFILE%\.ai-office`; bản cài cũ: `%LOCALAPPDATA%\ai-office`).
   - Nếu `active_company` là null/rỗng hoặc trạng thái doanh nghiệp là `paused`:
     ghi log "skipped: company paused" và thoát sạch với mã 0 (không bao giờ chạy nhầm công ty cũ).
   - Xóa cứng `ANTHROPIC_API_KEY` và `AI_OFFICE_DB` khỏi môi trường tiến trình trước khi chạy.
