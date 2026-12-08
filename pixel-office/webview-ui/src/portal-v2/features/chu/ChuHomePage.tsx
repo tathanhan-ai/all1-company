@@ -3,6 +3,8 @@ import { cn } from '@v2/lib/utils.js';
 import type { PortalV2Context } from '@v2/PortalV2App.js';
 import { useCallback, useEffect, useState } from 'react';
 
+import { laCauHoiCuaChu } from './cauHoiChu.js';
+import { CauHoiCuaEm } from './CauHoiCuaEm.js';
 import {
   type ChoDuyet,
   datTamDung,
@@ -44,6 +46,9 @@ export function ChuHomePage({ ctx, denBanDau, choDuyetBanDau }: ChuHomePageProps
   const [choDuyet, setChoDuyet] = useState<ChoDuyet | null>(choDuyetBanDau ?? null);
   const [dangBan, setDangBan] = useState(false);
   const [ghiChu, setGhiChu] = useState('');
+  const [moCauHoi, setMoCauHoi] = useState(false);
+  const [dangGuiTraLoi, setDangGuiTraLoi] = useState(false);
+  const cauHoi = (ctx.pendingQuestions ?? []).filter(laCauHoiCuaChu);
 
   const taiLai = useCallback(async () => {
     const [denMoi, choMoi] = await Promise.all([fetchDen(), fetchChoDuyet()]);
@@ -73,6 +78,14 @@ export function ChuHomePage({ ctx, denBanDau, choDuyetBanDau }: ChuHomePageProps
 
   const onGoi = (goi: NguoiGoi) => {
     if (!goi.dien_thoai) setGhiChu(`Em chưa có số điện thoại của anh ${goi.ten}.`);
+  };
+
+  const traLoi = async (questionId: string, answers: Record<string, string>) => {
+    setDangGuiTraLoi(true);
+    await ctx.onAnswerQuestion(questionId, 'answer', answers);
+    setDangGuiTraLoi(false);
+    setMoCauHoi(false);
+    await taiLai();
   };
 
   const soBaiCho = choDuyet?.bai ?? 0;
@@ -115,6 +128,27 @@ export function ChuHomePage({ ctx, denBanDau, choDuyetBanDau }: ChuHomePageProps
           ))}
         </div>
       </div>
+
+      {cauHoi.length > 0 ? (
+        <div className="space-y-2">
+          <button
+            type="button"
+            aria-expanded={moCauHoi}
+            onClick={() => setMoCauHoi((mo) => !mo)}
+            className="min-h-14 w-full rounded-xl border-2 border-amber-500 bg-amber-500/10 px-4 py-2 text-start font-semibold"
+          >
+            {`Em có ${cauHoi.length} câu muốn hỏi anh/chị · ${moCauHoi ? 'Đóng lại' : 'Bấm để trả lời'}`}
+          </button>
+          {moCauHoi ? (
+            <CauHoiCuaEm
+              key={cauHoi[0].question_id}
+              batch={cauHoi[0]}
+              dangGui={dangGuiTraLoi}
+              onTraLoi={(id, answers) => void traLoi(id, answers)}
+            />
+          ) : null}
+        </div>
+      ) : null}
 
       <div role="tabpanel">
         {the === 'tuan-nay' ? (

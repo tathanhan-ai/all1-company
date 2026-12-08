@@ -36,6 +36,7 @@ import {
 } from '@v2/components/ui/credenza.js';
 import { SidebarInset, SidebarProvider } from '@v2/components/ui/sidebar.js';
 import { ApprovalsPage } from '@v2/features/approvals/ApprovalsPage.js';
+import { cauHoiBatLen, hienKhoiTao } from '@v2/features/chu/cauHoiChu.js';
 import { ChuHomePage } from '@v2/features/chu/ChuHomePage.js';
 import { FinanceReportsPage } from '@v2/features/finance/FinanceReportsPage.js';
 import { KnowledgeBackupPage } from '@v2/features/knowledge-backup/KnowledgeBackupPage.js';
@@ -518,10 +519,12 @@ export function PortalV2App({
     onAnswerQuestion: handleAnswerQuestion,
   };
 
-  const activeHeadQuestion =
-    !showOnboarding && !questionModalMinimized && mergedPendingQuestions.length > 0
-      ? mergedPendingQuestions[0]
-      : null;
+  const activeHeadQuestion = cauHoiBatLen(
+    activeSection,
+    showOnboarding,
+    questionModalMinimized,
+    mergedPendingQuestions,
+  );
 
   return (
     <div
@@ -716,7 +719,7 @@ export function PortalV2App({
       </Credenza>
 
       <OnboardingModalV2
-        open={showOnboarding}
+        open={hienKhoiTao(showOnboarding, activeSection)}
         onComplete={(cmd) => {
           setShowOnboarding(false);
           if (cmd) {
