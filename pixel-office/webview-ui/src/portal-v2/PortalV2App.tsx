@@ -19,11 +19,12 @@ import {
 } from '@v2/api/portalApi.js';
 import { DecisionResolverCard } from '@v2/components/decisions/DecisionResolverCard.js';
 import { DesktopWaitBanner } from '@v2/components/decisions/DesktopWaitBanner.js';
+import { BreadcrumbBar } from '@v2/components/layout/BreadcrumbBar.js';
 import type { WorkspaceSummaryItem } from '@v2/components/layout/CompanySwitcher.js';
 import { CreateCompanyModal } from '@v2/components/layout/CreateCompanyModal.js';
 import { MobileBottomNav } from '@v2/components/layout/MobileBottomNav.js';
-import { PortalHeader } from '@v2/components/layout/PortalHeader.js';
 import { PortalSidebar } from '@v2/components/layout/PortalSidebar.js';
+import { PropertiesPanel } from '@v2/components/layout/PropertiesPanel.js';
 import { OnboardingModalV2 } from '@v2/components/onboarding/OnboardingModalV2.js';
 import { TeamOpenBanner } from '@v2/components/org-chart/TeamOpenBanner.js';
 import { Button } from '@v2/components/ui/button.js';
@@ -36,6 +37,7 @@ import {
 } from '@v2/components/ui/credenza.js';
 import { SidebarInset, SidebarProvider } from '@v2/components/ui/sidebar.js';
 import { ApprovalsPage } from '@v2/features/approvals/ApprovalsPage.js';
+import { type ChatThread, fetchChatThreads } from '@v2/features/chat/chatApi.js';
 import { cauHoiBatLen, hienKhoiTao } from '@v2/features/chu/cauHoiChu.js';
 import { ChuHomePage } from '@v2/features/chu/ChuHomePage.js';
 import { FinanceReportsPage } from '@v2/features/finance/FinanceReportsPage.js';
@@ -49,10 +51,29 @@ import {
   useAdaptiveViewport,
   type ViewportTier,
 } from '@v2/hooks/useAdaptiveViewport.js';
-import { sectionForView, viewFromSection } from '@v2/lib/portalNav.js';
+import {
+  breadcrumbsFor,
+  type Crumb,
+  DESKTOP_MIN_WIDTH,
+  PAGE_TITLES,
+  type PortalView,
+  readThemePref,
+  sectionForView,
+  useDarkFor,
+  viewFromSection,
+  writeThemeChoice,
+} from '@v2/lib/portalNav.js';
 import { cn } from '@v2/lib/utils.js';
 import { Copy, Network, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import { mergeActivePendingQuestions } from '../crm/CrmAppShell.js';
 import type {
@@ -114,6 +135,10 @@ export interface PortalV2Context {
   onOpenSkillDoc?: (skillSlug: string) => void;
   onOpenWikiDoc?: (pageName: string) => void;
   onJumpToAgentDesk: (roleSlug: string, seatUid?: string) => void;
+  /** Mở phiếu ở cột giữa của khung 3 cột (có khi vỏ cung cấp). */
+  onOpenIssue?: (taskCode: string) => void;
+  /** Mở đoạn chat 1-1 với một nhân sự AI ở cột giữa (có khi vỏ cung cấp). */
+  onOpenAgentChat?: (roleSlug: string) => void;
   onAnswerQuestion: (
     questionId: string,
     action: 'answer' | 'delegate_to_claude' | 'claude_tu_quyet' | 'skip',
@@ -134,15 +159,70 @@ export interface PortalV2AppProps {
   onJumpToAgentDesk: (roleSlug: string, seatUid?: string) => void;
 }
 
-const SECTION_TITLES: Record<CrmSectionId, string> = {
-  chu: 'Trang chính',
-  overview: 'Tổng quan Điều hành Doanh nghiệp AI',
-  departments: 'Phòng ban, Sơ đồ Cây AI & Kho Module/Skill',
-  tasks: 'Giao Mục tiêu 6 Dòng & Bảng Việc Kanban',
-  approvals: 'Trung tâm Quyết định Claude Cowork & Phê duyệt Làn Đỏ',
-  reports: 'Báo cáo 21:00, Đối soát SePay & Hiệu suất ROI',
-  knowledge_sales: 'Kho 13 Wiki, Sao lưu Bộ não & Chốt Sale BANT',
-};
+const SIDEBAR_STYLE = { '--sidebar-width': '14.5rem' } as CSSProperties;
+
+function browserStorage(): Storage | null {
+  try {
+    return typeof window !== 'undefined' && typeof window.localStorage?.getItem === 'function'
+      ? window.localStorage
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+interface ChatSnapshot {
+  threads: Readonly<Record<string, ChatThread>>;
+  desktopOnline: boolean;
+}
+
+const EMPTY_CHAT: ChatSnapshot = { threads: {}, desktopOnline: false };
+
+/** Nội dung cột giữa theo view. Trang cũ dùng lại component cũ; view chưa có màn hiện khối chờ. */
+function renderPortalView(
+  view: PortalView,
+  ctx: PortalV2Context,
+  crumbs: readonly Crumb[],
+  onNavigate: (view: PortalView) => void,
+): ReactNode {
+  if (view.kind === 'page') {
+    switch (view.page) {
+      case 'overview':
+        return <OverviewPage ctx={ctx} />;
+      case 'org':
+        return <WorkforcePage ctx={ctx} />;
+      case 'issues':
+        return <TasksPage ctx={ctx} />;
+      case 'inbox':
+        // Tạm dùng trang duyệt cũ cho Hộp thư (Task 12 thay bằng InboxPage).
+        return <ApprovalsPage ctx={ctx} />;
+      case 'costs':
+        return <FinanceReportsPage ctx={ctx} />;
+      case 'settings':
+        return <KnowledgeBackupPage ctx={ctx} />;
+      default:
+        break;
+    }
+  }
+  const fallback = viewFromSection(sectionForView(view));
+  const fallbackTitle = fallback.kind === 'page' ? PAGE_TITLES[fallback.page] : '';
+  return (
+    <div
+      data-testid="portal-view-pending"
+      className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-6 py-10 text-center"
+    >
+      <h2 className="text-base font-semibold text-foreground">
+        {crumbs[crumbs.length - 1]?.label ?? ''}
+      </h2>
+      <p className="max-w-md text-sm text-muted-foreground">
+        Màn này đang được hoàn thiện. Tạm thời xem ở trang “{fallbackTitle}”.
+      </p>
+      <Button type="button" variant="outline" size="sm" onClick={() => onNavigate(fallback)}>
+        Mở trang {fallbackTitle}
+      </Button>
+    </div>
+  );
+}
 
 export function PortalV2App({
   activeSection: controlledSection,
@@ -167,31 +247,62 @@ export function PortalV2App({
     [onSectionChange],
   );
 
+  // Màn đang xem trong khung 3 cột. Mục cũ (CrmSectionId) vẫn là nguồn cho App/CrmAppShell.
+  const [view, setView] = useState<PortalView>(() => viewFromSection(activeSection));
+  const [propertiesOpen, setPropertiesOpen] = useState(true);
+  const [propertiesSheetOpen, setPropertiesSheetOpen] = useState(false);
+  // Mục đổi từ ngoài (App, `?the=`): kéo view về trang chính của mục khi view đang xem không thuộc mục đó.
+  // Chỉnh ngay trong lượt vẽ (mẫu "giá trị của lượt trước") để không nháy màn cũ.
+  const [syncedSection, setSyncedSection] = useState<CrmSectionId>(activeSection);
+  if (syncedSection !== activeSection) {
+    setSyncedSection(activeSection);
+    if (sectionForView(view) !== activeSection) {
+      setView(viewFromSection(activeSection));
+      setPropertiesSheetOpen(false);
+    }
+  }
+  const navigate = useCallback(
+    (next: PortalView) => {
+      setView(next);
+      setPropertiesSheetOpen(false);
+      const nextSection = sectionForView(next);
+      if (nextSection !== activeSection) setActiveSection(nextSection);
+    },
+    [activeSection, setActiveSection],
+  );
+  // Đi tới một mục cũ (thanh dưới điện thoại, Ctrl+K, ctx.onNavigateSection): luôn mở trang chính của mục.
+  const navigateSection = useCallback(
+    (section: CrmSectionId) => {
+      setView(viewFromSection(section));
+      setPropertiesSheetOpen(false);
+      setActiveSection(section);
+    },
+    [setActiveSection],
+  );
+
   useEffect(() => {
     if (mainScrollRef.current) {
       mainScrollRef.current.scrollTop = 0;
     }
-  }, [activeSection]);
+  }, [activeSection, view]);
 
-  const [internalTheme, setInternalTheme] = useState<CrmThemeMode>(() => {
-    try {
-      const saved =
-        typeof window !== 'undefined' && typeof window.localStorage?.getItem === 'function'
-          ? window.localStorage.getItem('vn_v2_theme')
-          : null;
-      return saved === 'dark' ? 'dark' : 'light';
-    } catch {
-      return 'light';
-    }
-  });
-  const theme = controlledTheme ?? internalTheme;
-  const setTheme = useCallback(
-    (next: CrmThemeMode) => {
-      setInternalTheme(next);
-      onThemeChange?.(next);
-    },
-    [onThemeChange],
+  const [internalTheme, setInternalTheme] = useState<CrmThemeMode>(
+    () => readThemePref(browserStorage()).theme,
   );
+  // Chủ đã tự bấm Sáng/Tối chưa (cờ vn_v2_theme_chon): trang `chu` chỉ tối khi đã tự chọn.
+  const [themeChosen, setThemeChosen] = useState<boolean>(
+    () => readThemePref(browserStorage()).chosen,
+  );
+  const theme = controlledTheme ?? internalTheme;
+  const isDark = useDarkFor(activeSection, { theme, chosen: themeChosen });
+  const effectiveTheme: CrmThemeMode = isDark ? 'dark' : 'light';
+  const toggleTheme = useCallback(() => {
+    const next: CrmThemeMode = theme === 'light' ? 'dark' : 'light';
+    writeThemeChoice(browserStorage(), next);
+    setThemeChosen(true);
+    setInternalTheme(next);
+    onThemeChange?.(next);
+  }, [theme, onThemeChange]);
   const [commandOpen, setCommandOpen] = useState(false);
 
   const viewport = useAdaptiveViewport();
@@ -220,6 +331,7 @@ export function PortalV2App({
   const [activeCompanySlug, setActiveCompanySlug] = useState('vanphong-ai');
   const [backupStatus, setBackupStatus] = useState<BackupHubStatusPayload | null>(null);
   const [retrospective, setRetrospective] = useState<WorkflowRetrospectivePayload | null>(null);
+  const [chat, setChat] = useState<ChatSnapshot>(EMPTY_CHAT);
 
   const [loading, setLoading] = useState(false);
   const [switchingCompany, setSwitchingCompany] = useState(false);
@@ -275,35 +387,38 @@ export function PortalV2App({
     if (typeof document === 'undefined') return;
     document.documentElement.setAttribute('data-vn-v2', 'true');
     document.body.setAttribute('data-vn-v2', 'true');
-    document.body.setAttribute('data-vn-v2-theme', theme);
-    try {
-      if (typeof window !== 'undefined' && typeof window.localStorage?.setItem === 'function') {
-        window.localStorage.setItem('vn_v2_theme', theme);
-      }
-    } catch {
-      // ignore storage errors
-    }
+    document.body.setAttribute('data-vn-v2-theme', effectiveTheme);
     return () => {
       document.documentElement.removeAttribute('data-vn-v2');
       document.body.removeAttribute('data-vn-v2');
       document.body.removeAttribute('data-vn-v2-theme');
     };
-  }, [theme]);
+  }, [effectiveTheme]);
 
   const refreshAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [nextV4, nextOv, nextRoster, nextSkills, nextSkillProps, nextWs, nextBackup, nextRetro] =
-        await Promise.all([
-          fetchV4State(),
-          fetchOverviewData(),
-          fetchFullRoster(),
-          fetchSkillsCatalogApi(),
-          fetchSkillProposalsApi('pending'),
-          fetchWorkspacesApi(),
-          fetchBackupHubStatus(),
-          fetchWorkflowRetrospective(),
-        ]);
+      const [
+        nextV4,
+        nextOv,
+        nextRoster,
+        nextSkills,
+        nextSkillProps,
+        nextWs,
+        nextBackup,
+        nextRetro,
+        nextChats,
+      ] = await Promise.all([
+        fetchV4State(),
+        fetchOverviewData(),
+        fetchFullRoster(),
+        fetchSkillsCatalogApi(),
+        fetchSkillProposalsApi('pending'),
+        fetchWorkspacesApi(),
+        fetchBackupHubStatus(),
+        fetchWorkflowRetrospective(),
+        fetchChatThreads(),
+      ]);
       if (nextV4) {
         if (seenTaskCodesRef.current === null) {
           seenTaskCodesRef.current = new Set(nextV4.tasks.map((t) => t.task_code));
@@ -341,6 +456,12 @@ export function PortalV2App({
       }
       if (nextBackup) setBackupStatus(nextBackup);
       if (nextRetro) setRetrospective(nextRetro);
+      if (nextChats && Array.isArray(nextChats.threads)) {
+        setChat({
+          threads: Object.fromEntries(nextChats.threads.map((t) => [t.thread_key, t])),
+          desktopOnline: Boolean(nextChats.desktop_online),
+        });
+      }
     } finally {
       setLoading(false);
     }
@@ -472,18 +593,18 @@ export function PortalV2App({
   const handleOpenSkillDoc = useCallback(
     (skillSlug: string) => {
       setSelectedKnowledgePath(`.claude/skills/${skillSlug}/SKILL.md`);
-      setActiveSection('knowledge_sales');
+      navigateSection('knowledge_sales');
     },
-    [setActiveSection],
+    [navigateSection],
   );
 
   const handleOpenWikiDoc = useCallback(
     (pageName: string) => {
       const clean = pageName.startsWith('wiki/') ? pageName : `wiki/${pageName}`;
       setSelectedKnowledgePath(clean);
-      setActiveSection('knowledge_sales');
+      navigateSection('knowledge_sales');
     },
-    [setActiveSection],
+    [navigateSection],
   );
 
   const effectiveRoster = fullRoster.length > 0 ? fullRoster : (v4State?.roster ?? []);
@@ -513,12 +634,25 @@ export function PortalV2App({
     dispatchPulseSeq,
     onRefresh: refreshAll,
     onNotifyCeoCommand: notifyCeoCommand,
-    onNavigateSection: setActiveSection,
+    onNavigateSection: navigateSection,
     onOpenSkillDoc: handleOpenSkillDoc,
     onOpenWikiDoc: handleOpenWikiDoc,
     onJumpToAgentDesk,
     onAnswerQuestion: handleAnswerQuestion,
   };
+
+  const crumbs = breadcrumbsFor(view, {
+    taskTitle: (code) => (v4State?.tasks ?? []).find((t) => t.task_code === code)?.title,
+    roleName: (slug) => effectiveRoster.find((r) => r.slug === slug)?.display_name,
+  });
+
+  // Cột Thuộc tính: cố định 320px trên máy tính, ngăn trượt Sheet trên màn hẹp (mặc định đóng để không che bài).
+  const propertiesDocked = viewport.width >= DESKTOP_MIN_WIDTH;
+  const propertiesAvailable = view.kind === 'issue' || view.kind === 'agent';
+  const propertiesShown = propertiesDocked ? propertiesOpen : propertiesSheetOpen;
+  const setPropertiesShown = propertiesDocked ? setPropertiesOpen : setPropertiesSheetOpen;
+  // Chỗ cắm nội dung: Task 10 (view agent → AgentProperties), Task 11 (view issue → IssueProperties).
+  const propertiesContent: ReactNode = null;
 
   const activeHeadQuestion = cauHoiBatLen(
     activeSection,
@@ -531,7 +665,7 @@ export function PortalV2App({
     <div
       className={cn(
         'vn-v2-portal relative flex h-full w-full transform-[translateZ(0)] overflow-hidden bg-background text-foreground',
-        theme === 'dark' && 'dark',
+        isDark && 'dark',
       )}
       data-testid="crm-app-shell"
     >
@@ -545,11 +679,12 @@ export function PortalV2App({
           open={sidebarOpen}
           onOpenChange={(nextOpen) => setSidebarManualOverride(nextOpen)}
           className="h-full min-h-0 w-full"
+          style={SIDEBAR_STYLE}
         >
           <PortalSidebar
-            activeView={viewFromSection(activeSection)}
-            onNavigate={(view) => setActiveSection(sectionForView(view))}
-            onNewIssue={() => setActiveSection('tasks')}
+            activeView={view}
+            onNavigate={navigate}
+            onNewIssue={() => navigate({ kind: 'page', page: 'issues' })}
             onOpenCommand={() => setCommandOpen(true)}
             viewLayout={viewLayout}
             onViewLayoutChange={onViewLayoutChange}
@@ -559,44 +694,50 @@ export function PortalV2App({
             activeCompanySlug={activeCompanySlug}
             switchingCompany={switchingCompany}
             onSwitchCompany={(slug) => void handleSwitchCompany(slug)}
-            roster={fullRoster}
+            roster={effectiveRoster}
             projects={(v4State?.tasks ?? []).filter((t) => t.ticket_type === 'phong')}
             onboarding={v4State?.onboarding}
-            chatThreads={{}}
-            onAddAgent={() => setActiveSection('departments')}
-            onAddProject={() => setActiveSection('tasks')}
+            chatThreads={chat.threads}
+            onAddAgent={() => navigate({ kind: 'page', page: 'org' })}
+            onAddProject={() => navigate({ kind: 'page', page: 'issues' })}
             badges={{
+              // Ruling R2: giữ công thức cũ cho tới khi Task 12 đổi sang inboxCountOf.
               inboxCount:
                 pendingDecisionsCount + pendingWikiReviewCount + mergedPendingQuestions.length,
               openTasksCount,
             }}
           />
 
-          <SidebarInset className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-            <PortalHeader
-              sectionTitle={SECTION_TITLES[activeSection]}
+          {/* Cột giữa: thanh breadcrumb mảnh + vùng đọc cuộn riêng */}
+          <SidebarInset className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            <BreadcrumbBar
+              crumbs={crumbs}
+              onNavigate={navigate}
+              propertiesAvailable={propertiesAvailable}
+              propertiesOpen={propertiesShown}
+              onToggleProperties={() => setPropertiesShown(!propertiesShown)}
               viewLayout={viewLayout}
               onViewLayoutChange={onViewLayoutChange}
               theme={theme}
-              onToggleTheme={() => setTheme(theme === 'light' ? 'dark' : 'light')}
+              onToggleTheme={toggleTheme}
               loading={loading}
               onRefresh={() => void refreshAll()}
               pendingQuestionsCount={mergedPendingQuestions.length}
               onOpenQuestionModal={() => setQuestionModalMinimized(false)}
               pendingDecisionsCount={pendingDecisionsCount + pendingWikiReviewCount}
-              onOpenApprovals={() => setActiveSection('approvals')}
+              onOpenApprovals={() => navigateSection('approvals')}
               commandOpen={commandOpen}
               onCommandOpenChange={setCommandOpen}
               roster={effectiveRoster}
               tasks={v4State?.tasks ?? []}
               wikiPages={v4State?.wiki_status ?? []}
-              onNavigateSection={setActiveSection}
+              onNavigateSection={navigateSection}
               onJumpToAgentDesk={onJumpToAgentDesk}
             />
 
             <main
               ref={mainScrollRef}
-              className="@container/main flex-1 overflow-y-auto p-3.5 pb-20 sm:px-5 sm:py-3.5 md:pb-3.5"
+              className="@container/main min-h-0 flex-1 overflow-y-auto p-3.5 pb-20 sm:px-5 sm:py-3.5 md:pb-3.5"
             >
               <div className="mx-auto w-full max-w-380">
                 <TeamOpenBanner />
@@ -620,7 +761,7 @@ export function PortalV2App({
                         className="h-8 gap-1.5 text-xs"
                         data-testid="crm-jump-org-flow-btn"
                         onClick={() => {
-                          setActiveSection('departments');
+                          navigateSection('departments');
                           if (lastDispatchedSlugsRef.current.size > 0) {
                             triggerDispatchBurst(lastDispatchedSlugsRef.current);
                           } else {
@@ -666,25 +807,13 @@ export function PortalV2App({
                   </div>
                 ) : null}
 
-                {activeSection === 'overview' ? (
-                  <OverviewPage ctx={ctx} />
-                ) : activeSection === 'departments' ? (
-                  <WorkforcePage ctx={ctx} />
-                ) : activeSection === 'tasks' ? (
-                  <TasksPage ctx={ctx} />
-                ) : activeSection === 'approvals' ? (
-                  <ApprovalsPage ctx={ctx} />
-                ) : activeSection === 'reports' ? (
-                  <FinanceReportsPage ctx={ctx} />
-                ) : (
-                  <KnowledgeBackupPage ctx={ctx} />
-                )}
+                {renderPortalView(view, ctx, crumbs, navigate)}
               </div>
             </main>
 
             <MobileBottomNav
               activeSection={activeSection}
-              onSelectSection={setActiveSection}
+              onSelectSection={navigateSection}
               onOpenSpatialFull={() => onViewLayoutChange('spatial')}
               badges={{
                 activeRolesCount,
@@ -693,6 +822,16 @@ export function PortalV2App({
               }}
             />
           </SidebarInset>
+
+          {/* Cột phải: Thuộc tính của phiếu / nhân sự đang xem */}
+          <PropertiesPanel
+            open={propertiesAvailable && propertiesShown}
+            onOpenChange={setPropertiesShown}
+            title="Thuộc tính"
+            docked={propertiesDocked}
+          >
+            {propertiesContent}
+          </PropertiesPanel>
         </SidebarProvider>
       )}
 

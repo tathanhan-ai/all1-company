@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { BreadcrumbBar, type BreadcrumbBarProps } from '@v2/components/layout/BreadcrumbBar.js';
 import { PortalSidebar, type PortalSidebarProps } from '@v2/components/layout/PortalSidebar.js';
+import { PropertiesPanel } from '@v2/components/layout/PropertiesPanel.js';
 import { SidebarProvider } from '@v2/components/ui/sidebar.js';
 import type { ChatThread } from '@v2/features/chat/chatApi.js';
 import {
@@ -12,6 +14,7 @@ import {
   useDarkFor,
   viewFromSection,
 } from '@v2/lib/portalNav.js';
+import { PortalV2App } from '@v2/PortalV2App.js';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { vi } from 'vitest';
 import { describe, expect, it } from 'vitest';
@@ -192,5 +195,154 @@ describe('PortalSidebar (Paperclip 5 blocks)', () => {
     expect(block).toContain('--background: #0b0b0d');
     expect(block).toContain('--sidebar: #111114');
     /* eslint-enable pixel-agents/no-inline-colors */
+  });
+});
+
+function shellClasses(html: string): string[] {
+  const m = /<div class="([^"]*)" data-testid="crm-app-shell"/.exec(html);
+  return m ? m[1].split(/\s+/) : [];
+}
+
+describe('3-column shell', () => {
+  it('renders the 3-column desktop shell for admin sections', () => {
+    const html = renderToStaticMarkup(
+      <PortalV2App
+        activeSection="tasks"
+        viewLayout="crm"
+        onViewLayoutChange={vi.fn()}
+        onJumpToAgentDesk={vi.fn()}
+      />,
+    );
+    for (const s of [
+      'v2-portal-sidebar',
+      'breadcrumb-bar',
+      'Phiếu việc',
+      'v2-mobile-bottom-nav',
+      'crm-layout-pip-btn',
+      'PiP 2D/3D',
+      'Văn phòng 2D / 3D',
+    ]) {
+      expect(html).toContain(s);
+    }
+    expect(html).toMatch(/data-testid="breadcrumb-crumb-0"[^>]*>Phiếu việc</);
+  });
+
+  it('keeps the owner home page standalone', () => {
+    const html = renderToStaticMarkup(
+      <PortalV2App
+        activeSection="chu"
+        viewLayout="crm"
+        onViewLayoutChange={vi.fn()}
+        onJumpToAgentDesk={vi.fn()}
+      />,
+    );
+    expect(html).toContain('chu-home');
+    expect(html).not.toContain('breadcrumb-bar');
+    expect(html).not.toContain('v2-portal-sidebar');
+  });
+
+  it('admin shell is dark by default, owner page is not', () => {
+    const admin = renderToStaticMarkup(
+      <PortalV2App
+        activeSection="overview"
+        viewLayout="crm"
+        onViewLayoutChange={vi.fn()}
+        onJumpToAgentDesk={vi.fn()}
+      />,
+    );
+    expect(shellClasses(admin)).toContain('vn-v2-portal');
+    expect(shellClasses(admin)).toContain('dark');
+    const owner = renderToStaticMarkup(
+      <PortalV2App
+        activeSection="chu"
+        viewLayout="crm"
+        onViewLayoutChange={vi.fn()}
+        onJumpToAgentDesk={vi.fn()}
+      />,
+    );
+    expect(shellClasses(owner)).toContain('vn-v2-portal');
+    expect(shellClasses(owner)).not.toContain('dark');
+    // App.tsx truyền theme="dark" mặc định: trang chủ vẫn sáng khi chưa ai tự chọn.
+    const ownerControlled = renderToStaticMarkup(
+      <PortalV2App
+        activeSection="chu"
+        theme="dark"
+        viewLayout="crm"
+        onViewLayoutChange={vi.fn()}
+        onJumpToAgentDesk={vi.fn()}
+      />,
+    );
+    expect(shellClasses(ownerControlled)).not.toContain('dark');
+  });
+
+  it('PropertiesPanel docks at 320px with a close button', () => {
+    const open = renderToStaticMarkup(
+      <PropertiesPanel open docked title="Thuộc tính" onOpenChange={vi.fn()}>
+        x
+      </PropertiesPanel>,
+    );
+    expect(open).toContain('properties-panel');
+    expect(open).toContain('width:320px');
+    expect(open).toContain('properties-close-btn');
+    expect(open).toContain('Thuộc tính');
+    expect(open).toMatch(/<aside[^>]*style="width:320px"/);
+    const closed = renderToStaticMarkup(
+      <PropertiesPanel open={false} docked title="Thuộc tính" onOpenChange={vi.fn()}>
+        x
+      </PropertiesPanel>,
+    );
+    expect(closed).toContain('properties-panel');
+    expect(closed).toContain('width:0px');
+    expect(closed).toMatch(/<aside[^>]*style="width:0px"/);
+    expect(closed).toContain('aria-hidden="true"');
+  });
+
+  it('BreadcrumbBar links parent crumbs and shows the properties toggle only when available', () => {
+    const base: BreadcrumbBarProps = {
+      crumbs: [
+        { label: 'Phiếu việc', view: { kind: 'page', page: 'issues' } },
+        { label: '[T-01] Viết bài' },
+      ],
+      onNavigate: vi.fn(),
+      propertiesAvailable: true,
+      propertiesOpen: true,
+      onToggleProperties: vi.fn(),
+      viewLayout: 'crm',
+      onViewLayoutChange: vi.fn(),
+      theme: 'dark',
+      onToggleTheme: vi.fn(),
+      loading: false,
+      onRefresh: vi.fn(),
+      pendingQuestionsCount: 2,
+      onOpenQuestionModal: vi.fn(),
+      pendingDecisionsCount: 0,
+      onOpenApprovals: vi.fn(),
+      commandOpen: false,
+      onCommandOpenChange: vi.fn(),
+      roster: [],
+      tasks: [],
+      wikiPages: [],
+      onNavigateSection: vi.fn(),
+      onJumpToAgentDesk: vi.fn(),
+    };
+    const html = renderToStaticMarkup(
+      <SidebarProvider>
+        <BreadcrumbBar {...base} />
+      </SidebarProvider>,
+    );
+    expect(html).toContain('breadcrumb-bar');
+    expect(html).toMatch(/<button[^>]*data-testid="breadcrumb-crumb-0"/);
+    expect(html).toMatch(/data-testid="breadcrumb-crumb-1"[^>]*>\[T-01\] Viết bài</);
+    expect(html).toContain('breadcrumb-properties-toggle');
+    expect(html).toContain('crm-pending-questions-btn');
+    expect(html).toContain('crm-layout-pure-btn');
+    expect(html).toContain('crm-layout-spatial-btn');
+    expect(html).toContain('crm-mobile-pip-toggle');
+    const without = renderToStaticMarkup(
+      <SidebarProvider>
+        <BreadcrumbBar {...base} propertiesAvailable={false} />
+      </SidebarProvider>,
+    );
+    expect(without).not.toContain('breadcrumb-properties-toggle');
   });
 });
