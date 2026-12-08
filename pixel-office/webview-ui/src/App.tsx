@@ -202,7 +202,12 @@ function App() {
       search: typeof window !== 'undefined' ? window.location.search : '',
     }),
   );
-  const [crmSection, setCrmSection] = useState<CrmSectionId>('overview');
+  // Mở link là thấy trang chủ shop; cổng v1 cũ không có trang đó.
+  const [crmSection, setCrmSection] = useState<CrmSectionId>(() =>
+    resolvePortalVersion(typeof window !== 'undefined' ? window.location.search : '') === 'v1'
+      ? 'overview'
+      : 'chu',
+  );
   const [crmTheme, setCrmTheme] = useState<CrmThemeMode>(() => {
     try {
       const saved =

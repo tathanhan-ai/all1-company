@@ -3,6 +3,7 @@ import { useSidebar } from '@v2/components/ui/sidebar.js';
 import { cn } from '@v2/lib/utils.js';
 import {
   Boxes,
+  House,
   KanbanSquare,
   LayoutDashboard,
   Menu,
@@ -31,6 +32,7 @@ const PRIMARY_MOBILE_TABS: ReadonlyArray<{
   badgeKey?: keyof MobileBottomNavProps['badges'];
   destructiveBadge?: boolean;
 }> = [
+  { id: 'chu', label: 'Trang chính', icon: House },
   { id: 'overview', label: 'Tổng quan', icon: LayoutDashboard },
   { id: 'departments', label: 'Đội AI', icon: Network, badgeKey: 'activeRolesCount' },
   { id: 'tasks', label: 'Giao việc', icon: KanbanSquare, badgeKey: 'openTasksCount' },
@@ -89,7 +91,8 @@ export function MobileBottomNav({
                 </span>
               ) : null}
             </div>
-            <span className="whitespace-nowrap">{tab.label}</span>
+            {/* Bảy nút trên màn 375px: chữ dài thì xuống dòng thay vì đè nút bên cạnh. */}
+            <span className="text-center leading-tight">{tab.label}</span>
           </button>
         );
       })}

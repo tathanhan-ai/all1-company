@@ -36,6 +36,7 @@ import {
 } from '@v2/components/ui/credenza.js';
 import { SidebarInset, SidebarProvider } from '@v2/components/ui/sidebar.js';
 import { ApprovalsPage } from '@v2/features/approvals/ApprovalsPage.js';
+import { ChuHomePage } from '@v2/features/chu/ChuHomePage.js';
 import { FinanceReportsPage } from '@v2/features/finance/FinanceReportsPage.js';
 import { KnowledgeBackupPage } from '@v2/features/knowledge-backup/KnowledgeBackupPage.js';
 import { OverviewPage } from '@v2/features/overview/OverviewPage.js';
@@ -132,6 +133,7 @@ export interface PortalV2AppProps {
 }
 
 const SECTION_TITLES: Record<CrmSectionId, string> = {
+  chu: 'Trang chính',
   overview: 'Tổng quan Điều hành Doanh nghiệp AI',
   departments: 'Phòng ban, Sơ đồ Cây AI & Kho Module/Skill',
   tasks: 'Giao Mục tiêu 6 Dòng & Bảng Việc Kanban',
@@ -152,7 +154,7 @@ export function PortalV2App({
   wsChoreographyPulse = null,
   onJumpToAgentDesk,
 }: PortalV2AppProps) {
-  const [internalSection, setInternalSection] = useState<CrmSectionId>('overview');
+  const [internalSection, setInternalSection] = useState<CrmSectionId>('chu');
   const activeSection = controlledSection ?? internalSection;
   const mainScrollRef = useRef<HTMLElement | null>(null);
   const setActiveSection = useCallback(
@@ -529,151 +531,158 @@ export function PortalV2App({
       )}
       data-testid="crm-app-shell"
     >
-      <SidebarProvider
-        open={sidebarOpen}
-        onOpenChange={(nextOpen) => setSidebarManualOverride(nextOpen)}
-        className="h-full min-h-0 w-full"
-      >
-        <PortalSidebar
-          activeSection={activeSection}
-          onSelectSection={setActiveSection}
-          onOpenSpatialFull={() => onViewLayoutChange('spatial')}
-          onOpenOnboarding={() => setShowOnboarding(true)}
-          onOpenCreateCompany={() => setShowCreateCompany(true)}
-          workspaces={workspaces}
-          activeCompanySlug={activeCompanySlug}
-          switchingCompany={switchingCompany}
-          onSwitchCompany={(slug) => void handleSwitchCompany(slug)}
-          badges={{
-            activeRolesCount,
-            openTasksCount,
-            attentionCount:
-              pendingDecisionsCount + pendingWikiReviewCount + mergedPendingQuestions.length,
-          }}
-        />
-
-        <SidebarInset className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-          <PortalHeader
-            sectionTitle={SECTION_TITLES[activeSection]}
-            viewLayout={viewLayout}
-            onViewLayoutChange={onViewLayoutChange}
-            theme={theme}
-            onToggleTheme={() => setTheme(theme === 'light' ? 'dark' : 'light')}
-            loading={loading}
-            onRefresh={() => void refreshAll()}
-            pendingQuestionsCount={mergedPendingQuestions.length}
-            onOpenQuestionModal={() => setQuestionModalMinimized(false)}
-            pendingDecisionsCount={pendingDecisionsCount + pendingWikiReviewCount}
-            onOpenApprovals={() => setActiveSection('approvals')}
-            commandOpen={commandOpen}
-            onCommandOpenChange={setCommandOpen}
-            roster={effectiveRoster}
-            tasks={v4State?.tasks ?? []}
-            wikiPages={v4State?.wiki_status ?? []}
-            onNavigateSection={setActiveSection}
-            onJumpToAgentDesk={onJumpToAgentDesk}
-          />
-
-          <main
-            ref={mainScrollRef}
-            className="@container/main flex-1 overflow-y-auto p-3.5 pb-20 sm:px-5 sm:py-3.5 md:pb-3.5"
-          >
-            <div className="mx-auto w-full max-w-380">
-              <TeamOpenBanner />
-              <DesktopWaitBanner />
-              {ceoCommandNotice ? (
-                <div
-                  className="mb-3.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/8 px-4 py-2.5 text-sm"
-                  data-testid="crm-ceo-channel-banner"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="font-semibold text-foreground">{ceoCommandNotice.message}</div>
-                    <div className="truncate font-mono text-xs text-muted-foreground">
-                      {ceoCommandNotice.cmd}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-8 gap-1.5 text-xs"
-                      data-testid="crm-jump-org-flow-btn"
-                      onClick={() => {
-                        setActiveSection('departments');
-                        if (lastDispatchedSlugsRef.current.size > 0) {
-                          triggerDispatchBurst(lastDispatchedSlugsRef.current);
-                        } else {
-                          const activeSlugs = new Set<string>();
-                          for (const t of v4State?.tasks ?? []) {
-                            if (t.status === 'done' || t.status === 'cancelled') continue;
-                            const s = (t.assignee_slug ?? '').trim().toLowerCase();
-                            if (s && s !== 'ceo' && s !== 'chief-of-staff') activeSlugs.add(s);
-                          }
-                          triggerDispatchBurst(activeSlugs);
-                        }
-                      }}
-                    >
-                      <Network className="size-3.5" />
-                      Xem luồng giao việc (Sơ đồ 2D)
-                    </Button>
-                    {ceoCommandNotice.link ? (
-                      <Button asChild size="sm" variant="outline" className="h-8 gap-1.5 text-xs">
-                        <a href={ceoCommandNotice.link.href} data-testid="crm-open-desktop-link">
-                          {ceoCommandNotice.link.label}
-                        </a>
-                      </Button>
-                    ) : null}
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="h-8 gap-1.5 text-xs"
-                      onClick={() => void copyCeoCommand()}
-                    >
-                      <Copy className="size-3.5" />
-                      {ceoCommandNotice.copied ? 'Đã sao chép!' : 'Sao chép lệnh ＠[CEO]'}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="size-8"
-                      onClick={() => setCeoCommandNotice(null)}
-                    >
-                      <X className="size-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              ) : null}
-
-              {activeSection === 'overview' ? (
-                <OverviewPage ctx={ctx} />
-              ) : activeSection === 'departments' ? (
-                <WorkforcePage ctx={ctx} />
-              ) : activeSection === 'tasks' ? (
-                <TasksPage ctx={ctx} />
-              ) : activeSection === 'approvals' ? (
-                <ApprovalsPage ctx={ctx} />
-              ) : activeSection === 'reports' ? (
-                <FinanceReportsPage ctx={ctx} />
-              ) : (
-                <KnowledgeBackupPage ctx={ctx} />
-              )}
-            </div>
-          </main>
-
-          <MobileBottomNav
+      {activeSection === 'chu' ? (
+        // Trang chủ shop đứng một mình: không đầu trang, thanh bên hay dải thông báo của cổng điều hành.
+        <main ref={mainScrollRef} className="@container/main h-full min-h-0 w-full flex-1 overflow-y-auto">
+          <ChuHomePage ctx={ctx} />
+        </main>
+      ) : (
+        <SidebarProvider
+          open={sidebarOpen}
+          onOpenChange={(nextOpen) => setSidebarManualOverride(nextOpen)}
+          className="h-full min-h-0 w-full"
+        >
+          <PortalSidebar
             activeSection={activeSection}
             onSelectSection={setActiveSection}
             onOpenSpatialFull={() => onViewLayoutChange('spatial')}
+            onOpenOnboarding={() => setShowOnboarding(true)}
+            onOpenCreateCompany={() => setShowCreateCompany(true)}
+            workspaces={workspaces}
+            activeCompanySlug={activeCompanySlug}
+            switchingCompany={switchingCompany}
+            onSwitchCompany={(slug) => void handleSwitchCompany(slug)}
             badges={{
               activeRolesCount,
               openTasksCount,
-              attentionCount: pendingDecisionsCount + mergedPendingQuestions.length,
+              attentionCount:
+                pendingDecisionsCount + pendingWikiReviewCount + mergedPendingQuestions.length,
             }}
           />
-        </SidebarInset>
-      </SidebarProvider>
+
+          <SidebarInset className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+            <PortalHeader
+              sectionTitle={SECTION_TITLES[activeSection]}
+              viewLayout={viewLayout}
+              onViewLayoutChange={onViewLayoutChange}
+              theme={theme}
+              onToggleTheme={() => setTheme(theme === 'light' ? 'dark' : 'light')}
+              loading={loading}
+              onRefresh={() => void refreshAll()}
+              pendingQuestionsCount={mergedPendingQuestions.length}
+              onOpenQuestionModal={() => setQuestionModalMinimized(false)}
+              pendingDecisionsCount={pendingDecisionsCount + pendingWikiReviewCount}
+              onOpenApprovals={() => setActiveSection('approvals')}
+              commandOpen={commandOpen}
+              onCommandOpenChange={setCommandOpen}
+              roster={effectiveRoster}
+              tasks={v4State?.tasks ?? []}
+              wikiPages={v4State?.wiki_status ?? []}
+              onNavigateSection={setActiveSection}
+              onJumpToAgentDesk={onJumpToAgentDesk}
+            />
+
+            <main
+              ref={mainScrollRef}
+              className="@container/main flex-1 overflow-y-auto p-3.5 pb-20 sm:px-5 sm:py-3.5 md:pb-3.5"
+            >
+              <div className="mx-auto w-full max-w-380">
+                <TeamOpenBanner />
+                <DesktopWaitBanner />
+                {ceoCommandNotice ? (
+                  <div
+                    className="mb-3.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/8 px-4 py-2.5 text-sm"
+                    data-testid="crm-ceo-channel-banner"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-foreground">{ceoCommandNotice.message}</div>
+                      <div className="truncate font-mono text-xs text-muted-foreground">
+                        {ceoCommandNotice.cmd}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1.5 text-xs"
+                        data-testid="crm-jump-org-flow-btn"
+                        onClick={() => {
+                          setActiveSection('departments');
+                          if (lastDispatchedSlugsRef.current.size > 0) {
+                            triggerDispatchBurst(lastDispatchedSlugsRef.current);
+                          } else {
+                            const activeSlugs = new Set<string>();
+                            for (const t of v4State?.tasks ?? []) {
+                              if (t.status === 'done' || t.status === 'cancelled') continue;
+                              const s = (t.assignee_slug ?? '').trim().toLowerCase();
+                              if (s && s !== 'ceo' && s !== 'chief-of-staff') activeSlugs.add(s);
+                            }
+                            triggerDispatchBurst(activeSlugs);
+                          }
+                        }}
+                      >
+                        <Network className="size-3.5" />
+                        Xem luồng giao việc (Sơ đồ 2D)
+                      </Button>
+                      {ceoCommandNotice.link ? (
+                        <Button asChild size="sm" variant="outline" className="h-8 gap-1.5 text-xs">
+                          <a href={ceoCommandNotice.link.href} data-testid="crm-open-desktop-link">
+                            {ceoCommandNotice.link.label}
+                          </a>
+                        </Button>
+                      ) : null}
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-8 gap-1.5 text-xs"
+                        onClick={() => void copyCeoCommand()}
+                      >
+                        <Copy className="size-3.5" />
+                        {ceoCommandNotice.copied ? 'Đã sao chép!' : 'Sao chép lệnh ＠[CEO]'}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-8"
+                        onClick={() => setCeoCommandNotice(null)}
+                      >
+                        <X className="size-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+
+                {activeSection === 'overview' ? (
+                  <OverviewPage ctx={ctx} />
+                ) : activeSection === 'departments' ? (
+                  <WorkforcePage ctx={ctx} />
+                ) : activeSection === 'tasks' ? (
+                  <TasksPage ctx={ctx} />
+                ) : activeSection === 'approvals' ? (
+                  <ApprovalsPage ctx={ctx} />
+                ) : activeSection === 'reports' ? (
+                  <FinanceReportsPage ctx={ctx} />
+                ) : (
+                  <KnowledgeBackupPage ctx={ctx} />
+                )}
+              </div>
+            </main>
+
+            <MobileBottomNav
+              activeSection={activeSection}
+              onSelectSection={setActiveSection}
+              onOpenSpatialFull={() => onViewLayoutChange('spatial')}
+              badges={{
+                activeRolesCount,
+                openTasksCount,
+                attentionCount: pendingDecisionsCount + mergedPendingQuestions.length,
+              }}
+            />
+          </SidebarInset>
+        </SidebarProvider>
+      )}
 
       {/* Auto-popup Claude Cowork Question Modal (Dialog on Desktop <-> Vaul Drawer on Mobile/Compact) */}
       <Credenza

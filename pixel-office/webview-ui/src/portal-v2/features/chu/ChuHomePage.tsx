@@ -1,0 +1,142 @@
+// typescript ~5.9 / src/portal-v2/features/chu/ChuHomePage.tsx / Một trang cho chủ shop trên điện thoại: đèn trạng thái và ba thẻ (docs/27)
+import { cn } from '@v2/lib/utils.js';
+import type { PortalV2Context } from '@v2/PortalV2App.js';
+import { useCallback, useEffect, useState } from 'react';
+
+import {
+  type ChoDuyet,
+  datTamDung,
+  type DenData,
+  type DenViec,
+  fetchChoDuyet,
+  fetchDen,
+  type NguoiGoi,
+} from './chuApi.js';
+import { DenTrangThai } from './DenTrangThai.js';
+import { KetQuaTab } from './KetQuaTab.js';
+import { hanhDongTuViec, type TheId, useTheParam } from './useTheParam.js';
+
+const CHU_POLL_MS = 15_000;
+
+/** Mất liên lạc thì nói thẳng, không giữ đèn xanh cũ. */
+const DEN_MAT_KET_NOI: DenData = {
+  mau: 'vang',
+  cau: 'Em chưa kết nối được máy văn phòng. Anh/chị thử lại sau ít phút.',
+  viec: null,
+  goi: null,
+};
+
+const TEN_THE: ReadonlyArray<{ id: TheId; ten: string }> = [
+  { id: 'tuan-nay', ten: 'Tuần này' },
+  { id: 'ket-qua', ten: 'Kết quả' },
+  { id: 'nhan-ai', ten: 'Nhắn AI' },
+];
+
+export interface ChuHomePageProps {
+  ctx: PortalV2Context;
+  denBanDau?: DenData;
+  choDuyetBanDau?: ChoDuyet;
+}
+
+export function ChuHomePage({ ctx, denBanDau, choDuyetBanDau }: ChuHomePageProps) {
+  const [the, chonThe] = useTheParam();
+  const [den, setDen] = useState<DenData | null>(denBanDau ?? null);
+  const [choDuyet, setChoDuyet] = useState<ChoDuyet | null>(choDuyetBanDau ?? null);
+  const [dangBan, setDangBan] = useState(false);
+  const [ghiChu, setGhiChu] = useState('');
+
+  const taiLai = useCallback(async () => {
+    const [denMoi, choMoi] = await Promise.all([fetchDen(), fetchChoDuyet()]);
+    setDen(denMoi ?? DEN_MAT_KET_NOI);
+    if (choMoi) setChoDuyet(choMoi);
+  }, []);
+
+  useEffect(() => {
+    void taiLai();
+    const timer = setInterval(() => void taiLai(), CHU_POLL_MS);
+    return () => clearInterval(timer);
+  }, [taiLai]);
+
+  const onViec = async (viec: DenViec) => {
+    const hanhDong = hanhDongTuViec(viec.the);
+    if (hanhDong.loai === 'mo-the') {
+      chonThe(hanhDong.the);
+      return;
+    }
+    setDangBan(true);
+    setGhiChu('');
+    const res = await datTamDung(false);
+    if (!res.ok) setGhiChu(res.data.detail || 'Chưa chạy lại được, anh/chị bấm lại giúp em.');
+    await taiLai();
+    setDangBan(false);
+  };
+
+  const onGoi = (goi: NguoiGoi) => {
+    if (!goi.dien_thoai) setGhiChu(`Em chưa có số điện thoại của anh ${goi.ten}.`);
+  };
+
+  const soBaiCho = choDuyet?.bai ?? 0;
+
+  return (
+    <div
+      data-testid="chu-home"
+      className="mx-auto flex w-full max-w-xl flex-col gap-3 px-3 pb-6 text-[17px] leading-relaxed"
+    >
+      <div className="sticky top-0 z-10 space-y-2 bg-background pt-3 pb-2">
+        <DenTrangThai den={den} dangBan={dangBan} onViec={(v) => void onViec(v)} onGoi={onGoi} />
+        {ghiChu ? (
+          <p className="text-[16px] text-destructive" role="alert">
+            {ghiChu}
+          </p>
+        ) : null}
+        <div className="flex gap-1.5" role="tablist" aria-label="Các mục">
+          {TEN_THE.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={the === item.id}
+              onClick={() => chonThe(item.id)}
+              className={cn(
+                'flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-xl border px-1 font-semibold',
+                the === item.id ? 'border-primary bg-primary text-primary-foreground' : 'bg-card',
+              )}
+            >
+              <span>{item.ten}</span>
+              {item.id === 'tuan-nay' && soBaiCho > 0 ? (
+                <span
+                  className="inline-flex min-w-6 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[16px] font-bold text-amber-950"
+                  data-testid="chu-so-cho"
+                >
+                  {soBaiCho}
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div role="tabpanel">
+        {the === 'tuan-nay' ? (
+          <section className="rounded-xl border bg-card p-4" data-testid="chu-the-tuan-nay">
+            Em đang chuẩn bị danh sách bài tuần này.
+          </section>
+        ) : the === 'ket-qua' ? (
+          <KetQuaTab />
+        ) : (
+          <section className="rounded-xl border bg-card p-4" data-testid="chu-the-nhan-ai">
+            Em đang chuẩn bị khung nhắn tin.
+          </section>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => ctx.onNavigateSection('overview')}
+        className="mt-3 min-h-12 rounded-xl border bg-card px-4 font-medium"
+      >
+        Xem văn phòng AI
+      </button>
+    </div>
+  );
+}
