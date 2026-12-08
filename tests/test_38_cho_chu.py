@@ -280,3 +280,37 @@ def test_listings_and_named_file_reads_stay_auto_allowed(company: Path, command:
     (company / "nhat-ky" / "runtime").mkdir(parents=True, exist_ok=True)
     (company / "ops").mkdir(exist_ok=True)
     assert readonly_shell_command(command, company)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "Get-Content -Path:nhat-ky\\runtime\\x",
+        "Get-Content -Path:'nhat-ky'\\runtime\\x",
+        "cat n*/runtime/p*",
+        "cat nhat-k[y]/runtime/p*",
+        "sls token nhat-ky.\\runtime\\p*",
+        "cat nhat-ky./runtime/p*",
+        "cat NHAT-K~1/runtime/p*",
+        "cat *",
+        "grep token *",
+        "cat .memory/office_brain.db",
+        "Get-Content -Path:.memory\\office_brain.db",
+        "cat ../ngoai.txt",
+    ],
+)
+def test_content_readers_reject_hidden_spellings_and_wildcards(company: Path, command: str) -> None:
+    (company / "nhat-ky" / "runtime").mkdir(parents=True, exist_ok=True)
+    (company / "nhat-ky" / "runtime" / "pixel-3100.out.log").write_text("x", encoding="utf-8")
+    (company / ".memory").mkdir(exist_ok=True)
+    (company / ".memory" / "office_brain.db").write_text("x", encoding="utf-8")
+    assert not readonly_shell_command(command, company)
+
+
+def test_content_readers_still_read_plain_named_files(company: Path) -> None:
+    (company / "ops").mkdir(exist_ok=True)
+    for name in ("STATE.md", "DECISIONS.md"):
+        (company / "ops" / name).write_text("x", encoding="utf-8")
+    for command in ("cat ops/STATE.md", "grep -n DUYỆT ops/DECISIONS.md", "Get-Content ops\STATE.md | Select-Object -First 5",
+                    "Get-Content -Path:ops\STATE.md -TotalCount 5", "head -n 5 ops/STATE.md"):
+        assert readonly_shell_command(command, company), command

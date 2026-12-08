@@ -142,27 +142,70 @@ def _references_nhat_ky(tok: str) -> bool:
     return "nhat-ky" in tok.replace("\\", "/").lower().split("/")
 
 
-def _is_directory(tok: str, here: Path) -> bool:
-    raw = os.path.expanduser(tok)
-    try:
-        return (Path(raw) if Path(raw).is_absolute() else here / raw).is_dir()
-    except (OSError, ValueError):
-        return False
+_GLOBBY = re.compile(r"[*?\[\]~]")
 
 
-def _reader_reads_too_much(name: str, toks: list[str], here: Path, after_pipe: bool) -> bool:
-    """A content reader behind a pipe, recursive, aimed at a folder, or touching nhat-ky/ is never auto-allowed."""
+def _bare(tok: str) -> str:
+    return tok.replace('"', "").replace("'", "")
+
+
+def _under(path: Path, base: Path) -> bool:
+    p, q = os.path.normcase(str(path)), os.path.normcase(str(base))
+    return p == q or p.startswith(q.rstrip("\\/") + os.sep)
+
+
+def _hidden_dot_component(raw: str) -> bool:
+    """A path component ending in '.' (Windows drops it, so `nhat-ky.` is nhat-ky) other than '.' and '..'."""
+    return any(c.endswith(".") and c not in (".", "..") for c in re.split(r"[\/]", raw) if c)
+
+
+def _reader_reads_too_much(name: str, toks: list[str], root: Path, here: Path, after_pipe: bool) -> bool:
+    """Content readers are auto-allowed only on plain, named FILES of the company outside nhat-ky/ and .memory/:
+    never behind a pipe, recursive, aimed at a folder, a wildcard, a short name or a disguised spelling."""
     if after_pipe:
         return True
-    args = toks[1:]
-    plain = [t for t in args if t and not t.startswith("-") and not (name == "findstr" and t.startswith("/"))]
+    args = [t for t in toks[1:] if t]
     if any(_is_recursive_flag(name, t) for t in args if t.startswith(("-", "/"))):
         return True
-    if any(_references_nhat_ky(t) for t in args) or _references_nhat_ky(str(here)):
+    root_r = root.resolve()
+    forbidden = (root_r / "nhat-ky", root_r / ".memory")
+    try:
+        here_r = here.resolve()
+    except (OSError, ValueError):
         return True
-    if any(_is_directory(t, here) for t in plain):
+    if any(_under(here_r, f) for f in forbidden):
         return True
-    return name == "rg" and not any(_looks_like_path(t) for t in plain[1:])
+    candidates: list[str] = []
+    for tok in args:
+        clean = _bare(tok)
+        if _GLOBBY.search(clean) or _references_nhat_ky(clean):
+            return True
+        if tok.startswith("-"):
+            value = clean.split(":", 1)[1] if ":" in clean else ""
+        elif name == "findstr" and tok.startswith("/"):
+            continue
+        else:
+            value = clean
+        if value:
+            if _hidden_dot_component(value) or _references_nhat_ky(value):
+                return True
+            candidates.append(value)
+    for value in candidates:
+        target = Path(value) if Path(value).is_absolute() else here / value
+        try:
+            if not os.path.lexists(target):
+                continue
+            if _looks_like_path(value) and not _inside(value, root, here):
+                return True
+            resolved = target.resolve()
+            if not resolved.is_file() or not _under(resolved, root_r) or any(_under(resolved, f) for f in forbidden):
+                return True
+        except (OSError, ValueError):
+            return True
+    if name == "rg":
+        plain = [t for t in args if not t.startswith("-")]
+        return not any(_looks_like_path(t) for t in plain[1:])
+    return False
 
 
 def readonly_shell_command(command: str, project_root: Path, cwd: str | None = None) -> bool:
@@ -183,7 +226,7 @@ def readonly_shell_command(command: str, project_root: Path, cwd: str | None = N
             return False
         if name == "find" and _FIND_WRITES.search(segment):
             return False
-        if name in _CONTENT_READERS and _reader_reads_too_much(name, toks, here, index > 0):
+        if name in _CONTENT_READERS and _reader_reads_too_much(name, toks, root, here, index > 0):
             return False
         for tok in toks[1:]:
             if not tok or tok.startswith("-"):
