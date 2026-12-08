@@ -14,7 +14,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from .. import rui_ro, so_duyet
+from .. import luot_hen_gio, rui_ro, so_duyet
 from ..bai_tuan import BaiDang, content_hash, gio_bang_chu, load_week, monday_of, tuan_mac_dinh
 from ..den_trang_thai import tinh_den
 from ..bridges.decision_writer import list_decisions
@@ -193,6 +193,16 @@ def tam_dung(req: TamDungRequest, request: Request) -> dict[str, Any]:
             except Exception as exc:  # noqa: BLE001
                 raise HTTPException(status_code=500, detail="Chưa tạm dừng được, anh/chị bấm lại giúp em") from exc
             so_duyet.set_paused(conn, True, req.ly_do)
+        # Đang tạm dừng vẫn cần quyền ghi trên Chrome để gỡ bài đã hẹn về nháp: mở lượt "go-khoi-lich" 45 phút.
+        # Bấm lại chỉ ghi lượt mới khi chưa có lượt "go-khoi-lich" còn hạn (chữa lần trước ghi lỗi, không kéo dài mãi).
+        try:
+            root = request.app.state.office_root
+            gio = so_duyet.bay_gio()
+            dang_mo = luot_hen_gio.doc_luot(root, gio)
+            if dang_mo is None or dang_mo["loai"] != "go-khoi-lich":
+                luot_hen_gio.ghi_luot(root, loai="go-khoi-lich", bai=[], het_han=gio + timedelta(minutes=45))
+        except OSError as exc:
+            raise HTTPException(status_code=500, detail="Chưa mở được lượt gỡ bài khỏi lịch, anh/chị bấm lại giúp em") from exc
     else:
         so_duyet.set_paused(conn, False, "")
     tam_dung_nay, ly_do = so_duyet.paused(conn)

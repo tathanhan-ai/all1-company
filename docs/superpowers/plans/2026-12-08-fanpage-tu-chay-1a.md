@@ -8,18 +8,18 @@
 
 **Tech Stack:** Python 3.12 (FastAPI, sqlite3, pytest), React 19 + TypeScript (vitest, eslint), PowerShell 5.1 (Task Scheduler), Claude Code hooks.
 
-**Spec:** `docs/29-dang-bai-qua-crm-all1.md` cho phần đăng (thay đường Chrome + Business Suite, theo lời chủ dự án 08/12/2026); `docs/27-thiet-ke-fanpage-tu-chay.md` cho phần còn lại (mục "Màn hình", "Vòng tuần", "Nấc tin cậy", "Đăng và đo", "Chạy trên VPS", "Dùng lại phần lớn lõi", "Lộ trình" dòng 1a, 12 quyết định đã chốt).
+**Spec:** `docs/27-thiet-ke-fanpage-tu-chay.md` (mục "Màn hình", "Vòng tuần", "Nấc tin cậy", "Đăng và đo", "Chạy trên VPS", "Dùng lại phần lớn lõi", "Lộ trình" dòng 1a, 12 quyết định đã chốt).
 
 ## Global Constraints
 
 - Lời trên mọi màn hình và tin nhắn cho chủ shop: xưng "em", gọi "anh/chị"; không dùng "vai", "phiếu", "Làn Đỏ", "Lv", "OPUS", "token", "session", "viral", "bùng nổ"; không ghi phần trăm khi số gốc dưới 20; giờ viết bằng chữ ("Thứ Năm, 8 giờ tối").
 - Chủ shop không duyệt thì không đăng (quyết định 2). Bài màu đỏ luôn cần chủ duyệt từng bài, mọi mức.
 - Bộ lọc từ khoá ép đỏ: "giá", "%", "giảm", "miễn phí", "nhất", "số 1", "chữa", "trị", "cam kết", "bảo hành", "voucher", "khuyến mãi", chữ về trẻ em ("trẻ em", "bé", "con nít"), cờ "ảnh AI có người".
-- (Đổi 08/12, docs/29) Bài lên Facebook chỉ qua ALL1 CRM, do mã máy gọi sau khi đọc sổ duyệt; AI không cầm khoá CRM. Chrome chỉ còn đọc cho mọi vai: thao tác "bam" và "ghi" bị hook chặn. Mỗi lúc chỉ một phiên giữ Chrome; khoá hết hạn 15 phút sau lần gọi cuối.
+- Thao tác "ghi" trên Chrome chỉ cho phiên của vai `dang-bai` và chỉ khi có lượt hẹn giờ hợp lệ lập từ sổ duyệt. Mỗi đợt hẹn giờ tối đa 4 bài. Mỗi lúc chỉ một phiên giữ Chrome; khoá hết hạn 15 phút sau lần gọi cuối.
 - Trạng thái, sổ, khoá đặt trong `.memory/` hoặc `office_brain.db` của công ty, không bao giờ trong `.claude/`.
 - Tin kỹ thuật chỉ đi kênh người cài đặt; chủ shop không bao giờ nhận lời nhờ chạy lệnh, chép tệp, sửa tệp, cài đặt, khởi động lại.
 - Giờ là giờ Việt Nam (`Asia/Ho_Chi_Minh`, +07:00); mọi `gio_dang` lưu ISO có múi giờ.
-- Tệp đăng qua CRM: ảnh ≤ 15 MB, video ≤ 100 MB, mỗi bài một tệp; thước phim 3–90 giây, khung 9:16 (dài hơn thì loại `VIDEO`).
+- Bản video đăng ≤ 9,5 MB (`ban-dang.mp4`).
 - Không commit hay push khi chủ dự án chưa bảo: bước "Commit" nghĩa là `git add` đúng tệp của task (tệp mới trong thư mục tên `tasks/` cần `git add -f`).
 - Python test: `.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider <tệp>` với `AI_OFFICE_DISABLE_HTTP_PUSH=1`. Web: `cd pixel-office/webview-ui; ..\node_modules\.bin\vitest.cmd run <tệp>`; lint `..\node_modules\.bin\eslint.cmd`; dựng `npm run build`.
 
@@ -173,43 +173,21 @@ def test_api_week_approve_red_needs_price_check(client, company): ...
 - [ ] **Step 4: Chạy test, phải đạt;** chạy lại `tests/test_34_doi_tu_mo_doan_chat.py`, `tests/test_38_cho_chu.py`, `tests/test_36_hoi_tren_web.py`.
 - [ ] **Step 5: Commit.**
 
-### Task 4b: Chrome chỉ đọc cho mọi vai; khoá CRM ngoài tầm AI (đổi 08/12, docs/29)
+### Task 5: Vai Đăng bài và skill hẹn giờ Business Suite
 
 **Files:**
-- Modify: `src/ai_office/hooks/office_hook.py`, `src/ai_office/hooks/cho_chu.py`, `src/ai_office/webapp/chu_routes.py` (bỏ ghi lượt khi tạm dừng)
-- Delete: `src/ai_office/luot_hen_gio.py`
-- Test: `tests/test_48_chot_chrome.py`, `tests/test_46_so_duyet_va_api_chu.py`
+- Modify: `src/ai_office/roster_catalog.py` (vai số 17 `dang-bai`, module, phòng "Chiến lược & Nội dung", người chấm `leader`, bộ não `sonnet`, `default_skills=("hen-gio-business-suite",)`), `src/ai_office/mcp_server.py` (công cụ `dang_bai_kiem(ma_bai, ma_bam) -> {"duoc_dang": bool, "ly_do": str}` đọc `so_duyet`; `dang_bai_ghi_so(ma_bai, ma_bam, trang_thai, gio_dang, link, ghi_chu)` gọi `so_duyet.ghi_dang`)
+- Create: `templates/agents/dang-bai.md` (`disallowedTools: Bash, PowerShell, NotebookEdit, WebSearch, WebFetch`), `templates/modules/dang-bai/skills/hen-gio-business-suite/SKILL.md`, `templates/modules/dang-bai/DANH-MUC-SKILL.md`
+- Test: `tests/test_49_vai_dang_bai.py`
 
 **Interfaces:**
-- Produces: `handle_chrome_tool` chặn mọi `bam`/`ghi` cho mọi vai (lý do "Chrome chỉ dùng để đọc; bài đăng đi qua CRM"); giữ phân loại danh sách trắng, kiểm URL, khoá Chrome; hook chặn AI chạm `.memory/crm-all1.bin` (Read/Grep/Glob tới tệp đó; lệnh shell nhắc `crm-all1.bin`, `ProtectedData`, `Unprotect`).
+- Consumes: Task 2 (`so_duyet`), Task 4 (hook cho phép ghi khi có lượt).
+- Produces: vai `dang-bai` bật được bằng `enable-role`; skill viết đúng quy trình: kiểm trang cảnh báo Facebook trước (thấy thì ghi `.memory/canh-bao-facebook.json` hạn 6 giờ, dừng); với mỗi bài trong lượt: `dang_bai_kiem` → mở Business Suite → tạo bài hoặc thước phim → dán chú thích nguyên văn → bật nhãn AI nếu `co_ai` → Hẹn giờ đúng `gio_dang` → đọc lại tab Đã lên lịch → `dang_bai_ghi_so(..., trang_thai="da_hen")`; tải tệp hỏng hai lần → `dang_bai_ghi_so(..., "gui_chu_tu_dang")`; lỗi mơ hồ → đọc lại tab trước khi thử lại, không bao giờ hẹn lại khi chưa chắc; tìm nút theo nhãn, không theo toạ độ; tối đa 4 bài một lượt.
 
-- [ ] **Step 1: Viết test hỏng** — phiên bất kỳ (kể cả vai tên `dang-bai`) gọi `computer left_click` hoặc `type` → deny; `read_page`, `navigate` hợp lệ → allow; `Read` tới `.memory/crm-all1.bin` → deny; `PowerShell` có `ProtectedData` → deny; `/tam-dung` không còn tạo `.memory/luot-hen-gio.json`.
-- [ ] **Step 2–4: Hỏng → viết → đạt.**
-- [ ] **Step 5: Commit.**
-
-### Task 5: Đăng qua ALL1 CRM (mã máy, không AI) — thay vai Đăng bài (đổi 08/12, docs/29)
-
-**Files:**
-- Create: `src/ai_office/crm_all1.py` (trình khách CRM), `src/ai_office/dang_bai_crm.py`
-- Modify: `src/ai_office/bai_tuan.py` (`chu_thich_dang`, `content_hash` băm chú thích đã ghép), `src/ai_office/so_duyet.py` (cột `fanpage_post_log.crm_post_id`), `src/ai_office/webapp/chu_routes.py` (`/tam-dung` và "bỏ" bài đã hẹn gọi CRM), `src/ai_office/cli.py` (`ai-office crm luu-khoa`, `ai-office crm kiem`)
-- Test: `tests/test_49_dang_bai_crm.py` (máy chủ HTTP giả theo "Hợp đồng API" của docs/29)
-
-**Interfaces:**
-- Consumes: Task 1–2 (`load_week`, `so_duyet`), Task 8 (`thong_bao.gui_nguoi_cai_dat`), hợp đồng API ở cuối docs/29.
-- Produces:
-  - `crm_all1.CrmAll1(base_url, email, mat_khau_doc)`: đăng nhập lấy JWT, tự đăng nhập lại khi 401; `kenh_fanpage()`, `tai_tep(path) -> url`, `dang(post_type, caption, media_url, scheduled_at) -> dict`, `ds_bai(status) -> list`, `dong_bo()`, `huy(post_id)`, `cau_hinh() -> dict`, `dat_tu_dang(bat: bool)`. Không bao giờ ghi mật khẩu hay JWT ra log hay lỗi.
-  - Khoá: `.memory/crm-all1.json` (base_url, email, workspace/kenh) + `.memory/crm-all1.bin` (mật khẩu mã hoá DPAPI, nhập bằng `getpass` qua `ai-office crm luu-khoa`).
-  - Bộ nhớ đệm cấu hình Trang `.memory/crm-facebook-config.json`; `bai_tuan.chu_thich_dang(root, bai) -> str` ghép footer/hashtag đúng từng byte như CRM; `content_hash` băm `chu_thich_dang`.
-  - `dang_bai_crm.hen_gio_lo(root, conn, now) -> dict`, `kiem_da_len(root, conn, now) -> dict`, `tam_dung(root, conn) -> bool`, `huy_bai(root, conn, ma_bai) -> bool`.
-
-- [ ] **Step 1: Viết test hỏng** (máy chủ giả)
-  - Bài `dong_y` còn > 10 phút → tải tệp, `/publish` có `scheduledAt` +07:00, sổ đăng `da_hen` có `crm_post_id`; chạy lại → không tạo bài trùng.
-  - Bài chưa duyệt, mã băm lệch (đổi footer CRM sau khi duyệt), đang tạm dừng, còn < 10 phút → không gửi.
-  - Lời gọi `/publish` hết thời gian chờ → đọc lại danh sách `SCHEDULED` trước khi thử lại; không trùng.
-  - JWT hết hạn (401) → đăng nhập lại một lần rồi gọi tiếp.
-  - `kiem_da_len`: `PUBLISHED` → `da_len` kèm `permalinkUrl`; `FAILED` → `loi` + báo người cài đặt.
-  - Mật khẩu không xuất hiện trong bất kỳ thông báo lỗi nào.
-- [ ] **Step 2–4: Hỏng → viết → đạt;** chạy lại test 45, 46, 47, 48.
+- [ ] **Step 1: Viết test hỏng** — `enable-role dang-bai` trên công ty tạm tạo `.claude/agents/dang-bai.md` có `model: sonnet` và dòng `disallowedTools` đúng; `dang_bai_kiem` trả `duoc_dang False` khi chưa duyệt, `True` khi `dong_y` đúng `ma_bam`, `False` khi đang tạm dừng; skill chứa các cụm "Hẹn giờ", "Đã lên lịch", "không bao giờ hẹn lại khi chưa chắc", "tối đa 4 bài".
+- [ ] **Step 2: Chạy test, phải hỏng.**
+- [ ] **Step 3: Viết vai, khuôn, skill, hai công cụ MCP.**
+- [ ] **Step 4: Chạy test, phải đạt;** chạy lại `tests/test_12_templates_and_upgrade.py`, `tests/test_13_video_pipeline_and_windows_vps.py`.
 - [ ] **Step 5: Commit.**
 
 ### Task 6: Vòng tuần, người gác và lịch Windows
@@ -224,12 +202,13 @@ def test_api_week_approve_red_needs_price_check(client, company): ...
 - Produces:
   - `vong_tuan.BUOC = ("lap-ke-hoach", "san-xuat", "gui-lo", "hen-gio", "kiem-da-len", "nhac", "gac")`.
   - `vong_tuan.chay(root: Path, buoc: str, now: datetime) -> dict` = `{"buoc","da_gui": bool, "inbox_id": int|None, "ly_do": str}`; nhật ký chống trùng `.memory/vong-tuan.json` (một bước một ngày, riêng `hen-gio` theo tập bài).
-  - Lệnh tự chứa: `lap-ke-hoach` (thứ Sáu 07:00: 6 bài tuần sau theo tuần mẫu, ghi `lo-bai.json` với `vi_sao`, `mau`, `gio_dang`), `san-xuat` (thứ Sáu–Chủ nhật 07:00: làm tệp cho các bài chưa đủ, video FFmpeg `ban-dang.mp4`, ảnh ≤ 15 MB, video ≤ 100 MB), `gui-lo` (Chủ nhật 17:00, chạy bằng Python: lô đủ thì gửi Telegram chủ shop "Tuần <khoảng> · <n> bài chờ anh/chị xem" + link `?the=tuan-nay`; thiếu thì báo người cài đặt), `hen-gio` (06:30–22:00 mỗi 30 phút, mã máy, không xếp lệnh cho AI: lời duyệt cuối đã qua 15 phút, không tạm dừng → `dang_bai_crm.hen_gio_lo`), `kiem-da-len` (08:30 và 21:00: `dang_bai_crm.kiem_da_len`), `nhac` (mỗi 30 phút: bài `cho` còn ≤ 4 giờ tới giờ đăng, chưa nhắc → một tin Telegram), `gac` (mỗi 30 phút: đổi màu đèn → báo chủ shop, kể cả về xanh; bước tuần quá hạn chưa có kết quả → gửi lại lệnh một lần, vẫn thiếu → báo người cài đặt).
+  - Lệnh tự chứa: `lap-ke-hoach` (thứ Sáu 07:00: 6 bài tuần sau theo tuần mẫu, ghi `lo-bai.json` với `vi_sao`, `mau`, `gio_dang`), `san-xuat` (thứ Sáu–Chủ nhật 07:00: làm tệp cho các bài chưa đủ, video FFmpeg `ban-dang.mp4` ≤ 9,5 MB), `gui-lo` (Chủ nhật 17:00, chạy bằng Python: lô đủ thì gửi Telegram chủ shop "Tuần <khoảng> · <n> bài chờ anh/chị xem" + link `?the=tuan-nay`; thiếu thì báo người cài đặt), `hen-gio` (06:30–22:00 mỗi 30 phút: bài `dong_y` chưa có `da_hen`, lời duyệt cuối đã qua 15 phút, không tạm dừng → viết `.memory/luot-hen-gio.json` hạn 2 giờ với tối đa 4 bài rồi xếp lệnh cho `dang-bai`), `kiem-da-len` (08:30: `dang-bai` đọc tab Đã đăng, ghi `da_len` kèm link), `nhac` (mỗi 30 phút: bài `cho` còn ≤ 4 giờ tới giờ đăng, chưa nhắc → một tin Telegram), `gac` (mỗi 30 phút: đổi màu đèn → báo chủ shop, kể cả về xanh; bước tuần quá hạn chưa có kết quả → gửi lại lệnh một lần, vẫn thiếu → báo người cài đặt).
 
 - [ ] **Step 1: Viết test hỏng**
-  - `chay("hen-gio")` hai lần liền với cùng 2 bài đã duyệt (CRM giả) → lần đầu 2 bài `da_hen`; lần hai không gọi `/publish` lần nào.
-  - Đang tạm dừng → không gọi CRM, `ly_do` "đang tạm dừng".
-  - Bài đổi chú thích sau khi duyệt → không gửi.
+  - `chay("hen-gio")` hai lần liền với cùng 2 bài đã duyệt → lần đầu `da_gui True`, lượt có đúng 2 bài; lần hai `da_gui False`, `ly_do` "đã xếp".
+  - 6 bài đã duyệt → lượt chỉ 4 bài.
+  - Đang tạm dừng → `da_gui False`, `ly_do` "đang tạm dừng", không có tệp lượt.
+  - Bài đổi chú thích sau khi duyệt → không vào lượt.
   - `chay("nhac")` lúc 15:30 với bài chờ 19:00 cùng ngày → 1 tin; gọi lại → 0 tin.
   - `register-tasks.ps1 -DryRun` liệt kê `AI-Office-Tuan-KeHoach`, `AI-Office-Tuan-SanXuat`, `AI-Office-Tuan-GuiLo`, `AI-Office-HenGio`, `AI-Office-KiemDaLen`, `AI-Office-Nhac`, `AI-Office-Gac`.
 - [ ] **Step 2: Chạy test, phải hỏng.**
@@ -296,7 +275,7 @@ def test_api_week_approve_red_needs_price_check(client, company): ...
 - [ ] **Step 1: Viết test hỏng**
   - Thẻ hiện tên Trang, 3 dòng đầu chú thích + "Xem thêm", ảnh/video phát được (`playsInline`), dòng "Video có sử dụng AI" khi `co_ai`, giờ "Thứ Năm, 8 giờ tối", "Vì sao có bài này: …", "Nếu anh/chị chưa bấm, bài này sẽ không đăng".
   - Bài đỏ: nút "Đồng ý" tắt cho tới khi tick "Giá đúng" và "Ngày đúng"; các từ rủi ro được tô (`<mark>`).
-  - Sau Đồng ý: "Đã đồng ý · Hoàn tác" (10 giây) rồi "Chờ hẹn giờ"; `trang_thai_dang = "da_hen"` → "Đã hẹn giờ trên Facebook ✓"; `"da_len"` → "Đã lên lúc 20:02 · Xem trên Facebook"; `"loi"` → "Chưa lên được, em đã báo người cài đặt"; `"gui_chu_tu_dang"` → khối "Gửi bài để tôi tự đăng" có nút "Lưu video" và "Chép chữ". Chú thích hiện trên thẻ là `chu_thich_dang` (đã ghép footer và hashtag của CRM).
+  - Sau Đồng ý: "Đã đồng ý · Hoàn tác" (10 giây) rồi "Chờ hẹn giờ"; `trang_thai_dang = "da_hen"` → "Đã hẹn giờ trên Facebook ✓"; `"da_len"` → "Đã lên lúc 20:02 · Xem trên Facebook"; `"gui_chu_tu_dang"` → khối "Gửi bài để tôi tự đăng" có nút "Lưu video" và "Chép chữ".
   - "Sửa" mở thẻ Nhắn AI với ô nhập điền sẵn "Sửa bài Thứ Năm, 8 giờ tối: ".
   - Cuối danh sách có "Tạm dừng đăng bài" (hỏi lại một lần trước khi gửi).
 - [ ] **Step 2–4: Hỏng → viết → đạt.** Ghi `giay_xem` (thời gian thẻ hiện trên màn hình) khi gửi Đồng ý.
@@ -320,21 +299,21 @@ def test_api_week_approve_red_needs_price_check(client, company): ...
 ### Task 12: Một chỗ duyệt trên các trang cũ; video dọn dẹp
 
 **Files:**
-- Modify: `pixel-office/webview-ui/src/portal-v2/features/approvals/ApprovalsPage.tsx` (khối đầu "Bài đăng tuần này: N chờ anh/chị đồng ý · Mở Tuần này" từ `/api/v5/chu/cho-duyet`), `src/portal-v2/features/tasks/TasksPage.tsx` (thẻ phiếu có `ma_bai` mở Tuần này thay vì nút Duyệt riêng), `templates/skills/autovideo/tools/flow.md` (mô hình hiện có: Omni Flash 1.2, Veo 3.1 Lite; bỏ Veo 3.1 Fast/Quality), `templates/modules/san-xuat/skills/dung-video-khung-doc/SKILL.md` (lô tuần luôn xuất `ban-dang.mp4` ≤ 100 MB, thước phim 3–90 giây 9:16, phụ đề không nằm trong 20% đáy khung)
+- Modify: `pixel-office/webview-ui/src/portal-v2/features/approvals/ApprovalsPage.tsx` (khối đầu "Bài đăng tuần này: N chờ anh/chị đồng ý · Mở Tuần này" từ `/api/v5/chu/cho-duyet`), `src/portal-v2/features/tasks/TasksPage.tsx` (thẻ phiếu có `ma_bai` mở Tuần này thay vì nút Duyệt riêng), `templates/skills/autovideo/tools/flow.md` (mô hình hiện có: Omni Flash 1.2, Veo 3.1 Lite; bỏ Veo 3.1 Fast/Quality), `templates/modules/san-xuat/skills/dung-video-khung-doc/SKILL.md` (lô tuần luôn xuất `ban-dang.mp4` ≤ 9,5 MB, phụ đề không nằm trong 20% đáy khung)
 - Test: `pixel-office/webview-ui/test/portalV2MotChoDuyet.test.tsx`, thêm vào `tests/test_39_dung_video_khung_doc.py`
 
-- [ ] **Step 1: Viết test hỏng** — trang Cần duyệt và Kanban hiện cùng số bài chờ như `/cho-duyet`; `flow.md` không còn "Veo 3.1 Fast", có "Omni Flash 1.2"; skill dựng có "≤ 100 MB" và "3–90 giây".
+- [ ] **Step 1: Viết test hỏng** — trang Cần duyệt và Kanban hiện cùng số bài chờ như `/cho-duyet`; `flow.md` không còn "Veo 3.1 Fast", có "Omni Flash 1.2"; skill dựng có "≤ 9,5 MB".
 - [ ] **Step 2–4: Hỏng → viết → đạt.**
 - [ ] **Step 5: Commit.**
 
 ### Task 13: Danh sách người cài đặt, thử tay giai đoạn 0, đóng gói
 
 **Files:**
-- Create: `docs/28-cai-dat-tai-cho-va-thu-tay.md` (bảng "Danh sách việc của người cài đặt tại chỗ" của docs/27 cộng phần CRM của docs/29: workspace CRM có gói `FACEBOOK_POSTS_AUTOMATION`, chủ shop tự nối Fanpage trong CRM, tạo thành viên "Máy VanPhongAI", `ai-office crm luu-khoa`; ứng dụng Meta "All in 1" đã Live và Verified nhưng `pages_manage_posts` mới ở Standard Access (kiểm 08/12/2026), nên tới khi được duyệt Advanced Access: mời tài khoản Facebook của chủ shop làm Tester (App roles), chủ shop tự đăng nhập nhận lời mời rồi mới tự nối Fanpage trong CRM; + kịch bản thử tay giai đoạn 0 trên Trang phụ qua CRM: bài ảnh hẹn giờ, thước phim hẹn giờ, xem bằng trình duyệt chưa đăng nhập, tạm dừng rồi chạy lại, khởi động lại VPS)
+- Create: `docs/28-cai-dat-tai-cho-va-thu-tay.md` (bảng "Danh sách việc của người cài đặt tại chỗ" của docs/27 + kịch bản thử tay giai đoạn 0 trên Trang phụ: bài ảnh hẹn giờ, thước phim 9,0–9,5 MB hẹn giờ, công tắc nhãn AI, đọc tab Đã đăng, Chrome sau khi ngắt Remote Desktop, khởi động lại VPS)
 - Modify: `docs/22-tach-code-va-ban-cai.md` (một dòng cho 1a), `pyproject.toml`, `.claude-plugin/plugin.json` (5.2.0)
 
 - [ ] **Step 1: Viết docs/28; mỗi mục thử có cột "Đạt khi" và "Nếu hỏng".**
-- [ ] **Step 2: Chạy toàn bộ test Python và web; lint; `npm run build`; đóng gói bằng `scripts/package_release.py`; kiểm gói (có các tệp mới, `crm_all1.py`, không có `.memory/crm-all1.*` nào trong gói, bản web có "Trang chính").**
+- [ ] **Step 2: Chạy toàn bộ test Python và web; lint; `npm run build`; đóng gói bằng `scripts/package_release.py`; kiểm gói (có các tệp mới, khuôn `dang-bai`, bản web có "Trang chính").**
 - [ ] **Step 3: Chạy thử `cap-nhat.ps1 -DryRun` lên bản đang chạy; chỉ cài thật khi chủ dự án bảo.**
 - [ ] **Step 4: Commit.**
 
@@ -346,5 +325,5 @@ def test_api_week_approve_red_needs_price_check(client, company): ...
 
 ## Song song và thứ tự
 
-- Thứ tự chạy (sau đổi 08/12): 1 → 2 → 3 → 4 → 4b → 8 → 7 → 5 → 6 → 9 → 10 → 11 → 12 → 13.
-- Giai đoạn 0 (thử tay trên Trang phụ) nay thử đường CRM: cần chủ dự án kiểm ứng dụng Meta của ALL1 (Advanced Access `pages_manage_posts`, chế độ Live) và quyết bản `FACEBOOK_GRAPH_VERSION` (v21.0 bị gỡ 21/01/2027).
+- Task 1 → 2 → 3; Task 4 và Task 7, 8 làm song song sau Task 1; Task 5 sau Task 2 và 4; Task 6 sau Task 2, 3, 8; Task 9 → 10 → 11 sau Task 2, 3 (web chỉ cần API); Task 12 sau Task 10; Task 13 cuối.
+- Giai đoạn 0 (thử tay trên Trang phụ, 09–11/12) chạy song song từ đầu, cần chủ dự án đăng nhập Facebook trên hồ sơ Chrome riêng; kết quả có thể đổi Task 5 (nếu không tải được video qua Chrome thì đường "Gửi bài để tôi tự đăng" thành mặc định cho video).

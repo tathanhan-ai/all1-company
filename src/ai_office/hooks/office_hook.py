@@ -1467,23 +1467,11 @@ def _has_open_web_question(db: Path, safe_sid: str) -> bool:
         return False
 
 
-# Lệnh nhắc tới khoá đăng nhập CRM (DPAPI) thì chặn, kể cả lệnh chỉ đọc (docs/29): AI không cầm khoá CRM.
-_CRM_KEY_RE = re.compile(r"crm-all1\.bin|protecteddata|unprotect|dpapi", re.IGNORECASE)
-
-
 def handle_readonly_shell(data: dict[str, Any], project_root: Path) -> dict[str, Any] | None:
     """PreToolUse of Bash/PowerShell: a command that surely only reads inside the company folder runs without asking."""
     from ai_office.hooks.cho_chu import readonly_shell_command
 
     tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
-    if _CRM_KEY_RE.search(str(tool_input.get("command") or "")):
-        return {
-            "hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "permissionDecision": "deny",
-                "permissionDecisionReason": nfc("Khoá CRM chỉ engine được dùng"),
-            }
-        }
     if not readonly_shell_command(str(tool_input.get("command") or ""), project_root, str(data.get("cwd") or "") or None):
         return None  # anything else: the app asks, and the question goes to the web (PermissionRequest)
     return {
@@ -1863,6 +1851,15 @@ def record_subagent_flow(
 
 
 _CHROME_KHOA_PHUT = 15
+_CHROME_SQLITE_TIMEOUT_S = 2.0
+# business.facebook.com: mở được mọi trang trừ các đường dẫn dưới đây.
+_CHROME_CAM_BUSINESS = ("/settings", "/latest/settings", "/security", "/billing", "/payments", "/ads", "/adsmanager")
+# www/m.facebook.com: chỉ để xác minh bài vừa đăng.
+_CHROME_MAY_CHU_FB = frozenset({"www.facebook.com", "m.facebook.com"})
+_CHROME_DOAN_DAU_CAM = frozenset(
+    {"settings", "security", "privacy", "password", "payments", "billing", "ads", "adsmanager", "sharer", "dialog"}
+)
+_CHROME_BAI_DA_DANG = re.compile(r"^/[^/]+/(posts|videos)(/|$)")
 _CHROME_KY_TU_LA = re.compile(r"[\\\s\x00-\x1f\x7f]")
 
 
@@ -1893,8 +1890,10 @@ def _chrome_urls_navigate(tool_name: str, tool_input: dict[str, Any]) -> list[st
     return []
 
 
-def _chrome_navigate_ly_do_cam(url: str) -> str | None:
-    """Lý do chặn khi mở `url` (mọi vai như nhau), hoặc None nếu được mở. Chỉ http/https, không có gì lạ trong địa chỉ."""
+def _chrome_navigate_ly_do_cam(url: str, vai: str) -> str | None:
+    """Lý do chặn khi phiên vai `vai` mở `url`, hoặc None nếu được mở. Quy tắc chung cho mọi vai, thêm quy tắc riêng Đăng bài."""
+    import posixpath
+
     if isinstance(url, str) and url in ("back", "forward"):
         return None
     raw = str(url or "").strip()
@@ -1917,9 +1916,63 @@ def _chrome_navigate_ly_do_cam(url: str) -> str | None:
         return "Chỉ được mở địa chỉ http hoặc https."
     if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
         return "Địa chỉ có tên đăng nhập kèm theo nên không được mở."
-    if _CHROME_KY_TU_LA.search(urllib.parse.unquote(parsed.path or "")):
+    if vai != "dang-bai":
+        return None
+    path = urllib.parse.unquote(parsed.path or "/")
+    if _CHROME_KY_TU_LA.search(path):
         return "Địa chỉ không hợp lệ."
-    return None
+    path = posixpath.normpath(re.sub(r"/+", "/", path).lower())
+    if not path.startswith("/"):
+        path = "/" + path
+    if host == "business.facebook.com":
+        if any(path == p or path.startswith(p) for p in _CHROME_CAM_BUSINESS):
+            return "Vai Đăng bài không được mở trang cài đặt, bảo mật, thanh toán hay quảng cáo của Facebook."
+        return None
+    if host not in _CHROME_MAY_CHU_FB:
+        return "Vai Đăng bài chỉ được mở trang Facebook, không mở trang web khác."
+    doan_dau = path.split("/")[1] if path != "/" else ""
+    if doan_dau in _CHROME_DOAN_DAU_CAM:
+        return "Vai Đăng bài không được mở trang cài đặt, bảo mật, thanh toán hay quảng cáo của Facebook."
+    if (
+        path in ("/permalink.php", "/story.php", "/watch", "/photo", "/photo.php")
+        or path.startswith(("/reel/", "/watch/", "/photo/"))
+        or _CHROME_BAI_DA_DANG.match(path)
+    ):
+        return None
+    return "Trên www hoặc m.facebook.com, vai Đăng bài chỉ được mở trang bài viết, video hay ảnh để xác minh bài đã đăng."
+
+
+def _chrome_ly_do_cam_ghi(project_root: Path, now: datetime) -> str | None:
+    """Lý do chặn một lần GHI của vai Đăng bài (cần lượt hẹn giờ đã duyệt), hoặc None nếu được ghi."""
+    import sqlite3
+
+    from ai_office import so_duyet
+    from ai_office.luot_hen_gio import doc_luot
+
+    chua_co = "Đăng bài chưa được ghi gì trên Facebook vì chưa có lượt hẹn giờ đã duyệt (hoặc lượt đã hết hạn)."
+    luot = doc_luot(project_root, now)
+    if luot is None:
+        return chua_co
+    db = project_root / ".memory" / "office_brain.db"
+    if not db.is_file():
+        return chua_co
+    conn = sqlite3.connect(str(db), timeout=_CHROME_SQLITE_TIMEOUT_S)
+    try:
+        dang_dung, _ = so_duyet.paused(conn)
+        if dang_dung:
+            if luot["loai"] != "go-khoi-lich":
+                return "Chủ đang tạm dừng đăng bài: chỉ được gỡ bài đã hẹn giờ về bản nháp, không hẹn thêm bài nào."
+            return None
+        if luot["loai"] != "hen-gio":
+            return chua_co
+        bai = luot["bai"]
+        if not 1 <= len(bai) <= 4:
+            return "Một lượt hẹn giờ chỉ được 1 đến 4 bài, lượt này có " + str(len(bai)) + " bài."
+        if not all(so_duyet.trang_thai_bai(conn, b["ma_bai"], b["ma_bam"]) == "dong_y" for b in bai):
+            return chua_co + " Có bài trong lượt chưa được chủ đồng ý (hoặc đã bị hoàn tác, hoặc nội dung đổi sau khi duyệt)."
+        return None
+    finally:
+        conn.close()
 
 
 def _chrome_doc_khoa(path: Path, now: datetime) -> dict[str, Any] | None:
@@ -1941,7 +1994,7 @@ def _chrome_doc_khoa(path: Path, now: datetime) -> dict[str, Any] | None:
 def handle_chrome_tool(data: dict[str, Any], project_root: Path, now: datetime | None = None) -> dict[str, Any]:
     """PreToolUse của công cụ Claude in Chrome: luôn trả quyết định `allow` hoặc `deny` (lỗi bất ngờ thì `deny`).
 
-    Chrome chỉ để đọc, cho mọi vai (bài đăng đi qua CRM, docs/29); địa chỉ mở phải sạch; cùng lúc chỉ một đoạn chat dùng Chrome.
+    Chỉ vai `dang-bai` được bấm/ghi; ghi cần lượt hẹn giờ đã duyệt; cùng lúc chỉ một đoạn chat dùng Chrome.
     """
     try:
         from ai_office.bai_tuan import VN_TZ
@@ -1958,11 +2011,16 @@ def handle_chrome_tool(data: dict[str, Any], project_root: Path, now: datetime |
         vai = chat_of_session(root, sid)["vai"]
         action = chrome_action(tool_name, tool_input)
 
-        if action != "doc":
-            return _chrome_quyet_dinh("deny", "Chrome chỉ dùng để đọc; bài đăng đi qua CRM.")
+        if vai != "dang-bai":
+            if action != "doc":
+                return _chrome_quyet_dinh("deny", "Chỉ vai Đăng bài được bấm hay nhập trên Chrome; vai khác chỉ được đọc.")
+        elif action == "ghi":
+            ly_do = _chrome_ly_do_cam_ghi(root, gio)
+            if ly_do:
+                return _chrome_quyet_dinh("deny", ly_do)
 
         for url in _chrome_urls_navigate(tool_name, tool_input):
-            ly_do = _chrome_navigate_ly_do_cam(url)
+            ly_do = _chrome_navigate_ly_do_cam(url, vai)
             if ly_do:
                 return _chrome_quyet_dinh("deny", ly_do)
 
