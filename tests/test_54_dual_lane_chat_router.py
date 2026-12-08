@@ -717,3 +717,321 @@ def test_send_right_after_done_is_not_busy(tmp_path):
     assert len(fake.cmds_for("seo")) == 2
     owner = [m for m in _msgs(tmp_path, "agent:seo") if m["sender_type"] == "owner"]
     assert len(owner) == 2
+
+
+# ---------------------------------------------------------------------------
+# Làn 2 `desktop_chrome` và đồng bộ ngược (Task 3) — không bao giờ gửi Telegram thật.
+# ---------------------------------------------------------------------------
+from datetime import datetime, timedelta
+
+from ai_office import desktop_bridge, security, so_duyet, thong_bao
+from ai_office.bai_tuan import VN_TZ, content_hash
+
+L2_TUAN = "2026-12-14"  # Thứ Hai
+L2_NOW = datetime(2026, 12, 15, 10, 0, tzinfo=VN_TZ)  # Thứ Ba
+L2_PHIEU = "261212-03"
+L2_DECISIONS = "| Mã | Việc | Chủ |\n|---|---|---|\n| D-9 | Đăng video kênh khác | DUYỆT |\n"
+L2_READ = "mở trang thống kê fanpage đọc số người theo dõi"
+L2_OTHER = "/dang-da-kenh-tu-dong video.mp4 tt"
+
+
+def _l2_bai(ma: str, gio: str) -> dict:
+    return {
+        "ma_bai": ma,
+        "gio_dang": gio,
+        "loai": "anh-san-pham",
+        "mau": "xanh",
+        "vi_sao": "Chuyện thường ngày",
+        "chu_thich": f"Nội dung bài {ma}.",
+        "tep": [],
+        "co_ai": False,
+        "co_nguoi_ai": False,
+        "ma_phieu": L2_PHIEU,
+    }
+
+
+@pytest.fixture()
+def l2(tmp_path, monkeypatch):
+    """Thư mục công ty có lô tuần 2 bài của phiếu L2_PHIEU, DECISIONS.md có D-9 DUYỆT; Telegram bị thay."""
+    monkeypatch.setattr(so_duyet, "bay_gio", lambda: L2_NOW)
+    monkeypatch.setattr(thong_bao, "gui_chu", lambda *a, **k: False)
+    monkeypatch.setattr(thong_bao, "gui_nguoi_cai_dat", lambda *a, **k: False)
+    ws = tmp_path / "ws"
+    d = ws / "campaigns" / f"tuan-{L2_TUAN}"
+    d.mkdir(parents=True)
+    posts = [_l2_bai("T1214-01", "2026-12-17T19:00:00+07:00"), _l2_bai("T1214-02", "2026-12-17T20:00:00+07:00")]
+    (d / "lo-bai.json").write_text(json.dumps({"bai": posts}, ensure_ascii=False), encoding="utf-8")
+    (ws / ".memory").mkdir()
+    (ws / "ops").mkdir()
+    (ws / "ops" / "DECISIONS.md").write_text(L2_DECISIONS, encoding="utf-8")
+    c = sqlite3.connect(ws / ".memory" / "office_brain.db")
+    c.row_factory = sqlite3.Row
+    cr.ensure_chat_schema(c)
+    desktop_bridge.ensure_desktop_bridge_schema(c)
+    yield ws, c
+    c.close()
+
+
+def _l2_plan(ws: Path, c: sqlite3.Connection, key: str, content: str, decision_id=None, now=L2_NOW) -> dict:
+    thread = cr.ensure_thread(c, key)
+    return cr.plan_desktop_lane(
+        c, office_root=ws, thread=thread, content=content, decision_id=decision_id,
+        decisions_file=ws / "ops" / "DECISIONS.md", now=now,
+    )
+
+
+def _outbox(c: sqlite3.Connection) -> list[sqlite3.Row]:
+    return c.execute("SELECT id, event_kind, content_text, meta_json FROM channel_outbox ORDER BY id").fetchall()
+
+
+def _luot(ws: Path) -> Path:
+    return ws / ".memory" / "luot-hen-gio.json"
+
+
+def test_resolve_lane():
+    assert cr.resolve_lane("/dang-da-kenh-tu-dong T1", "auto") == "desktop_chrome"
+    assert cr.resolve_lane("  /dang-da-kenh-tu-dong T1", "auto") == "desktop_chrome"
+    assert cr.resolve_lane("viết lại tiêu đề", "auto") == "cli_stream"
+    assert cr.resolve_lane("x", "desktop_chrome") == "desktop_chrome"
+    assert cr.resolve_lane("/dang-da-kenh-tu-dong T1", "cli_stream") == "cli_stream"
+    with pytest.raises(ValueError):
+        cr.resolve_lane("x", "chrome")
+
+
+def test_publish_and_facebook_classifiers():
+    assert cr.DANG_DA_KENH == "/dang-da-kenh-tu-dong"
+    assert cr.is_publish_request("/dang-da-kenh-tu-dong video.mp4")
+    assert cr.is_publish_request(unicodedata.normalize("NFD", "ĐĂNG bài này lên trang"))
+    for text in ("lên lịch 3 bài tuần sau", "Hẹn giờ bài T1", "please POST it", "publish now",
+                 "xuất bản bài viết"):
+        assert cr.is_publish_request(text), text
+    for text in (L2_READ, "repost tham khảo", "postcard đẹp", "đăngnhập"):
+        assert not cr.is_publish_request(text), text
+    assert cr.is_facebook_request("xem fanpage", False)
+    assert cr.is_facebook_request("Đăng lên Facebook", False)
+    assert cr.is_facebook_request("đăng FB", False)
+    assert cr.is_facebook_request("video tt", True)
+    assert not cr.is_facebook_request("video tt", False)
+    assert not cr.is_facebook_request("fbx tiktok", False)
+
+
+def test_facebook_post_blocked_without_owner_approval_even_with_decisions_duyet(l2):
+    ws, c = l2
+    # D-9 thật sự đạt luật Làn Đỏ: chứng tỏ việc chặn dưới đây không dựa vào DECISIONS.md.
+    assert security.verify_red_lane_approval("D-9", ws / "ops" / "DECISIONS.md")
+    p = _l2_plan(ws, c, f"issue:{L2_PHIEU}", "/dang-da-kenh-tu-dong đăng 2 bài tuần này", decision_id="D-9")
+    assert p["action"] == "blocked" and p["path"] == "facebook_1a" and p["inbox_id"] is None
+    assert p["message"] == (
+        f"Chưa có bài nào của phiếu {L2_PHIEU} được anh/chị bấm Đồng ý ở thẻ Tuần này. Mở trang chính → "
+        "Tuần này để xem và đồng ý; bài đã đồng ý sẽ được vai Đăng bài hẹn giờ."
+    )
+    assert _outbox(c) == []
+    assert not _luot(ws).exists()
+
+
+def test_facebook_post_approved_goes_through_hen_gio_round(l2):
+    ws, c = l2
+    bai = {b.ma_bai: b for b in so_duyet.bai_cua_phieu(ws, L2_PHIEU, L2_NOW)}
+    assert set(bai) == {"T1214-01", "T1214-02"}
+    so_duyet.record(c, ma_bai="T1214-01", ma_bam=content_hash(ws, bai["T1214-01"]), hanh_dong="dong_y",
+                    now=L2_NOW - timedelta(minutes=30))
+    p = _l2_plan(ws, c, f"issue:{L2_PHIEU}", "/dang-da-kenh-tu-dong đăng bài lên fanpage")
+    assert p["action"] == "queued" and p["path"] == "facebook_1a"
+    assert isinstance(p["inbox_id"], int)
+    assert p["message"] == (
+        f"Đã xếp lượt hẹn giờ 1 bài cho vai Đăng bài (lệnh #{p['inbox_id']}). "
+        "Claude Desktop làm trong Chrome đúng các bài anh/chị đã đồng ý."
+    )
+    rows = _outbox(c)
+    assert len(rows) == 1 and rows[0]["id"] == p["inbox_id"]
+    assert rows[0]["event_kind"] == "web_he_thong"
+    assert '"vai": "dang-bai"' in rows[0]["meta_json"] and '"buoc": "hen-gio"' in rows[0]["meta_json"]
+    luot = json.loads(_luot(ws).read_text(encoding="utf-8"))
+    assert luot["loai"] == "hen-gio" and [b["ma_bai"] for b in luot["bai"]] == ["T1214-01"]
+    again = _l2_plan(ws, c, f"issue:{L2_PHIEU}", "/dang-da-kenh-tu-dong đăng bài lên fanpage",
+                     now=L2_NOW + timedelta(minutes=5))
+    assert again["action"] == "noop" and again["path"] == "facebook_1a" and again["inbox_id"] is None
+    assert "đã xếp rồi" in again["message"]
+    assert len(_outbox(c)) == 1
+
+
+def test_facebook_noop_messages_follow_hen_gio_reason(l2):
+    ws, c = l2
+    bai = so_duyet.bai_cua_phieu(ws, L2_PHIEU, L2_NOW)
+    for b in bai:  # vừa đồng ý 5 phút trước: chưa đủ 15 phút
+        so_duyet.record(c, ma_bai=b.ma_bai, ma_bam=content_hash(ws, b), hanh_dong="dong_y",
+                        now=L2_NOW - timedelta(minutes=5))
+    p = _l2_plan(ws, c, f"issue:{L2_PHIEU}", "hẹn giờ các bài đã duyệt")
+    assert p["action"] == "noop" and p["path"] == "facebook_1a"
+    assert p["message"] == (
+        "Chưa có bài nào đủ điều kiện hẹn giờ: bài cần được đồng ý trước ít nhất 15 phút "
+        "và còn hơn 30 phút mới tới giờ đăng."
+    )
+    so_duyet.set_paused(c, True, "chủ bấm")
+    p = _l2_plan(ws, c, "agent:dang-bai", "đăng lên facebook", now=L2_NOW + timedelta(hours=1))
+    assert p["action"] == "noop" and p["message"] == "Đăng bài đang tạm dừng; bật lại ở trang chính."
+    assert _outbox(c) == [] and not _luot(ws).exists()
+
+
+def test_other_channel_post_needs_red_lane_decision(l2):
+    ws, c = l2
+    for did in (None, "D-404"):
+        p = _l2_plan(ws, c, "agent:social", L2_OTHER, decision_id=did)
+        assert p == {
+            "action": "blocked",
+            "path": "red_lane",
+            "message": "Lệnh đăng công khai cần mã quyết định có chữ DUYỆT của chủ trong ops/DECISIONS.md. "
+                       "Chưa duyệt nên em chưa giao Claude Desktop.",
+            "inbox_id": None,
+        }
+    assert _outbox(c) == []
+    ok = _l2_plan(ws, c, "agent:social", L2_OTHER, decision_id="D-9")
+    assert ok["action"] == "queued" and ok["path"] == "red_lane"
+    assert ok["message"] == (
+        f"Đã giao Claude Desktop (lệnh #{ok['inbox_id']}). Claude Desktop chưa online: lệnh nằm trong hàng đợi."
+    )
+    rows = _outbox(c)
+    assert len(rows) == 1 and rows[0]["id"] == ok["inbox_id"]
+    assert rows[0]["event_kind"] == "web_chi_dao"
+    meta = json.loads(rows[0]["meta_json"])
+    assert meta["thread_key"] == "agent:social" and meta["lane"] == "desktop_chrome"
+    assert meta["decision_id"] == "D-9" and meta["task_code"] == ""
+    assert rows[0]["content_text"] == (
+        f"[Làn 2 · Chrome] Từ luồng agent:social:\n{L2_OTHER}\n"
+        "Chủ đã DUYỆT quyết định [D-9]. Đăng Facebook chỉ qua lượt hẹn giờ của vai Đăng bài; "
+        "kênh chưa có lượt tự động thì soạn BAN-GIAO-TAY.md."
+    )
+    assert not _luot(ws).exists()
+
+
+def test_read_only_task_enqueued_with_thread_meta(l2):
+    ws, c = l2
+    p = _l2_plan(ws, c, f"issue:{L2_PHIEU}", L2_READ)
+    assert p["action"] == "queued" and p["path"] == "read_only"
+    row = _outbox(c)[-1]
+    assert row["id"] == p["inbox_id"] and row["event_kind"] == "web_chi_dao"
+    assert "chỉ cần ĐỌC" in row["content_text"]
+    assert row["content_text"].startswith(f"[Làn 2 · Chrome] Từ luồng issue:{L2_PHIEU}:\n{L2_READ}\n")
+    meta = json.loads(row["meta_json"])
+    assert meta["thread_key"] == f"issue:{L2_PHIEU}" and meta["task_code"] == L2_PHIEU
+    assert meta["lane"] == "desktop_chrome" and meta["decision_id"] == ""
+    assert p["message"].endswith("Claude Desktop chưa online: lệnh nằm trong hàng đợi.")
+    desktop_bridge.touch_heartbeat(ws / ".memory" / "office_brain.db", session_id="s-1", role="ceo",
+                                   state="cho_lenh")
+    online = _l2_plan(ws, c, "agent:social", "x" * 9000)
+    assert online["message"] == f"Đã giao Claude Desktop (lệnh #{online['inbox_id']})."
+    text = _outbox(c)[-1]["content_text"]
+    assert "x" * 7000 in text and "x" * 7001 not in text
+    assert not _luot(ws).exists()
+
+
+def test_router_desktop_lane_sets_awaiting_and_reply_syncs_back(tmp_path):
+    fake = FakeSpawner({"*": [_ok("sess-0000")]})
+    events: list[dict] = []
+    router = _router(tmp_path, fake, emit=lambda **kw: events.append(kw), now=lambda: L2_NOW)
+    out = router.send("agent:social", L2_READ, lane="desktop_chrome")
+    assert out["lane"] == "desktop_chrome" and out["run_status"] == "running"
+    assert router.wait_idle("agent:social")
+    assert fake.calls == []
+    assert router.is_busy("agent:social") is False
+    th = _thread(tmp_path, "agent:social")
+    assert th["run_status"] == "awaiting_desktop_chrome" and th["active_lane"] == "desktop_chrome"
+    msgs = _msgs(tmp_path, "agent:social")
+    assert msgs[0]["sender_type"] == "owner" and msgs[0]["lane"] == "desktop_chrome"
+    handoff = [m for m in msgs if m["kind"] == "chrome_handoff"]
+    assert len(handoff) == 1
+    assert handoff[0]["sender_type"] == "system" and handoff[0]["lane"] == "desktop_chrome"
+    inbox_id = handoff[0]["meta"]["inbox_id"]
+    assert handoff[0]["meta"] == {"inbox_id": inbox_id, "path": "read_only"}
+    assert [e["event_type"] for e in events][-1] == "chat_done"
+    c = _db(tmp_path)
+    try:
+        assert cr.thread_for_inbox(c, inbox_id) == "agent:social"
+        rid = desktop_bridge.post_reply(c, content="Tiến độ 50%", inbox_id=inbox_id, kind="tien_do")
+        assert rid > 0
+        assert cr.get_thread(c, "agent:social")["run_status"] == "awaiting_desktop_chrome"
+        desktop_bridge.post_reply(c, content="Xong rồi", inbox_id=inbox_id, kind="hoan_tat")
+        assert cr.get_thread(c, "agent:social")["run_status"] == "idle"
+        desktop_bridge.post_reply(c, content="Trang báo lỗi", inbox_id=inbox_id, kind="loi")
+    finally:
+        c.close()
+    agent = [m for m in _msgs(tmp_path, "agent:social") if m["sender_type"] == "agent"]
+    assert [m["content"] for m in agent] == ["Tiến độ 50%", "Xong rồi", "Trang báo lỗi"]
+    assert [m["kind"] for m in agent] == ["text", "text", "error"]
+    for m in agent:
+        assert m["lane"] == "desktop_chrome" and m["sender_slug"] == "ceo"
+        assert m["meta"]["inbox_id"] == inbox_id
+    assert [m["meta"]["reply_kind"] for m in agent] == ["tien_do", "hoan_tat", "loi"]
+    assert _thread(tmp_path, "agent:social")["run_status"] == "idle"
+
+
+def test_router_auto_lane_publish_without_decision_is_blocked_and_idle(tmp_path):
+    fake = FakeSpawner({"*": [_ok("sess-0000")]})
+    router = _router(tmp_path, fake, now=lambda: L2_NOW)
+    out = router.send("agent:social", L2_OTHER)
+    assert out["lane"] == "desktop_chrome"
+    assert router.wait_idle("agent:social")
+    assert fake.calls == []
+    assert _thread(tmp_path, "agent:social")["run_status"] == "idle"
+    status = [m for m in _msgs(tmp_path, "agent:social") if m["sender_type"] == "system"]
+    assert len(status) == 1 and status[0]["kind"] == "status" and status[0]["lane"] == "desktop_chrome"
+    assert status[0]["meta"] == {"path": "red_lane", "blocked": True}
+    assert "DUYỆT" in status[0]["content"]
+    c = _db(tmp_path)
+    try:
+        desktop_bridge.ensure_desktop_bridge_schema(c)
+        assert c.execute("SELECT COUNT(*) FROM channel_outbox").fetchone()[0] == 0
+    finally:
+        c.close()
+
+
+def test_post_reply_unlinked_inbox_creates_nothing(tmp_path):
+    c = _db(tmp_path)
+    try:
+        cr.ensure_chat_schema(c)
+        cr.link_inbox(c, 5, "agent:seo")
+        r1 = desktop_bridge.post_reply(c, content="Không ai giao", inbox_id=99, kind="hoan_tat")
+        r2 = desktop_bridge.post_reply(c, content="Không có mã lệnh", inbox_id=None, kind="tra_loi")
+        assert r1 > 0 and r2 > r1
+        assert c.execute("SELECT COUNT(*) FROM chat_messages").fetchone()[0] == 0
+        assert c.execute("SELECT COUNT(*) FROM chat_threads").fetchone()[0] == 0
+        assert cr.on_desktop_reply(c, inbox_id=None, content="x", kind="tra_loi") is None
+        assert cr.on_desktop_reply(c, inbox_id=99, content="x", kind="tra_loi") is None
+        assert c.execute("SELECT COUNT(*) FROM chat_messages").fetchone()[0] == 0
+    finally:
+        c.close()
+    bare = sqlite3.connect(tmp_path / "khong-co-bang-chat.db")
+    try:  # DB chưa từng có bảng chat: trả lời vẫn được lưu, không ném lỗi
+        assert desktop_bridge.post_reply(bare, content="Xong", inbox_id=3, kind="hoan_tat") > 0
+    finally:
+        bare.close()
+
+
+def test_complete_ops_handoff_appends_link_to_issue_thread(tmp_path):
+    store = OfficeMemoryStore(db_path=tmp_path / "t.db", office_root=tmp_path, enable_neural=False)
+    try:
+        ops = OfficeOperationsEngine(store, roster_preset="modular_v5")
+        ops.submit_six_line_goal(
+            muc_tieu="Ra 3 video ngắn thử nghiệm",
+            han="3 ngày",
+            ngan_sach_vnd=500_000,
+            rang_buoc="Không hứa thu nhập",
+            xong_khi="Đạt 8/10",
+            can_toi_duyet="Kịch bản cuối",
+            preset_type="core_6_video_chain",
+        )
+        code = str(store.conn.execute("SELECT task_code FROM office_tasks ORDER BY rowid LIMIT 1").fetchone()[0])
+        store.conn.execute("UPDATE office_tasks SET status = 'awaiting_ops' WHERE task_code = ?", (code,))
+        store.conn.commit()
+        ops.complete_ops_handoff(code, evidence_url="https://fb.com/p/1", operator_note="Lên lúc 20:00")
+        status = store.conn.execute("SELECT status FROM office_tasks WHERE task_code = ?", (code,)).fetchone()[0]
+        assert status == "done"
+        msgs = cr.list_messages(store.conn, f"issue:{code}")["messages"]
+        assert len(msgs) == 1
+        m = msgs[0]
+        assert m["sender_type"] == "system" and m["lane"] == "desktop_chrome"
+        assert m["content"] == f"Đã nghiệm thu phiếu {code}: https://fb.com/p/1\nGhi chú: Lên lúc 20:00"
+        assert m["meta"] == {"evidence_url": "https://fb.com/p/1"}
+        assert cr.get_thread(store.conn, f"issue:{code}")["run_status"] == "idle"
+    finally:
+        store.conn.close()

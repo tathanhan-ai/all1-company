@@ -22,6 +22,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 import tempfile
 import urllib.request
 import uuid
@@ -3568,6 +3569,17 @@ class OfficeOperationsEngine:
             )
         unlocked = self._unlock_next_tasks(clean_task_code)
         self.conn.commit()
+        try:  # Chat 2 làn: báo link nghiệm thu vào luồng `issue:<mã>`; lỗi ở đây không chặn việc nghiệm thu.
+            from . import chat_router
+
+            chat_router.on_ops_completed(
+                self.conn, task_code=clean_task_code, evidence_url=clean_url, note=clean_note
+            )
+        except (sqlite3.Error, ValueError):
+            try:
+                self.conn.rollback()  # việc nghiệm thu đã commit ở trên; chỉ bỏ phần ghi dở của luồng chat
+            except sqlite3.Error:
+                pass
         self._sync_tasks_markdown()
         self._sync_trust_markdown()
 

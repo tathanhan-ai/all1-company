@@ -265,13 +265,14 @@ def post_reply(
     if kind not in REPLY_KINDS:
         raise ValueError(f"Loại trả lời không hợp lệ: {kind}")
     ensure_desktop_bridge_schema(conn)
+    inbox = int(inbox_id) if inbox_id else None
     cur = conn.execute(
         """
         INSERT INTO desktop_replies (inbox_id, kind, content, meta_json, session_id, created_at)
         VALUES (?, ?, ?, ?, ?, ?)
         """,
         (
-            int(inbox_id) if inbox_id else None,
+            inbox,
             kind,
             clean[:MAX_REPLY_CHARS],
             json.dumps(meta or {}, ensure_ascii=False),
@@ -281,8 +282,22 @@ def post_reply(
     )
     conn.commit()
     reply_id = int(cur.lastrowid or 0)
+    _sync_chat(conn, inbox, clean, kind)
     _log_flow(conn, loai="bao_chu", tu_phien=str(session_id or ""), tu_vai=TRUC_BAN_ROLE, den_vai="chu", noi_dung=clean)
     return reply_id
+
+
+def _sync_chat(conn: sqlite3.Connection, inbox_id: int | None, content: str, kind: str) -> None:
+    """Chat 2 làn: nối trả lời vào luồng chat đã giao lệnh `inbox_id` (nếu có); không bao giờ làm hỏng trả lời."""
+    try:
+        from . import chat_router
+
+        chat_router.on_desktop_reply(conn, inbox_id=inbox_id, content=content, kind=kind)
+    except (sqlite3.Error, ValueError):
+        try:
+            conn.rollback()  # trả lời đã commit ở trên; chỉ bỏ phần ghi dở của luồng chat
+        except sqlite3.Error:
+            pass
 
 
 def list_replies(conn: sqlite3.Connection, *, after_id: int = 0, limit: int = 100) -> list[dict[str, Any]]:

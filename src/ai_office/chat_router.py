@@ -6,6 +6,12 @@ phỏng theo Paperclip (MIT, ``paperclipai/paperclip``), viết lại cho dự �
 Các hàm lưu trữ nhận ``sqlite3.Connection`` và không giữ trạng thái. ``ChatRouter`` (Làn 1
 ``cli_stream``) chạy ``claude -p`` bằng ``subprocess.Popen`` trong một luồng nền cho mỗi lượt,
 mỗi luồng nền mở kết nối SQLite riêng (lý do không dùng ``asyncio``: docs/30 mục A3).
+
+Làn 2 ``desktop_chrome`` (``plan_desktop_lane``) giao việc cho Claude Desktop (Trực ban) qua hàng đợi
+``channel_outbox``. Lệnh đăng Facebook chỉ đi sổ duyệt của chủ (``owner_approvals``) và đúng bước
+``vong_tuan.chay(root, "hen-gio", now)`` của bản 1a, không bao giờ dựa vào ``ops/DECISIONS.md``; lệnh đăng
+kênh khác giữ luật Làn Đỏ (``require_red_lane_approval``). Trả lời của Claude Desktop (``on_desktop_reply``)
+và link nghiệm thu (``on_ops_completed``) được nối ngược về luồng (docs/30 mục A4).
 """
 
 from __future__ import annotations
@@ -26,7 +32,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable, Protocol
 
-from ai_office.security import redact_secrets
+from ai_office import desktop_bridge, so_duyet, vong_tuan
+from ai_office.bai_tuan import content_hash
+from ai_office.security import RedLaneApprovalRequiredError, redact_secrets, require_red_lane_approval
 from ai_office.text_vn import nfc
 
 LANES = ("cli_stream", "desktop_chrome")
@@ -842,12 +850,6 @@ class ChatRouter:
 
     # ----- giao diện công khai -----
 
-    @staticmethod
-    def _choose_lane(lane: str) -> str:
-        if lane in ("auto", "cli_stream"):
-            return "cli_stream"
-        raise ValueError("Làn chat không hợp lệ: cần auto hoặc cli_stream.")
-
     def send(
         self,
         thread_key: str,
@@ -860,7 +862,8 @@ class ChatRouter:
         text = nfc(str(content or "")).strip()
         if not text:
             raise ValueError("Nội dung tin nhắn không được để trống.")
-        chosen = self._choose_lane(lane)
+        chosen = resolve_lane(text, lane)
+        did = nfc(str(decision_id or "")).strip() or None
         with self._lock:
             if self._alive(thread_key):
                 raise ChatBusyError(MSG_BUSY)
@@ -873,8 +876,8 @@ class ChatRouter:
                 conn.close()
             self._stop_requested.discard(thread_key)
             worker = threading.Thread(
-                target=self._cli_worker,
-                args=(thread_key, text),
+                target=self._worker,
+                args=(thread_key, text, chosen, did),
                 name=f"chat-{thread_key}",
                 daemon=True,
             )
@@ -884,7 +887,8 @@ class ChatRouter:
                 worker.start()
             except RuntimeError:
                 self._workers.pop(thread_key, None)
-                self._fail_safely(None, thread_key, "", RuntimeError("không mở được luồng nền"))
+                self._fail_safely(None, thread_key, "", RuntimeError("không mở được luồng nền"),
+                                  lane=chosen)
                 raise
         return {"message_id": message_id, "lane": chosen, "run_status": "running"}
 
@@ -923,7 +927,8 @@ class ChatRouter:
         status = str((meta or {}).get("status") or "chưa rõ")
         return f"[Phiếu {code}] {title}\nTrạng thái: {status}\nChỉ đạo của chủ:\n{content}"
 
-    def _cli_worker(self, thread_key: str, content: str) -> None:
+    def _worker(self, thread_key: str, content: str, lane: str, decision_id: str | None) -> None:
+        """Luồng nền của một lượt, chung cho hai làn: kết nối riêng, dọn "bận", không bao giờ kẹt."""
         conn: sqlite3.Connection | None = None
         role = ""
         try:
@@ -931,40 +936,21 @@ class ChatRouter:
             thread = ensure_thread(conn, thread_key)
             role = str(thread.get("role_slug") or "ceo")
             self._emit("chat_started", role, "Nhận chỉ đạo mới của chủ qua chat.", thread_key)
-            env = dict(self._env_builder())
-            claude = self._claude_bin(env)
-            if not claude:
-                self._finish(conn, thread_key, role, "error", MSG_NO_CLAUDE)
-                return
-            session_id = valid_session_id(thread.get("claude_session_id"))
-            prompt = content if session_id else self._first_turn_prompt(conn, thread, content)
-            turn = self._run_turn(conn, thread_key, role, claude, env, prompt, session_id)
-            if (
-                session_id
-                and not turn.stopped
-                and not turn.timed_out
-                and turn.exit_code != 0
-                and turn.unknown_session()
-            ):
-                update_thread(conn, thread_key, claude_session_id=None)
-                add_message(conn, thread_key, sender_type="system", kind="status",
-                            content=MSG_SESSION_RENEWED.format(role=role))
-                retry_prompt = (
-                    recent_context(conn, thread_key)
-                    + "\n\n"
-                    + self._first_turn_prompt(conn, thread, content)
+            if lane == "desktop_chrome":
+                plan = plan_desktop_lane(
+                    conn,
+                    office_root=self.office_root,
+                    thread=thread,
+                    content=content,
+                    decision_id=decision_id,
+                    decisions_file=self.decisions_file,
+                    now=self.now(),
                 )
-                turn = self._run_turn(conn, thread_key, role, claude, env, retry_prompt, None)
-            if turn.stopped:
-                self._finish(conn, thread_key, role, "stopped")
-            elif turn.timed_out:
-                self._finish(conn, thread_key, role, "error", MSG_TIMEOUT)
-            elif turn.failed():
-                self._finish(conn, thread_key, role, "error", turn.error_text())
+                self._finish(conn, thread_key, role, "desktop", lane=lane, plan=plan)
             else:
-                self._finish(conn, thread_key, role, "done")
+                self._cli_turn(conn, thread_key, thread, role, content)
         except Exception as exc:  # noqa: BLE001 — không bao giờ để luồng kẹt `running`
-            self._fail_safely(conn, thread_key, role, exc)
+            self._fail_safely(conn, thread_key, role, exc, lane=lane)
         finally:
             if conn is not None:
                 conn.close()
@@ -974,6 +960,47 @@ class ChatRouter:
                     del self._workers[thread_key]
                     self._procs.pop(thread_key, None)
                     self._stop_requested.discard(thread_key)
+
+    def _cli_turn(
+        self,
+        conn: sqlite3.Connection,
+        thread_key: str,
+        thread: dict[str, Any],
+        role: str,
+        content: str,
+    ) -> None:
+        env = dict(self._env_builder())
+        claude = self._claude_bin(env)
+        if not claude:
+            self._finish(conn, thread_key, role, "error", MSG_NO_CLAUDE)
+            return
+        session_id = valid_session_id(thread.get("claude_session_id"))
+        prompt = content if session_id else self._first_turn_prompt(conn, thread, content)
+        turn = self._run_turn(conn, thread_key, role, claude, env, prompt, session_id)
+        if (
+            session_id
+            and not turn.stopped
+            and not turn.timed_out
+            and turn.exit_code != 0
+            and turn.unknown_session()
+        ):
+            update_thread(conn, thread_key, claude_session_id=None)
+            add_message(conn, thread_key, sender_type="system", kind="status",
+                        content=MSG_SESSION_RENEWED.format(role=role))
+            retry_prompt = (
+                recent_context(conn, thread_key)
+                + "\n\n"
+                + self._first_turn_prompt(conn, thread, content)
+            )
+            turn = self._run_turn(conn, thread_key, role, claude, env, retry_prompt, None)
+        if turn.stopped:
+            self._finish(conn, thread_key, role, "stopped")
+        elif turn.timed_out:
+            self._finish(conn, thread_key, role, "error", MSG_TIMEOUT)
+        elif turn.failed():
+            self._finish(conn, thread_key, role, "error", turn.error_text())
+        else:
+            self._finish(conn, thread_key, role, "done")
 
     def _run_turn(
         self,
@@ -1069,6 +1096,9 @@ class ChatRouter:
         role: str,
         outcome: str,
         detail: str = "",
+        *,
+        lane: str = "cli_stream",
+        plan: dict[str, Any] | None = None,
     ) -> None:
         # Nhả "bận" TRƯỚC khi ghi trạng thái cuối, trong cùng vùng khóa mà `send` dùng để kiểm
         # "bận": ai thấy luồng đã `idle` rồi bấm Gửi ngay sẽ không nhận ChatBusyError, và `send`
@@ -1078,18 +1108,25 @@ class ChatRouter:
                 del self._workers[thread_key]
             self._stop_requested.discard(thread_key)
             if outcome == "stopped":
-                add_message(conn, thread_key, sender_type="system", kind="status",
+                add_message(conn, thread_key, sender_type="system", kind="status", lane=lane,
                             content=MSG_STOPPED)
                 update_thread(conn, thread_key, run_status="idle")
             elif outcome == "done":
                 update_thread(conn, thread_key, run_status="idle")
+            elif outcome == "desktop":
+                _record_desktop_plan(conn, thread_key, plan or {})
             else:
-                add_message(conn, thread_key, sender_type="system", kind="error", content=detail)
+                add_message(conn, thread_key, sender_type="system", kind="error", lane=lane,
+                            content=detail)
                 update_thread(conn, thread_key, run_status="error")
         if outcome == "stopped":
             self._emit("chat_done", role, MSG_STOPPED, thread_key)
         elif outcome == "done":
             self._emit("chat_done", role, "Xong lượt trả lời trong chat.", thread_key)
+        elif outcome == "desktop":
+            queued = (plan or {}).get("action") == "queued"
+            self._emit("chat_done", role, MSG_L2_BUBBLE_QUEUED if queued else MSG_L2_BUBBLE_HELD,
+                       thread_key)
         else:
             self._emit("chat_error", role, "Lượt chat gặp lỗi; chủ xem chi tiết trong luồng.",
                        thread_key)
@@ -1100,21 +1137,259 @@ class ChatRouter:
         thread_key: str,
         role: str,
         exc: BaseException,
+        *,
+        lane: str = "cli_stream",
     ) -> None:
         detail = f"Lỗi khi chạy lượt chat của {role or 'agent'}: {type(exc).__name__}: {exc}"
         if conn is not None:
             try:
                 conn.rollback()
-                self._finish(conn, thread_key, role, "error", detail)
+                self._finish(conn, thread_key, role, "error", detail, lane=lane)
                 return
             except Exception:  # noqa: BLE001 — thử lại bằng kết nối mới
                 pass
         fresh: sqlite3.Connection | None = None
         try:
             fresh = self._connect()
-            self._finish(fresh, thread_key, role, "error", detail)
+            self._finish(fresh, thread_key, role, "error", detail, lane=lane)
         except Exception:  # noqa: BLE001 — bước cuối; khởi động lại sẽ gỡ `running`
             pass
         finally:
             if fresh is not None:
                 fresh.close()
+
+
+# ---------------------------------------------------------------------------
+# Làn 2 `desktop_chrome`: giao Claude Desktop (Trực ban) làm trong Chrome, và đồng bộ ngược.
+# ---------------------------------------------------------------------------
+
+DANG_DA_KENH = "/dang-da-kenh-tu-dong"
+DESKTOP_CONTENT_CHARS = 7000
+
+MSG_L2_NOT_APPROVED = (
+    "Chưa có bài nào của phiếu {code} được anh/chị bấm Đồng ý ở thẻ Tuần này. Mở trang chính → Tuần này "
+    "để xem và đồng ý; bài đã đồng ý sẽ được vai Đăng bài hẹn giờ."
+)
+MSG_L2_HEN_GIO = (
+    "Đã xếp lượt hẹn giờ {so_bai} bài cho vai Đăng bài (lệnh #{inbox_id}). Claude Desktop làm trong Chrome "
+    "đúng các bài anh/chị đã đồng ý."
+)
+# Theo `ly_do` của `vong_tuan._hen_gio`.
+MSG_L2_HEN_GIO_NOOP = {
+    "chưa có bài đủ điều kiện": (
+        "Chưa có bài nào đủ điều kiện hẹn giờ: bài cần được đồng ý trước ít nhất 15 phút và còn hơn "
+        "30 phút mới tới giờ đăng."
+    ),
+    "đã xếp": "Lượt hẹn giờ này đã xếp rồi; chờ vai Đăng bài báo kết quả.",
+    "đang tạm dừng": "Đăng bài đang tạm dừng; bật lại ở trang chính.",
+    "Facebook đang cảnh báo": "Facebook đang cảnh báo nên em chưa hẹn giờ; người cài đặt đã được báo.",
+}
+MSG_L2_HEN_GIO_OTHER = "Chưa hẹn giờ được: {ly_do}."
+MSG_L2_RED_LANE = (
+    "Lệnh đăng công khai cần mã quyết định có chữ DUYỆT của chủ trong ops/DECISIONS.md. "
+    "Chưa duyệt nên em chưa giao Claude Desktop."
+)
+MSG_L2_QUEUED = "Đã giao Claude Desktop (lệnh #{inbox_id})."
+MSG_L2_OFFLINE = " Claude Desktop chưa online: lệnh nằm trong hàng đợi."
+MSG_L2_BUBBLE_QUEUED = "Đã giao Claude Desktop làm trong Chrome."
+MSG_L2_BUBBLE_HELD = "Lệnh Làn 2 chưa giao; chủ xem lý do trong luồng."
+NOTE_L2_READ_ONLY = (
+    "Việc này chỉ cần ĐỌC trên Chrome; vai khác Đăng bài không được bấm hay nhập (hook sẽ chặn). "
+    "Trả kết quả bằng tra_loi_web."
+)
+NOTE_L2_RED_LANE = (
+    "Chủ đã DUYỆT quyết định [{decision_id}]. Đăng Facebook chỉ qua lượt hẹn giờ của vai Đăng bài; "
+    "kênh chưa có lượt tự động thì soạn BAN-GIAO-TAY.md."
+)
+
+
+def _fold(text: str) -> str:
+    return nfc(nfc(str(text or "")).casefold())
+
+
+def _word_re(words: Iterable[str]) -> re.Pattern[str]:
+    """Khớp từ nguyên (không nằm trong từ dài hơn); cụm nhiều chữ cho phép nhiều khoảng trắng."""
+    parts = [r"\s+".join(re.escape(w) for w in _fold(word).split()) for word in words]
+    return re.compile(r"(?<!\w)(?:" + "|".join(parts) + r")(?!\w)")
+
+
+_PUBLISH_RE = _word_re(("đăng", "post", "publish", "xuất bản", "hẹn giờ", "lên lịch"))
+_FACEBOOK_RE = _word_re(("facebook", "fanpage", "fb"))
+
+
+def resolve_lane(content: str, lane: str) -> str:
+    """``cli_stream``/``desktop_chrome`` giữ nguyên; ``auto`` chọn Làn 2 khi tin bắt đầu bằng ``DANG_DA_KENH``."""
+    if lane in LANES:
+        return lane
+    if lane == "auto":
+        text = nfc(str(content or "")).strip()
+        return "desktop_chrome" if text.startswith(DANG_DA_KENH) else "cli_stream"
+    raise ValueError("Làn chat không hợp lệ: cần auto, cli_stream hoặc desktop_chrome.")
+
+
+def is_publish_request(content: str) -> bool:
+    """Lệnh đăng: bắt đầu bằng ``DANG_DA_KENH`` hoặc có từ đăng/post/publish/xuất bản/hẹn giờ/lên lịch.
+
+    Phân loại sai không mở được đường ghi: hook Chrome của 1a vẫn chặn mọi thao tác ghi của vai khác ``dang-bai``.
+    """
+    text = _fold(content).strip()
+    return text.startswith(DANG_DA_KENH) or bool(_PUBLISH_RE.search(text))
+
+
+def is_facebook_request(content: str, has_posts: bool) -> bool:
+    return bool(has_posts) or bool(_FACEBOOK_RE.search(_fold(content)))
+
+
+def _desktop_plan(action: str, path: str, message: str, inbox_id: int | None = None) -> dict[str, Any]:
+    return {"action": action, "path": path, "message": message, "inbox_id": inbox_id}
+
+
+def _facebook_1a(
+    conn: sqlite3.Connection,
+    office_root: Path,
+    task_code: str,
+    posts: list[Any],
+    now: datetime,
+) -> dict[str, Any]:
+    """Đăng Facebook chỉ qua sổ duyệt của chủ và bước ``hen-gio`` của 1a; không đọc ``ops/DECISIONS.md``."""
+    if posts and not any(
+        so_duyet.trang_thai_bai(conn, b.ma_bai, content_hash(office_root, b)) == "dong_y" for b in posts
+    ):
+        return _desktop_plan("blocked", "facebook_1a", MSG_L2_NOT_APPROVED.format(code=task_code))
+    # Bước này tự giữ mọi điều kiện của 1a: tạm dừng, cảnh báo Facebook, 15 phút sau khi đồng ý,
+    # 30 phút trước giờ đăng, kiểm tệp; rồi ghi lượt hẹn giờ và xếp lệnh cho vai `dang-bai`.
+    kq = vong_tuan.chay(office_root, "hen-gio", now, conn=conn)
+    if kq.get("da_gui") and kq.get("inbox_id"):
+        inbox_id = int(kq["inbox_id"])
+        message = MSG_L2_HEN_GIO.format(so_bai=int(kq.get("so_bai") or 0), inbox_id=inbox_id)
+        return _desktop_plan("queued", "facebook_1a", message, inbox_id)
+    ly_do = str(kq.get("ly_do") or "")
+    message = MSG_L2_HEN_GIO_NOOP.get(ly_do) or MSG_L2_HEN_GIO_OTHER.format(ly_do=ly_do)
+    return _desktop_plan("noop", "facebook_1a", message)
+
+
+def _enqueue_desktop(
+    conn: sqlite3.Connection,
+    *,
+    thread_key: str,
+    task_code: str,
+    content: str,
+    decision_id: str | None,
+    path: str,
+    note: str,
+) -> dict[str, Any]:
+    body = nfc(str(content or "")).strip()[:DESKTOP_CONTENT_CHARS]
+    text = f"[Làn 2 · Chrome] Từ luồng {thread_key}:\n{body}\n{note}"
+    inbox_id = desktop_bridge.enqueue_web_instruction(
+        conn,
+        text,
+        kind="chi_dao",
+        meta={
+            "thread_key": thread_key,
+            "task_code": task_code or "",
+            "lane": "desktop_chrome",
+            "decision_id": decision_id or "",
+        },
+    )
+    message = MSG_L2_QUEUED.format(inbox_id=inbox_id)
+    if not desktop_bridge.bridge_status(conn).get("online"):
+        message += MSG_L2_OFFLINE
+    return _desktop_plan("queued", path, message, inbox_id)
+
+
+def plan_desktop_lane(
+    conn: sqlite3.Connection,
+    *,
+    office_root: Path,
+    thread: dict[str, Any],
+    content: str,
+    decision_id: str | None,
+    decisions_file: Path,
+    now: datetime,
+) -> dict[str, Any]:
+    """Quyết định và thực hiện một lệnh Làn 2.
+
+    Trả ``{"action": "blocked" | "queued" | "noop", "path": "facebook_1a" | "red_lane" | "read_only",
+    "message": str, "inbox_id": int | None}``.
+    """
+    office_root = Path(office_root)
+    thread_key = str(thread.get("thread_key") or "")
+    parse_thread_key(thread_key)
+    task_code = str(thread.get("task_code") or "") if thread.get("thread_type") == "issue" else ""
+    posts = so_duyet.bai_cua_phieu(office_root, task_code, now) if task_code else []
+    did = nfc(str(decision_id or "")).strip() or None
+    if is_publish_request(content):
+        if is_facebook_request(content, bool(posts)):
+            return _facebook_1a(conn, office_root, task_code, posts, now)
+        try:
+            require_red_lane_approval("dang_da_kenh_qua_chrome", did, Path(decisions_file))
+        except RedLaneApprovalRequiredError:
+            return _desktop_plan("blocked", "red_lane", MSG_L2_RED_LANE)
+        return _enqueue_desktop(
+            conn, thread_key=thread_key, task_code=task_code, content=content, decision_id=did,
+            path="red_lane", note=NOTE_L2_RED_LANE.format(decision_id=did),
+        )
+    return _enqueue_desktop(
+        conn, thread_key=thread_key, task_code=task_code, content=content, decision_id=did,
+        path="read_only", note=NOTE_L2_READ_ONLY,
+    )
+
+
+def _record_desktop_plan(conn: sqlite3.Connection, thread_key: str, plan: dict[str, Any]) -> None:
+    """Ghi kết quả ``plan_desktop_lane`` vào luồng (gọi trong ``ChatRouter._finish``)."""
+    message = str(plan.get("message") or "")
+    path = str(plan.get("path") or "")
+    inbox_id = plan.get("inbox_id")
+    if plan.get("action") == "queued" and inbox_id:
+        # Gắn lệnh vào luồng trước tiên: Claude Desktop trả lời sớm cũng tìm được luồng.
+        link_inbox(conn, int(inbox_id), thread_key)
+        update_thread(conn, thread_key, run_status="awaiting_desktop_chrome")
+        add_message(conn, thread_key, sender_type="system", kind="chrome_handoff",
+                    lane="desktop_chrome", content=message,
+                    meta={"inbox_id": int(inbox_id), "path": path})
+        return
+    add_message(conn, thread_key, sender_type="system", kind="status", lane="desktop_chrome",
+                content=message, meta={"path": path, "blocked": plan.get("action") == "blocked"})
+    update_thread(conn, thread_key, run_status="idle")
+
+
+def on_desktop_reply(
+    conn: sqlite3.Connection, *, inbox_id: int | None, content: str, kind: str
+) -> str | None:
+    """Nối trả lời ``tra_loi_web`` của Claude Desktop vào luồng đã giao lệnh ``inbox_id``.
+
+    Không có ``inbox_id`` hoặc lệnh không gắn luồng nào: không ghi gì, trả ``None`` (không tạo luồng ma).
+    ``tien_do`` giữ trạng thái chờ; loại khác đưa luồng về ``idle``. Trả khóa luồng đã ghi.
+    """
+    if not inbox_id:
+        return None
+    inbox = int(inbox_id)
+    thread_key = thread_for_inbox(conn, inbox)
+    if thread_key is None:
+        return None
+    add_message(
+        conn, thread_key, sender_type="agent", sender_slug=desktop_bridge.TRUC_BAN_ROLE,
+        lane="desktop_chrome", kind="error" if kind == "loi" else "text", content=content,
+        meta={"inbox_id": inbox, "reply_kind": kind},
+    )
+    if kind != "tien_do":
+        update_thread(conn, thread_key, run_status="idle")
+    return thread_key
+
+
+def on_ops_completed(
+    conn: sqlite3.Connection, *, task_code: str, evidence_url: str, note: str = ""
+) -> None:
+    """Phiếu vừa nghiệm thu (``complete_ops_handoff``): báo link bằng chứng vào luồng ``issue:<mã>``."""
+    code = nfc(str(task_code or "")).strip()
+    thread_key = f"issue:{code}"
+    parse_thread_key(thread_key)
+    ensure_chat_schema(conn)
+    url = nfc(str(evidence_url or "")).strip()
+    body = f"Đã nghiệm thu phiếu {code}: {url}"
+    clean_note = nfc(str(note or "")).strip()
+    if clean_note:
+        body += f"\nGhi chú: {clean_note}"
+    add_message(conn, thread_key, sender_type="system", lane="desktop_chrome", content=body,
+                meta={"evidence_url": url})
+    update_thread(conn, thread_key, run_status="idle")
