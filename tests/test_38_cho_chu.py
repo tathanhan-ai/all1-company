@@ -311,6 +311,6 @@ def test_content_readers_still_read_plain_named_files(company: Path) -> None:
     (company / "ops").mkdir(exist_ok=True)
     for name in ("STATE.md", "DECISIONS.md"):
         (company / "ops" / name).write_text("x", encoding="utf-8")
-    for command in ("cat ops/STATE.md", "grep -n DUYỆT ops/DECISIONS.md", "Get-Content ops\STATE.md | Select-Object -First 5",
-                    "Get-Content -Path:ops\STATE.md -TotalCount 5", "head -n 5 ops/STATE.md"):
+    for command in ("cat ops/STATE.md", "grep -n DUYỆT ops/DECISIONS.md", "Get-Content ops\\STATE.md | Select-Object -First 5",
+                    "Get-Content -Path:ops\\STATE.md -TotalCount 5", "head -n 5 ops/STATE.md"):
         assert readonly_shell_command(command, company), command
