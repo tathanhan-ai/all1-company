@@ -9,7 +9,7 @@ import re
 
 from .text_vn import nfc
 
-_VERB = r"(?:chạy|chép|sao chép|copy|di chuyển|dời|xoá|xóa|sửa|mở|dán)"
+_VERB = r"(?:chạy|chép|sao chép|copy|di chuyển|dời|xoá|xóa|sửa|dán)"  # "mở file" một mình chưa đủ (xem _WEAK)
 _THING = r"(?:file|tệp|thư mục|folder)"
 # Việc nhờ người đọc làm: động từ hành động trong cùng một câu.
 _ACTION = (
@@ -36,6 +36,8 @@ _STRONG = [
     r"\bmở lại (?:app|claude|máy)\b",
     r"\bcài(?: đặt)? (?:thêm |lại |mới )?(?:skill|mcp|plugin|phần mềm|công cụ|thư viện|node|python)\b",
     r"\bai cài\b",
+    r"\bcài(?: lại| giúp| đặt)?(?: giúp| cho)?(?: em| tôi)? (?:thêm |lại |mới )?(?:extension|tiện ích|phần mềm|ứng dụng|app|plugin|skill|mcp)\b",
+    r"\b(?:bật|tắt|khởi động)(?: lại)? (?:máy tính|máy|vps)\b",
     r"\bcài vào\b",
     r"\b[a-z]:\\",
 ]
