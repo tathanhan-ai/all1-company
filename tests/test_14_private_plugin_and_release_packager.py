@@ -1038,3 +1038,33 @@ def test_cai_dat_ps1_detects_stale_editable_venv_engine_root(tmp_path: Path) -> 
     assert p_match.returncode == 0, p_match.stdout + p_match.stderr
     match_data = json.loads(json_match.read_text(encoding="utf-8-sig"))
     assert match_data["vanphong-core"]["co"] is True
+
+
+def test_package_release_refuses_stale_pixel_office_build(tmp_path: Path) -> None:
+    """dist/ của pixel-office không nằm trong git: bản dựng cũ (thiếu tiêu đề chủ shop, thiếu thẻ Tuần này) thì không đóng gói."""
+    mod = _load_packager_module()
+    repo = _make_minimal_fake_repo(tmp_path / "stale_case")
+    err, _plan = mod._prepare_release_plan(repo)
+    assert err is not None and err["error"] == "pixel_office_build_stale"
+    assert any("dist/cli.js" in m and "x-vanphong-chu" in m for m in err["missing_markers"])
+    assert any("dist/webview" in m and "Tuần này" in m for m in err["missing_markers"])
+    assert "npm run build" in err["hint"]
+
+    (repo / "pixel-office" / "dist" / "cli.js").write_text("const OWNER_HEADER = 'x-vanphong-chu';\n", encoding="utf-8")
+    err, _plan = mod._prepare_release_plan(repo)
+    assert err is not None and err["missing_markers"] == ['pixel-office/dist/webview thiếu "Tuần này"']
+
+    assets = repo / "pixel-office" / "dist" / "webview" / "assets"
+    assets.mkdir(parents=True)
+    (assets / "index-abc.js").write_text('const t="Tuần này";\n', encoding="utf-8")
+    assert mod.check_pixel_build_fresh(repo) == []
+    err, _plan = mod._prepare_release_plan(repo)
+    assert err is None or err.get("error") != "pixel_office_build_stale"
+
+
+def test_real_pixel_office_build_is_fresh() -> None:
+    """Bản dựng trong máy phát triển phải mới trước khi đóng gói (chạy `npm run build` ở gốc pixel-office)."""
+    mod = _load_packager_module()
+    if not (REPO_ROOT / "pixel-office" / "dist" / "cli.js").is_file():
+        pytest.skip("Chưa dựng pixel-office trên máy này")
+    assert mod.check_pixel_build_fresh(REPO_ROOT) == []
