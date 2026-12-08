@@ -528,3 +528,25 @@ def test_main_prints_nothing_for_other_tools_on_error(company, monkeypatch, caps
     with pytest.raises(SystemExit):
         office_hook.main()
     assert capsys.readouterr().out == ""
+
+
+# ---------- vòng sửa 2: địa chỉ không có "://" ----------
+
+
+@pytest.mark.parametrize(
+    "url", ["javascript:0", "javascript:1/alert(document.domain)//", "data:1/html,hi", "tel:1234", "JAVASCRIPT:1/x"]
+)
+def test_schemeless_non_http_schemes_denied_for_every_role(company, url):
+    assert _quyet_dinh(_call(company, "s-social", "navigate", url=url)) == "deny"
+    assert _quyet_dinh(_call(company, "s-dang", "navigate", url=url)) == "deny"
+    assert _quyet_dinh(_call(company, "s-social", "browser_batch", **_batch(("navigate", {"url": url})))) == "deny"
+
+
+@pytest.mark.parametrize("url", ["localhost:3000/a", "example.com:8080/x", "LOCALHOST:3000"])
+def test_schemeless_host_port_still_allowed_for_social(company, url):
+    assert _quyet_dinh(_call(company, "s-social", "navigate", url=url)) == "allow"
+
+
+@pytest.mark.parametrize("url", ["BACK", "Forward", " back", "back ", "FORWARD"])
+def test_only_exact_lowercase_back_forward_are_history(company, url):
+    assert _quyet_dinh(_call(company, "s-dang", "navigate", url=url)) == "deny"

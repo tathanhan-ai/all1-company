@@ -1861,7 +1861,6 @@ _CHROME_DOAN_DAU_CAM = frozenset(
 )
 _CHROME_BAI_DA_DANG = re.compile(r"^/[^/]+/(posts|videos)(/|$)")
 _CHROME_KY_TU_LA = re.compile(r"[\\\s\x00-\x1f\x7f]")
-_CHROME_HOST_CONG = re.compile(r"^[^/:?#@\\]+:\d+(?:[/?#]|$)")
 
 
 def _chrome_quyet_dinh(quyet: str, ly_do: str) -> dict[str, Any]:
@@ -1895,14 +1894,17 @@ def _chrome_navigate_ly_do_cam(url: str, vai: str) -> str | None:
     """Lý do chặn khi phiên vai `vai` mở `url`, hoặc None nếu được mở. Quy tắc chung cho mọi vai, thêm quy tắc riêng Đăng bài."""
     import posixpath
 
-    raw = str(url or "").strip()
-    if raw.lower() in ("back", "forward"):
+    if isinstance(url, str) and url in ("back", "forward"):
         return None
+    raw = str(url or "").strip()
     if not raw or _CHROME_KY_TU_LA.search(str(url)):
         return "Địa chỉ không hợp lệ (trống, có dấu gạch ngược, khoảng trắng hay ký tự điều khiển)."
     if "://" not in raw:
-        if ":" in raw.split("/")[0] and not _CHROME_HOST_CONG.match(raw):
-            return "Chỉ được mở địa chỉ http hoặc https."
+        dau = re.split(r"[/?#]", raw, maxsplit=1)[0]
+        if ":" in dau:
+            truoc = dau.split(":", 1)[0].lower()
+            if truoc != "localhost" and "." not in truoc:
+                return "Chỉ được mở địa chỉ http hoặc https."
         raw = "https://" + raw
     parsed = urllib.parse.urlsplit(raw)
     try:
