@@ -136,4 +136,75 @@ describe('vnOfficeBridge owner header (X-VanPhong-Chu)', () => {
     expect(urls).toEqual(['/media/anh.png?v=3', '/fonts/BeVietnamPro-Regular.ttf']);
     expect(urls.join(' ')).not.toContain(TOKEN);
   });
+
+  describe('on the SSE path (text/event-stream)', () => {
+    const ssePath = '/api/v5/chats/agent%3Aseo/stream';
+
+    async function setupSse(): Promise<{
+      base: string;
+      seen: Array<string | string[] | undefined>;
+      urls: string[];
+    }> {
+      const seen: Array<string | string[] | undefined> = [];
+      const urls: string[] = [];
+      const upstream = http.createServer((req, res) => {
+        seen.push(req.headers['x-vanphong-chu']);
+        urls.push(req.url ?? '');
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        res.write(`id: 1${'\n'}event: tin${'\n'}data: {}${'\n'}${'\n'}`); // never ends
+      });
+      await new Promise<void>((r) => upstream.listen(0, '127.0.0.1', () => r()));
+      const port = (upstream.address() as { port: number }).port;
+      closers.push(
+        () =>
+          new Promise<void>((r) => {
+            upstream.closeAllConnections();
+            upstream.close(() => r());
+          }),
+      );
+      const app = Fastify();
+      registerVnOfficeBridgeRoutes(app, new AgentStateStore(), TOKEN, {
+        pythonBaseUrl: `http://127.0.0.1:${port}`,
+        workspaceRoot: '/tmp/co',
+      });
+      await app.ready();
+      await app.listen({ port: 0, host: '127.0.0.1' });
+      closers.push(() => app.close());
+      return {
+        base: `http://127.0.0.1:${(app.server.address() as { port: number }).port}`,
+        seen,
+        urls,
+      };
+    }
+
+    async function openStream(
+      base: string,
+      path: string,
+      headers: Record<string, string>,
+    ): Promise<void> {
+      const ctrl = new AbortController();
+      const res = await fetch(`${base}${path}`, { headers, signal: ctrl.signal });
+      await res.body!.getReader().read();
+      ctrl.abort();
+    }
+
+    it('does not forward a client-sent owner header without token proof', async () => {
+      const { base, seen } = await setupSse();
+      await openStream(base, ssePath, { 'x-vanphong-chu': TOKEN });
+      expect(seen).toEqual([undefined]);
+    });
+
+    it('adds the owner header for ?token= and strips the token from the upstream URL', async () => {
+      const { base, seen, urls } = await setupSse();
+      await openStream(base, `${ssePath}?after_id=2&token=${TOKEN}`, {});
+      expect(seen).toEqual([TOKEN]);
+      expect(urls).toEqual([`${ssePath}?after_id=2`]);
+    });
+
+    it('gives a bare loopback request no owner header', async () => {
+      const { base, seen } = await setupSse();
+      await openStream(base, ssePath, {});
+      expect(seen).toEqual([undefined]);
+    });
+  });
 });

@@ -1495,6 +1495,12 @@ export function registerVnOfficeBridgeRoutes(
           headers['range'] = range;
         }
 
+        // SSE resume: the browser's EventSource sends Last-Event-ID on reconnect.
+        const lastEventId = request.headers['last-event-id'];
+        if (typeof lastEventId === 'string') {
+          headers['last-event-id'] = lastEventId;
+        }
+
         const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
         let bodyPayload: BodyInit | undefined;
         if (hasBody && request.body !== undefined && request.body !== null) {
@@ -1507,14 +1513,53 @@ export function registerVnOfficeBridgeRoutes(
           }
         }
 
-        const upstream = await fetch(targetUrl, {
-          method: request.method,
-          headers,
-          body: bodyPayload,
-        });
-        const respBuf = Buffer.from(await upstream.arrayBuffer());
+        // Aborted when the browser goes away, so an endless SSE upstream is released.
+        const upstreamAbort = new AbortController();
+        const onBrowserClose = (): void => upstreamAbort.abort();
+        request.raw.on('close', onBrowserClose);
+        let upstream: Response;
+        try {
+          upstream = await fetch(targetUrl, {
+            method: request.method,
+            headers,
+            body: bodyPayload,
+            signal: upstreamAbort.signal,
+          });
+        } catch (fetchErr) {
+          request.raw.off('close', onBrowserClose);
+          throw fetchErr;
+        }
         const upstreamCt =
           upstream.headers.get('content-type') ?? 'application/json; charset=utf-8';
+        if (upstreamCt.toLowerCase().startsWith('text/event-stream') && upstream.body) {
+          reply.hijack();
+          const raw = reply.raw;
+          raw.writeHead(upstream.status, {
+            'content-type': upstreamCt,
+            'cache-control': 'no-cache',
+            'x-accel-buffering': 'no',
+            connection: 'keep-alive',
+          });
+          raw.flushHeaders();
+          const reader = upstream.body.getReader();
+          try {
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (raw.destroyed) break;
+              raw.write(value);
+            }
+          } catch {
+            // upstream dropped or the browser left: just end below
+          } finally {
+            request.raw.off('close', onBrowserClose);
+            upstreamAbort.abort();
+            if (!raw.writableEnded) raw.end();
+          }
+          return;
+        }
+        request.raw.off('close', onBrowserClose);
+        const respBuf = Buffer.from(await upstream.arrayBuffer());
         const disp = upstream.headers.get('content-disposition');
         let rep = reply.code(upstream.status).header('content-type', upstreamCt);
         if (disp) {
