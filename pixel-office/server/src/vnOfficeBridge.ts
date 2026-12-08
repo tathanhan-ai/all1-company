@@ -1168,6 +1168,30 @@ function verifyBridgeHttpPrivilege(
   return { ok: true };
 }
 
+/** Header the Python core demands on owner-action endpoints (approvals): only the owner's own click may carry it. */
+const OWNER_HEADER = 'x-vanphong-chu';
+
+/**
+ * Does THIS request prove the owner's token (bearer, `pa_session` cookie or `?token=`)? Being a loopback peer is
+ * never enough: an AI shell's curl to 127.0.0.1:3100 is loopback too, so `verifyBridgeHttpPrivilege`'s bare-loopback
+ * pass is deliberately NOT reused here.
+ */
+function requestProvesOwner(
+  request: FastifyRequest,
+  rawUrl: string,
+  serverToken: string,
+  allowedHostnames: ReadonlySet<string>,
+): boolean {
+  if (!serverToken) return false;
+  if (!isHostnameAllowed(normalizeHostname(request.headers.host), allowedHostnames)) return false;
+  if (!isAllowedWebSocketOrigin(request.headers.origin, request.headers.host)) return false;
+  return (
+    bearerTokenValid(request.headers.authorization, serverToken) ||
+    cookieTokenValid(request.headers.cookie, serverToken) ||
+    standaloneTokenValid(rawUrl, serverToken)
+  );
+}
+
 export function registerVnOfficeBridgeRoutes(
   app: FastifyInstance,
   store: AgentStateStore,
@@ -1439,6 +1463,11 @@ export function registerVnOfficeBridgeRoutes(
           const sepaySig = request.headers['x-sepay-signature'];
           if (typeof sepaySig === 'string') {
             headers['x-sepay-signature'] = sepaySig;
+          }
+          // Owner header: never copied from the client (it is simply not in the allowlist above); added only
+          // when this request itself proves the owner's token.
+          if (requestProvesOwner(request, rawUrl, serverToken, effectiveAllowedHosts)) {
+            headers[OWNER_HEADER] = serverToken;
           }
           // Video playback (/api/v5/video/tep): Safari on iPhone plays MP4 only through range requests.
           const range = request.headers['range'];

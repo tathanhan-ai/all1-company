@@ -1503,6 +1503,25 @@ def _has_open_web_question(db: Path, safe_sid: str) -> bool:
         return False
 
 
+_MA_CHU_DAU_HIEU = ("standalone-token", ".pixel-agents", "x-vanphong-chu")
+
+
+def handle_chan_ma_chu(data: dict[str, Any]) -> dict[str, Any] | None:
+    """PreToolUse of Bash/PowerShell: a command naming the owner's web token (or its header) is denied, before any
+    read-only auto-allow. Best effort against a same-user AI shell; the real gate is the header the core demands."""
+    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    command = str(tool_input.get("command") or "").lower()
+    if not any(dau in command for dau in _MA_CHU_DAU_HIEU):
+        return None
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": nfc("Mã đăng nhập web chỉ chủ shop dùng"),
+        }
+    }
+
+
 def handle_readonly_shell(data: dict[str, Any], project_root: Path) -> dict[str, Any] | None:
     """PreToolUse of Bash/PowerShell: a command that surely only reads inside the company folder runs without asking."""
     from ai_office.hooks.cho_chu import readonly_shell_command
@@ -2193,6 +2212,9 @@ def handle_pre_tool_use(
     if isinstance(tool_name, str) and tool_name.startswith("mcp__claude-in-chrome__"):
         return handle_chrome_tool(data, project_root)
     if tool_name in ("Bash", "PowerShell"):
+        chan = handle_chan_ma_chu(data)
+        if chan is not None:
+            return chan
         try:
             return handle_readonly_shell(data, project_root)
         except Exception:  # noqa: BLE001 - a broken check must fall back to the app's own prompt

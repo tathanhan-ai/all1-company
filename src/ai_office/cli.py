@@ -1239,7 +1239,12 @@ def main(argv: list[str] | None = None) -> int:
         from .webapp.server import create_app
 
         uvicorn.run(
-            create_app(office_root=root, seed_if_empty=True if args.seed_demo else None),
+            # Luôn khoá các đường duyệt của chủ bằng mã web đứng riêng (Task 7b): AI chạy curl không có mã này.
+            create_app(
+                office_root=root,
+                seed_if_empty=True if args.seed_demo else None,
+                chu_secret=ensure_standalone_token(),
+            ),
             host=args.host,
             port=args.port,
             log_level="info",

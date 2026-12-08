@@ -6,12 +6,13 @@ Khoá `/api/*` đã do middleware giữ, nên ở đây không tự khoá thêm.
 
 from __future__ import annotations
 
+import hmac
 import re
 from datetime import date, timedelta
 from typing import Any
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from .. import luot_hen_gio, rui_ro, so_duyet
@@ -19,6 +20,25 @@ from ..bai_tuan import BaiDang, content_hash, gio_bang_chu, load_week, monday_of
 from ..den_trang_thai import tinh_den
 from ..bridges.decision_writer import list_decisions
 from ..desktop_bridge import enqueue_web_instruction
+
+TIEU_DE_CHU = "X-VanPhong-Chu"
+LOI_CHI_CHU = "Chỉ chủ shop bấm trên web mới duyệt được"
+
+
+def kiem_chu(request: Request) -> None:
+    """Đòi tiêu đề `X-VanPhong-Chu` đúng bằng mã chủ (app.state.chu_secret). Không đặt mã thì không đòi (test cũ, chạy thử)."""
+    secret = getattr(request.app.state, "chu_secret", None)
+    if not secret:
+        return
+    gui = request.headers.get(TIEU_DE_CHU, "")
+    if not hmac.compare_digest(gui.encode("utf-8"), str(secret).encode("utf-8")):
+        raise HTTPException(status_code=403, detail=LOI_CHI_CHU)
+
+
+def chi_chu(request: Request) -> None:
+    """Phụ thuộc FastAPI cho mọi đường ghi lời duyệt của chủ: `dependencies=[Depends(chi_chu)]`."""
+    kiem_chu(request)
+
 
 router = APIRouter(prefix="/api/v5/chu", tags=["chu"])
 
@@ -139,7 +159,7 @@ def _tim_bai(root, ma_bai: str, tuan: str) -> BaiDang | None:
     return None
 
 
-@router.post("/bai/{ma_bai}")
+@router.post("/bai/{ma_bai}", dependencies=[Depends(chi_chu)])
 def duyet_bai(ma_bai: str, req: DuyetBaiRequest, request: Request) -> dict[str, Any]:
     root = request.app.state.office_root
     conn = request.app.state.store.conn
@@ -176,7 +196,7 @@ def duyet_bai(ma_bai: str, req: DuyetBaiRequest, request: Request) -> dict[str, 
     return {"ok": True, "id": dong, "ma_bai": ma_bai, "trang_thai": so_duyet.trang_thai_bai(conn, ma_bai, req.ma_bam)}
 
 
-@router.post("/tam-dung")
+@router.post("/tam-dung", dependencies=[Depends(chi_chu)])
 def tam_dung(req: TamDungRequest, request: Request) -> dict[str, Any]:
     conn = request.app.state.store.conn
     dang_dung, _ = so_duyet.paused(conn)

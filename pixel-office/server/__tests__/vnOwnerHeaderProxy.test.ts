@@ -1,0 +1,100 @@
+// typescript ~5.9 / pixel-office/server/__tests__/vnOwnerHeaderProxy.test.ts / vitest
+// Task 7b: the proxy adds X-VanPhong-Chu only for a request that itself proves the owner's token.
+import * as http from 'node:http';
+
+import Fastify from 'fastify';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { AgentStateStore } from '../src/agentStateStore.js';
+import { registerVnOfficeBridgeRoutes } from '../src/vnOfficeBridge.js';
+
+const TOKEN = 'owner-token-0123456789abcdef';
+
+describe('vnOfficeBridge owner header (X-VanPhong-Chu)', () => {
+  const closers: Array<() => Promise<void>> = [];
+  afterEach(async () => {
+    while (closers.length > 0) await closers.pop()?.();
+  });
+
+  async function setup(): Promise<{
+    app: ReturnType<typeof Fastify>;
+    seen: Array<string | string[] | undefined>;
+  }> {
+    const seen: Array<string | string[] | undefined> = [];
+    const upstream = http.createServer((req, res) => {
+      seen.push(req.headers['x-vanphong-chu']);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end('{"ok":true}');
+    });
+    await new Promise<void>((r) => upstream.listen(0, '127.0.0.1', () => r()));
+    const port = (upstream.address() as { port: number }).port;
+    closers.push(() => new Promise<void>((r) => upstream.close(() => r())));
+    const app = Fastify();
+    registerVnOfficeBridgeRoutes(app, new AgentStateStore(), TOKEN, {
+      pythonBaseUrl: `http://127.0.0.1:${port}`,
+      workspaceRoot: '/tmp/co',
+    });
+    await app.ready();
+    closers.push(() => app.close());
+    return { app, seen };
+  }
+
+  const url = '/api/v5/chu/bai/b1';
+
+  it('adds the header when the pa_session cookie proves the owner token', async () => {
+    const { app, seen } = await setup();
+    const res = await app.inject({
+      method: 'POST',
+      url,
+      remoteAddress: '127.0.0.1',
+      headers: { cookie: `pa_session=${TOKEN}`, 'content-type': 'application/json' },
+      payload: '{}',
+    });
+    expect(res.statusCode).toBe(200);
+    expect(seen).toEqual([TOKEN]);
+  });
+
+  it('adds the header for a bearer token and for ?token=', async () => {
+    const { app, seen } = await setup();
+    await app.inject({
+      method: 'POST',
+      url,
+      remoteAddress: '127.0.0.1',
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
+      payload: '{}',
+    });
+    await app.inject({
+      method: 'POST',
+      url: `${url}?token=${TOKEN}`,
+      remoteAddress: '127.0.0.1',
+      headers: { 'content-type': 'application/json' },
+      payload: '{}',
+    });
+    expect(seen).toEqual([TOKEN, TOKEN]);
+  });
+
+  it('does NOT add the header for a bare loopback request, and strips a client-supplied one', async () => {
+    const { app, seen } = await setup();
+    const res = await app.inject({
+      method: 'POST',
+      url,
+      remoteAddress: '127.0.0.1',
+      headers: { 'content-type': 'application/json', 'x-vanphong-chu': TOKEN },
+      payload: '{}',
+    });
+    expect(res.statusCode).toBe(200); // loopback still reaches the core (reads stay open)
+    expect(seen).toEqual([undefined]);
+  });
+
+  it('does NOT add the header for a wrong cookie', async () => {
+    const { app, seen } = await setup();
+    await app.inject({
+      method: 'POST',
+      url,
+      remoteAddress: '127.0.0.1',
+      headers: { cookie: 'pa_session=wrong', 'content-type': 'application/json' },
+      payload: '{}',
+    });
+    expect(seen).toEqual([undefined]);
+  });
+});

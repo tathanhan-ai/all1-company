@@ -23,7 +23,7 @@ import threading
 import urllib.parse
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -100,7 +100,7 @@ from ..office_ops import (
     run_three_team_acceptance_tests,
 )
 from ..question_files import ATTACHMENT_PATH_RE
-from .chu_routes import router as chu_router
+from .chu_routes import chi_chu, kiem_chu, router as chu_router
 from .lemo_opuscar_routes import router as lemo_opuscar_router
 from ..question_watch import (
     QUESTION_GET_PATH_RE,
@@ -796,6 +796,7 @@ def create_app(
     seed_if_empty: bool | None = None,
     enable_neural: bool = True,
     roster_preset: str | None = None,
+    chu_secret: str | None = None,
 ) -> FastAPI:
     effective_seed = (
         os.environ.get("AI_OFFICE_SEED_DEMO", "").strip() == "1"
@@ -880,6 +881,8 @@ def create_app(
     app.state.office_root = root
     app.state.decisions_file = decisions_file
     app.state.db_lock = db_lock
+    # Mã chủ shop: đường nào ghi lời duyệt của chủ đều đòi tiêu đề X-VanPhong-Chu bằng mã này (xem `chi_chu`).
+    app.state.chu_secret = (chu_secret or "").strip() or None
 
     question_watch = QuestionWatch()
     app.state.question_watch = question_watch
@@ -1012,7 +1015,7 @@ def create_app(
         )
         return {**res, "decisions": list_decisions(decisions_file)}
 
-    @app.post("/api/decisions/verdict")
+    @app.post("/api/decisions/verdict", dependencies=[Depends(chi_chu)])
     def api_decision_verdict(req: DecisionVerdictRequest) -> dict[str, Any]:
         clean_did = nfc(req.decision_id).strip().upper()
         act = nfc(req.action).strip().lower()
@@ -1462,7 +1465,7 @@ def create_app(
         )
         return res
 
-    @app.post("/api/v4/tasks/{task_code}/ceo-verdict")
+    @app.post("/api/v4/tasks/{task_code}/ceo-verdict", dependencies=[Depends(chi_chu)])
     def api_v4_ceo_task_verdict(
         task_code: str,
         req: CeoTaskVerdictRequest,
@@ -1493,7 +1496,7 @@ def create_app(
             "ceo_copy_command": build_ceo_copy_command(summary),
         }
 
-    @app.post("/api/v4/wiki/approve")
+    @app.post("/api/v4/wiki/approve", dependencies=[Depends(chi_chu)])
     def api_v4_wiki_approve(req: WikiApproveRequest) -> dict[str, Any]:
         try:
             res = approve_canonical_wiki_page(
@@ -1541,7 +1544,9 @@ def create_app(
         }
 
     @app.put("/api/v4/wiki/page")
-    def api_v4_wiki_save(req: WikiSaveRequest) -> dict[str, Any]:
+    def api_v4_wiki_save(req: WikiSaveRequest, request: Request) -> dict[str, Any]:
+        if req.approve_immediately:
+            kiem_chu(request)
         try:
             res = save_canonical_wiki_page(
                 store,
@@ -1804,7 +1809,7 @@ def create_app(
         path, media_type = found
         return FileResponse(path, media_type=media_type, filename=path.name, content_disposition_type="inline")
 
-    @app.post("/api/v4/questions/{question_id}/answer")
+    @app.post("/api/v4/questions/{question_id}/answer", dependencies=[Depends(chi_chu)])
     def api_v4_question_answer(question_id: str, req: QuestionAnswerRequest) -> dict[str, Any]:
         before = ops_engine.get_question(question_id)
         try:
@@ -1843,7 +1848,7 @@ def create_app(
         _push_question_sync("pending" if q["status"] == QUESTION_DEFERRED else "resolved", q)
         return {"ok": True, "question": q, "inbox_id": delivered}
 
-    @app.post("/api/v4/onboarding/brand-survey")
+    @app.post("/api/v4/onboarding/brand-survey", dependencies=[Depends(chi_chu)])
     def api_v4_onboarding_brand_survey(req: BrandSurveySubmitRequest) -> dict[str, Any]:
         return _apply_brand_survey(req)
 
@@ -2281,7 +2286,7 @@ def create_app(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"ok": True, "inbox_id": inbox_id, "truc_ban": bridge_status(cur.conn)}
 
-    @app.post("/api/v5/de-xuat/{proposal_id}/quyet-dinh")
+    @app.post("/api/v5/de-xuat/{proposal_id}/quyet-dinh", dependencies=[Depends(chi_chu)])
     def api_v5_proposal_decide(proposal_id: int, req: ProposalDecisionRequest) -> dict[str, Any]:
         cur = app.state.store
         before = get_proposal(cur.conn, proposal_id)
@@ -2990,7 +2995,7 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    @app.post("/api/v4/skills/proposals/{proposal_code}/verdict")
+    @app.post("/api/v4/skills/proposals/{proposal_code}/verdict", dependencies=[Depends(chi_chu)])
     def api_v4_skill_proposal_verdict(
         proposal_code: str,
         req: SkillProposalVerdictRequest,

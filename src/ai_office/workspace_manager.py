@@ -860,6 +860,12 @@ def ensure_truc_ban_settings(workspace_root: Path, engine_root: Path) -> bool:
                 if rule not in allow:
                     allow.append(rule)
                     changed = True
+        deny = perms.setdefault("deny", [])
+        if isinstance(deny, list):
+            for rule in wanted["permissions"]["deny"]:
+                if rule not in deny:
+                    deny.append(rule)
+                    changed = True
 
     if changed:
         _write_json_atomic(settings_path, data)
@@ -928,6 +934,26 @@ CHROME_TOOLS_MATCHER = "mcp__claude-in-chrome__.*"
 NOTIFICATION_MATCHER = "agent_needs_input|elicitation_dialog|elicitation_url_dialog|permission_prompt"
 
 
+def chu_token_deny_rules() -> list[str]:
+    """Deny rules keeping AI sessions off the owner's web token file (`~/.pixel-agents/standalone-token`).
+
+    Both the home-relative `~/` form and the absolute `//c/Users/...` form (Claude Code's `//` = filesystem root)
+    are listed, so a rule still bites if one syntax is not read on this platform. Best effort: a same-user process can
+    still read the file outside Claude Code; the shell hook adds a second layer."""
+    rel = ".pixel-agents/standalone-token"
+    rules = [f"Read(~/{rel})", f"Edit(~/{rel})"]
+    try:
+        home = Path.home().as_posix()
+    except RuntimeError:
+        home = ""
+    if home:
+        m = re.match(r"^([A-Za-z]):(/.*)?$", home)
+        absolute = f"//{m.group(1).lower()}{m.group(2) or ''}" if m else f"/{home}" if home.startswith("/") else ""
+        if absolute:
+            rules += [f"Read({absolute}/{rel})", f"Edit({absolute}/{rel})"]
+    return rules
+
+
 def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str, Any]:
     launcher = _engine_python_launcher(engine_root)
     hook_script = engine_root / "src" / "ai_office" / "hooks" / "office_hook.py"
@@ -964,6 +990,7 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 "Bash(git push --force*)",
                 "Bash(git reset --hard*)",
                 "Bash(git clean -fd*)",
+                *chu_token_deny_rules(),
             ],
         },
         "hooks": {
