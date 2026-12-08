@@ -797,6 +797,7 @@ def create_app(
     enable_neural: bool = True,
     roster_preset: str | None = None,
     chu_secret: str | None = None,
+    chu_secret_file: Path | None = None,
 ) -> FastAPI:
     effective_seed = (
         os.environ.get("AI_OFFICE_SEED_DEMO", "").strip() == "1"
@@ -883,6 +884,9 @@ def create_app(
     app.state.db_lock = db_lock
     # Mã chủ shop: đường nào ghi lời duyệt của chủ đều đòi tiêu đề X-VanPhong-Chu bằng mã này (xem `chi_chu`).
     app.state.chu_secret = (chu_secret or "").strip() or None
+    # Có tệp mã thì mã đọc lại từ tệp (xoay mã có hiệu lực ngay, mã cũ bị từ chối); `chu_secret` chỉ dùng khi không có tệp.
+    app.state.chu_secret_file = Path(chu_secret_file) if chu_secret_file else None
+    app.state.chu_secret_cache = None
 
     question_watch = QuestionWatch()
     app.state.question_watch = question_watch
@@ -1442,7 +1446,7 @@ def create_app(
             "ceo_copy_command": build_ceo_copy_command(f"Hoàn tất vận hành phiếu {task_code}"),
         }
 
-    @app.post("/api/v4/tasks/{task_code}/move-status")
+    @app.post("/api/v4/tasks/{task_code}/move-status", dependencies=[Depends(chi_chu)])
     def api_v4_move_task_status(
         task_code: str,
         req: TaskKanbanMoveRequest,
@@ -1809,8 +1813,12 @@ def create_app(
         path, media_type = found
         return FileResponse(path, media_type=media_type, filename=path.name, content_disposition_type="inline")
 
-    @app.post("/api/v4/questions/{question_id}/answer", dependencies=[Depends(chi_chu)])
-    def api_v4_question_answer(question_id: str, req: QuestionAnswerRequest) -> dict[str, Any]:
+    @app.post("/api/v4/questions/{question_id}/answer")
+    def api_v4_question_answer(question_id: str, req: QuestionAnswerRequest, request: Request) -> dict[str, Any]:
+        # Chuyển trạng thái của hệ thống (hook báo cho_web / het_han) không phải lời chủ: không đòi mã.
+        # Mọi lựa chọn của chủ (trả lời, để Claude tự quyết, giao Claude, bỏ qua) thì đòi.
+        if nfc(str(req.action or "")).strip().lower() not in {QUESTION_DEFERRED, QUESTION_EXPIRED}:
+            kiem_chu(request)
         before = ops_engine.get_question(question_id)
         try:
             q = ops_engine.resolve_question(
@@ -2023,7 +2031,7 @@ def create_app(
     def api_v4_onboarding() -> dict[str, Any]:
         return {"ok": True, "steps": ops_engine.get_onboarding_progress()}
 
-    @app.post("/api/v4/onboarding/step")
+    @app.post("/api/v4/onboarding/step", dependencies=[Depends(chi_chu)])
     def api_v4_onboarding_step(req: OnboardingStepRequest) -> dict[str, Any]:
         try:
             return ops_engine.update_onboarding_step(
@@ -2159,7 +2167,7 @@ def create_app(
     def api_v4_scan_3h() -> dict[str, Any]:
         return ops_engine.scan_stuck_tasks_3h()
 
-    @app.post("/api/v4/trust/promote")
+    @app.post("/api/v4/trust/promote", dependencies=[Depends(chi_chu)])
     def api_v4_trust_promote(req: TrustPromoteRequest) -> dict[str, Any]:
         try:
             res = ops_engine.promote_trust_level(
@@ -2232,7 +2240,7 @@ def create_app(
             "mo_doi": _team_open(),
         }
 
-    @app.post("/api/v5/truc-ban/lenh")
+    @app.post("/api/v5/truc-ban/lenh", dependencies=[Depends(chi_chu)])
     def api_v5_truc_ban_enqueue(req: TrucBanInstructionRequest) -> dict[str, Any]:
         cur = app.state.store
         try:
@@ -2277,7 +2285,7 @@ def create_app(
         inbox_id = start_interview(cur.conn)
         return {"ok": True, "inbox_id": inbox_id, "truc_ban": bridge_status(cur.conn)}
 
-    @app.post("/api/v5/phong-van/tin-nhan")
+    @app.post("/api/v5/phong-van/tin-nhan", dependencies=[Depends(chi_chu)])
     def api_v5_interview_message(req: InterviewMessageRequest) -> dict[str, Any]:
         cur = app.state.store
         try:
@@ -2547,7 +2555,7 @@ def create_app(
             linked_ref=req.linked_ref,
         )
 
-    @app.post("/api/v4/finance/adjustments/apply")
+    @app.post("/api/v4/finance/adjustments/apply", dependencies=[Depends(chi_chu)])
     def api_v4_finance_apply_adjustment(req: LedgerAdjustmentApplyRequest) -> dict[str, Any]:
         return apply_ledger_adjustment(
             ops_engine,

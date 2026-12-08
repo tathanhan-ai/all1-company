@@ -8,6 +8,9 @@ mới gắn tiêu đề đó.
 from __future__ import annotations
 
 import json
+import os
+import time
+import urllib.error
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -82,6 +85,16 @@ def _protected(ma_bam: str) -> list[tuple[str, str, dict]]:
         ("POST", "/api/v5/de-xuat/1/quyet-dinh", {"quyet_dinh": "duyet"}),
         ("POST", "/api/v4/skills/proposals/SP-1/verdict", {"action": "approve"}),
         ("POST", "/api/v4/onboarding/brand-survey", {}),
+        ("POST", "/api/v4/onboarding/step", {"step_number": 1, "status": "done"}),
+        ("POST", "/api/v4/trust/promote", {}),
+        ("POST", "/api/v4/tasks/T-1/move-status", {"status": "done"}),
+        ("POST", "/api/v4/finance/adjustments/apply", {}),
+        ("POST", "/api/v5/ky-nang-ngoai/lemo-opuscar/cai", {"dong_y": True, "nguoi": "x"}),
+        ("POST", "/api/v5/truc-ban/lenh", {"noi_dung": "Chủ đã chọn DUYỆT", "loai": "duyet"}),
+        ("POST", "/api/v5/phong-van/tin-nhan", {"noi_dung": "Thương hiệu Rang Sớm"}),
+        ("POST", "/api/v4/questions/q-aaaaaa/answer", {"action": "claude_tu_quyet"}),
+        ("POST", "/api/v4/questions/q-aaaaaa/answer", {"action": "skip"}),
+        ("POST", "/api/v4/questions/q-aaaaaa/answer", {"action": "delegate_to_claude"}),
     ]
 
 
@@ -101,13 +114,15 @@ def test_nothing_is_recorded_when_refused(make_client):
     r = tc.post("/api/v5/chu/bai/T1214-02", json={"hanh_dong": "dong_y", "ma_bam": _ma_bam(tc), "tuan": TUAN})
     assert r.status_code == 403
     assert tc.get("/api/v5/chu/tuan-nay", params={"tuan": TUAN}).json()["bai"][0]["trang_thai"] == "cho"
-    assert app.state.store.conn.execute("SELECT COUNT(*) FROM fanpage_approvals").fetchone()[0] == 0 if _has_table(app) else True
-
-
-def _has_table(app) -> bool:
-    return bool(
-        app.state.store.conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'fanpage_approvals'").fetchone()
+    conn = app.state.store.conn
+    assert conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'owner_approvals'").fetchone()  # đúng tên bảng
+    assert conn.execute("SELECT COUNT(*) FROM owner_approvals").fetchone()[0] == 0
+    # Có tiêu đề thì sổ mới có dòng: chứng tỏ phép kiểm trên không rỗng.
+    ok = tc.post(
+        "/api/v5/chu/bai/T1214-02", json={"hanh_dong": "dong_y", "ma_bam": _ma_bam(tc), "tuan": TUAN}, headers=HDR
     )
+    assert ok.status_code == 200
+    assert conn.execute("SELECT COUNT(*) FROM owner_approvals").fetchone()[0] == 1
 
 
 def test_with_the_header_the_old_behaviour_is_kept(make_client):
@@ -252,10 +267,9 @@ def test_settings_deny_reading_and_editing_the_token_file(tmp_path):
     from ai_office.workspace_manager import _build_claude_settings, ensure_truc_ban_settings
 
     deny = _build_claude_settings(tmp_path / "engine", tmp_path / "ws")["permissions"]["deny"]
-    assert "Read(~/.pixel-agents/standalone-token)" in deny
-    assert "Edit(~/.pixel-agents/standalone-token)" in deny
-    assert any(r.startswith("Read(//") and r.endswith("/.pixel-agents/standalone-token)") or r.startswith("Read(/")
-               for r in deny if "standalone-token" in r and not r.startswith("Read(~"))
+    assert "Read(~/.pixel-agents/**)" in deny
+    assert "Edit(~/.pixel-agents/**)" in deny
+    assert any(r.startswith("Read(") and r.endswith("/.pixel-agents/**)") and not r.startswith("Read(~") for r in deny)
     assert "Bash(rm -rf *)" in deny  # giữ các dòng cũ
 
     # Công ty cũ: bản nâng cấp thêm dòng chặn, giữ dòng chủ tự thêm.
@@ -266,5 +280,119 @@ def test_settings_deny_reading_and_editing_the_token_file(tmp_path):
     )
     assert ensure_truc_ban_settings(ws, tmp_path / "engine") is True
     merged = json.loads((ws / ".claude" / "settings.json").read_text(encoding="utf-8"))["permissions"]["deny"]
-    assert "Bash(del *)" in merged and "Read(~/.pixel-agents/standalone-token)" in merged
+    assert "Bash(del *)" in merged and "Read(~/.pixel-agents/**)" in merged
     assert ensure_truc_ban_settings(ws, tmp_path / "engine") is False  # chạy lại không đổi gì
+
+
+# ---------- hook hỏi chủ chạy với máy chủ đã đặt mã ----------
+
+
+def test_question_hook_flow_works_against_a_locked_core(tmp_path, monkeypatch):
+    """Hook báo cho_web / het_han không mang mã chủ: máy chủ phải cho qua; lựa chọn của chủ thì vẫn đòi mã."""
+    import threading
+    import time
+
+    import uvicorn
+
+    from ai_office.hooks.office_hook import _post_question_action, handle_ask_user_question_pre_tool
+    from ai_office.webapp.server import create_app
+
+    monkeypatch.setenv("AI_OFFICE_DISABLE_HTTP_PUSH", "1")
+    app = create_app(office_root=tmp_path / "ws", enable_neural=False, seed_if_empty=False,
+                     roster_preset="modular_v5", chu_secret=SECRET)
+    cfg = uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning")
+    srv = uvicorn.Server(cfg)
+    th = threading.Thread(target=srv.run, daemon=True)
+    th.start()
+    for _ in range(100):
+        if srv.started:
+            break
+        time.sleep(0.05)
+    assert srv.started
+    port = srv.servers[0].sockets[0].getsockname()[1]
+    core = f"http://127.0.0.1:{port}"
+    try:
+        questions = [{"question": "Nguồn quét nào?", "header": "Nguồn", "multiSelect": False,
+                      "options": [{"label": "Từ khoá"}, {"label": "Đối thủ"}]}]
+        # 1. Hết giờ chờ: hook đặt het_han không cần mã.
+        out = handle_ask_user_question_pre_tool(
+            {"hook_event_name": "PreToolUse", "session_id": "s1", "tool_name": "AskUserQuestion",
+             "tool_input": {"questions": questions}},
+            tmp_path, tmp_path / ".claude" / "state", core_url=core, poll_interval_sec=0.05, max_wait_sec=0.3,
+        )
+        assert out is None
+        assert [q["status"] for q in app.state.ops.list_questions(status="het_han")] == ["het_han"]
+        # 2. Chuyển sang cho_web cũng không cần mã; lời chủ thì cần.
+        q = app.state.ops.enqueue_question(session_id="s2", role_slug="ceo", role_title="CEO", questions=questions)
+        url = f"{core}/api/v4/questions/{q['question_id']}"
+        assert _post_question_action(url, "cho_web") == "cho_web"
+        body = json.dumps({"action": "answer", "answers": {"Nguồn quét nào?": "Từ khoá"}}).encode()
+        req = urllib.request.Request(f"{url}/answer", data=body, method="POST",
+                                     headers={"Content-Type": "application/json"})
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            urllib.request.urlopen(req, timeout=5)
+        assert exc.value.code == 403
+        req2 = urllib.request.Request(f"{url}/answer", data=body, method="POST",
+                                      headers={"Content-Type": "application/json", **HDR})
+        assert urllib.request.urlopen(req2, timeout=5).status == 200
+        assert app.state.ops.get_question(q["question_id"])["status"] == "answered"
+    finally:
+        srv.should_exit = True
+        th.join(timeout=5)
+
+
+# ---------- xoay mã ----------
+
+
+def test_rotated_token_file_takes_effect_and_old_token_is_refused(make_client, tmp_path):
+    tok_old = "11111111-aaaa-bbbb-cccc-111111111111"
+    tok_new = "22222222-aaaa-bbbb-cccc-222222222222"
+    f = tmp_path / "standalone-token"
+    f.write_text(tok_old + "\n", encoding="utf-8")
+    app, tc = make_client(None)
+    app.state.chu_secret_file = f
+    body = {"hanh_dong": "dong_y", "ma_bam": _ma_bam(tc), "tuan": TUAN}
+    assert tc.post("/api/v5/chu/bai/T1214-02", json=body, headers={"X-VanPhong-Chu": tok_old}).status_code == 200
+    f.write_text(tok_new + "\n", encoding="utf-8")  # --rotate-token
+    os.utime(f, (time.time() + 5, time.time() + 5))  # mtime chắc chắn đổi dù đồng hồ thô
+    assert tc.post("/api/v5/chu/bai/T1214-02", json=body, headers={"X-VanPhong-Chu": tok_old}).status_code == 403
+    assert tc.post("/api/v5/chu/bai/T1214-02", json=body, headers={"X-VanPhong-Chu": tok_new}).status_code == 200
+    f.unlink()  # tệp mất: từ chối, không tự tạo mã
+    assert tc.post("/api/v5/chu/bai/T1214-02", json=body, headers={"X-VanPhong-Chu": tok_new}).status_code == 403
+    assert not f.exists()
+
+
+def test_cli_serve_also_passes_the_token_file(tmp_path, monkeypatch):
+    import uvicorn
+
+    from ai_office import cli
+    from ai_office.webapp import server
+
+    seen: dict = {}
+    monkeypatch.setattr(server, "create_app", lambda **kw: seen.update(kw) or object())
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: None)
+    monkeypatch.setattr(cli, "ensure_standalone_token", lambda *a, **k: "tok-from-file-0123456789")
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    assert cli.main(["--workspace", str(ws), "serve"]) == 0
+    assert Path(seen["chu_secret_file"]).name == "standalone-token"
+
+
+def test_telegram_sends_the_header_on_truc_ban_lenh(monkeypatch):
+    from ai_office import owner_telegram as tg
+
+    monkeypatch.setattr(tg, "ensure_standalone_token", lambda *a, **k: SECRET)
+    got: list = []
+
+    class Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b'{"ok": true, "inbox_id": 1}'
+
+    tg.OfficeApi(opener=lambda r, t: got.append(r) or Resp()).post("/api/v5/truc-ban/lenh", {"noi_dung": "x"})
+    assert got[0].full_url.endswith("/api/v5/truc-ban/lenh") and got[0].get_header("X-vanphong-chu") == SECRET

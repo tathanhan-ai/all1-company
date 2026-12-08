@@ -19,10 +19,13 @@ describe('vnOfficeBridge owner header (X-VanPhong-Chu)', () => {
   async function setup(): Promise<{
     app: ReturnType<typeof Fastify>;
     seen: Array<string | string[] | undefined>;
+    urls: string[];
   }> {
     const seen: Array<string | string[] | undefined> = [];
+    const urls: string[] = [];
     const upstream = http.createServer((req, res) => {
       seen.push(req.headers['x-vanphong-chu']);
+      urls.push(req.url ?? '');
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end('{"ok":true}');
     });
@@ -36,7 +39,7 @@ describe('vnOfficeBridge owner header (X-VanPhong-Chu)', () => {
     });
     await app.ready();
     closers.push(() => app.close());
-    return { app, seen };
+    return { app, seen, urls };
   }
 
   const url = '/api/v5/chu/bai/b1';
@@ -96,5 +99,24 @@ describe('vnOfficeBridge owner header (X-VanPhong-Chu)', () => {
       payload: '{}',
     });
     expect(seen).toEqual([undefined]);
+  });
+
+  it('never forwards ?token= to the core (its access log is readable by AI sessions)', async () => {
+    const { app, seen, urls } = await setup();
+    await app.inject({
+      method: 'POST',
+      url: `${url}?a=1&token=${TOKEN}&b=2`,
+      remoteAddress: '127.0.0.1',
+      headers: { 'content-type': 'application/json' },
+      payload: '{}',
+    });
+    await app.inject({
+      method: 'GET',
+      url: `/api/v5/chu/tuan-nay?token=${TOKEN}`,
+      remoteAddress: '127.0.0.1',
+    });
+    expect(seen[0]).toBe(TOKEN); // ?token= still proves the owner
+    expect(urls).toEqual([`${url}?a=1&b=2`, '/api/v5/chu/tuan-nay']);
+    expect(urls.join(' ')).not.toContain(TOKEN);
   });
 });

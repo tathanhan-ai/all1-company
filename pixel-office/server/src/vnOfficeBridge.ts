@@ -1171,6 +1171,26 @@ function verifyBridgeHttpPrivilege(
 /** Header the Python core demands on owner-action endpoints (approvals): only the owner's own click may carry it. */
 const OWNER_HEADER = 'x-vanphong-chu';
 
+function isTokenParam(part: string): boolean {
+  const key = part.split('=', 1)[0] ?? '';
+  try {
+    return decodeURIComponent(key.replace(/\+/g, ' ')) === 'token';
+  } catch {
+    return key === 'token';
+  }
+}
+
+/** `rawUrl` without any `token` query parameter (other parameters and their order are kept). */
+function stripTokenQuery(rawUrl: string): string {
+  const q = rawUrl.indexOf('?');
+  if (q === -1) return rawUrl;
+  const kept = rawUrl
+    .slice(q + 1)
+    .split('&')
+    .filter((part) => part !== '' && !isTokenParam(part));
+  return kept.length > 0 ? `${rawUrl.slice(0, q)}?${kept.join('&')}` : rawUrl.slice(0, q);
+}
+
 /**
  * Does THIS request prove the owner's token (bearer, `pa_session` cookie or `?token=`)? Being a loopback peer is
  * never enough: an AI shell's curl to 127.0.0.1:3100 is loopback too, so `verifyBridgeHttpPrivilege`'s bare-loopback
@@ -1449,7 +1469,8 @@ export function registerVnOfficeBridgeRoutes(
           reply.code(authCheck.status).send({ ok: false, error: authCheck.error });
           return;
         }
-        const targetUrl = `${pythonBaseUrl}${rawUrl}`;
+        // The owner token is now the approval key: never forward `?token=` (the core's access log is AI-readable).
+        const targetUrl = `${pythonBaseUrl}${stripTokenQuery(rawUrl)}`;
         try {
           const headers: Record<string, string> = {};
           const ct = request.headers['content-type'];

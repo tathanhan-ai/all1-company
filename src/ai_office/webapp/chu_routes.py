@@ -25,11 +25,39 @@ TIEU_DE_CHU = "X-VanPhong-Chu"
 LOI_CHI_CHU = "Chỉ chủ shop bấm trên web mới duyệt được"
 
 
+def _doc_ma_tu_tep(request: Request, tep: Any) -> str | None:
+    """Mã chủ hiện hành trong tệp, nhớ theo mtime+kích thước (xoay mã bằng --rotate-token có hiệu lực ngay).
+    Thiếu tệp hay mã hỏng thì trả None (từ chối, không tự tạo mã mới)."""
+    from ..tunnel import USABLE_TOKEN_RE
+
+    try:
+        st = tep.stat()
+        khoa = (st.st_mtime_ns, st.st_size)
+        nho = getattr(request.app.state, "chu_secret_cache", None)
+        if nho and nho[0] == khoa:
+            return nho[1]
+        ma = tep.read_text(encoding="utf-8").strip()
+    except OSError:
+        request.app.state.chu_secret_cache = None
+        return None
+    ma = ma if USABLE_TOKEN_RE.match(ma) else None
+    request.app.state.chu_secret_cache = (khoa, ma)
+    return ma
+
+
 def kiem_chu(request: Request) -> None:
-    """Đòi tiêu đề `X-VanPhong-Chu` đúng bằng mã chủ (app.state.chu_secret). Không đặt mã thì không đòi (test cũ, chạy thử)."""
-    secret = getattr(request.app.state, "chu_secret", None)
-    if not secret:
-        return
+    """Đòi tiêu đề `X-VanPhong-Chu` đúng bằng mã chủ. Không đặt mã thì không đòi (test cũ, chạy thử).
+    Nếu máy chủ biết tệp mã (`chu_secret_file`) thì mã đọc lại từ tệp theo mtime; tệp mất thì từ chối."""
+    state = request.app.state
+    tep = getattr(state, "chu_secret_file", None)
+    if tep is not None:
+        secret = _doc_ma_tu_tep(request, tep)
+        if not secret:
+            raise HTTPException(status_code=403, detail=LOI_CHI_CHU)
+    else:
+        secret = getattr(state, "chu_secret", None)
+        if not secret:
+            return
     gui = request.headers.get(TIEU_DE_CHU, "")
     if not hmac.compare_digest(gui.encode("utf-8"), str(secret).encode("utf-8")):
         raise HTTPException(status_code=403, detail=LOI_CHI_CHU)

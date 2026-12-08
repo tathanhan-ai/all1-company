@@ -79,6 +79,7 @@ from .video_pipeline import (
 )
 from .tunnel import (
     ensure_standalone_token,
+    standalone_token_path,
     get_tunnel_status,
     merged_tunnel_env,
     notify_ceo_tunnel_url,
@@ -1244,6 +1245,7 @@ def main(argv: list[str] | None = None) -> int:
                 office_root=root,
                 seed_if_empty=True if args.seed_demo else None,
                 chu_secret=ensure_standalone_token(),
+                chu_secret_file=standalone_token_path(),
             ),
             host=args.host,
             port=args.port,

@@ -935,12 +935,13 @@ NOTIFICATION_MATCHER = "agent_needs_input|elicitation_dialog|elicitation_url_dia
 
 
 def chu_token_deny_rules() -> list[str]:
-    """Deny rules keeping AI sessions off the owner's web token file (`~/.pixel-agents/standalone-token`).
+    """Deny rules keeping AI sessions off the owner's web token: the whole `~/.pixel-agents/` folder (the token lives in
+    `standalone-token`, `server.json` and `servers/<pid>-<port>.json`).
 
     Both the home-relative `~/` form and the absolute `//c/Users/...` form (Claude Code's `//` = filesystem root)
     are listed, so a rule still bites if one syntax is not read on this platform. Best effort: a same-user process can
-    still read the file outside Claude Code; the shell hook adds a second layer."""
-    rel = ".pixel-agents/standalone-token"
+    still read the files outside Claude Code; the shell hook adds a second layer."""
+    rel = ".pixel-agents/**"
     rules = [f"Read(~/{rel})", f"Edit(~/{rel})"]
     try:
         home = Path.home().as_posix()
