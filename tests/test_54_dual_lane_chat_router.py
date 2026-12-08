@@ -915,11 +915,14 @@ def test_read_only_task_enqueued_with_thread_meta(l2):
     meta = json.loads(row["meta_json"])
     assert meta["thread_key"] == f"issue:{L2_PHIEU}" and meta["task_code"] == L2_PHIEU
     assert meta["lane"] == "desktop_chrome" and meta["decision_id"] == ""
-    assert p["message"].endswith("Claude Desktop chưa online: lệnh nằm trong hàng đợi.")
+    assert p["message"] == (
+        f"Đã giao Claude Desktop (lệnh #{p['inbox_id']}, chỉ đọc trên Chrome). "
+        "Claude Desktop chưa online: lệnh nằm trong hàng đợi."
+    )
     desktop_bridge.touch_heartbeat(ws / ".memory" / "office_brain.db", session_id="s-1", role="ceo",
                                    state="cho_lenh")
     online = _l2_plan(ws, c, "agent:social", "x" * 9000)
-    assert online["message"] == f"Đã giao Claude Desktop (lệnh #{online['inbox_id']})."
+    assert online["message"] == f"Đã giao Claude Desktop (lệnh #{online['inbox_id']}, chỉ đọc trên Chrome)."
     text = _outbox(c)[-1]["content_text"]
     assert "x" * 7000 in text and "x" * 7001 not in text
     assert not _luot(ws).exists()
@@ -1565,6 +1568,14 @@ PUBLISH_PHRASES = (
     "post this to facebook",
     "publish bài viết",
     "xuất bản bài",
+    # Phán quyết R9: "đăng" cả từ, kể cả không có tân ngữ theo sau.
+    "đăng.",
+    "Bài T1 duyệt rồi, đăng.",
+    "nhớ đăng",
+    "đăng: bài A",
+    "Đăng, giúp anh",
+    'đăng "bài A"',
+    "đăng nhập xong thì đăng",
 )
 
 

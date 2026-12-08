@@ -1300,6 +1300,7 @@ MSG_L2_RED_LANE = (
     "Chưa duyệt nên em chưa giao Claude Desktop."
 )
 MSG_L2_QUEUED = "Đã giao Claude Desktop (lệnh #{inbox_id})."
+MSG_L2_QUEUED_READ_ONLY = "Đã giao Claude Desktop (lệnh #{inbox_id}, chỉ đọc trên Chrome)."
 MSG_L2_OFFLINE = " Claude Desktop chưa online: lệnh nằm trong hàng đợi."
 MSG_L2_BUBBLE_QUEUED = "Đã giao Claude Desktop làm trong Chrome."
 MSG_L2_BUBBLE_HELD = "Lệnh Làn 2 chưa giao; chủ xem lý do trong luồng."
@@ -1330,10 +1331,8 @@ _PUBLISH_STOP_RE = _word_re((
     "đăng nhập", "đăng ký", "đăng kí", "đăng xuất",
     "bài đăng", "đã đăng", "lịch đăng", "lượt đăng",
 ))
-# Động từ đăng: "đăng" có tân ngữ hoặc "lên" theo sau, và post/publish/xuất bản.
-_PUBLISH_VERB_RE = re.compile(
-    r"(?<!\w)đăng(?=\s+\w)|" + _word_re(("post", "publish", "xuất bản")).pattern
-)
+# Động từ đăng (cả từ, phán quyết R9): còn "đăng" nào sau khi bỏ cụm chỉ đọc thì là lệnh đăng — nghi thì nghiêng về đăng.
+_PUBLISH_VERB_RE = _word_re(("đăng", "post", "publish", "xuất bản"))
 _FACEBOOK_RE = _word_re(("facebook", "fanpage", "fb", "meta business suite", "business suite", "reels"))
 
 
@@ -1348,8 +1347,8 @@ def resolve_lane(content: str, lane: str) -> str:
 
 
 def is_publish_request(content: str) -> bool:
-    """Lệnh đăng: bắt đầu bằng ``DANG_DA_KENH``, có "hẹn giờ"/"lên lịch", hoặc có động từ đăng (``_PUBLISH_VERB_RE``)
-    sau khi bỏ các cụm chỉ đọc (đăng nhập, đăng ký, đăng xuất, bài đăng, đã đăng, lịch đăng, lượt đăng).
+    """Lệnh đăng: bắt đầu bằng ``DANG_DA_KENH``, có "hẹn giờ"/"lên lịch", hoặc còn từ đăng/post/publish/xuất bản
+    (cả từ) sau khi bỏ các cụm chỉ đọc (đăng nhập, đăng ký, đăng xuất, bài đăng, đã đăng, lịch đăng, lượt đăng).
 
     Phân loại sai không mở được đường ghi: hook Chrome của 1a vẫn chặn mọi thao tác ghi của vai khác ``dang-bai``.
     """
@@ -1429,7 +1428,8 @@ def _enqueue_desktop(
             "decision_id": decision_id or "",
         },
     )
-    message = MSG_L2_QUEUED.format(inbox_id=inbox_id)
+    template = MSG_L2_QUEUED_READ_ONLY if path == "read_only" else MSG_L2_QUEUED
+    message = template.format(inbox_id=inbox_id)
     if not desktop_bridge.bridge_status(conn).get("online"):
         message += MSG_L2_OFFLINE
     return _desktop_plan("queued", path, message, inbox_id)
