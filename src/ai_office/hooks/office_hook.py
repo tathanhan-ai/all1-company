@@ -1942,8 +1942,8 @@ def _chrome_navigate_ly_do_cam(url: str, vai: str) -> str | None:
     return "Trên www hoặc m.facebook.com, vai Đăng bài chỉ được mở trang bài viết, video hay ảnh để xác minh bài đã đăng."
 
 
-def _chrome_ly_do_cam_ghi(project_root: Path, now: datetime) -> str | None:
-    """Lý do chặn một lần GHI của vai Đăng bài (cần lượt hẹn giờ đã duyệt), hoặc None nếu được ghi."""
+def _chrome_xet_ghi(project_root: Path, now: datetime) -> tuple[str | None, dict[str, Any] | None]:
+    """(lý do chặn, lượt) cho một lần GHI của vai Đăng bài: cần lượt hẹn giờ đã duyệt. Lý do None nghĩa là được ghi."""
     import sqlite3
 
     from ai_office import so_duyet
@@ -1952,27 +1952,87 @@ def _chrome_ly_do_cam_ghi(project_root: Path, now: datetime) -> str | None:
     chua_co = "Đăng bài chưa được ghi gì trên Facebook vì chưa có lượt hẹn giờ đã duyệt (hoặc lượt đã hết hạn)."
     luot = doc_luot(project_root, now)
     if luot is None:
-        return chua_co
+        return chua_co, None
     db = project_root / ".memory" / "office_brain.db"
     if not db.is_file():
-        return chua_co
+        return chua_co, None
     conn = sqlite3.connect(str(db), timeout=_CHROME_SQLITE_TIMEOUT_S)
     try:
         dang_dung, _ = so_duyet.paused(conn)
         if dang_dung:
             if luot["loai"] != "go-khoi-lich":
-                return "Chủ đang tạm dừng đăng bài: chỉ được gỡ bài đã hẹn giờ về bản nháp, không hẹn thêm bài nào."
-            return None
+                return "Chủ đang tạm dừng đăng bài: chỉ được gỡ bài đã hẹn giờ về bản nháp, không hẹn thêm bài nào.", None
+            return None, luot
         if luot["loai"] != "hen-gio":
-            return chua_co
+            return chua_co, None
         bai = luot["bai"]
         if not 1 <= len(bai) <= 4:
-            return "Một lượt hẹn giờ chỉ được 1 đến 4 bài, lượt này có " + str(len(bai)) + " bài."
+            return "Một lượt hẹn giờ chỉ được 1 đến 4 bài, lượt này có " + str(len(bai)) + " bài.", None
         if not all(so_duyet.trang_thai_bai(conn, b["ma_bai"], b["ma_bam"]) == "dong_y" for b in bai):
-            return chua_co + " Có bài trong lượt chưa được chủ đồng ý (hoặc đã bị hoàn tác, hoặc nội dung đổi sau khi duyệt)."
-        return None
+            return chua_co + " Có bài trong lượt chưa được chủ đồng ý (hoặc đã bị hoàn tác, hoặc nội dung đổi sau khi duyệt).", None
+        return None, luot
     finally:
         conn.close()
+
+
+_CHROME_CAM_MOI_VAI = frozenset({"upload_image", "gif_creator"})
+_CHROME_TEP_TOI_DA = 9_961_472  # 9,5 MB
+_CHROME_KHONG_DUYET = "Đoạn mã này chưa được duyệt, nên Đăng bài không được chạy nó trên Chrome."
+
+
+def _chrome_buoc_la(tool_name: str, tool_input: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """Mọi lần gọi lá của yêu cầu (tên đã chuẩn hoá, thường): một lần gọi trực tiếp, hoặc các bước của `browser_batch`."""
+    from ai_office.hooks.cho_chu import chrome_name
+
+    name = chrome_name(tool_name)
+    inp = tool_input if isinstance(tool_input, dict) else {}
+    if name == "browser_batch":
+        buoc = inp.get("actions")
+        if not isinstance(buoc, list):
+            return []
+        la: list[tuple[str, dict[str, Any]]] = []
+        for b in buoc:
+            if isinstance(b, dict):
+                la += _chrome_buoc_la(str(b.get("name") or ""), b.get("input") if isinstance(b.get("input"), dict) else {})
+        return la
+    return [(name, inp)]
+
+
+def _chrome_ly_do_cam_tep(project_root: Path, luot: dict[str, Any], tool_input: dict[str, Any]) -> str | None:
+    """Lý do chặn một `file_upload`, hoặc None khi đúng một tệp có trong lượt, trong thư mục công ty, đúng mã băm."""
+    import hashlib
+
+    paths = tool_input.get("paths")
+    if not isinstance(paths, list) or len(paths) != 1 or not isinstance(paths[0], str) or not paths[0].strip():
+        return "file_upload chỉ được gắn đúng một đường dẫn mỗi lần."
+    root = Path(project_root).resolve()
+    tho = Path(paths[0])
+    try:
+        dich = (tho if tho.is_absolute() else root / tho).resolve()
+        rel = dich.relative_to(root).as_posix()
+    except (OSError, ValueError):
+        return "Tệp nằm ngoài thư mục công ty nên không được gắn."
+    entry = None
+    for bai in luot["bai"]:
+        for t in bai.get("tep") or []:
+            if t["duong"] == rel:
+                entry = t
+    if entry is None:
+        return "Tệp này không có trong lượt hẹn giờ đã duyệt."
+    try:
+        if not dich.is_file():
+            return "Tệp này không có trong lượt hẹn giờ đã duyệt (tệp không còn trên đĩa)."
+        if dich.stat().st_size > _CHROME_TEP_TOI_DA:
+            return "Tệp quá lớn: Business Suite chỉ nhận tệp tối đa 9,5 MB."
+        h = hashlib.sha256()
+        with dich.open("rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(chunk)
+    except OSError:
+        return "Không đọc được tệp để kiểm mã băm nên không được gắn."
+    if h.hexdigest() != entry["sha256"]:
+        return "Tệp đã khác bản đã duyệt (mã băm không khớp) nên không được gắn."
+    return None
 
 
 def _chrome_doc_khoa(path: Path, now: datetime) -> dict[str, Any] | None:
@@ -2010,14 +2070,31 @@ def handle_chrome_tool(data: dict[str, Any], project_root: Path, now: datetime |
         root = Path(project_root)
         vai = chat_of_session(root, sid)["vai"]
         action = chrome_action(tool_name, tool_input)
+        la = _chrome_buoc_la(tool_name, tool_input)
+
+        if any(ten in _CHROME_CAM_MOI_VAI for ten, _ in la):
+            return _chrome_quyet_dinh(
+                "deny", "Công cụ này (tải ảnh chụp màn hình hay tạo ảnh GIF) bị chặn với mọi vai; ảnh/video gắn bằng file_upload theo lượt đã duyệt."
+            )
 
         if vai != "dang-bai":
             if action != "doc":
                 return _chrome_quyet_dinh("deny", "Chỉ vai Đăng bài được bấm hay nhập trên Chrome; vai khác chỉ được đọc.")
         elif action == "ghi":
-            ly_do = _chrome_ly_do_cam_ghi(root, gio)
-            if ly_do:
-                return _chrome_quyet_dinh("deny", ly_do)
+            ly_do, luot = _chrome_xet_ghi(root, gio)
+            if ly_do or luot is None:
+                return _chrome_quyet_dinh("deny", ly_do or "Không đọc được lượt hẹn giờ.")
+            for ten, inp in la:
+                if ten == "javascript_tool":
+                    from ai_office.chrome_ma_duyet import MA_DA_DUYET, ma_bam_doan_ma
+
+                    text = inp.get("text")
+                    if not isinstance(text, str) or ma_bam_doan_ma(text) not in MA_DA_DUYET:
+                        return _chrome_quyet_dinh("deny", _CHROME_KHONG_DUYET)
+                elif ten == "file_upload":
+                    ly_do = _chrome_ly_do_cam_tep(root, luot, inp)
+                    if ly_do:
+                        return _chrome_quyet_dinh("deny", ly_do)
 
         for url in _chrome_urls_navigate(tool_name, tool_input):
             ly_do = _chrome_navigate_ly_do_cam(url, vai)

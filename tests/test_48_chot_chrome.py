@@ -138,7 +138,7 @@ def test_batch_takes_the_strongest_inner_action():
 
 
 def test_gif_export_and_unknowns_denied_for_social_and_need_round_for_dang_bai(company):
-    for tool, kw in [("gif_creator", {"action": "export", "coordinate": [5, 5]}), ("cong_cu_la", {}), ("computer", {"action": "Type"}), ("computer", {"action": "right_click"})]:
+    for tool, kw in [("cong_cu_la", {}), ("computer", {"action": "Type"}), ("computer", {"action": "right_click"})]:
         out = _call(company, "s-social", tool, **kw)
         assert _quyet_dinh(out) == "deny" and "Chỉ vai Đăng bài" in _ly_do(out)
         out = _call(company, "s-dang", tool, **kw)
@@ -550,3 +550,214 @@ def test_schemeless_host_port_still_allowed_for_social(company, url):
 @pytest.mark.parametrize("url", ["BACK", "Forward", " back", "back ", "FORWARD"])
 def test_only_exact_lowercase_back_forward_are_history(company, url):
     assert _quyet_dinh(_call(company, "s-dang", "navigate", url=url)) == "deny"
+
+
+# ---------- Task 4c: gắn tệp vào trình soạn Business Suite (đoạn mã đã duyệt + tệp theo mã băm) ----------
+
+import hashlib  # noqa: E402
+
+from ai_office.chrome_ma_duyet import DOAN_CHAN, DOAN_DOC, MA_DA_DUYET, ma_bam_doan_ma  # noqa: E402
+
+
+def _tep(root: Path, rel: str = "media/a.png", data: bytes = b"anh-that-da-duyet") -> dict:
+    p = root / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(data)
+    return {"duong": rel, "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def _luot_tep(root: Path, teps, het_han: datetime = SAU) -> None:
+    luot_hen_gio.ghi_luot(
+        root, loai="hen-gio", bai=[{"ma_bai": "B1", "ma_bam": "h1", "tep": list(teps)}], het_han=het_han
+    )
+
+
+def _js(root: Path, sid: str, text) -> dict:
+    return _call(root, sid, "javascript_tool", action="javascript_exec", text=text)
+
+
+def _up(root: Path, sid: str, paths) -> dict:
+    return _call(root, sid, "file_upload", paths=paths, ref="ref_1")
+
+
+def test_hash_normalises_line_endings_and_trailing_space():
+    a = "x = 1;\n  y = 2;  \n"
+    assert ma_bam_doan_ma(a) == ma_bam_doan_ma("x = 1;\r\n  y = 2;\t\r\n\n") == ma_bam_doan_ma("\n" + a.replace("\n", "\r"))
+    assert ma_bam_doan_ma(a) != ma_bam_doan_ma("x = 1;\n y = 2;\n")
+    assert len(ma_bam_doan_ma(a)) == 64
+    assert MA_DA_DUYET == frozenset({ma_bam_doan_ma(DOAN_CHAN), ma_bam_doan_ma(DOAN_DOC)})
+    assert DOAN_DOC == "({events: window.__vpai.events, n: window.__vpai.captured.length})"
+    assert "removeAttribute('aria-label')" in DOAN_CHAN and "removeAttribute('data-vpai')" in DOAN_CHAN
+
+
+def test_approved_snippet_allowed_inside_round(company):
+    _duyet(company)
+    _luot(company)
+    assert _quyet_dinh(_js(company, "s-dang", DOAN_CHAN)) == "allow"
+    assert _quyet_dinh(_js(company, "s-dang", DOAN_DOC)) == "allow"
+
+
+def test_approved_snippet_with_crlf_and_trailing_spaces_allowed(company):
+    _duyet(company)
+    _luot(company)
+    doi = "\r\n".join(line + "   " for line in DOAN_CHAN.split("\n")) + "\r\n"
+    assert _quyet_dinh(_js(company, "s-dang", doi)) == "allow"
+
+
+def test_snippet_with_one_char_changed_denied(company):
+    _duyet(company)
+    _luot(company)
+    out = _js(company, "s-dang", DOAN_CHAN.replace("vpai-file-input", "vpai-file-inpuT", 1))
+    assert _quyet_dinh(out) == "deny" and "Đoạn mã này chưa được duyệt" in _ly_do(out)
+    out = _js(company, "s-dang", DOAN_DOC + "; fetch('x')")
+    assert _quyet_dinh(out) == "deny" and "Đoạn mã này chưa được duyệt" in _ly_do(out)
+
+
+@pytest.mark.parametrize("text", [None, 123, ["x"], {}])
+def test_snippet_missing_or_not_string_denied(company, text):
+    _duyet(company)
+    _luot(company)
+    out = _js(company, "s-dang", text)
+    assert _quyet_dinh(out) == "deny" and "Đoạn mã này chưa được duyệt" in _ly_do(out)
+    out = _call(company, "s-dang", "javascript_tool", action="javascript_exec")
+    assert _quyet_dinh(out) == "deny" and "Đoạn mã này chưa được duyệt" in _ly_do(out)
+
+
+def test_approved_snippet_outside_round_denied(company):
+    out = _js(company, "s-dang", DOAN_CHAN)
+    assert _quyet_dinh(out) == "deny" and "chưa có lượt hẹn giờ đã duyệt" in _ly_do(out)
+
+
+def test_approved_snippet_from_social_denied(company):
+    _duyet(company)
+    _luot(company)
+    out = _js(company, "s-social", DOAN_CHAN)
+    assert _quyet_dinh(out) == "deny" and "Chỉ vai Đăng bài" in _ly_do(out)
+
+
+def test_file_upload_right_file_allowed(company):
+    _duyet(company)
+    _luot_tep(company, [_tep(company)])
+    assert _quyet_dinh(_up(company, "s-dang", [str(company / "media" / "a.png")])) == "allow"
+    assert _quyet_dinh(_up(company, "s-dang", ["media/a.png"])) == "allow"
+
+
+def test_file_upload_changed_byte_denied(company):
+    _duyet(company)
+    _luot_tep(company, [_tep(company)])
+    (company / "media" / "a.png").write_bytes(b"anh-that-da-duyeT")
+    out = _up(company, "s-dang", [str(company / "media" / "a.png")])
+    assert _quyet_dinh(out) == "deny" and "mã băm không khớp" in _ly_do(out)
+
+
+def test_file_upload_two_paths_denied(company):
+    _duyet(company)
+    t1, t2 = _tep(company, "media/a.png"), _tep(company, "media/b.png", b"b")
+    _luot_tep(company, [t1, t2])
+    out = _up(company, "s-dang", [str(company / "media" / "a.png"), str(company / "media" / "b.png")])
+    assert _quyet_dinh(out) == "deny" and "đúng một đường dẫn" in _ly_do(out)
+    for bad in ([], "media/a.png", [1], None):
+        assert _quyet_dinh(_up(company, "s-dang", bad)) == "deny"
+
+
+def test_file_upload_file_not_in_round_denied(company):
+    _duyet(company)
+    _luot_tep(company, [_tep(company)])
+    _tep(company, "media/khac.png", b"khac")
+    out = _up(company, "s-dang", [str(company / "media" / "khac.png")])
+    assert _quyet_dinh(out) == "deny" and "không có trong lượt" in _ly_do(out)
+
+
+def test_file_upload_round_without_tep_denied(company):
+    _duyet(company)
+    _luot(company)
+    _tep(company)
+    out = _up(company, "s-dang", [str(company / "media" / "a.png")])
+    assert _quyet_dinh(out) == "deny" and "không có trong lượt" in _ly_do(out)
+
+
+def test_file_upload_outside_root_denied(company, tmp_path):
+    _duyet(company)
+    ngoai = tmp_path / "ngoai.png"
+    ngoai.write_bytes(b"x")
+    sha = hashlib.sha256(b"x").hexdigest()
+    _luot_tep(company, [{"duong": "../ngoai.png", "sha256": sha}, {"duong": str(ngoai), "sha256": sha}])
+    for p in (str(ngoai), str(company / ".." / "ngoai.png"), "../ngoai.png", str(company / "media" / ".." / ".." / "ngoai.png")):
+        out = _up(company, "s-dang", [p])
+        assert _quyet_dinh(out) == "deny", p
+    assert "ngoài thư mục công ty" in _ly_do(_up(company, "s-dang", [str(ngoai)]))
+
+
+def test_file_upload_over_9_5_mb_denied(company):
+    _duyet(company)
+    p = company / "media" / "lon.mp4"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("wb") as f:
+        f.write(b"\0" * 9_961_473)
+    sha = hashlib.sha256(p.read_bytes()).hexdigest()
+    _luot_tep(company, [{"duong": "media/lon.mp4", "sha256": sha}])
+    out = _up(company, "s-dang", [str(p)])
+    assert _quyet_dinh(out) == "deny" and "quá lớn" in _ly_do(out)
+    with p.open("wb") as f:
+        f.write(b"\0" * 9_961_472)
+    sha = hashlib.sha256(p.read_bytes()).hexdigest()
+    _luot_tep(company, [{"duong": "media/lon.mp4", "sha256": sha}])
+    assert _quyet_dinh(_up(company, "s-dang", [str(p)])) == "allow"
+
+
+def test_file_upload_needs_round_and_dang_bai(company):
+    t = _tep(company)
+    p = str(company / "media" / "a.png")
+    assert "chưa có lượt hẹn giờ đã duyệt" in _ly_do(_up(company, "s-dang", [p]))
+    _duyet(company)
+    _luot_tep(company, [t])
+    out = _up(company, "s-social", [p])
+    assert _quyet_dinh(out) == "deny" and "Chỉ vai Đăng bài" in _ly_do(out)
+
+
+@pytest.mark.parametrize("tool", ["upload_image", "gif_creator"])
+def test_upload_image_and_gif_denied_for_every_role(company, tool):
+    _duyet(company)
+    _luot_tep(company, [_tep(company)])
+    for sid in ("s-dang", "s-social", "khong-co"):
+        assert _quyet_dinh(_call(company, sid, tool, action="export", imageId="x")) == "deny"
+        out = _call(company, sid, "browser_batch", **_batch((tool, {"action": "export"})))
+        assert _quyet_dinh(out) == "deny"
+
+
+def test_batch_with_bad_javascript_step_denied(company):
+    _duyet(company)
+    _luot(company)
+    ok = _batch(("javascript_tool", {"action": "javascript_exec", "text": DOAN_CHAN}), ("computer", {"action": "left_click"}))
+    assert _quyet_dinh(_call(company, "s-dang", "browser_batch", **ok)) == "allow"
+    bad = _batch(
+        ("javascript_tool", {"action": "javascript_exec", "text": DOAN_CHAN}),
+        ("javascript_tool", {"action": "javascript_exec", "text": "document.title"}),
+    )
+    out = _call(company, "s-dang", "browser_batch", **bad)
+    assert _quyet_dinh(out) == "deny" and "Đoạn mã này chưa được duyệt" in _ly_do(out)
+
+
+def test_batch_file_upload_step_is_checked(company):
+    _duyet(company)
+    _luot_tep(company, [_tep(company)])
+    p = str(company / "media" / "a.png")
+    ok = _batch(("file_upload", {"paths": [p], "ref": "r"}))
+    assert _quyet_dinh(_call(company, "s-dang", "browser_batch", **ok)) == "allow"
+    bad = _batch(("file_upload", {"paths": [p], "ref": "r"}), ("file_upload", {"paths": [p, p], "ref": "r"}))
+    assert _quyet_dinh(_call(company, "s-dang", "browser_batch", **bad)) == "deny"
+
+
+def test_doc_luot_with_tep_and_malformed_tep(company):
+    t = _tep(company)
+    _luot_tep(company, [t])
+    d = luot_hen_gio.doc_luot(company, T1000)
+    assert d["bai"] == [{"ma_bai": "B1", "ma_bam": "h1", "tep": [t]}]
+    p = company / ".memory" / "luot-hen-gio.json"
+    for tep in ("a.png", [{"duong": "a", "sha256": "abc"}], [{"duong": 1, "sha256": "0" * 64}], [{"sha256": "0" * 64}],
+                [{"duong": "a", "sha256": "z" * 64}], ["x"], None):
+        p.write_text(
+            json.dumps({"loai": "hen-gio", "het_han": SAU.isoformat(), "bai": [{"ma_bai": "B1", "ma_bam": "h1", "tep": tep}]}),
+            encoding="utf-8",
+        )
+        assert luot_hen_gio.doc_luot(company, T1000) is None, tep
