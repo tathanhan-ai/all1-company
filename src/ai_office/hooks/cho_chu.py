@@ -246,27 +246,44 @@ NOTIFICATION_MATCHER = "|".join(sorted(WAITING_NOTIFICATIONS))
 
 # --- Công cụ Chrome (Claude in Chrome): đọc, bấm hay ghi ---------------------------------------------------
 CHROME_PREFIX = "mcp__claude-in-chrome__"
-_CHROME_GHI_HANH_DONG = frozenset({"type", "left_click_drag", "double_click", "triple_click", "key"})
-_CHROME_GHI_CONG_CU = frozenset({"form_input", "file_upload", "upload_image", "javascript_tool"})
+# Danh sách cho phép: chỉ những gì biết chắc là chỉ đọc mới là "doc"; mọi thứ lạ đều là "ghi".
+_CHROME_DOC_CONG_CU = frozenset(
+    {
+        "read_page", "get_page_text", "find", "tabs_context", "tabs_context_mcp", "tabs_create", "tabs_create_mcp",
+        "tabs_close", "tabs_close_mcp", "navigate", "read_console_messages", "read_network_requests",
+        "list_connected_browsers", "resize_window",
+    }
+)
+_CHROME_BAM_CONG_CU = frozenset({"select_browser", "switch_browser"})
+_CHROME_DOC_HANH_DONG = frozenset({"screenshot", "zoom", "scroll", "scroll_to", "hover", "wait"})
 _CHROME_THU_TU = {"doc": 0, "bam": 1, "ghi": 2}
+
+
+def chrome_name(tool_name: Any) -> str:
+    name = str(tool_name or "").strip().lower()
+    return name[len(CHROME_PREFIX):] if name.startswith(CHROME_PREFIX) else name
 
 
 def chrome_action(tool_name: str, tool_input: dict[str, Any]) -> str:
     """"doc" | "bam" | "ghi" cho một lần gọi công cụ Chrome (tên có hoặc không có tiền tố `mcp__claude-in-chrome__`).
 
-    `browser_batch` (nhiều bước trong một lần gọi) lấy mức mạnh nhất của các bước bên trong; dữ liệu lạ thì coi là "ghi".
+    Danh sách cho phép, không phân biệt hoa thường: công cụ hay hành động lạ, sai kiểu (kể cả `gif_creator`, `right_click`)
+    đều là "ghi". `browser_batch` lấy mức mạnh nhất của các bước bên trong.
     """
-    name = str(tool_name or "")
-    if name.startswith(CHROME_PREFIX):
-        name = name[len(CHROME_PREFIX):]
+    name = chrome_name(tool_name)
     inp = tool_input if isinstance(tool_input, dict) else {}
-    if name in _CHROME_GHI_CONG_CU:
-        return "ghi"
+    if name in _CHROME_DOC_CONG_CU:
+        return "doc"
+    if name in _CHROME_BAM_CONG_CU:
+        return "bam"
     if name == "computer":
-        action = str(inp.get("action") or "")
-        if action in _CHROME_GHI_HANH_DONG:
+        action = inp.get("action")
+        if not isinstance(action, str):
             return "ghi"
-        return "bam" if action == "left_click" else "doc"
+        action = action.strip().lower()
+        if action in _CHROME_DOC_HANH_DONG:
+            return "doc"
+        return "bam" if action == "left_click" else "ghi"
     if name == "browser_batch":
         steps = inp.get("actions")
         if not isinstance(steps, list):
@@ -280,4 +297,4 @@ def chrome_action(tool_name: str, tool_input: dict[str, Any]) -> str:
             if _CHROME_THU_TU[kind] > _CHROME_THU_TU[worst]:
                 worst = kind
         return worst
-    return "doc"
+    return "ghi"

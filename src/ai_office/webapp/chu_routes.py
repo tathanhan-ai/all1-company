@@ -193,12 +193,14 @@ def tam_dung(req: TamDungRequest, request: Request) -> dict[str, Any]:
             except Exception as exc:  # noqa: BLE001
                 raise HTTPException(status_code=500, detail="Chưa tạm dừng được, anh/chị bấm lại giúp em") from exc
             so_duyet.set_paused(conn, True, req.ly_do)
-        # Đang tạm dừng vẫn cần quyền ghi trên Chrome để gỡ bài đã hẹn về nháp: mở lượt "go-khoi-lich" 2 giờ.
-        # Ghi cả khi cờ đã bật từ trước, để bấm lại sửa được trường hợp lần trước ghi lượt bị lỗi.
+        # Đang tạm dừng vẫn cần quyền ghi trên Chrome để gỡ bài đã hẹn về nháp: mở lượt "go-khoi-lich" 45 phút.
+        # Bấm lại chỉ ghi lượt mới khi chưa có lượt "go-khoi-lich" còn hạn (chữa lần trước ghi lỗi, không kéo dài mãi).
         try:
-            luot_hen_gio.ghi_luot(
-                request.app.state.office_root, loai="go-khoi-lich", bai=[], het_han=so_duyet.bay_gio() + timedelta(hours=2)
-            )
+            root = request.app.state.office_root
+            gio = so_duyet.bay_gio()
+            dang_mo = luot_hen_gio.doc_luot(root, gio)
+            if dang_mo is None or dang_mo["loai"] != "go-khoi-lich":
+                luot_hen_gio.ghi_luot(root, loai="go-khoi-lich", bai=[], het_han=gio + timedelta(minutes=45))
         except OSError as exc:
             raise HTTPException(status_code=500, detail="Chưa mở được lượt gỡ bài khỏi lịch, anh/chị bấm lại giúp em") from exc
     else:

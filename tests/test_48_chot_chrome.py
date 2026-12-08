@@ -91,6 +91,30 @@ def _lock(root: Path) -> dict:
         ("computer", {"action": "left_click"}, "bam"),
         ("computer", {"action": "screenshot"}, "doc"),
         ("computer", {"action": "scroll"}, "doc"),
+        ("computer", {"action": "Type"}, "ghi"),
+        ("computer", {"action": " LEFT_CLICK "}, "bam"),
+        ("computer", {"action": "right_click"}, "ghi"),
+        ("computer", {"action": "mot_hanh_dong_la"}, "ghi"),
+        ("computer", {"action": None}, "ghi"),
+        ("computer", {}, "ghi"),
+        ("computer", {"action": "hover"}, "doc"),
+        ("computer", {"action": "wait"}, "doc"),
+        ("computer", {"action": "zoom"}, "doc"),
+        ("computer", {"action": "scroll_to"}, "doc"),
+        ("gif_creator", {"action": "export", "coordinate": [1, 2]}, "ghi"),
+        ("gif_creator", {"action": "start_recording"}, "ghi"),
+        ("cong_cu_la", {}, "ghi"),
+        ("select_browser", {}, "bam"),
+        ("switch_browser", {}, "bam"),
+        ("Read_Page", {}, "doc"),
+        ("find", {}, "doc"),
+        ("get_page_text", {}, "doc"),
+        ("read_console_messages", {}, "doc"),
+        ("read_network_requests", {}, "doc"),
+        ("list_connected_browsers", {}, "doc"),
+        ("resize_window", {}, "doc"),
+        ("tabs_create_mcp", {}, "doc"),
+        ("tabs_close_mcp", {}, "doc"),
         ("form_input", {}, "ghi"),
         ("file_upload", {}, "ghi"),
         ("upload_image", {}, "ghi"),
@@ -110,6 +134,15 @@ def test_batch_takes_the_strongest_inner_action():
     assert chrome_action(PRE + "browser_batch", {"actions": inner}) == "ghi"
     assert chrome_action(PRE + "browser_batch", {"actions": inner[:1]}) == "doc"
     assert chrome_action(PRE + "browser_batch", {"actions": "hỏng"}) == "ghi"
+    assert chrome_action(PRE + "browser_batch", {"actions": [{"name": "gif_creator", "input": {}}]}) == "ghi"
+
+
+def test_gif_export_and_unknowns_denied_for_social_and_need_round_for_dang_bai(company):
+    for tool, kw in [("gif_creator", {"action": "export", "coordinate": [5, 5]}), ("cong_cu_la", {}), ("computer", {"action": "Type"}), ("computer", {"action": "right_click"})]:
+        out = _call(company, "s-social", tool, **kw)
+        assert _quyet_dinh(out) == "deny" and "Chỉ vai Đăng bài" in _ly_do(out)
+        out = _call(company, "s-dang", tool, **kw)
+        assert _quyet_dinh(out) == "deny" and "chưa có lượt hẹn giờ đã duyệt" in _ly_do(out)
 
 
 # ---------- vai ----------
@@ -197,10 +230,16 @@ def test_round_whose_content_changed_is_denied(company):
     assert _quyet_dinh(_call(company, "s-dang", "form_input")) == "deny"
 
 
-def test_round_with_one_approved_among_unapproved_is_allowed(company):
+def test_round_needs_every_post_approved(company):
     _duyet(company, "B1", "h1")
     _luot(company, bai=[("B1", "h1"), ("B2", "h2")])
+    assert _quyet_dinh(_call(company, "s-dang", "form_input")) == "deny"
+    _duyet(company, "B2", "h2")
     assert _quyet_dinh(_call(company, "s-dang", "form_input")) == "allow"
+    c = _db(company)
+    so_duyet.record(c, ma_bai="B2", ma_bam="h2", hanh_dong="bo")
+    c.close()
+    assert _quyet_dinh(_call(company, "s-dang", "form_input")) == "deny"
 
 
 def test_paused_with_hen_gio_round_is_denied(company):
@@ -233,23 +272,47 @@ def test_go_khoi_lich_round_does_not_allow_writing_when_not_paused(company):
     "url,kq",
     [
         ("https://business.facebook.com/latest/posts", "allow"),
-        ("https://business.facebook.com/settings", "allow"),
-        ("https://www.facebook.com/tuan.page", "allow"),
-        ("https://m.facebook.com/", "allow"),
+        ("https://business.facebook.com/", "allow"),
+        ("https://business.facebook.com/settings", "deny"),
+        ("https://business.facebook.com/latest/settings/x", "deny"),
+        ("https://business.facebook.com/security", "deny"),
+        ("https://business.facebook.com/billing_hub", "deny"),
+        ("https://business.facebook.com/payments/x", "deny"),
+        ("https://business.facebook.com/ads/manager", "deny"),
+        ("https://business.facebook.com/adsmanager", "deny"),
+        ("https://www.facebook.com/permalink.php?story_fbid=1", "allow"),
+        ("https://www.facebook.com/story.php?id=1", "allow"),
+        ("https://www.facebook.com/reel/123", "allow"),
+        ("https://m.facebook.com/watch/?v=1", "allow"),
+        ("https://www.facebook.com/photo?fbid=1", "allow"),
+        ("https://www.facebook.com/tuan.page/posts/123", "allow"),
+        ("https://m.facebook.com/tuan.page/videos/123", "allow"),
+        ("https://www.facebook.com/tuan.page", "deny"),
+        ("https://m.facebook.com/", "deny"),
+        ("https://www.facebook.com/sharer/sharer.php?u=x", "deny"),
+        ("https://www.facebook.com/dialog/share", "deny"),
         ("https://www.facebook.com/settings", "deny"),
-        ("https://www.facebook.com/settings/?tab=x", "deny"),
+        ("https://www.facebook.com/settings/posts/1", "deny"),
         ("https://www.facebook.com/security/2fac", "deny"),
         ("https://m.facebook.com/privacy/x", "deny"),
         ("https://www.facebook.com/password/change", "deny"),
         ("https://www.facebook.com/payments/x", "deny"),
-        ("https://www.facebook.com/billing/x", "deny"),
         ("https://www.facebook.com/adsmanager/x", "deny"),
         ("https://www.facebook.com/ads/x", "deny"),
         ("https://www.facebook.com//settings", "deny"),
         ("https://www.facebook.com/a/../Settings", "deny"),
+        ("https://www.facebook.com/\\settings", "deny"),
+        ("https://www.facebook.com/%5Csettings", "deny"),
+        ("https://evil.com\\@business.facebook.com/", "deny"),
+        ("https://business.facebook.com@evil.com/", "deny"),
+        ("https://user:pw@business.facebook.com/", "deny"),
+        ("https://business.facebook.com/lat est", "deny"),
+        ("https://business.facebook.com/\x07x", "deny"),
         ("https://evil.example.com/", "deny"),
         ("https://facebook.com.evil.com/", "deny"),
         ("https://evil.com/?u=business.facebook.com", "deny"),
+        ("ftp://business.facebook.com/", "deny"),
+        ("file:///c:/x", "deny"),
         ("javascript:alert(1)", "deny"),
         ("", "deny"),
         ("back", "allow"),
@@ -262,6 +325,42 @@ def test_navigate_rules_for_dang_bai(company, url, kq):
 
 def test_navigate_is_read_for_other_sessions(company):
     assert _quyet_dinh(_call(company, "s-social", "navigate", url="https://example.com")) == "allow"
+    assert _quyet_dinh(_call(company, "s-social", "navigate", url="example.com/x")) == "allow"
+    assert _quyet_dinh(_call(company, "s-social", "navigate", url="localhost:3000/a")) == "allow"
+    assert _quyet_dinh(_call(company, "s-social", "navigate", url="back")) == "allow"
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["javascript:alert(1)", "file:///c:/x", "https://evil.com\\@business.facebook.com/", "https://u:p@example.com/", "https://a.com/x y", ""],
+)
+def test_navigate_universal_checks_apply_to_every_role(company, url):
+    assert _quyet_dinh(_call(company, "s-social", "navigate", url=url)) == "deny"
+    assert _quyet_dinh(_call(company, "khong-co", "navigate", url=url)) == "deny"
+
+
+def _batch(*steps):
+    return {"actions": [{"name": n, "input": i} for n, i in steps]}
+
+
+def test_batch_navigate_steps_are_checked(company):
+    bad = _batch(("navigate", {"url": "https://evil.com/"}), ("computer", {"action": "left_click"}))
+    out = _call(company, "s-dang", "browser_batch", **bad)
+    assert _quyet_dinh(out) == "deny" and "Facebook" in _ly_do(out)
+    out = _call(company, "s-social", "browser_batch", **_batch(("navigate", {"url": "javascript:alert(1)"})))
+    assert _quyet_dinh(out) == "deny"
+    out = _call(company, "s-dang", "browser_batch", **_batch(("navigate", {"url": "https://www.facebook.com/settings"})))
+    assert _quyet_dinh(out) == "deny"
+    ok = _batch(("navigate", {"url": "https://business.facebook.com/latest/posts"}), ("computer", {"action": "left_click"}))
+    assert _quyet_dinh(_call(company, "s-dang", "browser_batch", **ok)) == "allow"
+    assert not (company / ".memory" / "khoa-chrome.json").exists() or _lock(company)["session_id"] == "s-dang"
+
+
+def test_batch_with_type_needs_round(company):
+    out = _call(company, "s-dang", "browser_batch", **_batch(("computer", {"action": "type"})))
+    assert _quyet_dinh(out) == "deny" and "chưa có lượt hẹn giờ đã duyệt" in _ly_do(out)
+    out = _call(company, "s-social", "browser_batch", **_batch(("computer", {"action": "type"})))
+    assert _quyet_dinh(out) == "deny" and "Chỉ vai Đăng bài" in _ly_do(out)
 
 
 # ---------- khoá ----------
@@ -358,7 +457,7 @@ def test_settings_have_chrome_group(tmp_path):
     groups = settings["hooks"]["PreToolUse"]
     chrome = [g for g in groups if g["matcher"] == CHROME_TOOLS_MATCHER]
     assert CHROME_TOOLS_MATCHER == "mcp__claude-in-chrome__.*" and len(chrome) == 1
-    assert chrome[0]["hooks"][0]["timeout"] == 10
+    assert chrome[0]["hooks"][0]["timeout"] == 30
     shell = [g for g in groups if g["matcher"] == "Bash|PowerShell"][0]
     assert chrome[0]["hooks"][0]["command"] == shell["hooks"][0]["command"]
 
@@ -371,3 +470,61 @@ def test_round_file_roundtrip(company):
     assert not list((company / ".memory").glob("*.tmp"))
     with pytest.raises(ValueError):
         luot_hen_gio.ghi_luot(company, loai="la", bai=[], het_han=SAU)
+
+
+# ---------- không bao giờ để lọt khi lỗi trước cổng ----------
+
+
+def _event(sid: str, cwd: Path) -> dict:
+    return {
+        "hook_event_name": "PreToolUse", "session_id": sid, "tool_name": PRE + "read_page",
+        "tool_input": {}, "cwd": str(cwd),
+    }
+
+
+def test_error_before_dispatch_denies(company, monkeypatch):
+    import ai_office.desktop_notices as dn
+
+    monkeypatch.setattr(dn, "clear_notice", lambda *a, **k: 1 / 0)
+    out = office_hook.process_hook_event(_event("s-social", company), company)
+    assert out is not None and _quyet_dinh(out) == "deny"
+
+
+def test_error_creating_state_dir_denies(company, monkeypatch):
+    real = Path.mkdir
+
+    def hong(self, *a, **k):
+        if self.name == "state":
+            raise OSError("đĩa chỉ đọc")
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(Path, "mkdir", hong)
+    out = office_hook.process_hook_event(_event("s-social", company), company)
+    assert out is not None and _quyet_dinh(out) == "deny"
+
+
+def test_normal_event_goes_through_process_hook_event(company):
+    out = office_hook.process_hook_event(_event("s-social", company), company)
+    assert _quyet_dinh(out) == "allow"
+
+
+def test_main_prints_deny_when_everything_breaks(company, monkeypatch, capsys):
+    import io
+
+    monkeypatch.setattr(office_hook, "process_hook_event", lambda *a, **k: 1 / 0)
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(_event("s-social", company))))
+    with pytest.raises(SystemExit):
+        office_hook.main()
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+def test_main_prints_nothing_for_other_tools_on_error(company, monkeypatch, capsys):
+    import io
+
+    ev = {**_event("s-social", company), "tool_name": "Read"}
+    monkeypatch.setattr(office_hook, "process_hook_event", lambda *a, **k: 1 / 0)
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(ev)))
+    with pytest.raises(SystemExit):
+        office_hook.main()
+    assert capsys.readouterr().out == ""

@@ -1851,8 +1851,17 @@ def record_subagent_flow(
 
 
 _CHROME_KHOA_PHUT = 15
-_CHROME_CAM_DUONG = ("/settings", "/security", "/privacy", "/password", "/payments", "/billing", "/adsmanager", "/ads/")
+_CHROME_SQLITE_TIMEOUT_S = 2.0
+# business.facebook.com: mở được mọi trang trừ các đường dẫn dưới đây.
+_CHROME_CAM_BUSINESS = ("/settings", "/latest/settings", "/security", "/billing", "/payments", "/ads", "/adsmanager")
+# www/m.facebook.com: chỉ để xác minh bài vừa đăng.
 _CHROME_MAY_CHU_FB = frozenset({"www.facebook.com", "m.facebook.com"})
+_CHROME_DOAN_DAU_CAM = frozenset(
+    {"settings", "security", "privacy", "password", "payments", "billing", "ads", "adsmanager", "sharer", "dialog"}
+)
+_CHROME_BAI_DA_DANG = re.compile(r"^/[^/]+/(posts|videos)(/|$)")
+_CHROME_KY_TU_LA = re.compile(r"[\\\s\x00-\x1f\x7f]")
+_CHROME_HOST_CONG = re.compile(r"^[^/:?#@\\]+:\d+(?:[/?#]|$)")
 
 
 def _chrome_quyet_dinh(quyet: str, ly_do: str) -> dict[str, Any]:
@@ -1865,28 +1874,70 @@ def _chrome_quyet_dinh(quyet: str, ly_do: str) -> dict[str, Any]:
     }
 
 
-def _chrome_navigate_ly_do_cam(url: str) -> str | None:
-    """Lý do chặn khi vai Đăng bài mở `url`, hoặc None nếu được mở."""
+def _chrome_urls_navigate(tool_name: str, tool_input: dict[str, Any]) -> list[str]:
+    """Mọi địa chỉ mà lần gọi này mở, kể cả các bước `navigate` bên trong `browser_batch`."""
+    from ai_office.hooks.cho_chu import chrome_name
+
+    name = chrome_name(tool_name)
+    inp = tool_input if isinstance(tool_input, dict) else {}
+    if name == "navigate":
+        return [str(inp.get("url") if inp.get("url") is not None else "")]
+    if name == "browser_batch" and isinstance(inp.get("actions"), list):
+        urls: list[str] = []
+        for step in inp["actions"]:
+            if isinstance(step, dict):
+                urls += _chrome_urls_navigate(str(step.get("name") or ""), step.get("input") if isinstance(step.get("input"), dict) else {})
+        return urls
+    return []
+
+
+def _chrome_navigate_ly_do_cam(url: str, vai: str) -> str | None:
+    """Lý do chặn khi phiên vai `vai` mở `url`, hoặc None nếu được mở. Quy tắc chung cho mọi vai, thêm quy tắc riêng Đăng bài."""
     import posixpath
 
     raw = str(url or "").strip()
     if raw.lower() in ("back", "forward"):
         return None
-    parsed = urllib.parse.urlsplit(raw if "://" in raw else "https://" + raw)
+    if not raw or _CHROME_KY_TU_LA.search(str(url)):
+        return "Địa chỉ không hợp lệ (trống, có dấu gạch ngược, khoảng trắng hay ký tự điều khiển)."
+    if "://" not in raw:
+        if ":" in raw.split("/")[0] and not _CHROME_HOST_CONG.match(raw):
+            return "Chỉ được mở địa chỉ http hoặc https."
+        raw = "https://" + raw
+    parsed = urllib.parse.urlsplit(raw)
+    try:
+        parsed.port  # noqa: B018 - cổng sai kiểu thì ném lỗi
+    except ValueError:
+        return "Địa chỉ không hợp lệ."
     host = (parsed.hostname or "").lower()
-    if parsed.scheme not in ("http", "https") or not host:
-        return "Vai Đăng bài chỉ được mở trang Facebook (địa chỉ http/https hợp lệ)."
+    if parsed.scheme.lower() not in ("http", "https") or not host:
+        return "Chỉ được mở địa chỉ http hoặc https."
+    if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+        return "Địa chỉ có tên đăng nhập kèm theo nên không được mở."
+    if vai != "dang-bai":
+        return None
+    path = urllib.parse.unquote(parsed.path or "/")
+    if _CHROME_KY_TU_LA.search(path):
+        return "Địa chỉ không hợp lệ."
+    path = posixpath.normpath(re.sub(r"/+", "/", path).lower())
+    if not path.startswith("/"):
+        path = "/" + path
     if host == "business.facebook.com":
+        if any(path == p or path.startswith(p) for p in _CHROME_CAM_BUSINESS):
+            return "Vai Đăng bài không được mở trang cài đặt, bảo mật, thanh toán hay quảng cáo của Facebook."
         return None
     if host not in _CHROME_MAY_CHU_FB:
         return "Vai Đăng bài chỉ được mở trang Facebook, không mở trang web khác."
-    path = re.sub(r"/+", "/", urllib.parse.unquote(parsed.path or "/")).lower()
-    path = posixpath.normpath(path)
-    if not path.startswith("/"):
-        path = "/" + path
-    if any(path.startswith(p) or path + "/" == p for p in _CHROME_CAM_DUONG):
+    doan_dau = path.split("/")[1] if path != "/" else ""
+    if doan_dau in _CHROME_DOAN_DAU_CAM:
         return "Vai Đăng bài không được mở trang cài đặt, bảo mật, thanh toán hay quảng cáo của Facebook."
-    return None
+    if (
+        path in ("/permalink.php", "/story.php", "/watch", "/photo", "/photo.php")
+        or path.startswith(("/reel/", "/watch/", "/photo/"))
+        or _CHROME_BAI_DA_DANG.match(path)
+    ):
+        return None
+    return "Trên www hoặc m.facebook.com, vai Đăng bài chỉ được mở trang bài viết, video hay ảnh để xác minh bài đã đăng."
 
 
 def _chrome_ly_do_cam_ghi(project_root: Path, now: datetime) -> str | None:
@@ -1903,7 +1954,7 @@ def _chrome_ly_do_cam_ghi(project_root: Path, now: datetime) -> str | None:
     db = project_root / ".memory" / "office_brain.db"
     if not db.is_file():
         return chua_co
-    conn = sqlite3.connect(str(db), timeout=5.0)
+    conn = sqlite3.connect(str(db), timeout=_CHROME_SQLITE_TIMEOUT_S)
     try:
         dang_dung, _ = so_duyet.paused(conn)
         if dang_dung:
@@ -1915,8 +1966,8 @@ def _chrome_ly_do_cam_ghi(project_root: Path, now: datetime) -> str | None:
         bai = luot["bai"]
         if not 1 <= len(bai) <= 4:
             return "Một lượt hẹn giờ chỉ được 1 đến 4 bài, lượt này có " + str(len(bai)) + " bài."
-        if not any(so_duyet.trang_thai_bai(conn, b["ma_bai"], b["ma_bam"]) == "dong_y" for b in bai):
-            return chua_co + " Bài trong lượt chưa được chủ đồng ý (hoặc nội dung đã đổi sau khi duyệt)."
+        if not all(so_duyet.trang_thai_bai(conn, b["ma_bai"], b["ma_bam"]) == "dong_y" for b in bai):
+            return chua_co + " Có bài trong lượt chưa được chủ đồng ý (hoặc đã bị hoàn tác, hoặc nội dung đổi sau khi duyệt)."
         return None
     finally:
         conn.close()
@@ -1965,8 +2016,9 @@ def handle_chrome_tool(data: dict[str, Any], project_root: Path, now: datetime |
             ly_do = _chrome_ly_do_cam_ghi(root, gio)
             if ly_do:
                 return _chrome_quyet_dinh("deny", ly_do)
-        elif tool_name.endswith("__navigate") or tool_name == "navigate":
-            ly_do = _chrome_navigate_ly_do_cam(str(tool_input.get("url") or ""))
+
+        for url in _chrome_urls_navigate(tool_name, tool_input):
+            ly_do = _chrome_navigate_ly_do_cam(url, vai)
             if ly_do:
                 return _chrome_quyet_dinh("deny", ly_do)
 
@@ -2195,6 +2247,17 @@ def handle_subagent_stop(
     )
 
 
+def _is_chrome_pre_tool(data: Any) -> bool:
+    return (
+        isinstance(data, dict)
+        and str(data.get("hook_event_name") or "") == "PreToolUse"
+        and str(data.get("tool_name") or "").lower().startswith("mcp__claude-in-chrome__")
+    )
+
+
+_CHROME_LOI_HOOK = "Chốt Chrome gặp lỗi nên tạm chặn để an toàn; báo người quản trị nếu lặp lại."
+
+
 def process_hook_event(
     data: dict[str, Any],
     project_root: Path,
@@ -2202,7 +2265,27 @@ def process_hook_event(
     pixel_url: str | None = None,
     core_url: str | None = None,
 ) -> dict[str, Any] | None:
-    """Dispatch any of the 9 Claude Code lifecycle hook events cleanly across platforms."""
+    """Dispatch any of the 9 Claude Code lifecycle hook events cleanly across platforms.
+
+    A Chrome PreToolUse always gets a decision: any error on the way (even before dispatch) becomes `deny`.
+    """
+    if _is_chrome_pre_tool(data):
+        try:
+            return _process_hook_event(data, project_root, pixel_url=pixel_url, core_url=core_url) or _chrome_quyet_dinh(
+                "deny", _CHROME_LOI_HOOK
+            )
+        except Exception:  # noqa: BLE001 - the gate fails closed
+            return _chrome_quyet_dinh("deny", _CHROME_LOI_HOOK)
+    return _process_hook_event(data, project_root, pixel_url=pixel_url, core_url=core_url)
+
+
+def _process_hook_event(
+    data: dict[str, Any],
+    project_root: Path,
+    *,
+    pixel_url: str | None = None,
+    core_url: str | None = None,
+) -> dict[str, Any] | None:
     if not isinstance(data, dict):
         return None
     root = Path(project_root).resolve()
@@ -2261,6 +2344,7 @@ def process_hook_event(
 
 
 def main() -> None:
+    data: Any = None
     try:
         if hasattr(sys.stdin, "reconfigure"):
             try:
@@ -2279,7 +2363,9 @@ def main() -> None:
             sys.stdout.write(json.dumps(result, ensure_ascii=True) + "\n")
             sys.stdout.flush()
     except Exception:  # noqa: BLE001
-        pass
+        if _is_chrome_pre_tool(data):
+            sys.stdout.write(json.dumps(_chrome_quyet_dinh("deny", _CHROME_LOI_HOOK), ensure_ascii=True) + "\n")
+            sys.stdout.flush()
     sys.exit(0)
 
 

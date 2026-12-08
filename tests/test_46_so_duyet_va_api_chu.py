@@ -430,5 +430,13 @@ def test_pause_writes_go_khoi_lich_round(client_factory):
     now = so_duyet.bay_gio()
     luot = luot_hen_gio.doc_luot(root, now)
     assert luot is not None and luot["loai"] == "go-khoi-lich" and luot["bai"] == []
-    assert timedelta(hours=1, minutes=55) < luot["het_han"] - now <= timedelta(hours=2)
-    assert luot_hen_gio.doc_luot(root, now + timedelta(hours=3)) is None
+    assert timedelta(minutes=40) < luot["het_han"] - now <= timedelta(minutes=45)
+    assert luot_hen_gio.doc_luot(root, now + timedelta(minutes=50)) is None
+    # bấm lại khi lượt còn hạn thì không kéo dài thêm
+    het_han = luot["het_han"]
+    tc.post("/api/v5/chu/tam-dung", json={"bat": True, "ly_do": "đi vắng"})
+    assert luot_hen_gio.doc_luot(root, so_duyet.bay_gio())["het_han"] == het_han
+    # lượt hết hạn mà vẫn đang tạm dừng: bấm lại ghi lượt mới
+    luot_hen_gio.ghi_luot(root, loai="go-khoi-lich", bai=[], het_han=now - timedelta(minutes=1))
+    tc.post("/api/v5/chu/tam-dung", json={"bat": True, "ly_do": "đi vắng"})
+    assert luot_hen_gio.doc_luot(root, so_duyet.bay_gio()) is not None

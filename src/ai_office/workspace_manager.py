@@ -1017,7 +1017,7 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 # Chrome tools: only the posting role writes, only with an approved round, one chat at a time.
                 {
                     "matcher": CHROME_TOOLS_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 30}],
                 },
             ],
             "PostToolUse": [
