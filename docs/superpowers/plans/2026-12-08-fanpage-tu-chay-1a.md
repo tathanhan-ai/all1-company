@@ -173,6 +173,18 @@ def test_api_week_approve_red_needs_price_check(client, company): ...
 - [ ] **Step 4: Chạy test, phải đạt;** chạy lại `tests/test_34_doi_tu_mo_doan_chat.py`, `tests/test_38_cho_chu.py`, `tests/test_36_hoi_tren_web.py`.
 - [ ] **Step 5: Commit.**
 
+### Task 7c: Mã đăng nhập web không lộ trong nhật ký (thêm 08/12, sau rà Task 7b)
+
+Máy chủ pixel in `…/?token=<mã>` ra stdout, `start-office.ps1` ghi stdout vào `<công ty>\nhat-ky\runtime\pixel-<cổng>.out.log`, và hook tự cho AI đọc tệp đó. Từ Task 7b, mã này là chìa khoá duyệt.
+
+**Files:**
+- Modify: `pixel-office/server/src/cli.ts` (stdout không phải TTY thì in địa chỉ không kèm mã, kèm chỗ để mã), `deploy/windows-vps/start-office.ps1` (lúc khởi động, thay `token=<…>` trong các tệp `nhat-ky\runtime\*.log` bằng `token=<ẩn>`), `src/ai_office/owner_telegram.py` (`OfficeApi` đọc mã mà không tạo mới), `src/ai_office/hooks/cho_chu.py` (lệnh đọc chạm `nhat-ky/runtime/pixel-*.log` không còn tự cho phép)
+- Test: thêm vào `tests/test_53_chi_chu_duyet.py`, `tests/test_38_cho_chu.py`, server vitest cho `cli.ts`
+
+- [ ] **Step 1: Viết test hỏng** — cli không TTY không in `token=`; `OfficeApi` khi thiếu tệp mã không tạo tệp, không gửi tiêu đề; `Get-Content nhat-ky\runtime\pixel-3100.out.log` không được tự cho phép; kịch bản PowerShell (test bằng `-DryRun` hoặc hàm tách riêng) thay `token=abc` thành `token=<ẩn>`.
+- [ ] **Step 2–4: Hỏng → viết → đạt.**
+- [ ] **Step 5: Commit.**
+
 ### Task 4c: Gắn tệp vào trình soạn Business Suite qua hook (thêm 08/12, theo thử thật của phiên phụ)
 
 Thử thật 08/12 (`C:\Code\research_notes\Đăng ảnh video Fanpage qua Chrome\thu_that_08-12-2026.md`): trình soạn tạo ô chọn tệp tách rời lúc bấm "Add photo/video"; một đoạn `javascript_tool` chặn `HTMLInputElement.click`/`showPicker` để giữ ô lại (nhãn `vpai-file-input`), rồi `find` + `file_upload` gắn được ảnh và video.
@@ -359,6 +371,6 @@ Lõi `127.0.0.1:8080` không đòi xác thực, nên phiên AI nào trên máy c
 
 ## Song song và thứ tự
 
-- Thứ tự chạy thật (08/12): 1 → 2 → 3 → 4 → 8 → 4c → 7 → 7b → 5 (skill theo quy trình 10 bước đã thử) → 6 → 9 → 10 → 11 → 12 → 13.
+- Thứ tự chạy thật (08/12): 1 → 2 → 3 → 4 → 8 → 4c → 7 → 7b → 7c → 5 (skill theo quy trình 10 bước đã thử) → 6 → 9 → 10 → 11 → 12 → 13.
 - Task 1 → 2 → 3; Task 4 và Task 7, 8 làm song song sau Task 1; Task 5 sau Task 2 và 4; Task 6 sau Task 2, 3, 8; Task 9 → 10 → 11 sau Task 2, 3 (web chỉ cần API); Task 12 sau Task 10; Task 13 cuối.
 - Giai đoạn 0 (thử tay trên Trang phụ, 09–11/12) chạy song song từ đầu, cần chủ dự án đăng nhập Facebook trên hồ sơ Chrome riêng; kết quả có thể đổi Task 5 (nếu không tải được video qua Chrome thì đường "Gửi bài để tôi tự đăng" thành mặc định cho video).
