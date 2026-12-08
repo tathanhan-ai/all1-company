@@ -1,0 +1,209 @@
+"""API cho trang điện thoại của chủ shop (`/api/v5/chu/*`): duyệt bài fanpage trong tuần, tạm dừng, đếm việc chờ.
+
+Gắn vào máy chủ web trong `create_app`: `app.include_router(chu_router)`. Mọi lời nhắn cho chủ là tiếng Việt, xưng "anh/chị".
+Khoá `/api/*` đã do middleware giữ, nên ở đây không tự khoá thêm.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import date, timedelta
+from typing import Any
+from urllib.parse import quote
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
+
+from .. import rui_ro, so_duyet
+from ..bai_tuan import BaiDang, content_hash, gio_bang_chu, load_week, monday_of
+from ..bridges.decision_writer import list_decisions
+from ..desktop_bridge import enqueue_web_instruction
+
+router = APIRouter(prefix="/api/v5/chu", tags=["chu"])
+
+_TU_GIA = {"giá", "%", "giảm", "miễn phí", "voucher", "khuyến mãi", "khuyến mại"}
+_NGAY = re.compile(r"(?<!\d)\d{1,2}\s*/\s*\d{1,2}(?!\d)|\bngày\s*\d+", re.IGNORECASE)
+
+_HANH_DONG = {"dong_y", "bo", "sua", "hoan_tac"}
+
+
+class DuyetBaiRequest(BaseModel):
+    hanh_dong: str
+    ma_bam: str
+    ghi_chu: str = ""
+    giay_xem: int = 0
+    da_xac_nhan_gia: bool = False
+    tuan: str = ""
+
+
+class TamDungRequest(BaseModel):
+    bat: bool
+    ly_do: str = ""
+
+
+def can_xac_nhan_gia(bai: BaiDang) -> bool:
+    """Bài đỏ có từ giá/khuyến mãi hoặc có ngày thì chủ phải đánh dấu đã kiểm đúng."""
+    if bai.mau != "do":
+        return False
+    if _TU_GIA & set(rui_ro.tu_rui_ro(bai.chu_thich)):
+        return True
+    return bool(_NGAY.search(bai.chu_thich))
+
+
+def _hom_nay() -> date:
+    return so_duyet.bay_gio().date()
+
+
+def _tuan_mac_dinh(root) -> date:
+    hom_nay = _hom_nay()
+    thu_hai = monday_of(hom_nay)
+    if hom_nay.weekday() == 6:
+        sau = thu_hai + timedelta(days=7)
+        if (root / f"campaigns/tuan-{sau.isoformat()}/lo-bai.json").is_file():
+            return sau
+    return thu_hai
+
+
+def _doc_tuan(tuan: str) -> date:
+    try:
+        return monday_of(date.fromisoformat(tuan))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Tuần không đúng dạng năm-tháng-ngày") from exc
+
+
+def _tieu_de(thu_hai: date, bai: list[BaiDang]) -> str:
+    cn = thu_hai + timedelta(days=6)
+    if thu_hai.month == cn.month:
+        khoang = f"{thu_hai.day}–{cn.day}/{cn.month}"
+    else:
+        khoang = f"{thu_hai.day}/{thu_hai.month}–{cn.day}/{cn.month}"
+    do = sum(1 for b in bai if b.mau == "do")
+    cuoi = f"{do} bài cần anh/chị xem kỹ" if do else "không có bài nào cần xem kỹ"
+    return f"Tuần {khoang} · {len(bai)} bài · {cuoi}"
+
+
+def _tep_url(rel: str) -> str:
+    return "/api/v5/phieu/tep?duong=" + quote(rel, safe="")
+
+
+def _bai_json(root, conn, b: BaiDang) -> dict[str, Any]:
+    ma_bam = content_hash(root, b)
+    lan = so_duyet.lan_len_gan_nhat(conn, b.ma_bai)
+    return {
+        "ma_bai": b.ma_bai,
+        "gio_dang": b.gio_dang.isoformat(),
+        "loai": b.loai,
+        "mau": b.mau,
+        "vi_sao": b.vi_sao,
+        "chu_thich": b.chu_thich,
+        "tep": list(b.tep),
+        "co_ai": b.co_ai,
+        "co_nguoi_ai": b.co_nguoi_ai,
+        "ma_phieu": b.ma_phieu,
+        "ma_bam": ma_bam,
+        "trang_thai": so_duyet.trang_thai_bai(conn, b.ma_bai, ma_bam),
+        "trang_thai_dang": so_duyet.trang_thai_dang(conn, b.ma_bai),
+        "tu_rui_ro": rui_ro.tu_rui_ro(b.chu_thich),
+        "gio_chu": gio_bang_chu(b.gio_dang),
+        "tep_url": [_tep_url(p) for p in b.tep],
+        "luc_dang": lan[0] if lan else None,
+        "link_dang": lan[1] if lan else None,
+        "can_xac_nhan_gia": can_xac_nhan_gia(b),
+    }
+
+
+@router.get("/tuan-nay")
+def tuan_nay(request: Request, tuan: str = "") -> dict[str, Any]:
+    root = request.app.state.office_root
+    conn = request.app.state.store.conn
+    thu_hai = _doc_tuan(tuan) if tuan else _tuan_mac_dinh(root)
+    bai = load_week(root, thu_hai)
+    return {
+        "tuan": thu_hai.isoformat(),
+        "tieu_de": _tieu_de(thu_hai, bai),
+        "bai": [_bai_json(root, conn, b) for b in bai],
+    }
+
+
+def _tim_bai(root, ma_bai: str, tuan: str) -> BaiDang | None:
+    if tuan:
+        tuans = [_doc_tuan(tuan)]
+    else:
+        thu_hai = monday_of(_hom_nay())
+        tuans = [thu_hai, thu_hai + timedelta(days=7)]
+    for t in tuans:
+        for b in load_week(root, t):
+            if b.ma_bai == ma_bai:
+                return b
+    return None
+
+
+@router.post("/bai/{ma_bai}")
+def duyet_bai(ma_bai: str, req: DuyetBaiRequest, request: Request) -> dict[str, Any]:
+    root = request.app.state.office_root
+    conn = request.app.state.store.conn
+    if req.hanh_dong not in _HANH_DONG:
+        raise HTTPException(status_code=400, detail="Anh/chị chọn đồng ý, bỏ, sửa hoặc hoàn tác")
+    bai = _tim_bai(root, ma_bai, req.tuan)
+    if bai is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bài này trong lô bài")
+    if req.ma_bam != content_hash(root, bai):
+        raise HTTPException(status_code=409, detail="Bài vừa được sửa, anh/chị tải lại trang để xem bản mới")
+    if req.hanh_dong == "dong_y" and can_xac_nhan_gia(bai) and not req.da_xac_nhan_gia:
+        raise HTTPException(status_code=400, detail="Anh/chị đánh dấu đúng giá và ngày trước khi đồng ý")
+    try:
+        dong = so_duyet.record(
+            conn,
+            ma_bai=ma_bai,
+            ma_bam=req.ma_bam,
+            hanh_dong=req.hanh_dong,
+            ghi_chu=req.ghi_chu,
+            giay_xem=req.giay_xem,
+            da_xac_nhan_gia=req.da_xac_nhan_gia,
+            nguon="web",
+            now=so_duyet.bay_gio(),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if req.hanh_dong == "sua":
+        enqueue_web_instruction(
+            conn,
+            f"Chủ muốn sửa bài {ma_bai}: {req.ghi_chu.strip()}",
+            kind="chi_dao",
+            meta={"ma_bai": ma_bai, "nguon": "chu-duyet-bai"},
+        )
+    return {"ok": True, "id": dong, "ma_bai": ma_bai, "trang_thai": so_duyet.trang_thai_bai(conn, ma_bai, req.ma_bam)}
+
+
+@router.post("/tam-dung")
+def tam_dung(req: TamDungRequest, request: Request) -> dict[str, Any]:
+    conn = request.app.state.store.conn
+    dang_dung, _ = so_duyet.paused(conn)
+    if req.bat:
+        if not dang_dung:
+            so_duyet.set_paused(conn, True, req.ly_do)
+            enqueue_web_instruction(
+                conn,
+                "Chủ vừa bấm tạm dừng đăng bài: gỡ mọi bài đã hẹn giờ về bản nháp và không hẹn thêm bài nào.",
+                kind="he_thong",
+                meta={"vai": "dang-bai", "buoc": "go-khoi-lich"},
+            )
+    else:
+        so_duyet.set_paused(conn, False, "")
+    tam_dung_nay, ly_do = so_duyet.paused(conn)
+    return {"ok": True, "paused": tam_dung_nay, "tam_dung": tam_dung_nay, "ly_do": ly_do}
+
+
+@router.get("/cho-duyet")
+def cho_duyet(request: Request) -> dict[str, Any]:
+    root = request.app.state.office_root
+    conn = request.app.state.store.conn
+    bay_gio = so_duyet.bay_gio()
+    bai = 0
+    for b in load_week(root, _tuan_mac_dinh(root)):
+        if b.gio_dang <= bay_gio:
+            continue
+        if so_duyet.trang_thai_bai(conn, b.ma_bai, content_hash(root, b)) == "cho":
+            bai += 1
+    de_xuat = sum(1 for d in list_decisions(request.app.state.decisions_file) if d.get("state") == "pending")
+    return {"bai": bai, "de_xuat": de_xuat, "cau_hoi": len(request.app.state.ops.list_questions(status="pending"))}

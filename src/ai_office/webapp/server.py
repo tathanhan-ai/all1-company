@@ -100,6 +100,7 @@ from ..office_ops import (
     run_three_team_acceptance_tests,
 )
 from ..question_files import ATTACHMENT_PATH_RE
+from .chu_routes import router as chu_router
 from .lemo_opuscar_routes import router as lemo_opuscar_router
 from ..question_watch import (
     QUESTION_GET_PATH_RE,
@@ -883,6 +884,7 @@ def create_app(
     app.state.question_watch = question_watch
     # Nút cài kỹ năng phim phong cách Lemo-Opuscar theo từng công ty (docs/26 mục 12): chỉ cài khi chủ bấm Đồng ý.
     app.include_router(lemo_opuscar_router)
+    app.include_router(chu_router)
 
     def _lock_free(request: Request) -> bool:
         path = request.url.path
@@ -1085,6 +1087,22 @@ def create_app(
             raise HTTPException(status_code=400, detail=res.get("error", "Cannot update decision"))
 
         resolved_did = str(res.get("decision_id") or req.decision_id).strip()
+        try:
+            import sqlite3
+
+            from ..so_duyet import record as _ghi_so_duyet
+
+            _ghi_so_duyet(
+                store.conn,
+                ma_bai=resolved_did,
+                ma_bam="",
+                hanh_dong="dong_y" if act in {"approve", "approved", "duyet", "duyệt"}
+                else "bo" if act in {"reject", "rejected", "bac_bo", "bác bỏ", "huy"} else "sua",
+                ghi_chu=req.note,
+                nguon="web-de-xuat",
+            )
+        except sqlite3.Error:
+            pass
         skill_proposal_sync: dict[str, Any] | None = None
         if resolved_did.upper().startswith("RED-SKILL-"):
             ensure_skill_evolution_schema(store.conn)

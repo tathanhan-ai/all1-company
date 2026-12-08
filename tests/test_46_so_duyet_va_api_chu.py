@@ -1,0 +1,364 @@
+"""Sổ duyệt, sổ đăng và API `/api/v5/chu/*` cho chủ shop (fanpage giai đoạn 1a)."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from ai_office import so_duyet
+from ai_office.bai_tuan import VN_TZ
+from ai_office.so_duyet import ghi_dang, paused, record, set_paused, trang_thai_bai, trang_thai_dang
+
+TUAN = "2026-12-14"  # Thứ Hai thật
+BAY_GIO = datetime(2026, 12, 15, 9, 0, tzinfo=VN_TZ)  # Thứ Ba
+
+
+@pytest.fixture()
+def conn():
+    c = sqlite3.connect(":memory:")
+    c.row_factory = sqlite3.Row
+    return c
+
+
+# ---------- sổ duyệt (đơn vị) ----------
+
+
+def test_approval_is_tied_to_the_exact_content(conn):
+    record(conn, ma_bai="T1214-01", ma_bam="h1", hanh_dong="dong_y")
+    assert trang_thai_bai(conn, "T1214-01", "h1") == "dong_y"
+    assert trang_thai_bai(conn, "T1214-01", "h2") == "cho"  # chú thích hay tệp đã đổi
+
+
+def test_bo_and_sua_states(conn):
+    record(conn, ma_bai="A", ma_bam="h", hanh_dong="bo")
+    record(conn, ma_bai="B", ma_bam="h", hanh_dong="sua", ghi_chu="đổi giờ")
+    assert trang_thai_bai(conn, "A", "h") == "bo"
+    assert trang_thai_bai(conn, "B", "h") == "sua"
+
+
+def test_undo_only_within_ten_seconds(conn):
+    t0 = datetime(2026, 12, 14, 20, 0, tzinfo=VN_TZ)
+    record(conn, ma_bai="T1214-01", ma_bam="h1", hanh_dong="dong_y", now=t0)
+    record(conn, ma_bai="T1214-01", ma_bam="h1", hanh_dong="hoan_tac", now=t0 + timedelta(seconds=9))
+    assert trang_thai_bai(conn, "T1214-01", "h1") == "cho"
+    record(conn, ma_bai="T1214-01", ma_bam="h1", hanh_dong="dong_y", now=t0 + timedelta(seconds=20))
+    with pytest.raises(ValueError):
+        record(conn, ma_bai="T1214-01", ma_bam="h1", hanh_dong="hoan_tac", now=t0 + timedelta(seconds=31))
+    assert trang_thai_bai(conn, "T1214-01", "h1") == "dong_y"
+
+
+def test_undo_without_prior_approval_fails(conn):
+    with pytest.raises(ValueError):
+        record(conn, ma_bai="X", ma_bam="h", hanh_dong="hoan_tac")
+
+
+def test_post_log_is_append_only_and_latest_wins(conn):
+    assert trang_thai_dang(conn, "T1214-01") is None
+    ghi_dang(conn, ma_bai="T1214-01", ma_bam="h1", trang_thai="da_hen", gio_dang="2026-12-15T20:00:00+07:00")
+    ghi_dang(conn, ma_bai="T1214-01", ma_bam="h1", trang_thai="go_khoi_lich")
+    assert trang_thai_dang(conn, "T1214-01") == "go_khoi_lich"
+    assert conn.execute("SELECT COUNT(*) FROM fanpage_post_log").fetchone()[0] == 2
+    with pytest.raises(ValueError):
+        ghi_dang(conn, ma_bai="T1214-01", ma_bam="h1", trang_thai="la_la")
+
+
+def test_pause_setting(conn):
+    assert paused(conn) == (False, "")
+    set_paused(conn, True, "đi vắng")
+    assert paused(conn) == (True, "đi vắng")
+    set_paused(conn, False, "")
+    assert paused(conn) == (False, "")
+
+
+# ---------- API ----------
+
+BAI_DO = {
+    "ma_bai": "T1214-01",
+    "gio_dang": "2026-12-17T20:00:00+07:00",
+    "loai": "khuyen-mai",
+    "mau": "do",
+    "vi_sao": "Có giá",
+    "chu_thich": "Giá chỉ 199k, giảm 20% đến ngày 20/12.",
+    "tep": ["campaigns/tuan-2026-12-14/anh1.jpg"],
+}
+BAI_XANH = {
+    "ma_bai": "T1214-02",
+    "gio_dang": "2026-12-16T11:30:00+07:00",
+    "loai": "doi-thuong",
+    "mau": "xanh",
+    "vi_sao": "Chuyện thường ngày",
+    "chu_thich": "Chào buổi sáng cả nhà.",
+    "tep": [],
+}
+
+
+def _ws(tmp_path: Path, posts: list[dict], tuan: str = TUAN) -> Path:
+    ws = tmp_path / "ws"
+    d = ws / "campaigns" / f"tuan-{tuan}"
+    d.mkdir(parents=True)
+    (d / "anh1.jpg").write_bytes(b"anh-1")
+    (d / "lo-bai.json").write_text(json.dumps({"bai": posts}, ensure_ascii=False), encoding="utf-8")
+    return ws
+
+
+@pytest.fixture()
+def client_factory(tmp_path, monkeypatch):
+    monkeypatch.setenv("AI_OFFICE_DISABLE_HTTP_PUSH", "1")
+    monkeypatch.setattr(so_duyet, "bay_gio", lambda: BAY_GIO)
+    from ai_office.webapp.server import create_app
+
+    opened = []
+
+    def make(posts, tuan=TUAN):
+        ws = _ws(tmp_path, posts, tuan)
+        app = create_app(office_root=ws, enable_neural=False, seed_if_empty=False, roster_preset="modular_v5")
+        tc = TestClient(app)
+        tc.__enter__()
+        opened.append(tc)
+        return app, tc, ws
+
+    yield make
+    for tc in opened:
+        tc.__exit__(None, None, None)
+
+
+def _count_events(app, event_kind: str) -> int:
+    return app.state.store.conn.execute(
+        "SELECT COUNT(*) FROM channel_outbox WHERE event_kind = ?", (event_kind,)
+    ).fetchone()[0]
+
+
+def _week(tc, tuan=None):
+    return tc.get("/api/v5/chu/tuan-nay", params={"tuan": tuan} if tuan else {}).json()
+
+
+def test_week_view_red_first_and_title(client_factory):
+    app, tc, _ = client_factory([BAI_XANH, BAI_DO])
+    data = _week(tc, TUAN)
+    assert data["tuan"] == TUAN
+    assert data["tieu_de"] == "Tuần 14–20/12 · 2 bài · 1 bài cần anh/chị xem kỹ"
+    assert [b["ma_bai"] for b in data["bai"]] == ["T1214-01", "T1214-02"]
+    do = data["bai"][0]
+    assert do["trang_thai"] == "cho" and do["trang_thai_dang"] is None
+    assert do["gio_chu"] == "Thứ Năm, 8 giờ tối"
+    assert "giá" in do["tu_rui_ro"]
+    assert do["tep_url"] == ["/api/v5/phieu/tep?duong=campaigns%2Ftuan-2026-12-14%2Fanh1.jpg"]
+    assert do["can_xac_nhan_gia"] is True and data["bai"][1]["can_xac_nhan_gia"] is False
+    assert do["luc_dang"] is None and do["link_dang"] is None
+    assert len(do["ma_bam"]) == 64
+
+
+def test_default_week_is_this_monday_and_sunday_rolls_over(client_factory, monkeypatch):
+    app, tc, ws = client_factory([BAI_DO, BAI_XANH])
+    assert _week(tc)["tuan"] == TUAN
+    # Chủ nhật 20/12: chưa có lô tuần sau thì vẫn tuần này
+    monkeypatch.setattr(so_duyet, "bay_gio", lambda: datetime(2026, 12, 20, 21, 0, tzinfo=VN_TZ))
+    assert _week(tc)["tuan"] == TUAN
+    nxt = ws / "campaigns" / "tuan-2026-12-21"
+    nxt.mkdir()
+    (nxt / "lo-bai.json").write_text(json.dumps({"bai": [dict(BAI_XANH, ma_bai="T1221-01", tep=[])]}), encoding="utf-8")
+    assert _week(tc)["tuan"] == "2026-12-21"
+
+
+def test_approve_red_needs_price_check(client_factory):
+    app, tc, _ = client_factory([BAI_DO, BAI_XANH])
+    h = _week(tc, TUAN)["bai"][0]["ma_bam"]
+    r = tc.post("/api/v5/chu/bai/T1214-01", json={"hanh_dong": "dong_y", "ma_bam": h})
+    assert r.status_code == 400
+    assert r.json()["detail"] == "Anh/chị đánh dấu đúng giá và ngày trước khi đồng ý"
+    r = tc.post("/api/v5/chu/bai/T1214-01", json={"hanh_dong": "dong_y", "ma_bam": h, "da_xac_nhan_gia": True, "giay_xem": 12})
+    assert r.status_code == 200
+    assert _week(tc, TUAN)["bai"][0]["trang_thai"] == "dong_y"
+
+
+def test_red_without_price_or_date_needs_no_tick(client_factory):
+    tre = dict(BAI_DO, ma_bai="T1214-03", chu_thich="Bé nhà mình đi học sớm nhất lớp.", vi_sao="Có trẻ em")
+    app, tc, _ = client_factory([tre, BAI_XANH])
+    b = _week(tc, TUAN)["bai"][0]
+    assert b["mau"] == "do" and b["can_xac_nhan_gia"] is False
+    assert tc.post("/api/v5/chu/bai/T1214-03", json={"hanh_dong": "dong_y", "ma_bam": b["ma_bam"]}).status_code == 200
+
+
+def test_red_with_only_a_date_needs_tick(client_factory):
+    ngay = dict(BAI_DO, chu_thich="Bé nhà mình hẹn ngày 24 tới nhé.")
+    app, tc, _ = client_factory([ngay])
+    b = _week(tc, TUAN)["bai"][0]
+    assert b["mau"] == "do" and b["can_xac_nhan_gia"] is True
+
+
+def test_wrong_hash_409_and_unknown_post_404(client_factory):
+    app, tc, ws = client_factory([BAI_DO, BAI_XANH])
+    r = tc.post("/api/v5/chu/bai/T1214-02", json={"hanh_dong": "dong_y", "ma_bam": "sai"})
+    assert r.status_code == 409
+    r = tc.post("/api/v5/chu/bai/KHONG-CO", json={"hanh_dong": "dong_y", "ma_bam": "x"})
+    assert r.status_code == 404
+    # tệp đổi giữa chừng thì mã băm cũ không còn đúng
+    h = _week(tc, TUAN)["bai"][0]["ma_bam"]
+    (ws / "campaigns" / "tuan-2026-12-14" / "anh1.jpg").write_bytes(b"anh-doi")
+    r = tc.post("/api/v5/chu/bai/T1214-01", json={"hanh_dong": "dong_y", "ma_bam": h, "da_xac_nhan_gia": True})
+    assert r.status_code == 409
+
+
+def test_hash_change_returns_post_to_waiting(client_factory):
+    app, tc, ws = client_factory([BAI_DO, BAI_XANH])
+    b = _week(tc, TUAN)["bai"][1]
+    assert tc.post("/api/v5/chu/bai/T1214-02", json={"hanh_dong": "dong_y", "ma_bam": b["ma_bam"]}).status_code == 200
+    assert _week(tc, TUAN)["bai"][1]["trang_thai"] == "dong_y"
+    lo = ws / "campaigns" / "tuan-2026-12-14" / "lo-bai.json"
+    lo.write_text(json.dumps({"bai": [BAI_DO, dict(BAI_XANH, chu_thich="Chào buổi chiều cả nhà.")]}, ensure_ascii=False), encoding="utf-8")
+    moi = _week(tc, TUAN)["bai"][1]
+    assert moi["ma_bam"] != b["ma_bam"] and moi["trang_thai"] == "cho"
+
+
+def test_undo_window_via_api(client_factory, monkeypatch):
+    app, tc, _ = client_factory([BAI_DO, BAI_XANH])
+    h = _week(tc, TUAN)["bai"][1]["ma_bam"]
+    url = "/api/v5/chu/bai/T1214-02"
+    t0 = BAY_GIO
+    monkeypatch.setattr(so_duyet, "bay_gio", lambda: t0)
+    assert tc.post(url, json={"hanh_dong": "dong_y", "ma_bam": h}).status_code == 200
+    monkeypatch.setattr(so_duyet, "bay_gio", lambda: t0 + timedelta(seconds=9))
+    assert tc.post(url, json={"hanh_dong": "hoan_tac", "ma_bam": h}).status_code == 200
+    assert _week(tc, TUAN)["bai"][1]["trang_thai"] == "cho"
+    monkeypatch.setattr(so_duyet, "bay_gio", lambda: t0 + timedelta(seconds=20))
+    assert tc.post(url, json={"hanh_dong": "dong_y", "ma_bam": h}).status_code == 200
+    monkeypatch.setattr(so_duyet, "bay_gio", lambda: t0 + timedelta(seconds=31))
+    r = tc.post(url, json={"hanh_dong": "hoan_tac", "ma_bam": h})
+    assert r.status_code == 400 and r.json()["detail"] == "Đã quá 10 giây, không hoàn tác được nữa"
+    assert _week(tc, TUAN)["bai"][1]["trang_thai"] == "dong_y"
+
+
+def test_sua_queues_instruction(client_factory):
+    app, tc, _ = client_factory([BAI_DO, BAI_XANH])
+    h = _week(tc, TUAN)["bai"][1]["ma_bam"]
+    before = _count_events(app, "web_chi_dao")
+    r = tc.post("/api/v5/chu/bai/T1214-02", json={"hanh_dong": "sua", "ma_bam": h, "ghi_chu": "đổi lời chào"})
+    assert r.status_code == 200
+    assert _count_events(app, "web_chi_dao") == before + 1
+    text = app.state.store.conn.execute(
+        "SELECT content_text FROM channel_outbox WHERE event_kind = 'web_chi_dao' ORDER BY id DESC LIMIT 1"
+    ).fetchone()[0]
+    assert text == "Chủ muốn sửa bài T1214-02: đổi lời chào"
+    assert _week(tc, TUAN)["bai"][1]["trang_thai"] == "sua"
+
+
+def test_post_found_in_next_week_and_explicit_tuan(client_factory):
+    app, tc, ws = client_factory([BAI_DO, BAI_XANH])
+    nxt = ws / "campaigns" / "tuan-2026-12-21"
+    nxt.mkdir()
+    sau = dict(BAI_XANH, ma_bai="T1221-01", gio_dang="2026-12-22T20:00:00+07:00")
+    (nxt / "lo-bai.json").write_text(json.dumps({"bai": [sau]}, ensure_ascii=False), encoding="utf-8")
+    h = _week(tc, "2026-12-21")["bai"][0]["ma_bam"]
+    assert tc.post("/api/v5/chu/bai/T1221-01", json={"hanh_dong": "dong_y", "ma_bam": h}).status_code == 200
+    assert tc.post("/api/v5/chu/bai/T1221-01", json={"hanh_dong": "dong_y", "ma_bam": h, "tuan": "2026-12-21"}).status_code == 200
+    # tuần chỉ định không chứa bài này
+    assert tc.post("/api/v5/chu/bai/T1221-01", json={"hanh_dong": "dong_y", "ma_bam": h, "tuan": TUAN}).status_code == 404
+
+
+def test_cho_duyet_counts(client_factory, monkeypatch):
+    app, tc, ws = client_factory([BAI_DO, BAI_XANH])
+    # BAI_XANH đăng 16/12 11:30 và BAI_DO 17/12 20:00: cả hai còn ở tương lai so với 15/12
+    assert tc.get("/api/v5/chu/cho-duyet").json() == {"bai": 2, "de_xuat": 0, "cau_hoi": 0}
+    h = _week(tc, TUAN)["bai"][1]["ma_bam"]
+    tc.post("/api/v5/chu/bai/T1214-02", json={"hanh_dong": "dong_y", "ma_bam": h})
+    assert tc.get("/api/v5/chu/cho-duyet").json()["bai"] == 1
+    # bài đã quá giờ đăng thì không tính
+    monkeypatch.setattr(so_duyet, "bay_gio", lambda: datetime(2026, 12, 18, 9, 0, tzinfo=VN_TZ))
+    assert tc.get("/api/v5/chu/cho-duyet").json()["bai"] == 0
+
+
+def test_cho_duyet_counts_proposals_and_questions(client_factory):
+    app, tc, ws = client_factory([BAI_DO])
+    assert tc.post(
+        "/api/decisions/enqueue", json={"decision_id": "DEC-261208-01A", "department": "marketing", "proposal": "Thử đề xuất"}
+    ).status_code == 200
+    assert tc.get("/api/v5/chu/cho-duyet").json()["de_xuat"] == 1
+
+
+def test_pause_is_idempotent(client_factory):
+    app, tc, _ = client_factory([BAI_DO])
+    before = _count_events(app, "web_he_thong")
+    r = tc.post("/api/v5/chu/tam-dung", json={"bat": True, "ly_do": "đi vắng"})
+    assert r.status_code == 200 and r.json()["paused"] is True
+    assert _count_events(app, "web_he_thong") == before + 1
+    tc.post("/api/v5/chu/tam-dung", json={"bat": True, "ly_do": "đi vắng"})
+    assert _count_events(app, "web_he_thong") == before + 1
+    assert so_duyet.paused(app.state.store.conn) == (True, "đi vắng")
+    r = tc.post("/api/v5/chu/tam-dung", json={"bat": False})
+    assert r.json()["paused"] is False
+    assert _count_events(app, "web_he_thong") == before + 1
+    assert so_duyet.paused(app.state.store.conn)[0] is False
+
+
+def test_pause_order_meta(client_factory):
+    app, tc, _ = client_factory([BAI_DO])
+    tc.post("/api/v5/chu/tam-dung", json={"bat": True, "ly_do": "x"})
+    meta = app.state.store.conn.execute(
+        "SELECT meta_json FROM channel_outbox WHERE event_kind = 'web_he_thong'"
+    ).fetchone()[0]
+    assert json.loads(meta)["vai"] == "dang-bai" and json.loads(meta)["buoc"] == "go-khoi-lich"
+
+
+def test_luc_dang_and_link_dang(client_factory):
+    app, tc, _ = client_factory([BAI_DO, BAI_XANH])
+    b = _week(tc, TUAN)["bai"][1]
+    conn = app.state.store.conn
+    ghi_dang(conn, ma_bai="T1214-02", ma_bam=b["ma_bam"], trang_thai="da_hen", gio_dang="2026-12-16T11:30:00+07:00")
+    mid = _week(tc, TUAN)["bai"][1]
+    assert mid["trang_thai_dang"] == "da_hen" and mid["luc_dang"] is None and mid["link_dang"] is None
+    ghi_dang(
+        conn, ma_bai="T1214-02", ma_bam=b["ma_bam"], trang_thai="da_len",
+        gio_dang="2026-12-16T11:31:00+07:00", link="https://facebook.com/p/1",
+    )
+    sau = _week(tc, TUAN)["bai"][1]
+    assert sau["trang_thai_dang"] == "da_len"
+    assert sau["luc_dang"] == "2026-12-16T11:31:00+07:00"
+    assert sau["link_dang"] == "https://facebook.com/p/1"
+
+
+def test_old_verdict_endpoint_writes_owner_approval(client_factory):
+    app, tc, _ = client_factory([BAI_DO])
+    assert tc.post(
+        "/api/decisions/enqueue", json={"decision_id": "DEC-261208-02B", "department": "marketing", "proposal": "Đề xuất hai"}
+    ).status_code == 200
+    r = tc.post("/api/decisions/verdict", json={"decision_id": "DEC-261208-02B", "action": "approve", "actor_name": "CEO"})
+    assert r.status_code == 200
+    rows = app.state.store.conn.execute(
+        "SELECT ma_bai, ma_bam, hanh_dong, nguon FROM owner_approvals"
+    ).fetchall()
+    assert [tuple(x) for x in rows] == [("DEC-261208-02B", "", "dong_y", "web-de-xuat")]
+
+
+def test_owner_messages_avoid_forbidden_words(client_factory):
+    app, tc, _ = client_factory([BAI_DO, BAI_XANH])
+    msgs = []
+    h = _week(tc, TUAN)["bai"][0]["ma_bam"]
+    msgs.append(tc.post("/api/v5/chu/bai/T1214-01", json={"hanh_dong": "dong_y", "ma_bam": h}).json()["detail"])
+    msgs.append(tc.post("/api/v5/chu/bai/T1214-01", json={"hanh_dong": "dong_y", "ma_bam": "sai"}).json()["detail"])
+    msgs.append(tc.post("/api/v5/chu/bai/NOPE", json={"hanh_dong": "bo", "ma_bam": "x"}).json()["detail"])
+    for m in msgs:
+        low = m.lower()
+        for bad in ("vai", "phiếu", "làn đỏ", "token", "session"):
+            assert bad not in low.split() and bad not in low
+        assert "anh/chị" in low or "bài" in low
+
+
+def test_cho_duyet_counts_pending_questions(client_factory):
+    app, tc, _ = client_factory([BAI_DO])
+    assert tc.get("/api/v5/chu/cho-duyet").json()["cau_hoi"] == 0
+    conn = app.state.store.conn
+    conn.execute(
+        "INSERT INTO office_questions (question_id, session_id, role_slug, role_title, questions_json, status, created_at) "
+        "VALUES ('Q1', 's', 'r', 'R', '[]', 'pending', '2026-12-08T00:00:00Z')"
+    )
+    conn.execute(
+        "INSERT INTO office_questions (question_id, session_id, role_slug, role_title, questions_json, status, created_at) "
+        "VALUES ('Q2', 's', 'r', 'R', '[]', 'answered', '2026-12-08T00:00:00Z')"
+    )
+    conn.commit()
+    assert tc.get("/api/v5/chu/cho-duyet").json()["cau_hoi"] == 1

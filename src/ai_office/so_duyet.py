@@ -1,0 +1,190 @@
+"""Sổ duyệt của chủ shop và sổ đăng bài fanpage (bảng trong office_brain.db, chỉ nối thêm).
+
+Lời đồng ý gắn với đúng bản nội dung (`ma_bam`): chú thích hay tệp đổi thì mã băm đổi và bài quay về "chờ".
+Hook trình duyệt chỉ cho hẹn giờ bài có `trang_thai_bai(...) == "dong_y"` theo mã băm hiện tại.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import datetime, timedelta
+
+from .bai_tuan import VN_TZ
+from .text_vn import nfc
+
+HANH_DONG = ("dong_y", "bo", "sua", "hoan_tac")
+TRANG_THAI_DANG = ("da_hen", "da_len", "loi", "gui_chu_tu_dang", "go_khoi_lich")
+HOAN_TAC_GIAY = 10
+
+_KHOA_TAM_DUNG = "tam_dung"
+_KHOA_LY_DO = "tam_dung_ly_do"
+
+
+def bay_gio() -> datetime:
+    """Đồng hồ của sổ; test thay hàm này (monkeypatch) để không phụ thuộc ngày thật."""
+    return datetime.now(VN_TZ)
+
+
+def _gio(t: datetime | None) -> datetime:
+    if t is None:
+        return bay_gio()
+    if t.tzinfo is None:
+        return t.replace(tzinfo=VN_TZ)
+    return t
+
+
+def ensure_so_duyet_schema(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS owner_approvals (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ma_bai TEXT NOT NULL,
+            ma_bam TEXT NOT NULL DEFAULT '',
+            hanh_dong TEXT NOT NULL,
+            ghi_chu TEXT NOT NULL DEFAULT '',
+            giay_xem INTEGER NOT NULL DEFAULT 0,
+            da_xac_nhan_gia INTEGER NOT NULL DEFAULT 0,
+            nguon TEXT NOT NULL DEFAULT 'web',
+            luc TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_owner_approvals_bai ON owner_approvals (ma_bai, ma_bam, id)")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS fanpage_post_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ma_bai TEXT NOT NULL,
+            ma_bam TEXT NOT NULL DEFAULT '',
+            trang_thai TEXT NOT NULL,
+            gio_dang TEXT NOT NULL DEFAULT '',
+            link TEXT NOT NULL DEFAULT '',
+            ghi_chu TEXT NOT NULL DEFAULT '',
+            luc TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_fanpage_post_log_bai ON fanpage_post_log (ma_bai, id)")
+    conn.execute("CREATE TABLE IF NOT EXISTS owner_settings (khoa TEXT PRIMARY KEY, gia_tri TEXT NOT NULL DEFAULT '')")
+
+
+def record(
+    conn: sqlite3.Connection,
+    *,
+    ma_bai: str,
+    ma_bam: str,
+    hanh_dong: str,
+    ghi_chu: str = "",
+    giay_xem: int = 0,
+    da_xac_nhan_gia: bool = False,
+    nguon: str = "web",
+    now: datetime | None = None,
+) -> int:
+    """Ghi một dòng vào sổ duyệt. Hoàn tác chỉ được trong 10 giây sau lần đồng ý mới nhất (ValueError nếu quá)."""
+    ensure_so_duyet_schema(conn)
+    if hanh_dong not in HANH_DONG:
+        raise ValueError(f"Hành động không hợp lệ: {hanh_dong!r}")
+    t = _gio(now)
+    if hanh_dong == "hoan_tac":
+        last = conn.execute(
+            "SELECT hanh_dong, luc FROM owner_approvals WHERE ma_bai = ? AND ma_bam = ? ORDER BY id DESC LIMIT 1",
+            (ma_bai, ma_bam),
+        ).fetchone()
+        if last is None or last[0] != "dong_y":
+            raise ValueError("Bài này chưa có lần đồng ý nào để hoàn tác")
+        if t - _gio(datetime.fromisoformat(last[1])) > timedelta(seconds=HOAN_TAC_GIAY):
+            raise ValueError("Đã quá 10 giây, không hoàn tác được nữa")
+    cur = conn.execute(
+        """
+        INSERT INTO owner_approvals (ma_bai, ma_bam, hanh_dong, ghi_chu, giay_xem, da_xac_nhan_gia, nguon, luc)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            ma_bai,
+            ma_bam,
+            hanh_dong,
+            nfc(ghi_chu or "").strip(),
+            max(0, int(giay_xem or 0)),
+            1 if da_xac_nhan_gia else 0,
+            nguon or "web",
+            t.isoformat(timespec="seconds"),
+        ),
+    )
+    conn.commit()
+    return int(cur.lastrowid)
+
+
+def trang_thai_bai(conn: sqlite3.Connection, ma_bai: str, ma_bam: str) -> str:
+    """"cho" | "dong_y" | "bo" | "sua", theo dòng mới nhất của đúng bản nội dung này."""
+    ensure_so_duyet_schema(conn)
+    row = conn.execute(
+        "SELECT hanh_dong FROM owner_approvals WHERE ma_bai = ? AND ma_bam = ? ORDER BY id DESC LIMIT 1",
+        (ma_bai, ma_bam),
+    ).fetchone()
+    if row is None or row[0] == "hoan_tac":
+        return "cho"
+    return str(row[0])
+
+
+def ghi_dang(
+    conn: sqlite3.Connection,
+    *,
+    ma_bai: str,
+    ma_bam: str,
+    trang_thai: str,
+    gio_dang: str = "",
+    link: str = "",
+    ghi_chu: str = "",
+) -> int:
+    ensure_so_duyet_schema(conn)
+    if trang_thai not in TRANG_THAI_DANG:
+        raise ValueError(f"Trạng thái đăng không hợp lệ: {trang_thai!r}")
+    cur = conn.execute(
+        """
+        INSERT INTO fanpage_post_log (ma_bai, ma_bam, trang_thai, gio_dang, link, ghi_chu, luc)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (ma_bai, ma_bam, trang_thai, gio_dang or "", link or "", nfc(ghi_chu or ""), bay_gio().isoformat(timespec="seconds")),
+    )
+    conn.commit()
+    return int(cur.lastrowid)
+
+
+def trang_thai_dang(conn: sqlite3.Connection, ma_bai: str) -> str | None:
+    """Trạng thái đăng ở dòng mới nhất của bài, hoặc None."""
+    ensure_so_duyet_schema(conn)
+    row = conn.execute(
+        "SELECT trang_thai FROM fanpage_post_log WHERE ma_bai = ? ORDER BY id DESC LIMIT 1", (ma_bai,)
+    ).fetchone()
+    return None if row is None else str(row[0])
+
+
+def lan_len_gan_nhat(conn: sqlite3.Connection, ma_bai: str) -> tuple[str, str] | None:
+    """(gio_dang, link) của dòng "da_len" mới nhất, hoặc None."""
+    ensure_so_duyet_schema(conn)
+    row = conn.execute(
+        "SELECT gio_dang, link FROM fanpage_post_log WHERE ma_bai = ? AND trang_thai = 'da_len' ORDER BY id DESC LIMIT 1",
+        (ma_bai,),
+    ).fetchone()
+    return None if row is None else (str(row[0]), str(row[1]))
+
+
+def set_paused(conn: sqlite3.Connection, bat: bool, ly_do: str = "") -> None:
+    ensure_so_duyet_schema(conn)
+    conn.execute(
+        "INSERT INTO owner_settings (khoa, gia_tri) VALUES (?, ?) ON CONFLICT(khoa) DO UPDATE SET gia_tri = excluded.gia_tri",
+        (_KHOA_TAM_DUNG, "1" if bat else "0"),
+    )
+    conn.execute(
+        "INSERT INTO owner_settings (khoa, gia_tri) VALUES (?, ?) ON CONFLICT(khoa) DO UPDATE SET gia_tri = excluded.gia_tri",
+        (_KHOA_LY_DO, nfc(ly_do or "").strip() if bat else ""),
+    )
+    conn.commit()
+
+
+def paused(conn: sqlite3.Connection) -> tuple[bool, str]:
+    ensure_so_duyet_schema(conn)
+    rows = dict(
+        conn.execute("SELECT khoa, gia_tri FROM owner_settings WHERE khoa IN (?, ?)", (_KHOA_TAM_DUNG, _KHOA_LY_DO)).fetchall()
+    )
+    return rows.get(_KHOA_TAM_DUNG) == "1", str(rows.get(_KHOA_LY_DO, ""))
