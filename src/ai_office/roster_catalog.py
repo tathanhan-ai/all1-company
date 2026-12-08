@@ -119,6 +119,7 @@ CANONICAL_ROLE_DEPARTMENT_KEYS: dict[str, str] = {
     "tech": "tech",
     "web-seo": "tech",
     "san-xuat": "creative",
+    "dang-bai": "content",
 }
 
 _DEPARTMENT_SLUG_KEYWORDS: tuple[tuple[tuple[str, ...], str], ...] = (
@@ -595,6 +596,25 @@ SIXTEEN_CANONICAL_ROLES: tuple[dict[str, Any], ...] = (
         accessory_preset="video-producer",
         accent_color="#f59e0b",
         seat_uid="seat-module-16",
+    ),
+    _make_role(
+        role_id=17,
+        slug="dang-bai",
+        legacy_alias=None,
+        display_name="17. Đăng Bài Fanpage (Hẹn giờ)",
+        short_name="Đăng Bài",
+        tier="module",
+        department_name="Chiến lược & Nội dung",
+        is_department_head=False,
+        default_model="sonnet",
+        default_reviewer="leader",
+        default_skills=("hen-gio-business-suite",),
+        avatar_2d_id=16,
+        glb_file="character-female-c.glb",
+        outfit_tint_hex=0x6366F1,
+        accessory_preset="fanpage-scheduler",
+        accent_color="#6366f1",
+        seat_uid="seat-overflow-17",
     ),
 )
 

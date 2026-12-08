@@ -197,6 +197,54 @@ MCP_TOOLS_V3: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "dang_bai_luot",
+        "description": (
+            "Vai Đăng bài: lấy các bài trong lượt hẹn giờ đang mở (mã bài, mã băm, giờ đăng, ngày/giờ/phút, loại ảnh hay "
+            "thước phim, chú thích nguyên văn, đường dẫn tệp tuyệt đối, có AI hay không). Không có lượt thì trả bai rỗng kèm ly_do."
+        ),
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "dang_bai_kiem",
+        "description": (
+            "Vai Đăng bài: kiểm một bài có được hẹn giờ ngay lúc này không (chưa tạm dừng, không có cảnh báo Facebook, "
+            "nằm trong lượt, chủ đã đồng ý đúng mã băm, đủ dòng AI, tệp không quá 9,5 MB, còn ít nhất 20 phút, chưa hẹn trước đó). "
+            "Trả duoc_dang và ly_do."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["ma_bai", "ma_bam"],
+            "properties": {"ma_bai": {"type": "string"}, "ma_bam": {"type": "string"}},
+        },
+    },
+    {
+        "name": "dang_bai_ghi_so",
+        "description": (
+            "Vai Đăng bài: ghi kết quả vào sổ đăng bài. trang_thai: da_hen, da_len, loi hoặc gui_chu_tu_dang "
+            "(hai trạng thái sau cũng báo người cài đặt)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["ma_bai", "ma_bam", "trang_thai"],
+            "properties": {
+                "ma_bai": {"type": "string"},
+                "ma_bam": {"type": "string"},
+                "trang_thai": {"type": "string", "enum": ["da_hen", "da_len", "loi", "gui_chu_tu_dang"]},
+                "gio_dang": {"type": "string", "default": ""},
+                "link": {"type": "string", "default": ""},
+                "ghi_chu": {"type": "string", "default": ""},
+            },
+        },
+    },
+    {
+        "name": "dang_bai_canh_bao",
+        "description": (
+            "Vai Đăng bài: Facebook hiện cảnh báo hay trang kiểm tra bảo mật. Ghi cảnh báo, đèn trạng thái đỏ và dừng đăng bài "
+            "nghỉ 6 giờ, lặp lại trong 7 ngày thì 24 giờ, từ lần thứ ba thì 72 giờ. Trả het_han và gio_nghi."
+        ),
+        "inputSchema": {"type": "object", "required": ["ly_do"], "properties": {"ly_do": {"type": "string"}}},
+    },
+    {
         "name": "video_check_env",
         "description": (
             "Kiểm tra môi trường sản xuất video Autovideo (Python, Node.js/Remotion, FFmpeg/ffprobe, "
@@ -501,6 +549,25 @@ def dispatch_tool(store: OfficeMemoryStore, name: str, args: dict[str, Any]) -> 
             )
         except (FileNotFoundError, ValueError, TypeError, OverflowError, OSError) as exc:
             return {"ok": False, "mp4_path": raw_mp4, "error": str(exc)}
+    if name in ("dang_bai_luot", "dang_bai_kiem", "dang_bai_ghi_so", "dang_bai_canh_bao"):
+        from . import dang_bai_cong_cu as _db
+
+        root = Path(store.office_root)
+        if name == "dang_bai_luot":
+            return _db.dang_bai_luot(root, store.conn)
+        if name == "dang_bai_kiem":
+            return _db.dang_bai_kiem(root, store.conn, str(args["ma_bai"]), str(args["ma_bam"]))
+        if name == "dang_bai_ghi_so":
+            return _db.dang_bai_ghi_so(
+                store.conn,
+                str(args["ma_bai"]),
+                str(args["ma_bam"]),
+                str(args["trang_thai"]),
+                str(args.get("gio_dang") or ""),
+                str(args.get("link") or ""),
+                str(args.get("ghi_chu") or ""),
+            )
+        return _db.dang_bai_canh_bao(root, str(args["ly_do"]))
     if name in DESKTOP_BRIDGE_TOOLS:
         return _dispatch_desktop_bridge(store, name, args)
     raise ValueError(f"Unknown MCP tool: {name}")

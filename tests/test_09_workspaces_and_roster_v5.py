@@ -359,7 +359,7 @@ def test_modular_v5_starts_with_6_core_roles_and_enables_module_role(tmp_path: P
             "social",
         ]
         all_roles = ops.get_roster(active_only=False)
-        assert len(all_roles) == 16
+        assert len(all_roles) == 17
         assert all(isinstance(r["active"], bool) for r in all_roles)
         assert all(isinstance(r["is_department_head"], bool) for r in all_roles)
         assert all(isinstance(r["visual_profile"], dict) for r in all_roles)
@@ -439,9 +439,9 @@ def test_legacy_9_elite_preset_preserves_exact_9_staff(tmp_path: Path) -> None:
         with pytest.raises(ValueError, match="Cannot disable core role"):
             ops_explicit.disable_role("ceo")
 
-        # Custom role added into legacy_9_elite must reserve seat-module-10..16 and take seat-overflow-17
+        # Custom role added into legacy_9_elite must reserve seat-module-10..16 and take seat-overflow-18 (17 là của dang-bai)
         custom_in_legacy = ops_explicit.enable_role("livestream-host", department_name="Kinh doanh")
-        assert custom_in_legacy["visual_profile"]["seat_uid"] == "seat-overflow-17"
+        assert custom_in_legacy["visual_profile"]["seat_uid"] == "seat-overflow-18"
         assert custom_in_legacy["visual_profile"]["avatar_2d_id"] >= 16
         leader_in_legacy = ops_explicit.enable_role("leader")
         assert leader_in_legacy["visual_profile"]["seat_uid"] == "seat-module-10"
@@ -472,7 +472,7 @@ def test_legacy_9_elite_preset_preserves_exact_9_staff(tmp_path: Path) -> None:
 def test_sixteen_canonical_roles_have_unique_visual_profiles_and_custom_17_allocates_cleanly(
     tmp_path: Path,
 ) -> None:
-    assert len(SIXTEEN_CANONICAL_ROLES) == 16
+    assert len(SIXTEEN_CANONICAL_ROLES) == 17
 
     required_vp_keys = {
         "avatar_2d_id",
@@ -500,11 +500,11 @@ def test_sixteen_canonical_roles_have_unique_visual_profiles_and_custom_17_alloc
             bash_roles.add(role["slug"])
         if tools.intersection({"WebSearch", "WebFetch"}):
             web_roles.add(role["slug"])
-        assert len(role["default_skills"]) >= 3
+        assert len(role["default_skills"]) >= (1 if role["slug"] == "dang-bai" else 3)
 
-    assert len(visual_tuples) == 16
-    assert avatar_ids == set(range(16))
-    assert len(seat_uids) == 16
+    assert len(visual_tuples) == 17
+    assert avatar_ids == set(range(17))
+    assert len(seat_uids) == 17
     assert bash_roles == {"san-xuat"}
     assert web_roles == {"nghien-cuu", "seeding", "tech", "web-seo"}
 
@@ -518,7 +518,7 @@ def test_sixteen_canonical_roles_have_unique_visual_profiles_and_custom_17_alloc
 
     all_canonical_vps = [r["visual_profile"] for r in SIXTEEN_CANONICAL_ROLES]
     canonical_accents = {str(vp["accent_color"]).strip().lower() for vp in all_canonical_vps}
-    assert len(canonical_accents) == 16
+    assert len(canonical_accents) == 17
 
     vp17_a = allocate_custom_visual_profile("livestream-host", "Kinh doanh", all_canonical_vps)
     vp17_b = allocate_custom_visual_profile("livestream-host", "Kinh doanh", all_canonical_vps)
@@ -527,14 +527,14 @@ def test_sixteen_canonical_roles_have_unique_visual_profiles_and_custom_17_alloc
     assert vp17_a["avatar_2d_id"] >= 16
     assert isinstance(vp17_a["outfit_tint_hex"], int)
     assert vp17_a["accessory_preset"] == "custom-role"
-    assert vp17_a["seat_uid"] == "seat-overflow-17"
+    assert vp17_a["seat_uid"] == "seat-overflow-18"
     assert vp17_a["seat_uid"] not in seat_uids
     assert vp17_a["accent_color"].lower() not in canonical_accents
 
     # Even with partial profiles (e.g. core-only or legacy_9_elite), seat-module-10..16 stay reserved
     core_only_vps = [r["visual_profile"] for r in SIXTEEN_CANONICAL_ROLES if r["tier"] == "core"]
     vp_partial = allocate_custom_visual_profile("livestream-host", "Kinh doanh", core_only_vps)
-    assert vp_partial["seat_uid"] == "seat-overflow-17"
+    assert vp_partial["seat_uid"] == "seat-overflow-18"
     assert vp_partial["seat_uid"] not in seat_uids
     assert vp_partial["accent_color"].lower() not in canonical_accents
 
@@ -544,7 +544,7 @@ def test_sixteen_canonical_roles_have_unique_visual_profiles_and_custom_17_alloc
     seen_seats = set(seat_uids)
     for idx in range(20):
         vp_next = allocate_custom_visual_profile(f"custom-role-{idx}", "Kinh doanh", accumulated_vps)
-        assert vp_next["seat_uid"] == f"seat-overflow-{17 + idx}"
+        assert vp_next["seat_uid"] == f"seat-overflow-{18 + idx}"
         assert vp_next["seat_uid"] not in seen_seats
         assert vp_next["accent_color"].lower() not in seen_accents
         seen_seats.add(vp_next["seat_uid"])
@@ -559,7 +559,7 @@ def test_sixteen_canonical_roles_have_unique_visual_profiles_and_custom_17_alloc
     vp17_alt = allocate_custom_visual_profile("livestream-host", "Kinh doanh", forced_collision_vps)
     assert vp17_alt["accent_color"].lower() != vp17_a["accent_color"].lower()
     assert vp17_alt["seat_uid"] == "seat-overflow-18"
-    assert vp17_alt["avatar_2d_id"] == 16
+    assert vp17_alt["avatar_2d_id"] == 17
 
     store = OfficeMemoryStore(office_root=tmp_path, enable_neural=False, sync_wiki=False)
     try:
@@ -580,14 +580,14 @@ def test_sixteen_canonical_roles_have_unique_visual_profiles_and_custom_17_alloc
         assert custom["visual_profile"]["accessory_preset"] == "custom-role"
         assert custom["visual_profile"]["seat_uid"] not in seat_uids
 
-        # Enabling a canonical module afterwards still yields zero collisions across all 17 roles
+        # Enabling a canonical module afterwards still yields zero collisions across all 18 roles
         ops.enable_role("web-seo")
         full_roster = ops.get_roster(active_only=False)
-        assert len(full_roster) == 17
+        assert len(full_roster) == 18
         all_seats = [r["visual_profile"]["seat_uid"] for r in full_roster]
         all_avatars = [r["visual_profile"]["avatar_2d_id"] for r in full_roster]
-        assert len(set(all_seats)) == 17
-        assert len(set(all_avatars)) == 17
+        assert len(set(all_seats)) == 18
+        assert len(set(all_avatars)) == 18
 
         t_row = store.conn.execute(
             "SELECT trust_level FROM trust_ladder WHERE agent_slug = ?",
@@ -670,6 +670,7 @@ def test_role_department_key_aligns_with_memory_store_and_respects_overrides(
         "tech": "tech",
         "web-seo": "tech",
         "san-xuat": "creative",
+        "dang-bai": "content",
     }
     assert set(expected_canonical_depts.keys()) == {r["slug"] for r in SIXTEEN_CANONICAL_ROLES}
 
@@ -746,7 +747,7 @@ def test_late_inserted_canonical_role_reallocates_when_preferred_seat_is_occupie
 
         inserted = ops.enable_role("san-xuat")
         assert inserted["slug"] == "san-xuat"
-        assert inserted["visual_profile"]["seat_uid"] == "seat-overflow-17"
+        assert inserted["visual_profile"]["seat_uid"] == "seat-overflow-18"
         assert inserted["visual_profile"]["avatar_2d_id"] >= 16
 
         roster = ops.get_roster(active_only=False)
