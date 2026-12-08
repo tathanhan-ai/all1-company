@@ -1,19 +1,39 @@
 // Hộp thư: phiếu chờ chủ duyệt + trang duyệt cũ (Làn Đỏ và câu hỏi) trong một màn.
+import { resolveWikiContentState } from '@v2/api/portalApi.js';
 import { formatTaskStatusMeta } from '@v2/lib/humanizeBusinessText.js';
 import type { PortalV2Context } from '@v2/PortalV2App.js';
 
+import type { WikiPageStatusItem } from '../../../vn/vnOfficeDrawerHelpers.js';
 import { ApprovalsPage } from '../approvals/ApprovalsPage.js';
 
 interface InboxCountSource {
-  v4State: { tasks?: readonly { status: string }[]; pending_decisions_count?: number } | null;
+  v4State: {
+    tasks?: readonly { status: string; decision_id?: string | null }[];
+    decisions?: readonly { id: string; state?: string }[];
+    pending_decisions_count?: number;
+    wiki_status?: readonly WikiPageStatusItem[];
+  } | null;
   pendingQuestions: readonly unknown[];
 }
 
-/** Một công thức chung cho tổng Hộp thư và huy hiệu thanh bên. */
+const idKey = (v: string | null | undefined): string => (v ?? '').trim().toUpperCase();
+
+/** Một công thức chung cho tổng Hộp thư và huy hiệu thanh bên (không đếm trùng phiếu đã có quyết định chờ). */
 // eslint-disable-next-line react-refresh/only-export-components
 export function inboxCountOf(ctx: InboxCountSource): number {
-  const awaiting = (ctx.v4State?.tasks ?? []).filter((t) => t.status === 'awaiting_ceo').length;
-  return awaiting + (ctx.v4State?.pending_decisions_count ?? 0) + ctx.pendingQuestions.length;
+  const st = ctx.v4State;
+  const decisions = st?.decisions;
+  const pendingIds = new Set(
+    (decisions ?? []).filter((d) => (d.state || 'pending') === 'pending').map((d) => idKey(d.id)),
+  );
+  const pendingDecisions = decisions ? pendingIds.size : (st?.pending_decisions_count ?? 0);
+  const awaiting = (st?.tasks ?? []).filter(
+    (t) => t.status === 'awaiting_ceo' && !(t.decision_id && pendingIds.has(idKey(t.decision_id))),
+  ).length;
+  const wiki = (st?.wiki_status ?? []).filter(
+    (w) => resolveWikiContentState(w) === 'pending_review',
+  ).length;
+  return awaiting + pendingDecisions + wiki + ctx.pendingQuestions.length;
 }
 
 export function InboxPage({ ctx }: { ctx: PortalV2Context }) {

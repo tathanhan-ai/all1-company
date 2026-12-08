@@ -362,8 +362,14 @@ const pageCtx = (): PortalV2Context =>
         { task_code: 'P-1', goal_title: 'Mục tiêu A', title: 'Dự án một', status: 'in_progress', ticket_type: 'phong', requires_ceo_approval: 0 },
         { task_code: 'T-2', goal_title: 'Mục tiêu A', title: 'Việc con', status: 'done', parent_task_code: 'P-1', requires_ceo_approval: 0 },
         { task_code: 'T-9', goal_title: 'Mục tiêu B', title: 'Chờ chủ', status: 'awaiting_ceo', requires_ceo_approval: 1 },
+        { task_code: 'T-8', goal_title: 'Mục tiêu B', title: 'Chờ chủ có quyết định', status: 'awaiting_ceo', decision_id: ' d-1 ', requires_ceo_approval: 1 },
       ],
-      decisions: [],
+      decisions: [
+        { id: 'D-1', department: 'X', proposal: 'a', state: 'pending' },
+        { id: 'D-2', department: 'X', proposal: 'b', state: 'pending' },
+        { id: 'D-3', department: 'X', proposal: 'c', state: 'approved' },
+      ],
+      wiki_status: [{ page_name: 'w.md', owner_role: 'seo', exists: true, approval_status: 'CHỜ DUYỆT', content_state: 'pending_review', missing_data_count: 0 }],
       pending_decisions_count: 2,
     },
     fullRoster: [{ slug: 'seo', display_name: 'SEO', default_skills: ['viet-bai'] }],
@@ -384,8 +390,8 @@ describe('remaining sidebar pages', () => {
     const html = renderToStaticMarkup(<InboxPage ctx={ctx} />);
     expect(html).toContain('inbox-page');
     expect(html).toContain('inbox-task-T-9');
-    expect(html).toMatch(/data-testid="inbox-total"[^>]*>4</);
-    expect(inboxCountOf(ctx)).toBe(4);
+    expect(html).toMatch(/data-testid="inbox-total"[^>]*>5</);
+    expect(inboxCountOf(ctx)).toBe(5);
   });
 
   it('Routines, Goals, Project, Activity and Skills pages render', () => {
