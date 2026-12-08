@@ -74,6 +74,8 @@ export function gioPhut(luc: string): string {
 
 export function loiGuiDuyet(status: number, detail: unknown): string {
   if (status === 409) return 'Bài vừa được sửa. Đây là bản mới, anh/chị xem lại rồi bấm nhé.';
+  // Lỗi phía máy (5xx, cả lỗi cầu nối 502): không đưa chữ kỹ thuật của máy chủ cho chủ shop.
+  if (status >= 500) return 'Máy văn phòng đang bận, anh/chị thử lại sau ít phút';
   if (typeof detail === 'string' && detail) return detail;
   return 'Chưa gửi được, anh/chị bấm lại giúp em.';
 }

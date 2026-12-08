@@ -119,4 +119,21 @@ describe('vnOfficeBridge owner header (X-VanPhong-Chu)', () => {
     expect(urls).toEqual([`${url}?a=1&b=2`, '/api/v5/chu/tuan-nay']);
     expect(urls.join(' ')).not.toContain(TOKEN);
   });
+
+  it('never forwards ?token= on the asset proxy either (/media/*, /fonts/BeVietnamPro*)', async () => {
+    const { app, urls } = await setup();
+    const media = await app.inject({
+      method: 'GET',
+      url: `/media/anh.png?v=3&token=${TOKEN}`,
+      remoteAddress: '127.0.0.1',
+    });
+    expect(media.statusCode).toBe(200);
+    await app.inject({
+      method: 'GET',
+      url: `/fonts/BeVietnamPro-Regular.ttf?token=${TOKEN}`,
+      remoteAddress: '127.0.0.1',
+    });
+    expect(urls).toEqual(['/media/anh.png?v=3', '/fonts/BeVietnamPro-Regular.ttf']);
+    expect(urls.join(' ')).not.toContain(TOKEN);
+  });
 });

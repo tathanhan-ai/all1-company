@@ -257,6 +257,12 @@ describe('Thẻ bài xem trước giống Facebook (Task 10)', () => {
     );
     expect(loiGuiDuyet(0, undefined)).toContain('bấm lại');
     expect(loiGuiDuyet(422, [{ msg: 'x' }])).toContain('bấm lại');
+    // Lỗi phía máy: câu chung, không lộ chữ kỹ thuật của máy chủ.
+    for (const status of [500, 502, 503]) {
+      expect(loiGuiDuyet(status, 'Python AI Office Core (:8080) unavailable')).toBe(
+        'Máy văn phòng đang bận, anh/chị thử lại sau ít phút',
+      );
+    }
   });
 
   it('lời duyệt gửi kèm lô của chính bài (Chủ nhật tối trang hiện hai lô)', () => {

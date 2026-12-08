@@ -1409,7 +1409,8 @@ export function registerVnOfficeBridgeRoutes(
       return;
     }
     try {
-      const upstream = await fetch(`${pythonBaseUrl}${rawUrl}`, { method: 'GET' });
+      // Same rule as the API proxy: `?token=` (the owner's approval key) never reaches the core's access log.
+      const upstream = await fetch(`${pythonBaseUrl}${stripTokenQuery(rawUrl)}`, { method: 'GET' });
       const rawBuf = Buffer.from(await upstream.arrayBuffer());
       const upstreamCt = upstream.headers.get('content-type') ?? 'application/octet-stream';
       reply.code(upstream.status).header('content-type', upstreamCt).send(rawBuf);

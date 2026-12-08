@@ -178,6 +178,13 @@ describe('Gửi ảnh sản phẩm (Task 11)', () => {
     expect(kiemAnh([tep('a.gif', 'image/gif')])).toContain('JPG hoặc PNG');
   });
 
+  it('không chặn ở điện thoại tệp không ghi loại hay ảnh HEIC/HEIF: máy chủ kiểm byte', () => {
+    expect(kiemAnh([tep('anh', '')])).toBe('');
+    expect(kiemAnh([tep('IMG_0001.HEIC', 'image/heic'), tep('IMG_0002.heif', 'image/heif')])).toBe('');
+    expect(kiemAnh([tep('a.webp', 'image/webp')])).toContain('JPG hoặc PNG');
+    expect(kiemAnh([tep('anh', '', 11 * 1024 * 1024)])).toContain('10 MB');
+  });
+
   it('gửi đúng địa chỉ, ảnh ở dạng base64', async () => {
     const calls: Array<{ url: string; method?: string; body?: unknown }> = [];
     const fake = (async (url: string, init?: RequestInit) => {

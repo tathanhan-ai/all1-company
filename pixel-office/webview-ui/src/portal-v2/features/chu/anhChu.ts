@@ -5,7 +5,11 @@ export const CHU_ANH_API = '/api/v5/chu/anh';
 export const SO_ANH_TOI_DA = 5;
 export const ANH_TOI_DA_BYTE = 10 * 1024 * 1024;
 
-const LOAI_NHAN = new Set(['image/jpeg', 'image/png']);
+/**
+ * Loại tệp cho qua ở điện thoại. Máy chủ mới là nơi kiểm thật (đọc mấy byte đầu, chỉ nhận JPG/PNG), nên ở đây
+ * không chặn tệp trình duyệt không ghi loại (chuỗi rỗng) hay ảnh HEIC/HEIF của iPhone: máy chủ trả lời rõ nếu không nhận.
+ */
+const LOAI_NHAN = new Set(['image/jpeg', 'image/png', 'image/heic', 'image/heif', '']);
 
 /** Lời nhắc khi ảnh chọn không gửi được; rỗng là gửi được. */
 export function kiemAnh(tep: readonly File[]): string {
