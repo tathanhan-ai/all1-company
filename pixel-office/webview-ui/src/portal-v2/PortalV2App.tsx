@@ -42,6 +42,7 @@ import {
   agentThreadKey,
   type ChatThread,
   fetchChatThreads,
+  type IssueMeta,
   issueThreadKey,
 } from '@v2/features/chat/chatApi.js';
 import { cauHoiBatLen, hienKhoiTao } from '@v2/features/chu/cauHoiChu.js';
@@ -49,6 +50,7 @@ import { ChuHomePage } from '@v2/features/chu/ChuHomePage.js';
 import { moTuanNay } from '@v2/features/chu/useMotChoDuyet.js';
 import { FinanceReportsPage } from '@v2/features/finance/FinanceReportsPage.js';
 import { IssueDetailView } from '@v2/features/issues/IssueDetailView.js';
+import { useIssueMeta } from '@v2/features/issues/useIssueMeta.js';
 import { KnowledgeBackupPage } from '@v2/features/knowledge-backup/KnowledgeBackupPage.js';
 import { OverviewPage } from '@v2/features/overview/OverviewPage.js';
 import { AgentProperties } from '@v2/features/properties/AgentProperties.js';
@@ -195,6 +197,7 @@ function renderPortalView(
   crumbs: readonly Crumb[],
   onNavigate: (view: PortalView) => void,
   chatThreads: Readonly<Record<string, ChatThread>>,
+  issueMeta: IssueMeta | null,
 ): ReactNode {
   if (view.kind === 'agent') {
     return (
@@ -208,7 +211,9 @@ function renderPortalView(
   if (view.kind === 'issue') {
     return (
       <IssueDetailView
+        key={view.taskCode}
         taskCode={view.taskCode}
+        issue={issueMeta}
         task={(ctx.v4State?.tasks ?? []).find((t) => t.task_code === view.taskCode) ?? null}
       />
     );
@@ -360,6 +365,11 @@ export function PortalV2App({
   const [backupStatus, setBackupStatus] = useState<BackupHubStatusPayload | null>(null);
   const [retrospective, setRetrospective] = useState<WorkflowRetrospectivePayload | null>(null);
   const [chat, setChat] = useState<ChatSnapshot>(EMPTY_CHAT);
+  const issueCode = view.kind === 'issue' ? view.taskCode : null;
+  const issueMeta = useIssueMeta(
+    issueCode,
+    (v4State?.tasks ?? []).find((t) => t.task_code === issueCode)?.status,
+  );
 
   const [loading, setLoading] = useState(false);
   const [switchingCompany, setSwitchingCompany] = useState(false);
@@ -694,6 +704,8 @@ export function PortalV2App({
       />
     ) : view.kind === 'issue' ? (
       <IssuePropertiesLive
+        key={view.taskCode}
+        issue={issueMeta}
         taskCode={view.taskCode}
         task={(v4State?.tasks ?? []).find((t) => t.task_code === view.taskCode) ?? null}
         role={effectiveRoster.find(
@@ -862,7 +874,7 @@ export function PortalV2App({
                   </div>
                 ) : null}
 
-                {renderPortalView(view, ctx, crumbs, navigate, chat.threads)}
+                {renderPortalView(view, ctx, crumbs, navigate, chat.threads, issueMeta)}
               </div>
             </main>
 

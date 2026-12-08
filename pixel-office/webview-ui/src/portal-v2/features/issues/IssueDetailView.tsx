@@ -5,21 +5,24 @@ import { cn } from '@v2/lib/utils.js';
 import { useEffect, useState } from 'react';
 
 import type { OfficeTaskItem } from '../../../vn/vnOfficeDrawerHelpers.js';
-import { type ChatPage, issueThreadKey } from '../chat/chatApi.js';
+import { type ChatPage, type IssueMeta, issueThreadKey } from '../chat/chatApi.js';
 import { ChatThreadView } from '../chat/ChatThreadView.js';
 import { fetchTaskFiles, type TaskFiles } from '../tasks/taskFilesApi.js';
 import { TaskFilesPanel } from '../tasks/TaskFilesPanel.js';
+import { issueTimeline } from './issueTimeline.js';
 
 export interface IssueDetailViewProps {
   taskCode: string;
   task?: OfficeTaskItem | null;
   initialPage?: ChatPage | null;
+  /** Meta của phiếu do vỏ tải một lần (cùng nguồn với cột thuộc tính); thiếu thì lấy từ initialPage. */
+  issue?: IssueMeta | null;
   /** Test truyền sẵn; không truyền thì tự tải. */
   files?: TaskFiles | null;
 }
 
-export function IssueDetailView({ taskCode, task, initialPage, files }: IssueDetailViewProps) {
-  const issue = initialPage?.issue ?? null;
+export function IssueDetailView({ taskCode, task, initialPage, issue: issueProp, files }: IssueDetailViewProps) {
+  const issue = issueProp ?? initialPage?.issue ?? null;
   const [loaded, setLoaded] = useState<TaskFiles | null>(null);
   useEffect(() => {
     if (files !== undefined) return;
@@ -36,10 +39,7 @@ export function IssueDetailView({ taskCode, task, initialPage, files }: IssueDet
   const status = task?.status ?? issue?.status ?? '';
   const meta = formatTaskStatusMeta(status);
   const draft = (task?.draft_output ?? issue?.draft_output ?? '').trim();
-  const delegatedBy = task?.delegated_by ?? issue?.delegated_by ?? '';
-  const assignee = task?.assignee_slug ?? issue?.assignee_slug ?? '';
-  const selfCheck = issue?.self_check_passed;
-  const reviews = issue?.peer_reviews ?? [];
+  const rows = issueTimeline(task, issue);
 
   return (
     <div
@@ -72,21 +72,9 @@ export function IssueDetailView({ taskCode, task, initialPage, files }: IssueDet
           <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
             Dòng thời gian
           </h3>
-          <p data-testid="issue-timeline-delegate">
-            Giao việc: {delegatedBy || 'Chưa rõ'} → {assignee || 'Chưa rõ'}
-          </p>
-          <p data-testid="issue-timeline-selfcheck">
-            Tự chấm:{' '}
-            {selfCheck === null || selfCheck === undefined
-              ? 'Chưa chấm'
-              : selfCheck
-                ? 'Đạt'
-                : 'Chưa đạt'}
-          </p>
-          {reviews.map((r) => (
-            <p key={r.review_round} data-testid={`issue-timeline-review-${r.review_round}`}>
-              Chấm chéo vòng {r.review_round}: {r.reviewer_slug} · {r.total_score}/10 ·{' '}
-              {r.passed ? 'Đạt' : 'Chưa đạt'}
+          {rows.map((r) => (
+            <p key={r.testId} data-testid={r.testId}>
+              {r.text}
             </p>
           ))}
         </section>

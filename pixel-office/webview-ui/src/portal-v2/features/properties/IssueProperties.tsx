@@ -4,12 +4,11 @@ import { Button } from '@v2/components/ui/button.js';
 import { Input } from '@v2/components/ui/input.js';
 import { formatTaskStatusMeta } from '@v2/lib/humanizeBusinessText.js';
 import { cn } from '@v2/lib/utils.js';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import type { OfficeTaskItem, RosterRoleItem } from '../../../vn/vnOfficeDrawerHelpers.js';
 import {
   type ChatThread,
-  fetchChatPage,
   type IssueMeta,
   issueThreadKey,
   sendChatMessage,
@@ -220,7 +219,10 @@ export function IssueProperties({
         <Input
           data-testid="issue-revise-note"
           value={revise}
-          onChange={(e) => setRevise(e.target.value)}
+          onChange={(e) => {
+            setRevise(e.target.value);
+            setError('');
+          }}
           placeholder="Ghi chú để yêu cầu sửa"
         />
         <Button
@@ -264,7 +266,10 @@ export function IssueProperties({
           data-testid="issue-evidence-url"
           value={evidence}
           disabled={!awaitingOps}
-          onChange={(e) => setEvidence(e.target.value)}
+          onChange={(e) => {
+            setEvidence(e.target.value);
+            setError('');
+          }}
           placeholder="https://…"
         />
         {awaitingOps ? (
@@ -296,6 +301,7 @@ export function IssueProperties({
         size="sm"
         className="w-full"
         data-testid="issue-jump-desk-btn"
+        disabled={!assignee}
         onClick={() => onJumpToAgentDesk(assignee, extractSeatUid(role?.visual_profile))}
       >
         Xem bàn làm việc 2D/3D ↗
@@ -304,20 +310,8 @@ export function IssueProperties({
   );
 }
 
-/** Bản nối dữ liệu thật: tự tải thông tin phiếu và gác lô tuần để nhận ra phiếu có bài đăng. */
-export function IssuePropertiesLive(props: Omit<IssuePropertiesProps, 'issue' | 'phieu'>) {
-  const code = props.task?.task_code ?? props.taskCode ?? '';
+/** Bản nối dữ liệu thật: gác lô tuần để nhận ra phiếu có bài đăng; `issue` do vỏ tải (một nguồn chung với cột giữa). */
+export function IssuePropertiesLive(props: Omit<IssuePropertiesProps, 'phieu'>) {
   const phieu = usePhieuCoBai();
-  const [issue, setIssue] = useState<IssueMeta | null>(null);
-  useEffect(() => {
-    if (!code) return;
-    let alive = true;
-    void fetchChatPage(issueThreadKey(code), { limit: 1 }).then((p) => {
-      if (alive) setIssue(p?.issue ?? null);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [code, props.task?.status]);
-  return <IssueProperties {...props} issue={issue} phieu={phieu} />;
+  return <IssueProperties {...props} phieu={phieu} />;
 }

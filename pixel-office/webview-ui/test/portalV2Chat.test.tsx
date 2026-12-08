@@ -13,9 +13,12 @@ import { composerKeyAction, laneForSend, nextLaneChoice } from '@v2/features/cha
 import { ChatThreadView } from '@v2/features/chat/ChatThreadView.js';
 import { nextConnectionState } from '@v2/features/chat/useChatThread.js';
 import { IssueDetailView } from '@v2/features/issues/IssueDetailView.js';
+import { issueTimeline } from '@v2/features/issues/issueTimeline.js';
 import { AgentProperties } from '@v2/features/properties/AgentProperties.js';
 import { IssueProperties } from '@v2/features/properties/IssueProperties.js';
 import { taskClickMode } from '@v2/features/tasks/taskClickMode.js';
+import { TasksPage } from '@v2/features/tasks/TasksPage.js';
+import type { PortalV2Context } from '@v2/PortalV2App.js';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
@@ -341,6 +344,61 @@ describe('issue detail and properties', () => {
       expect(html).toContain(t);
     }
     expect(html).not.toMatch(/duyệt bài|duyet-bai|approve-post|chu\/bai/i);
+  });
+
+  it('issueTimeline lists delegation, self-check and each peer review', () => {
+    const rows = issueTimeline(TASK, issuePage().issue);
+    expect(rows.map((r) => r.testId)).toEqual([
+      'issue-timeline-delegate',
+      'issue-timeline-selfcheck',
+      'issue-timeline-review-1',
+    ]);
+    expect(rows[2].text).toBe('Chấm chéo vòng 1: qa · 9/10 · Đạt');
+    const bare = issueTimeline(TASK, null);
+    expect(bare.map((r) => r.testId)).toEqual(['issue-timeline-delegate', 'issue-timeline-selfcheck']);
+    expect(bare[1].text).toBe('Tự chấm: Chưa chấm');
+  });
+
+  it('IssueDetailView renders review rows from the issue prop alone (shell passes no initialPage)', () => {
+    const html = renderToStaticMarkup(
+      <IssueDetailView
+        taskCode="TSK-1"
+        task={TASK}
+        issue={issuePage().issue}
+        files={{ ket_qua: [], lam_viec: [], noi_dung: '', thu_muc: '' }}
+      />,
+    );
+    expect(html).toContain('issue-timeline-review-1');
+  });
+
+  it('disables the desk jump when nobody is assigned', () => {
+    const html = renderToStaticMarkup(
+      <IssueProperties
+        task={{ ...TASK, assignee_slug: '' }}
+        issue={null}
+        desktopOnline
+        onJumpToAgentDesk={NOOP}
+        onOpenAgent={NOOP}
+        onDone={NOOP}
+      />,
+    );
+    expect(html).toMatch(/data-testid="issue-jump-desk-btn"[^>]*disabled/);
+  });
+
+  it('TasksPage still lists the ticket when the shell provides onOpenIssue', () => {
+    const ctx = {
+      v4State: { tasks: [{ ...TASK, task_code: 'CT-99' }], decisions: [], wiki_status: [] },
+      skillProposals: [],
+      skillsCatalog: [],
+      pendingQuestions: [],
+      onOpenIssue: NOOP,
+      onNavigateSection: NOOP,
+      onRefresh: NOOP,
+      onNotifyCeoCommand: NOOP,
+      onAnswerQuestion: NOOP,
+    } as unknown as PortalV2Context;
+    const html = renderToStaticMarkup(<TasksPage ctx={ctx} />);
+    expect(html).toContain('CT-99');
   });
 
   it('taskClickMode picks the issue view only when the shell provides onOpenIssue', () => {
