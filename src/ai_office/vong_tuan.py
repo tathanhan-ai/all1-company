@@ -1,0 +1,506 @@
+"""Vòng tuần của fanpage: các bước một tác vụ Windows gọi, người gác (`gac`) và lượt hẹn giờ (`hen-gio`).
+
+Mỗi bước làm một trong ba việc: chạy kiểm tra bằng Python, gửi Telegram, hoặc xếp một lệnh tự chứa cho Trực ban
+(kind `he_thong`). Chạy lại cùng một bước không gây trùng: nhật ký chống trùng nằm ở `<root>/.memory/vong-tuan.json`.
+Mọi giờ là giờ Việt Nam.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import uuid
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from . import dang_bai_cong_cu, so_duyet, thong_bao
+from .bai_tuan import VN_TZ, BaiDang, _gio_vn, content_hash, gio_bang_chu, load_week, monday_of, validate
+from .den_trang_thai import tinh_den
+from .desktop_bridge import enqueue_web_instruction
+from .luot_hen_gio import doc_luot, ghi_luot
+
+BUOC = ("lap-ke-hoach", "san-xuat", "gui-lo", "hen-gio", "kiem-da-len", "nhac", "gac")
+
+TEN_NHAT_KY = "vong-tuan.json"
+TOI_DA_MOT_LUOT = 4
+LUOT_GIO = 2
+CACH_DUYET_PHUT = 15
+CACH_GIO_DANG_PHUT = dang_bai_cong_cu.CACH_GIO_HEN_PHUT
+NHAC_TRUOC_GIO = 4
+KIEM_CHO_GIO = 2
+
+TEXT_HEN_GIO = "Vai Đăng bài: hẹn giờ lượt đang mở theo skill hen-gio-business-suite (gọi dang_bai_luot)"
+
+# Tuần mẫu khởi đầu (docs/27): (thứ 0=Hai, giờ, loại, màu, cách làm).
+TUAN_MAU = (
+    (0, "11:30", "anh-san-pham", "vang", "ảnh/album sản phẩm: ảnh thật của shop + chữ theo bảng sản phẩm"),
+    (1, "20:00", "video-lai", "vang", "video lai 20–30 giây: 1 cảnh mở đầu từ Flow + ảnh/clip thật + giọng đọc + phụ đề"),
+    (2, "11:30", "cau-hoi-meo", "xanh", "câu hỏi tương tác hoặc mẹo: chữ + ảnh shop"),
+    (3, "20:00", "video-meo", "xanh", "video mẹo/hướng dẫn 20–35 giây: FFmpeg từ ảnh thật"),
+    (4, "11:30", "hang-ve-uu-dai", "do", "hàng về, ưu đãi, \"Nhắn tin cho shop\": ảnh + chữ có giá (đúng 1 bài mỗi tuần)"),
+    (6, "20:00", "video-hau-truong", "xanh", "video hậu trường/câu chuyện shop: FFmpeg từ ảnh/clip thật"),
+)
+
+
+# ---------- nhật ký chống trùng ----------
+
+
+def _duong_nhat_ky(root: Path) -> Path:
+    return Path(root) / ".memory" / TEN_NHAT_KY
+
+
+def _doc(root: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(_duong_nhat_ky(root).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _ghi(root: Path, data: dict[str, Any]) -> None:
+    path = _duong_nhat_ky(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink(missing_ok=True)
+
+
+def _muc(st: dict[str, Any], khoa: str) -> dict[str, Any]:
+    v = st.get(khoa)
+    if not isinstance(v, dict):
+        v = {}
+        st[khoa] = v
+    return v
+
+
+def _ds(st: dict[str, Any], khoa: str) -> list[Any]:
+    v = st.get(khoa)
+    if not isinstance(v, list):
+        v = []
+        st[khoa] = v
+    return v
+
+
+# ---------- tiện ích ----------
+
+
+def _kq(buoc: str, da_gui: bool, ly_do: str, inbox_id: int | None = None, **them: Any) -> dict[str, Any]:
+    return {"buoc": buoc, "da_gui": da_gui, "inbox_id": inbox_id, "ly_do": ly_do, **them}
+
+
+def _xep(conn: sqlite3.Connection, text: str, vai: str, buoc: str) -> int:
+    return enqueue_web_instruction(conn, text, kind="he_thong", meta={"vai": vai, "buoc": buoc})
+
+
+def _tuan_sau(now: datetime) -> date:
+    return monday_of(now.date()) + timedelta(days=7)
+
+
+def _lo_bai_rel(monday: date) -> str:
+    return f"campaigns/tuan-{monday.isoformat()}/lo-bai.json"
+
+
+def _khoang_tuan(monday: date) -> str:
+    cn = monday + timedelta(days=6)
+    if cn.month == monday.month:
+        return f"{monday.day}–{cn.day}/{cn.month}"
+    return f"{monday.day}/{monday.month}–{cn.day}/{cn.month}"
+
+
+def _gio_dang_cua(root: Path, ma_bai: str, now: datetime) -> datetime | None:
+    thu_hai = monday_of(now.date())
+    for monday in (thu_hai, thu_hai - timedelta(days=7), thu_hai + timedelta(days=7)):
+        try:
+            for b in load_week(root, monday):
+                if b.ma_bai == ma_bai:
+                    return _gio_vn(b.gio_dang)
+        except (OSError, ValueError, KeyError):
+            continue
+    return None
+
+
+def _gio_chu_bai(root: Path, ma_bai: str, now: datetime) -> str:
+    gio = _gio_dang_cua(root, ma_bai, now)
+    return gio_bang_chu(gio) if gio is not None else ma_bai
+
+
+# ---------- lệnh tự chứa cho CEO ----------
+
+
+def _text_lap_ke_hoach(monday: date) -> str:
+    ma = f"T{monday.strftime('%m%d')}"
+    dong = []
+    for i, (thu, gio, loai, mau, cach) in enumerate(TUAN_MAU, 1):
+        ngay = monday + timedelta(days=thu)
+        dong.append(f"- {ma}-{i:02d}: {ngay.isoformat()}T{gio}:00+07:00, loai \"{loai}\", mau \"{mau}\", {cach}.")
+    return (
+        f"Vai CEO, bước lap-ke-hoach: lập kế hoạch 6 bài cho tuần {monday.isoformat()} (thứ Hai đến Chủ nhật) và ghi vào "
+        f"{_lo_bai_rel(monday)} (thư mục campaigns/tuan-{monday.isoformat()}/), dạng JSON {{\"bai\": [...]}}, đúng 6 bài theo tuần mẫu:\n"
+        + "\n".join(dong)
+        + "\nMỗi bài có đủ các khoá: ma_bai, gio_dang (ISO có +07:00), loai, mau, vi_sao (một câu \"Vì sao có bài này\" bằng tiếng Việt "
+        "thường ngày, nêu căn cứ), chu_thich, tep (danh sách đường dẫn tính từ thư mục công ty, ví dụ "
+        f"campaigns/tuan-{monday.isoformat()}/{ma}-01/anh-1.jpg; video thì ban-dang.mp4), co_ai, co_nguoi_ai, ma_phieu.\n"
+        "Bài có dùng AI (co_ai true) thì chu_thich phải có dòng \"Video có sử dụng AI\". Bài có người do AI tạo (co_nguoi_ai true) "
+        "luôn xếp màu đỏ. Mỗi tuần đúng 1 bài đỏ là bài hàng về/ưu đãi. Chỉ dùng số liệu và giá có nguồn trong sổ sự thật; "
+        "chưa có thì không ghi. Chưa cần làm tệp ảnh/video ở bước này (bước san-xuat làm). "
+        "Không hẹn giờ, không đăng, không gửi tin cho chủ shop: chủ sẽ duyệt từng bài sau khi lô được gửi chiều Chủ nhật."
+    )
+
+
+def _tep_thieu(root: Path, bai: list[BaiDang]) -> dict[str, list[str]]:
+    thieu: dict[str, list[str]] = {}
+    for b in bai:
+        ds = [r for r in b.tep if not (Path(root) / r).is_file()]
+        if ds:
+            thieu[b.ma_bai] = ds
+    return thieu
+
+
+def _text_san_xuat(monday: date, thieu: dict[str, list[str]]) -> str:
+    dong = [f"- {ma}: " + ", ".join(ds) for ma, ds in thieu.items()]
+    return (
+        f"Vai CEO, bước san-xuat: làm các tệp còn thiếu của lô bài tuần {monday.isoformat()} "
+        f"({_lo_bai_rel(monday)}). Tệp thiếu theo từng bài:\n"
+        + "\n".join(dong)
+        + "\nCách làm: ảnh thật của shop dùng trước (kho ảnh shop), chỉ tạo ảnh/clip bằng AI khi thật sự thiếu và trong trần tín dụng tuần; "
+        "video làm bằng FFmpeg từ ảnh/clip thật, giọng đọc và phụ đề, lưu thành ban-dang.mp4 dung lượng tối đa 9,5 MB "
+        "(9.961.472 byte, quá thì nén lại); mỗi bài chạy cổng kiểm tự động trước khi coi là xong. "
+        "Ghi tệp đúng đường dẫn nêu trong lô bài. Không sửa chu_thich hay danh sách tệp của bài đã được chủ duyệt "
+        "(sửa là mất lời duyệt). Không hẹn giờ, không đăng, không gửi tin cho chủ shop."
+    )
+
+
+def _text_kiem_da_len(cho: list[dict[str, str]]) -> str:
+    ds = "; ".join(f"{c['ma_bai']} (ma_bam {c['ma_bam']})" for c in cho) or "chưa có bài nào ở trạng thái da_hen"
+    return (
+        "Vai Đăng bài, bước kiem-da-len (chỉ đọc, không đăng, không sửa gì trên Facebook): mở Business Suite, đọc danh sách bài "
+        "đã đăng của Trang. Bài nào trong danh sách dưới đây đã lên Trang thì ghi sổ bằng dang_bai_ghi_so với trang_thai da_len, "
+        "ma_bai và ma_bam đúng như dưới, gio_dang là giờ đã lên, link là đường dẫn bài trên facebook.com. "
+        f"Bài đang chờ xác nhận: {ds}. Bài chưa thấy trên Trang thì không ghi gì. Trang hiện cảnh báo của Facebook thì dừng và gọi dang_bai_canh_bao."
+    )
+
+
+# ---------- các bước ----------
+
+
+def _theo_ngay(root: Path, st: dict[str, Any], buoc: str, now: datetime, xep) -> dict[str, Any]:
+    ngay = now.date().isoformat()
+    ghi = _muc(st, "ngay")
+    if ghi.get(buoc) == ngay:
+        return _kq(buoc, False, "đã xếp hôm nay")
+    inbox_id, ly_do = xep()
+    if inbox_id is None:
+        return _kq(buoc, False, ly_do)
+    ghi[buoc] = ngay
+    _ghi(root, st)
+    return _kq(buoc, True, "đã xếp lệnh", inbox_id)
+
+
+def _lap_ke_hoach(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> dict[str, Any]:
+    monday = _tuan_sau(now)
+    return _theo_ngay(root, st, "lap-ke-hoach", now, lambda: (_xep(conn, _text_lap_ke_hoach(monday), "ceo", "lap-ke-hoach"), ""))
+
+
+def _san_xuat(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> dict[str, Any]:
+    monday = _tuan_sau(now)
+    if not (Path(root) / _lo_bai_rel(monday)).is_file():
+        return _kq("san-xuat", False, "chưa có lô bài tuần sau")
+    try:
+        bai = load_week(root, monday)
+    except (OSError, ValueError, KeyError):
+        return _kq("san-xuat", False, "lô bài tuần sau đọc không được")
+    thieu = _tep_thieu(root, bai)
+    if not thieu:
+        return _kq("san-xuat", False, "đủ tệp")
+    return _theo_ngay(root, st, "san-xuat", now, lambda: (_xep(conn, _text_san_xuat(monday, thieu), "ceo", "san-xuat"), ""))
+
+
+def _khung_kiem(now: datetime) -> str:
+    return "sang" if now.hour < 15 else "toi"
+
+
+def _kiem_cho(root: Path, conn: sqlite3.Connection, now: datetime, moc: datetime | None = None) -> list[dict[str, str]]:
+    """Bài đang "da_hen" (dòng mới nhất) mà giờ đăng đã tới (hoặc chưa biết giờ)."""
+    cho = []
+    for c in so_duyet.dong_cuoi(conn, "da_hen", now):
+        gio: datetime | None = None
+        if c["gio_dang"]:
+            try:
+                gio = _gio_vn(datetime.fromisoformat(c["gio_dang"]))
+            except ValueError:
+                gio = None
+        if gio is None:
+            gio = _gio_dang_cua(root, c["ma_bai"], now)
+        if moc is None or gio is None or gio <= moc:
+            cho.append(c)
+    return cho
+
+
+def _kiem_da_len(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> dict[str, Any]:
+    khoa = f"{now.date().isoformat()}:{_khung_kiem(now)}"
+    kiem = _muc(st, "kiem")
+    if khoa in kiem:
+        return _kq("kiem-da-len", False, "đã xếp trong khung giờ này")
+    cho = _kiem_cho(root, conn, now, now)
+    inbox_id = _xep(conn, _text_kiem_da_len(cho), "dang-bai", "kiem-da-len")
+    kiem[khoa] = {"luc": now.isoformat(), "gui_lai": False, "da_bao": False}
+    _ghi(root, st)
+    return _kq("kiem-da-len", True, "đã xếp lệnh", inbox_id)
+
+
+def _lo_hop_le(root: Path, monday: date) -> tuple[list[BaiDang], str]:
+    """(bài, "") khi lô tuần `monday` hợp lệ và có ít nhất 1 bài; (rỗng, lý do) nếu không."""
+    if not (Path(root) / _lo_bai_rel(monday)).is_file():
+        return [], f"thiếu {_lo_bai_rel(monday)}"
+    try:
+        bai = load_week(root, monday)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        return [], f"đọc không được ({exc.__class__.__name__}: {exc})"
+    if not bai:
+        return [], "lô không có bài nào"
+    loi = [f"{b.ma_bai}: {e}" for b in bai for e in validate(root, b)]
+    if loi:
+        return [], "; ".join(loi[:5])
+    return bai, ""
+
+
+def _gui_lo(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> dict[str, Any]:
+    monday = _tuan_sau(now)
+    da = _ds(st, "gui_lo")
+    if monday.isoformat() in da:
+        return _kq("gui-lo", False, "đã gửi tuần này")
+    bai, ly_do = _lo_hop_le(root, monday)
+    if not bai:
+        thong_bao.gui_nguoi_cai_dat(f"Lô bài tuần {monday.isoformat()} bị thiếu hoặc hỏng, chưa gửi được cho chủ shop: {ly_do}.")
+        return _kq("gui-lo", False, f"lô thiếu hoặc hỏng: {ly_do}")
+    ok = thong_bao.gui_chu(f"Tuần {_khoang_tuan(monday)} · {len(bai)} bài chờ anh/chị xem", the="tuan-nay")
+    if not ok:
+        return _kq("gui-lo", False, "chưa gửi được tin Telegram")
+    da.append(monday.isoformat())
+    _ghi(root, st)
+    return _kq("gui-lo", True, "đã gửi chủ shop")
+
+
+def _bai_hen_gio(root: Path, conn: sqlite3.Connection, now: datetime) -> list[tuple[datetime, dict[str, Any]]]:
+    chan = dang_bai_cong_cu.TRANG_THAI_CHAN
+    ung: list[tuple[datetime, dict[str, Any]]] = []
+    for b in so_duyet.bai_hai_tuan(root, now):
+        gio = _gio_vn(b.gio_dang)
+        if gio < now + timedelta(minutes=CACH_GIO_DANG_PHUT):
+            continue
+        if validate(root, b):
+            continue
+        ma_bam = content_hash(root, b)
+        if so_duyet.trang_thai_bai(conn, b.ma_bai, ma_bam) != "dong_y":
+            continue
+        if conn.execute(
+            f"SELECT 1 FROM fanpage_post_log WHERE ma_bai = ? AND ma_bam = ? AND trang_thai IN ({','.join('?' * len(chan))}) LIMIT 1",
+            (b.ma_bai, ma_bam, *chan),
+        ).fetchone():
+            continue
+        row = conn.execute(
+            "SELECT luc FROM owner_approvals WHERE ma_bai = ? AND ma_bam = ? ORDER BY id DESC LIMIT 1", (b.ma_bai, ma_bam)
+        ).fetchone()
+        try:
+            luc = _gio_vn(datetime.fromisoformat(str(row[0])))
+        except (TypeError, ValueError):
+            continue
+        if now - luc < timedelta(minutes=CACH_DUYET_PHUT):
+            continue
+        tep = []
+        for rel in b.tep:
+            sha = dang_bai_cong_cu._sha_tep((Path(root).resolve() / rel).resolve())
+            if sha is None:
+                break
+            tep.append({"duong": rel, "sha256": sha})
+        else:
+            muc = {"ma_bai": b.ma_bai, "ma_bam": ma_bam, "tep": tep}
+            khop, _ly_do = dang_bai_cong_cu.bai_khop_duyet(root, conn, muc, now)
+            if khop is not None:
+                ung.append((gio, muc))
+    ung.sort(key=lambda x: x[0])
+    return ung
+
+
+def _hen_gio(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> dict[str, Any]:
+    dung, _ly = so_duyet.paused(conn)
+    if dung:
+        return _kq("hen-gio", False, "đang tạm dừng")
+    if dang_bai_cong_cu.canh_bao_con_han(root, now):
+        return _kq("hen-gio", False, "Facebook đang cảnh báo")
+    chon = [muc for _gio, muc in _bai_hen_gio(root, conn, now)[:TOI_DA_MOT_LUOT]]
+    if not chon:
+        return _kq("hen-gio", False, "chưa có bài đủ điều kiện")
+    tap = sorted(f"{m['ma_bai']}|{m['ma_bam']}" for m in chon)
+    hen = _muc(st, "hen_gio")
+    luot = doc_luot(root, now)
+    if hen.get("tap") == tap and luot is not None and luot["loai"] == "hen-gio" and sorted(
+        f"{b['ma_bai']}|{b['ma_bam']}" for b in luot["bai"]
+    ) == tap:
+        return _kq("hen-gio", False, "đã xếp")
+    ghi_luot(root, loai="hen-gio", bai=chon, het_han=now + timedelta(hours=LUOT_GIO))
+    inbox_id = _xep(conn, TEXT_HEN_GIO, "dang-bai", "hen-gio")
+    hen["tap"] = tap
+    hen["luc"] = now.isoformat()
+    _ghi(root, st)
+    return _kq("hen-gio", True, "đã xếp lượt hẹn giờ", inbox_id, so_bai=len(chon))
+
+
+def _nhac(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> dict[str, Any]:
+    da = _ds(st, "da_nhac")
+    gui = 0
+    for b in so_duyet.bai_hai_tuan(root, now):
+        gio = _gio_vn(b.gio_dang)
+        if not (now < gio <= now + timedelta(hours=NHAC_TRUOC_GIO)):
+            continue
+        ma_bam = content_hash(root, b)
+        khoa = f"{b.ma_bai}|{ma_bam}"
+        if khoa in da or so_duyet.trang_thai_bai(conn, b.ma_bai, ma_bam) != "cho":
+            continue
+        text = f"Bài {gio_bang_chu(gio)} chưa được anh/chị đồng ý. Nếu chưa bấm, bài này sẽ không đăng."
+        if thong_bao.gui_chu(text, the="tuan-nay"):
+            da.append(khoa)
+            gui += 1
+            _ghi(root, st)
+    return _kq("nhac", gui > 0, f"đã nhắc {gui} bài" if gui else "không có bài cần nhắc", so_tin=gui)
+
+
+# ---------- người gác ----------
+
+_CAU_MAU = {"do": "Đang tạm dừng đăng bài.", "vang": "Có việc cần anh/chị xem.", "xanh": "Mọi thứ ổn."}
+
+
+def _gac_den(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any], viec: list[str]) -> None:
+    den = tinh_den(conn, root, now)
+    truoc = str(st.get("den") or "xanh")
+    if den["mau"] == truoc:
+        return
+    try:
+        ok = thong_bao.gui_chu(den["cau"], the="tuan-nay")
+    except ValueError:  # lời lẽ kỹ thuật lọt vào câu (ví dụ lý do tạm dừng): gửi câu chung theo màu
+        ok = thong_bao.gui_chu(_CAU_MAU[den["mau"]], the="tuan-nay")
+    if ok:
+        st["den"] = den["mau"]
+        _ghi(root, st)
+        viec.append(f"đèn {truoc} -> {den['mau']}")
+
+
+def _gui_lai_roi_bao(
+    root: Path, st: dict[str, Any], khoa: str, gui_lai, bao_text: str, viec: list[str]
+) -> None:
+    """Lần đầu thiếu: gửi lại lệnh. Lần sau vẫn thiếu: báo người cài đặt một lần."""
+    m = _muc(_muc(st, "gac"), khoa)
+    if not m.get("gui_lai"):
+        gui_lai()
+        m["gui_lai"] = True
+        viec.append(f"gửi lại {khoa}")
+    elif not m.get("da_bao"):
+        thong_bao.gui_nguoi_cai_dat(bao_text)
+        m["da_bao"] = True
+        viec.append(f"báo người cài đặt {khoa}")
+    else:
+        return
+    _ghi(root, st)
+
+
+def _gac_buoc_tuan(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any], viec: list[str]) -> None:
+    thu_hai = monday_of(now.date())
+    sau = thu_hai + timedelta(days=7)
+    t = lambda d, h, m=0: datetime(d.year, d.month, d.day, h, m, tzinfo=VN_TZ)  # noqa: E731
+    thu_sau = thu_hai + timedelta(days=4)
+    chu_nhat = thu_hai + timedelta(days=6)
+    # lap-ke-hoach: trước 12:00 thứ Sáu phải có lô tuần sau.
+    if now >= t(thu_sau, 12) and not (Path(root) / _lo_bai_rel(sau)).is_file():
+        _gui_lai_roi_bao(
+            root, st, f"lap-ke-hoach:{sau.isoformat()}",
+            lambda: _xep(conn, _text_lap_ke_hoach(sau), "ceo", "lap-ke-hoach"),
+            f"Bước lập kế hoạch tuần {sau.isoformat()} quá hạn 12:00 thứ Sáu mà chưa có {_lo_bai_rel(sau)}; đã gửi lại lệnh một lần.",
+            viec,
+        )
+    # gui-lo: trước 17:30 Chủ nhật phải gửi lô cho chủ.
+    if now >= t(chu_nhat, 17, 30) and sau.isoformat() not in _ds(st, "gui_lo"):
+        _gui_lai_roi_bao(
+            root, st, f"gui-lo:{sau.isoformat()}",
+            lambda: _gui_lo(root, conn, now, st),
+            f"Lô bài tuần {sau.isoformat()} chưa gửi được cho chủ shop sau 17:30 Chủ nhật; đã chạy lại bước gửi lô một lần.",
+            viec,
+        )
+    # kiem-da-len buổi sáng: trong 2 giờ phải có dòng da_len cho bài đã tới giờ đăng.
+    khoa = f"{now.date().isoformat()}:sang"
+    m = _muc(st, "kiem").get(khoa)
+    if isinstance(m, dict):
+        try:
+            luc = _gio_vn(datetime.fromisoformat(str(m["luc"])))
+        except (KeyError, ValueError):
+            return
+        if now >= luc + timedelta(hours=KIEM_CHO_GIO):
+            cho = _kiem_cho(root, conn, now, luc)
+            if cho:
+                ma = ", ".join(c["ma_bai"] for c in cho)
+
+                def gui_lai() -> None:
+                    _xep(conn, _text_kiem_da_len(cho), "dang-bai", "kiem-da-len")
+
+                _gui_lai_roi_bao(
+                    root, st, f"kiem-da-len:{khoa}", gui_lai,
+                    f"Kiểm đã lên buổi sáng không có kết quả sau 2 giờ cho bài: {ma}; đã gửi lại lệnh một lần.", viec,
+                )
+
+
+def _gac_bai_ket(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any], viec: list[str]) -> None:
+    da = _ds(st, "bao_bai")
+    for k in so_duyet.bai_ket(conn, now):
+        khoa = f"{k['ma_bai']}|{k['ma_bam']}|{k['trang_thai']}"
+        if khoa in da:
+            continue
+        nhan = "đang giữ chỗ quá 30 phút" if k["trang_thai"] == "dang_hen" else "có dòng lỗi mới nhất"
+        if thong_bao.gui_nguoi_cai_dat(
+            f"Bài {k['ma_bai']} {nhan} trong sổ đăng bài (trạng thái {k['trang_thai']}, lúc {k['luc']}): "
+            "có thể chưa hẹn giờ được, cần mở Đã lên lịch kiểm rồi chốt tay."
+        ):
+            da.append(khoa)
+            viec.append(f"báo bài kẹt {k['ma_bai']}")
+            _ghi(root, st)
+
+
+def _gac(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> dict[str, Any]:
+    viec: list[str] = []
+    _gac_den(root, conn, now, st, viec)
+    _gac_buoc_tuan(root, conn, now, st, viec)
+    _gac_bai_ket(root, conn, now, st, viec)
+    return _kq("gac", bool(viec), "; ".join(viec) if viec else "không có gì cần báo", viec=viec)
+
+
+_HAM = {
+    "lap-ke-hoach": _lap_ke_hoach,
+    "san-xuat": _san_xuat,
+    "gui-lo": _gui_lo,
+    "hen-gio": _hen_gio,
+    "kiem-da-len": _kiem_da_len,
+    "nhac": _nhac,
+    "gac": _gac,
+}
+
+
+def chay(root: Path, buoc: str, now: datetime, *, conn: sqlite3.Connection | None = None) -> dict[str, Any]:
+    """Chạy một bước của vòng tuần. `now` là giờ hiện tại (naive coi là giờ Việt Nam)."""
+    if buoc not in _HAM:
+        raise ValueError(f"Bước không hợp lệ: {buoc!r}; chọn một trong {', '.join(BUOC)}")
+    root = Path(root)
+    now = _gio_vn(now)
+    own = conn is None
+    if conn is None:
+        (root / ".memory").mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(str(root / ".memory" / "office_brain.db"), timeout=15.0)
+    try:
+        so_duyet.ensure_so_duyet_schema(conn)
+        return _HAM[buoc](root, conn, now, _doc(root))
+    finally:
+        if own:
+            conn.close()

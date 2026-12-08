@@ -10,7 +10,7 @@ import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from .bai_tuan import VN_TZ, BaiDang, _gio_vn, content_hash, load_week, tuan_mac_dinh
+from .bai_tuan import VN_TZ, BaiDang, _gio_vn, content_hash, load_week, monday_of, tuan_mac_dinh
 from .text_vn import nfc
 
 HANH_DONG = ("dong_y", "bo", "sua", "hoan_tac")
@@ -200,4 +200,75 @@ def bai_cho(conn: sqlite3.Connection, root: Path, now: datetime) -> list[BaiDang
         if _gio_vn(b.gio_dang) > now and trang_thai_bai(conn, b.ma_bai, content_hash(root, b)) == "cho"
     ]
     out.sort(key=lambda b: _gio_vn(b.gio_dang))
+    return out
+
+
+KET_SAU_PHUT = 30
+KET_TRONG_NGAY = 14
+
+
+def bai_hai_tuan(root: Path, now: datetime) -> list[BaiDang]:
+    """Bài của tuần này và tuần sau (lô tuần nào hỏng hoặc vắng thì bỏ qua), xếp theo giờ đăng."""
+    thu_hai = monday_of(_gio(now).astimezone(VN_TZ).date())
+    out: list[BaiDang] = []
+    for monday in (thu_hai, thu_hai + timedelta(days=7)):
+        try:
+            out.extend(load_week(root, monday))
+        except (OSError, ValueError, KeyError):
+            continue
+    out.sort(key=lambda b: _gio_vn(b.gio_dang))
+    return out
+
+
+def bai_ket(conn: sqlite3.Connection, now: datetime) -> list[dict[str, str]]:
+    """Bài có thể chưa hẹn giờ được: dòng mới nhất của (ma_bai, ma_bam) là "dang_hen" quá 30 phút, hoặc là "loi".
+
+    Chỉ xét dòng trong 14 ngày gần đây. Mỗi phần tử: ma_bai, ma_bam, trang_thai, luc (ISO).
+    """
+    ensure_so_duyet_schema(conn)
+    now = _gio(now)
+    rows = conn.execute(
+        """
+        SELECT ma_bai, ma_bam, trang_thai, luc FROM fanpage_post_log
+        WHERE id IN (SELECT MAX(id) FROM fanpage_post_log GROUP BY ma_bai, ma_bam)
+        ORDER BY id
+        """
+    ).fetchall()
+    out: list[dict[str, str]] = []
+    for ma_bai, ma_bam, trang_thai, luc in rows:
+        if trang_thai not in ("dang_hen", "loi"):
+            continue
+        try:
+            t = _gio(datetime.fromisoformat(str(luc)))
+        except ValueError:
+            continue
+        if now - t > timedelta(days=KET_TRONG_NGAY):
+            continue
+        if trang_thai == "dang_hen" and now - t <= timedelta(minutes=KET_SAU_PHUT):
+            continue
+        out.append({"ma_bai": str(ma_bai), "ma_bam": str(ma_bam), "trang_thai": str(trang_thai), "luc": str(luc)})
+    return out
+
+
+def dong_cuoi(conn: sqlite3.Connection, trang_thai: str, now: datetime, trong_ngay: int = KET_TRONG_NGAY) -> list[dict[str, str]]:
+    """Các (ma_bai, ma_bam) mà dòng mới nhất trong sổ đăng có `trang_thai` này, trong `trong_ngay` ngày gần đây."""
+    ensure_so_duyet_schema(conn)
+    now = _gio(now)
+    rows = conn.execute(
+        """
+        SELECT ma_bai, ma_bam, trang_thai, gio_dang, luc FROM fanpage_post_log
+        WHERE id IN (SELECT MAX(id) FROM fanpage_post_log GROUP BY ma_bai, ma_bam)
+        ORDER BY id
+        """
+    ).fetchall()
+    out: list[dict[str, str]] = []
+    for ma_bai, ma_bam, st, gio_dang, luc in rows:
+        if st != trang_thai:
+            continue
+        try:
+            if now - _gio(datetime.fromisoformat(str(luc))) > timedelta(days=trong_ngay):
+                continue
+        except ValueError:
+            continue
+        out.append({"ma_bai": str(ma_bai), "ma_bam": str(ma_bam), "gio_dang": str(gio_dang), "luc": str(luc)})
     return out

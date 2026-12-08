@@ -551,6 +551,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_watch.add_argument("--dry-run", action="store_true", help="Chỉ in việc sẽ làm, không mở gì")
 
+    p_vt = sub.add_parser(
+        "vong-tuan",
+        help="Một bước của vòng tuần fanpage (Windows Task Scheduler gọi): in kết quả dạng JSON",
+    )
+    p_vt.add_argument(
+        "buoc",
+        choices=["lap-ke-hoach", "san-xuat", "gui-lo", "hen-gio", "kiem-da-len", "nhac", "gac"],
+        help="Bước cần chạy",
+    )
+    p_vt.add_argument("--root", type=Path, default=None, help="Thư mục công ty (mặc định: công ty đang hoạt động)")
+
     p_tg = sub.add_parser("telegram", help="Bot Telegram của chủ: cài token, ghép tài khoản, chạy bot (giai đoạn 5)")
     p_tg.add_argument(
         "viec",
@@ -1232,6 +1243,17 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps({"viec": "bo_qua", "ghi_chu": "Chưa có công ty đang hoạt động."}, ensure_ascii=False))
             return 0
         print(json.dumps(run_once(ws, dry_run=args.dry_run), ensure_ascii=False))
+        return 0
+
+    if args.cmd == "vong-tuan":
+        from . import so_duyet, vong_tuan
+        from .desktop_watchdog import active_workspace
+
+        ws = Path(args.root).expanduser().resolve() if args.root else active_workspace()
+        if ws is None or not ws.is_dir():
+            print(json.dumps({"buoc": args.buoc, "da_gui": False, "inbox_id": None, "ly_do": "chưa có công ty đang hoạt động"}, ensure_ascii=False))
+            return 0
+        print(json.dumps(vong_tuan.chay(ws, args.buoc, so_duyet.bay_gio()), ensure_ascii=False))
         return 0
 
     if args.cmd == "serve":

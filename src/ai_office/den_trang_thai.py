@@ -1,6 +1,7 @@
 """Đèn trạng thái ba màu ở đầu trang điện thoại của chủ shop.
 
-Thứ tự: tạm dừng -> Facebook yêu cầu kiểm tra -> máy văn phòng hỏng -> có bài chờ (vàng) -> xanh.
+Thứ tự: tạm dừng -> Facebook yêu cầu kiểm tra -> máy văn phòng hỏng -> bài chưa chắc đã hẹn giờ (vàng)
+-> có bài chờ (vàng) -> xanh.
 Mọi lỗi đọc tệp đều không làm hỏng đèn; riêng tệp cảnh báo Facebook hỏng thì coi là còn hạn (đóng khi nghi ngờ).
 """
 
@@ -70,6 +71,15 @@ def _bai_tiep_theo(conn: sqlite3.Connection, root: Path, now: datetime):
     return min(ung_vien, key=lambda b: _gio_vn(b.gio_dang)) if ung_vien else None
 
 
+def _bai_ket_ke_tiep(conn: sqlite3.Connection, root: Path, now: datetime):
+    """Bài (còn trước giờ đăng) mà sổ đăng cho thấy chưa chắc đã hẹn giờ; lấy bài có giờ đăng sớm nhất."""
+    ket = {k["ma_bai"] for k in so_duyet.bai_ket(conn, now)}
+    if not ket:
+        return None
+    ung_vien = [b for b in so_duyet.bai_hai_tuan(root, now) if b.ma_bai in ket and _gio_vn(b.gio_dang) > now]
+    return min(ung_vien, key=lambda b: _gio_vn(b.gio_dang)) if ung_vien else None
+
+
 def tinh_den(conn: sqlite3.Connection, root: Path, now: datetime) -> dict[str, Any]:
     root = Path(root)
     now = _gio_vn(now)
@@ -87,6 +97,11 @@ def tinh_den(conn: sqlite3.Connection, root: Path, now: datetime) -> dict[str, A
     if _may_hong(conn):
         cau = f"Đang tạm dừng đăng bài · máy văn phòng đang gặp sự cố, {_da_bao(goi, xung_ho)}"
         return {"mau": "do", "cau": cau, "viec": None, "goi": goi}
+
+    ket = _bai_ket_ke_tiep(conn, root, now)
+    if ket is not None:
+        cau = f"Bài {gio_bang_chu(ket.gio_dang)} chưa chắc đã hẹn giờ, em đã báo người cài đặt"
+        return {"mau": "vang", "cau": cau, "viec": None, "goi": goi}
 
     cho = so_duyet.bai_cho(conn, root, now)
     if cho:

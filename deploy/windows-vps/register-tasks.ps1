@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Đăng ký hoặc gỡ bỏ 8 lịch Windows Task Scheduler chạy nền 24/7 cho VanPhongAI.
+  Đăng ký hoặc gỡ bỏ 15 lịch Windows Task Scheduler chạy nền 24/7 cho VanPhongAI.
 
 .DESCRIPTION
   Đăng ký các tác vụ trỏ tuyệt đối vào `start-office.ps1` và `run-scheduled-ops.ps1`:
@@ -13,6 +13,11 @@
     7. AI-Office-Backup-03h   (Sao lưu nguyên tử SQLite & WAL checkpoint 03:00)
     8. AI-Office-Desktop      (Watchdog mỗi 2 phút trong phiên Windows của chủ: mở lại Claude Desktop, gọi Trực ban
                                vào ca sau khi app/máy khởi động lại. Luôn kiểu Interactive vì phải mở được ứng dụng.)
+
+    9-15. Vòng tuần fanpage (chạy `ai-office vong-tuan <bước>` khi người dùng đã đăng nhập, docs/27):
+       AI-Office-Tuan-KeHoach (thứ Sáu 07:00), AI-Office-Tuan-SanXuat (thứ Sáu, Bảy, Chủ nhật 07:00),
+       AI-Office-Tuan-GuiLo (Chủ nhật 17:00), AI-Office-HenGio (hằng ngày 06:30-22:00, mỗi 30 phút),
+       AI-Office-KiemDaLen (08:30 và 21:00), AI-Office-Nhac (mỗi 30 phút), AI-Office-Gac (mỗi 30 phút).
 
   `-ChiDesktop` chỉ đăng ký/gỡ task số 8 (máy đã có 7 task cũ).
 
@@ -60,6 +65,32 @@ $desktopSpec = [pscustomobject]@{
     Arguments   = '-m ai_office.cli desktop-watch'
     Description = 'Watchdog Claude Desktop: mở lại app và gọi Trực ban vào ca sau khi app hoặc máy khởi động lại (docs/21).'
 }
+
+function New-VongTuanSpec {
+    param([string]$Name, [string]$Buoc, [string]$Schedule, [string]$TriggerKind, $At, [string[]]$DaysOfWeek = @(), [int]$DurationMinutes = 0, [string]$Description)
+    [pscustomobject]@{
+        Name            = "$TaskPrefix-$Name"
+        Schedule        = $Schedule
+        TriggerKind     = $TriggerKind
+        At              = $At
+        DaysOfWeek      = $DaysOfWeek
+        DurationMinutes = $DurationMinutes
+        Execute         = $pythonw
+        Arguments       = "-m ai_office.cli vong-tuan $Buoc"
+        Description     = $Description
+    }
+}
+
+# Vòng tuần fanpage: mỗi tác vụ gọi một bước `ai-office vong-tuan <bước>` khi người dùng đã đăng nhập.
+$vongTuanSpecs = @(
+    (New-VongTuanSpec -Name 'Tuan-KeHoach' -Buoc 'lap-ke-hoach' -Schedule 'Weekly Fri 07:00' -TriggerKind 'weekly' -At '07:00' -DaysOfWeek @('Friday') -Description 'Vòng tuần: lập kế hoạch 6 bài tuần sau (lo-bai.json).'),
+    (New-VongTuanSpec -Name 'Tuan-SanXuat' -Buoc 'san-xuat' -Schedule 'Weekly Fri,Sat,Sun 07:00' -TriggerKind 'weekly' -At '07:00' -DaysOfWeek @('Friday', 'Saturday', 'Sunday') -Description 'Vòng tuần: làm các tệp còn thiếu của lô bài tuần sau.'),
+    (New-VongTuanSpec -Name 'Tuan-GuiLo' -Buoc 'gui-lo' -Schedule 'Weekly Sun 17:00' -TriggerKind 'weekly' -At '17:00' -DaysOfWeek @('Sunday') -Description 'Vòng tuần: gửi chủ shop lô bài tuần sau qua Telegram.'),
+    (New-VongTuanSpec -Name 'HenGio' -Buoc 'hen-gio' -Schedule 'Daily 06:30-22:00 every 30 min' -TriggerKind 'daily-repeat30' -At '06:30' -DurationMinutes 930 -Description 'Vòng tuần: lập lượt bài đã duyệt cho vai Đăng bài hẹn giờ.'),
+    (New-VongTuanSpec -Name 'KiemDaLen' -Buoc 'kiem-da-len' -Schedule 'Daily 08:30 and 21:00' -TriggerKind 'daily' -At @('08:30', '21:00') -Description 'Vòng tuần: vai Đăng bài đọc danh sách bài đã đăng và ghi sổ.'),
+    (New-VongTuanSpec -Name 'Nhac' -Buoc 'nhac' -Schedule 'Every 30 min' -TriggerKind 'daily-repeat30' -At '00:00' -DurationMinutes 1440 -Description 'Vòng tuần: nhắc chủ shop bài chưa duyệt còn 4 giờ nữa tới giờ đăng.'),
+    (New-VongTuanSpec -Name 'Gac' -Buoc 'gac' -Schedule 'Every 30 min' -TriggerKind 'daily-repeat30' -At '00:00' -DurationMinutes 1440 -Description 'Người gác: báo đổi màu đèn, bước quá hạn, bài hẹn giờ kẹt.')
+)
 
 $taskSpecs = @(
     [pscustomobject]@{
@@ -119,7 +150,7 @@ $taskSpecs = @(
         Description = 'Sao lưu nguyên tử SQLite office_brain.db + checkpoint WAL & kiểm toán an toàn 03:00.'
     },
     $desktopSpec
-)
+) + $vongTuanSpecs
 if ($ChiDesktop) { $taskSpecs = @($desktopSpec) }
 
 if ($Unregister) {
@@ -175,7 +206,7 @@ $registered = 0
 foreach ($spec in $taskSpecs) {
     $taskPrincipal = $principal
     $taskSettings = $settings
-    if ($spec.TriggerKind -eq 'logon-watch') {
+    if ($spec.PSObject.Properties['Execute']) {
         if (-not (Test-Path -LiteralPath $spec.Execute -PathType Leaf)) {
             Write-Host ("[skip] {0}: không thấy {1} (cài môi trường Python trước: cai-dat.ps1 -Muc 1)." -f $spec.Name, $spec.Execute)
             continue
@@ -195,7 +226,14 @@ foreach ($spec in $taskSpecs) {
             $trigger = New-ScheduledTaskTrigger -Once -At $spec.At -RepetitionInterval (New-TimeSpan -Hours 3)
         }
         'daily' {
+            $trigger = @(@($spec.At) | ForEach-Object { New-ScheduledTaskTrigger -Daily -At $_ })
+        }
+        'weekly' {
+            $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $spec.DaysOfWeek -At $spec.At
+        }
+        'daily-repeat30' {
             $trigger = New-ScheduledTaskTrigger -Daily -At $spec.At
+            $trigger.Repetition = (New-ScheduledTaskTrigger -Once -At $spec.At -RepetitionInterval (New-TimeSpan -Minutes 30) -RepetitionDuration (New-TimeSpan -Minutes $spec.DurationMinutes)).Repetition
         }
         'logon-watch' {
             $trigger = New-ScheduledTaskTrigger -AtLogOn -User $UserId
