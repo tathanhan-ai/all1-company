@@ -861,6 +861,14 @@ def ensure_truc_ban_settings(workspace_root: Path, engine_root: Path) -> bool:
                     allow.append(rule)
                     changed = True
 
+    if isinstance(perms, dict):
+        deny = perms.setdefault("deny", [])
+        if isinstance(deny, list):
+            for rule in CRM_KEY_DENY:
+                if rule not in deny:
+                    deny.append(rule)
+                    changed = True
+
     if changed:
         _write_json_atomic(settings_path, data)
     return changed
@@ -922,6 +930,7 @@ WRAP_UP_TOOL_MATCHER = "mcp__ccd_turn__wrap_up"
 PERMISSION_REQUEST_MATCHER = "*"
 ELICITATION_MATCHER = "*"
 SHELL_TOOLS_MATCHER = "Bash|PowerShell"
+CRM_KEY_DENY = ("Read(./.memory/crm-all1.bin)", "Edit(./.memory/crm-all1.bin)")
 # Claude in Chrome: every call passes the Fanpage gate (office_hook.handle_chrome_tool).
 CHROME_TOOLS_MATCHER = "mcp__claude-in-chrome__.*"
 # Notification types meaning "something waits for the owner inside Claude Desktop" (hooks/cho_chu.py).
@@ -964,6 +973,8 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 "Bash(git push --force*)",
                 "Bash(git reset --hard*)",
                 "Bash(git clean -fd*)",
+                # Khoá đăng nhập CRM (DPAPI): chỉ engine được đọc (docs/29); lệnh shell chặn riêng ở hook.
+                *CRM_KEY_DENY,
             ],
         },
         "hooks": {
