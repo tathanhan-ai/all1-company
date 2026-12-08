@@ -178,10 +178,11 @@ def _reader_reads_too_much(name: str, toks: list[str], root: Path, here: Path, a
     candidates: list[str] = []
     for tok in args:
         clean = _bare(tok)
-        if _GLOBBY.search(clean) or _references_nhat_ky(clean):
-            return True
+        if "," in clean or _GLOBBY.search(clean) or _references_nhat_ky(clean):
+            return True  # a comma is a list separator in PowerShell: never split, never auto-allow
         if tok.startswith("-"):
-            value = clean.split(":", 1)[1] if ":" in clean else ""
+            cut = [i for i in (clean.find(":"), clean.find("=")) if i >= 0]
+            value = clean[min(cut) + 1 :] if cut else ""
         elif name == "findstr" and tok.startswith("/"):
             continue
         else:

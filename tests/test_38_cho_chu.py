@@ -314,3 +314,20 @@ def test_content_readers_still_read_plain_named_files(company: Path) -> None:
     for command in ("cat ops/STATE.md", "grep -n DUYỆT ops/DECISIONS.md", "Get-Content ops\\STATE.md | Select-Object -First 5",
                     "Get-Content -Path:ops\\STATE.md -TotalCount 5", "head -n 5 ops/STATE.md"):
         assert readonly_shell_command(command, company), command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "Get-Content -Path ops\\STATE.md,nhat-ky\\runtime\\other.txt",
+        "cat ops/STATE.md,nhat-ky/runtime/other.txt",
+        "cat ops/STATE.md,lnk/runtime/other.txt",
+        "grep --file=nhat-ky/runtime/other.txt ops/STATE.md",
+    ],
+)
+def test_content_readers_reject_comma_lists_and_flag_equals_values(company: Path, command: str) -> None:
+    (company / "ops").mkdir(exist_ok=True)
+    (company / "ops" / "STATE.md").write_text("x", encoding="utf-8")
+    (company / "nhat-ky" / "runtime").mkdir(parents=True, exist_ok=True)
+    (company / "nhat-ky" / "runtime" / "other.txt").write_text("x", encoding="utf-8")
+    assert not readonly_shell_command(command, company)
