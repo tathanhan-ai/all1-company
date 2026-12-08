@@ -117,7 +117,8 @@ def set_token(token: str, bot_username: str, home: Path | None = None) -> dict[s
         raise ValueError("Token không đúng dạng <số>:<chuỗi> do @BotFather cấp.")
     cfg = load_config(home)
     if cfg.get("token") != clean:
-        cfg = {"token": clean}
+        keep = {k: cfg[k] for k in ("installer_chat_ids",) if k in cfg}
+        cfg = {"token": clean, **keep}
     cfg["bot_username"] = str(bot_username or "").lstrip("@")
     save_config(cfg, home)
     return public_status(home)

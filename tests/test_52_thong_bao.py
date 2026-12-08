@@ -175,3 +175,16 @@ def test_cli_installer_idempotent_and_remove(tmp_path: Path, monkeypatch: pytest
     assert tg.load_config()["installer_chat_ids"] == []
     assert cli.main(["telegram", "nguoi-cai-dat", "--chat-id", "abc"]) == 1
     json.dumps(tg.load_config())
+
+
+def test_set_token_keeps_installer_ids(tmp_path: Path) -> None:
+    h = tmp_path / "home"
+    tg.set_token(TOKEN, "bot_a", h)
+    cfg = tg.load_config(h)
+    cfg["installer_chat_ids"] = [555]
+    cfg["owner_chat_id"] = OWNER
+    tg.save_config(cfg, h)
+    tg.set_token("987654321:" + "B" * 35, "bot_b", h)
+    cfg = tg.load_config(h)
+    assert cfg["installer_chat_ids"] == [555]
+    assert "owner_chat_id" not in cfg
