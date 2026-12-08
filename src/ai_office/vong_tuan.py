@@ -7,16 +7,21 @@ Mọi giờ là giờ Việt Nam.
 
 from __future__ import annotations
 
+import contextlib
+import copy
 import json
 import os
 import sqlite3
+import sys
+import threading
+import time
 import uuid
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from . import dang_bai_cong_cu, so_duyet, thong_bao
-from .bai_tuan import VN_TZ, BaiDang, _gio_vn, content_hash, gio_bang_chu, load_week, monday_of, validate
+from .bai_tuan import VN_TZ, BaiDang, _gio_vn, content_hash, gio_bang_chu, kiem_tinh, load_week, monday_of, validate
 from .den_trang_thai import tinh_den
 from .desktop_bridge import enqueue_web_instruction
 from .luot_hen_gio import doc_luot, ghi_luot
@@ -27,7 +32,9 @@ TEN_NHAT_KY = "vong-tuan.json"
 TOI_DA_MOT_LUOT = 4
 LUOT_GIO = 2
 CACH_DUYET_PHUT = 15
-CACH_GIO_DANG_PHUT = dang_bai_cong_cu.CACH_GIO_HEN_PHUT
+CACH_GIO_DANG_PHUT = dang_bai_cong_cu.CACH_GIO_HEN_PHUT + 10  # 30 phút: hơn mức của kiem (20) để còn chừa lề
+GIO_KIEM_HEN = 9  # docs/27: số bài đã hẹn phải bằng số bài đã duyệt trước 09:00
+KHOA_CHO_GIAY = 30.0
 NHAC_TRUOC_GIO = 4
 KIEM_CHO_GIO = 2
 
@@ -51,7 +58,13 @@ def _duong_nhat_ky(root: Path) -> Path:
     return Path(root) / ".memory" / TEN_NHAT_KY
 
 
-def _doc(root: Path) -> dict[str, Any]:
+class NhatKy(dict):
+    """Nhật ký đã đọc; `goc` là bản sao lúc đọc để `_ghi` chỉ ghi phần bước này đã đổi."""
+
+    goc: dict[str, Any]
+
+
+def _doc_tho(root: Path) -> dict[str, Any]:
     try:
         data = json.loads(_duong_nhat_ky(root).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -59,16 +72,114 @@ def _doc(root: Path) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def _ghi(root: Path, data: dict[str, Any]) -> None:
-    path = _duong_nhat_ky(root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
-    try:
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp, path)
-    finally:
-        if tmp.exists():
-            tmp.unlink(missing_ok=True)
+def _doc(root: Path) -> NhatKy:
+    st = NhatKy(_doc_tho(root))
+    st.goc = copy.deepcopy(dict(st))
+    return st
+
+
+_KHOA_LUONG = threading.RLock()
+_KHOA_SAU = threading.local()
+
+
+@contextlib.contextmanager
+def _khoa(root: Path):
+    """Khoá liên tiến trình quanh việc đọc-sửa-ghi nhật ký (`.memory/vong-tuan.lock`); vào lại được trong cùng luồng.
+
+    Windows dùng msvcrt.locking, nơi khác dùng fcntl.flock. Quá KHOA_CHO_GIAY thì chạy tiếp không khoá (không để bỏ lỡ vòng).
+    """
+    sau = getattr(_KHOA_SAU, "n", 0)
+    if sau > 0:
+        _KHOA_SAU.n = sau + 1
+        try:
+            yield
+        finally:
+            _KHOA_SAU.n -= 1
+        return
+    with _KHOA_LUONG:
+        duong = Path(root) / ".memory" / "vong-tuan.lock"
+        duong.parent.mkdir(parents=True, exist_ok=True)
+        f = open(duong, "a+b")
+        da_khoa = False
+        try:
+            han = time.monotonic() + KHOA_CHO_GIAY
+            while True:
+                try:
+                    if sys.platform == "win32":
+                        import msvcrt
+
+                        f.seek(0)
+                        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                    else:
+                        import fcntl
+
+                        fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    da_khoa = True
+                    break
+                except OSError:
+                    if time.monotonic() >= han:
+                        break
+                    time.sleep(0.05)
+            _KHOA_SAU.n = 1
+            try:
+                yield
+            finally:
+                _KHOA_SAU.n = 0
+        finally:
+            if da_khoa:
+                try:
+                    if sys.platform == "win32":
+                        import msvcrt
+
+                        f.seek(0)
+                        msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+                    else:
+                        import fcntl
+
+                        fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+                except OSError:
+                    pass
+            f.close()
+
+
+def _gop(cur: dict[str, Any], st: dict[str, Any], goc: dict[str, Any]) -> None:
+    """Đưa vào `cur` (bản mới đọc lại) những khoá con mà `st` đã đổi so với `goc`."""
+    for k, v in st.items():
+        g = goc.get(k)
+        if v == g:
+            continue
+        if isinstance(v, dict) and isinstance(cur.get(k, {}), dict):
+            c = cur.setdefault(k, {})
+            gd = g if isinstance(g, dict) else {}
+            for sk, sv in v.items():
+                if sv != gd.get(sk):
+                    c[sk] = sv
+        elif isinstance(v, list) and isinstance(cur.get(k, []), list):
+            c = cur.setdefault(k, [])
+            for item in v:
+                if item not in c:
+                    c.append(item)
+        else:
+            cur[k] = v
+
+
+def _ghi(root: Path, st: dict[str, Any]) -> None:
+    """Ghi phần bước này đã đổi: khoá, đọc lại tệp, gộp khoá con đã đổi, ghi nguyên tử."""
+    goc = getattr(st, "goc", {})
+    with _khoa(root):
+        cur = _doc_tho(root)
+        _gop(cur, st, goc)
+        path = _duong_nhat_ky(root)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            tmp.write_text(json.dumps(cur, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(tmp, path)
+        finally:
+            if tmp.exists():
+                tmp.unlink(missing_ok=True)
+        # Giữ nguyên các đối tượng con của `st` (người gọi còn giữ tham chiếu); chỉ đặt lại mốc so sánh.
+        st.goc = copy.deepcopy(dict(st))
 
 
 def _muc(st: dict[str, Any], khoa: str) -> dict[str, Any]:
@@ -120,7 +231,7 @@ def _gio_dang_cua(root: Path, ma_bai: str, now: datetime) -> datetime | None:
             for b in load_week(root, monday):
                 if b.ma_bai == ma_bai:
                     return _gio_vn(b.gio_dang)
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             continue
     return None
 
@@ -287,22 +398,42 @@ def _gui_lo(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, A
     return _kq("gui-lo", True, "đã gửi chủ shop")
 
 
-def _bai_hen_gio(root: Path, conn: sqlite3.Connection, now: datetime) -> list[tuple[datetime, dict[str, Any]]]:
-    chan = dang_bai_cong_cu.TRANG_THAI_CHAN
+def _bao_mot_lan(root: Path, st: dict[str, Any], khoa_ds: str, khoa: str, text: str) -> None:
+    """Báo người cài đặt một lần cho `khoa`; chỉ ghi nhớ khi tin đã đi."""
+    da = _ds(st, khoa_ds)
+    if khoa in da:
+        return
+    if thong_bao.gui_nguoi_cai_dat(text):
+        da.append(khoa)
+        _ghi(root, st)
+
+
+def _bai_hen_gio(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> list[tuple[datetime, dict[str, Any]]]:
     ung: list[tuple[datetime, dict[str, Any]]] = []
     for b in so_duyet.bai_hai_tuan(root, now):
         gio = _gio_vn(b.gio_dang)
         if gio < now + timedelta(minutes=CACH_GIO_DANG_PHUT):
             continue
-        if validate(root, b):
-            continue
         ma_bam = content_hash(root, b)
-        if so_duyet.trang_thai_bai(conn, b.ma_bai, ma_bam) != "dong_y":
+        duyet = so_duyet.trang_thai_bai(conn, b.ma_bai, ma_bam) == "dong_y"
+        tinh = kiem_tinh(root, b, bao_tep_khong_doc_duoc=False)
+        if tinh:
+            # Bài chủ đã duyệt mà kiem sẽ luôn từ chối: không đưa vào lượt, báo người cài đặt một lần.
+            if duyet:
+                _bao_mot_lan(
+                    root, st, "bao_tinh", f"{b.ma_bai}|{ma_bam}",
+                    f"Bài {b.ma_bai} đã được chủ duyệt nhưng không hẹn giờ được: {tinh[0]}",
+                )
             continue
-        if conn.execute(
-            f"SELECT 1 FROM fanpage_post_log WHERE ma_bai = ? AND ma_bam = ? AND trang_thai IN ({','.join('?' * len(chan))}) LIMIT 1",
-            (b.ma_bai, ma_bam, *chan),
-        ).fetchone():
+        if validate(root, b) or not duyet:
+            continue
+        chan = so_duyet.bai_bi_chan(conn, b.ma_bai)
+        if chan is not None:
+            if so_duyet.bai_bi_chan(conn, b.ma_bai, ma_bam) is None:
+                _bao_mot_lan(
+                    root, st, "bao_ban_cu", f"{b.ma_bai}|{ma_bam}",
+                    f"Bài {b.ma_bai} đã hẹn giờ bản cũ; chủ vừa duyệt bản sửa — cần gỡ bản cũ trên Facebook rồi hẹn lại",
+                )
             continue
         row = conn.execute(
             "SELECT luc FROM owner_approvals WHERE ma_bai = ? AND ma_bam = ? ORDER BY id DESC LIMIT 1", (b.ma_bai, ma_bam)
@@ -328,19 +459,19 @@ def _bai_hen_gio(root: Path, conn: sqlite3.Connection, now: datetime) -> list[tu
     return ung
 
 
-def _hen_gio(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> dict[str, Any]:
+def _hen_gio(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any], ep: bool = False) -> dict[str, Any]:
     dung, _ly = so_duyet.paused(conn)
     if dung:
         return _kq("hen-gio", False, "đang tạm dừng")
     if dang_bai_cong_cu.canh_bao_con_han(root, now):
         return _kq("hen-gio", False, "Facebook đang cảnh báo")
-    chon = [muc for _gio, muc in _bai_hen_gio(root, conn, now)[:TOI_DA_MOT_LUOT]]
+    chon = [muc for _gio, muc in _bai_hen_gio(root, conn, now, st)[:TOI_DA_MOT_LUOT]]
     if not chon:
         return _kq("hen-gio", False, "chưa có bài đủ điều kiện")
     tap = sorted(f"{m['ma_bai']}|{m['ma_bam']}" for m in chon)
     hen = _muc(st, "hen_gio")
     luot = doc_luot(root, now)
-    if hen.get("tap") == tap and luot is not None and luot["loai"] == "hen-gio" and sorted(
+    if not ep and hen.get("tap") == tap and luot is not None and luot["loai"] == "hen-gio" and sorted(
         f"{b['ma_bai']}|{b['ma_bam']}" for b in luot["bai"]
     ) == tap:
         return _kq("hen-gio", False, "đã xếp")
@@ -469,12 +600,66 @@ def _gac_bai_ket(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[s
             _ghi(root, st)
 
 
+def _gac_hen_gio_sang(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any], viec: list[str]) -> None:
+    """docs/27: từ 09:00, bài hôm nay đã duyệt mà chưa được hẹn (không có dòng chặn) thì chạy lại hen-gio một lần, rồi báo."""
+    if now < now.replace(hour=GIO_KIEM_HEN, minute=0, second=0, microsecond=0):
+        return
+    thieu: list[str] = []
+    for b in so_duyet.bai_hai_tuan(root, now):
+        if _gio_vn(b.gio_dang).date() != now.date():
+            continue
+        if so_duyet.trang_thai_bai(conn, b.ma_bai, content_hash(root, b)) != "dong_y":
+            continue
+        if so_duyet.bai_bi_chan(conn, b.ma_bai) is None:
+            thieu.append(b.ma_bai)
+    if not thieu:
+        return
+
+    def gui_lai() -> None:
+        with _khoa(root):
+            _hen_gio(root, conn, now, _doc(root), ep=True)
+
+    _gui_lai_roi_bao(
+        root, st, f"hen-gio:{now.date().isoformat()}", gui_lai,
+        "Quá 09:00 mà bài đã duyệt hôm nay chưa được hẹn giờ: " + ", ".join(thieu) + "; đã chạy lại bước hẹn giờ một lần.",
+        viec,
+    )
+
+
+def _bao_loi_gac(root: Path, st: dict[str, Any], now: datetime, ten: str, exc: BaseException) -> None:
+    khoa = f"gac/{ten}:{now.date().isoformat()}"
+    try:
+        _bao_mot_lan(root, st, "bao_loi", khoa, f"Bước gac, phần {ten} lỗi: {exc.__class__.__name__}")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _gac(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> dict[str, Any]:
     viec: list[str] = []
-    _gac_den(root, conn, now, st, viec)
-    _gac_buoc_tuan(root, conn, now, st, viec)
-    _gac_bai_ket(root, conn, now, st, viec)
-    return _kq("gac", bool(viec), "; ".join(viec) if viec else "không có gì cần báo", viec=viec)
+    loi: list[str] = []
+    for ten, ham in (
+        ("den", _gac_den),
+        ("buoc-tuan", _gac_buoc_tuan),
+        ("hen-gio-sang", _gac_hen_gio_sang),
+        ("bai-ket", _gac_bai_ket),
+    ):
+        try:
+            ham(root, conn, now, st, viec)
+        except Exception as exc:  # noqa: BLE001 - một phần hỏng không được làm các phần còn lại im lặng
+            loi.append(f"{ten}: {exc.__class__.__name__}")
+            _bao_loi_gac(root, st, now, ten, exc)
+    ly_do = "; ".join(viec + [f"lỗi {x}" for x in loi]) or "không có gì cần báo"
+    return _kq("gac", bool(viec), ly_do, viec=viec, loi=loi)
+
+
+def bao_loi_buoc(root: Path, buoc: str, now: datetime, exc: BaseException) -> None:
+    """Bước vòng tuần ném lỗi: báo người cài đặt một lần mỗi bước mỗi ngày."""
+    try:
+        with _khoa(root):
+            st = _doc(root)
+            _bao_mot_lan(root, st, "bao_loi", f"{buoc}:{_gio_vn(now).date().isoformat()}", f"Bước {buoc} lỗi: {exc.__class__.__name__}")
+    except Exception:  # noqa: BLE001
+        pass
 
 
 _HAM = {
@@ -500,7 +685,11 @@ def chay(root: Path, buoc: str, now: datetime, *, conn: sqlite3.Connection | Non
         conn = sqlite3.connect(str(root / ".memory" / "office_brain.db"), timeout=15.0)
     try:
         so_duyet.ensure_so_duyet_schema(conn)
-        return _HAM[buoc](root, conn, now, _doc(root))
+        if buoc == "gac":
+            # gac gửi Telegram chậm: không giữ khoá cả bước, chỉ khoá lúc ghi (`_ghi` gộp phần đã đổi).
+            return _HAM[buoc](root, conn, now, _doc(root))
+        with _khoa(root):
+            return _HAM[buoc](root, conn, now, _doc(root))
     finally:
         if own:
             conn.close()

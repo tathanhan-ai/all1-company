@@ -16,6 +16,8 @@ from .text_vn import nfc
 HANH_DONG = ("dong_y", "bo", "sua", "hoan_tac")
 TRANG_THAI_DANG = ("dang_hen", "da_hen", "da_len", "loi", "gui_chu_tu_dang", "go_khoi_lich")
 HOAN_TAC_GIAY = 10
+# Một dòng nào trong số này (sau lần gỡ khỏi lịch gần nhất) chặn hẹn giờ mọi bản của bài; "loi" một mình không chặn.
+TRANG_THAI_CHAN = ("dang_hen", "da_hen", "da_len", "gui_chu_tu_dang")
 
 _KHOA_TAM_DUNG = "tam_dung"
 _KHOA_LY_DO = "tam_dung_ly_do"
@@ -194,9 +196,13 @@ def paused(conn: sqlite3.Connection) -> tuple[bool, str]:
 def bai_cho(conn: sqlite3.Connection, root: Path, now: datetime) -> list[BaiDang]:
     """Bài của tuần mặc định đang chờ chủ đồng ý và chưa đến giờ đăng, xếp theo giờ đăng."""
     now = _gio(now)
+    try:
+        tuan = load_week(root, tuan_mac_dinh(root, now.astimezone(VN_TZ).date()))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return []
     out = [
         b
-        for b in load_week(root, tuan_mac_dinh(root, now.astimezone(VN_TZ).date()))
+        for b in tuan
         if _gio_vn(b.gio_dang) > now and trang_thai_bai(conn, b.ma_bai, content_hash(root, b)) == "cho"
     ]
     out.sort(key=lambda b: _gio_vn(b.gio_dang))
@@ -214,7 +220,7 @@ def bai_hai_tuan(root: Path, now: datetime) -> list[BaiDang]:
     for monday in (thu_hai, thu_hai + timedelta(days=7)):
         try:
             out.extend(load_week(root, monday))
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             continue
     out.sort(key=lambda b: _gio_vn(b.gio_dang))
     return out
@@ -272,3 +278,27 @@ def dong_cuoi(conn: sqlite3.Connection, trang_thai: str, now: datetime, trong_ng
             continue
         out.append({"ma_bai": str(ma_bai), "ma_bam": str(ma_bam), "gio_dang": str(gio_dang), "luc": str(luc)})
     return out
+
+
+def bai_bi_chan(conn: sqlite3.Connection, ma_bai: str, ma_bam: str | None = None) -> str | None:
+    """Trạng thái chặn hẹn giờ của bài, hoặc None.
+
+    Xét các dòng sổ đăng của `ma_bai` (mọi `ma_bam`) viết SAU dòng "go_khoi_lich" mới nhất của bài. Có dòng nào thuộc
+    `TRANG_THAI_CHAN` thì mọi bản của bài bị chặn (đã hẹn bản cũ thì bản sửa không được hẹn thêm). Truyền `ma_bam` để chỉ xét
+    các dòng của đúng bản đó.
+    """
+    ensure_so_duyet_schema(conn)
+    row = conn.execute(
+        "SELECT MAX(id) FROM fanpage_post_log WHERE ma_bai = ? AND trang_thai = 'go_khoi_lich'", (ma_bai,)
+    ).fetchone()
+    sau = int(row[0]) if row and row[0] is not None else 0
+    sql = (
+        "SELECT trang_thai FROM fanpage_post_log WHERE ma_bai = ? AND id > ? "
+        f"AND trang_thai IN ({','.join('?' * len(TRANG_THAI_CHAN))})"
+    )
+    args: list[object] = [ma_bai, sau, *TRANG_THAI_CHAN]
+    if ma_bam is not None:
+        sql += " AND ma_bam = ?"
+        args.append(ma_bam)
+    r = conn.execute(sql + " ORDER BY id DESC LIMIT 1", args).fetchone()
+    return None if r is None else str(r[0])

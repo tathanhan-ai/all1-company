@@ -1253,7 +1253,14 @@ def main(argv: list[str] | None = None) -> int:
         if ws is None or not ws.is_dir():
             print(json.dumps({"buoc": args.buoc, "da_gui": False, "inbox_id": None, "ly_do": "chưa có công ty đang hoạt động"}, ensure_ascii=False))
             return 0
-        print(json.dumps(vong_tuan.chay(ws, args.buoc, so_duyet.bay_gio()), ensure_ascii=False))
+        gio = so_duyet.bay_gio()
+        try:
+            kq = vong_tuan.chay(ws, args.buoc, gio)
+        except Exception as exc:  # noqa: BLE001 - Task Scheduler cần mã thoát khác 0, người cài đặt cần được báo
+            vong_tuan.bao_loi_buoc(ws, args.buoc, gio, exc)
+            print(json.dumps({"buoc": args.buoc, "da_gui": False, "inbox_id": None, "ly_do": f"lỗi: {exc.__class__.__name__}"}, ensure_ascii=False))
+            return 1
+        print(json.dumps(kq, ensure_ascii=False))
         return 0
 
     if args.cmd == "serve":

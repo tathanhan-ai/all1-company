@@ -17,17 +17,26 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import so_duyet, thong_bao
-from .bai_tuan import VN_TZ, BaiDang, _gio_vn, content_hash, gio_bang_chu, load_week, monday_of
+from .bai_tuan import (
+    DONG_AI,
+    TEP_TOI_DA,
+    VN_TZ,
+    BaiDang,
+    _gio_vn,
+    content_hash,
+    gio_bang_chu,
+    kiem_tinh,
+    load_week,
+    monday_of,
+)
 from .luot_hen_gio import doc_luot
 
 CANH_BAO_REL = ".memory/canh-bao-facebook.json"
-TEP_TOI_DA = 9_961_472  # 9,5 MB, trần của file_upload qua hook
 CACH_GIO_HEN_PHUT = 20
-DONG_AI = "Video có sử dụng AI"
 DUOI_VIDEO = frozenset({".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".wmv", ".mpg", ".mpeg"})
 TRANG_THAI_GHI = ("dang_hen", "da_hen", "da_len", "loi", "gui_chu_tu_dang")
 # Một dòng nào trong số này cho (ma_bai, ma_bam) là chặn hẹn lại; "loi" một mình không chặn (lỗi trước khi giữ chỗ).
-TRANG_THAI_CHAN = ("dang_hen", "da_hen", "da_len", "gui_chu_tu_dang")
+TRANG_THAI_CHAN = so_duyet.TRANG_THAI_CHAN
 MAY_CHU_LINK = frozenset({"facebook.com", "www.facebook.com", "m.facebook.com", "business.facebook.com", "fb.com", "www.fb.com", "fb.watch"})
 GIO_NGHI = (6, 24, 72)
 LICH_SU_NGAY = 30
@@ -44,7 +53,7 @@ def _bai_cua_lo(root: Path, ma_bai: str, now: datetime) -> BaiDang | None:
             for b in load_week(root, monday):
                 if b.ma_bai == ma_bai:
                     return b
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             continue
     return None
 
@@ -174,27 +183,16 @@ def dang_bai_kiem(
     b, ly_do_khop = bai_khop_duyet(root, conn, muc, now)
     if b is None:
         return khong(ly_do_khop)
-    if b.co_ai and DONG_AI not in b.chu_thich:
-        return khong(f"Bài có dùng AI nhưng chú thích thiếu dòng \"{DONG_AI}\".")
-    for rel in b.tep:
-        full = _tuyet_doi(root, rel)
-        try:
-            kich_thuoc = full.stat().st_size
-        except OSError:
-            return khong(f"Không đọc được tệp {rel}.")
-        if kich_thuoc > TEP_TOI_DA:
-            return khong(f"Tệp {rel} quá lớn: Business Suite chỉ nhận tối đa 9,5 MB.")
+    tinh = kiem_tinh(root, b)
+    if tinh:
+        return khong(tinh[0])
     if _gio_vn(b.gio_dang) < now + timedelta(minutes=CACH_GIO_HEN_PHUT):
         return khong(f"Giờ đăng còn chưa đầy {CACH_GIO_HEN_PHUT} phút nữa (hoặc đã qua), không hẹn giờ được.")
-    row = conn.execute(
-        "SELECT trang_thai FROM fanpage_post_log WHERE ma_bai = ? AND ma_bam = ? "
-        f"AND trang_thai IN ({','.join('?' * len(TRANG_THAI_CHAN))}) ORDER BY id DESC LIMIT 1",
-        (ma_bai, ma_bam, *TRANG_THAI_CHAN),
-    ).fetchone()
-    if row is not None:
+    chan = so_duyet.bai_bi_chan(conn, ma_bai)
+    if chan is not None:
         return khong(
-            f"Bài này đã có dòng \"{row[0]}\" trong sổ đăng bài (đã giữ chỗ, hẹn, lên, hoặc giao người đăng tay), "
-            "không hẹn lại; người cài đặt xử lý."
+            f"Bài này đã có dòng \"{chan}\" trong sổ đăng bài (đã giữ chỗ, hẹn, lên, hoặc giao người đăng tay; "
+            "tính cả bản cũ chưa gỡ khỏi lịch), không hẹn lại; người cài đặt xử lý."
         )
     return {"duoc_dang": True, "ly_do": "Đủ điều kiện hẹn giờ."}
 

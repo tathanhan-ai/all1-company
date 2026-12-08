@@ -1,7 +1,6 @@
 """Đèn trạng thái ba màu ở đầu trang điện thoại của chủ shop.
 
-Thứ tự: tạm dừng -> Facebook yêu cầu kiểm tra -> máy văn phòng hỏng -> bài chưa chắc đã hẹn giờ (vàng)
--> có bài chờ (vàng) -> xanh.
+Thứ tự: tạm dừng -> Facebook yêu cầu kiểm tra -> máy văn phòng hỏng -> có bài chờ (vàng) -> bài chưa chắc đã hẹn giờ (vàng) -> xanh.
 Mọi lỗi đọc tệp đều không làm hỏng đèn; riêng tệp cảnh báo Facebook hỏng thì coi là còn hạn (đóng khi nghi ngờ).
 """
 
@@ -63,9 +62,13 @@ def _may_hong(conn: sqlite3.Connection) -> bool:
 
 
 def _bai_tiep_theo(conn: sqlite3.Connection, root: Path, now: datetime):
+    try:
+        tuan = load_week(root, tuan_mac_dinh(root, now.astimezone(VN_TZ).date()))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
     ung_vien = [
         b
-        for b in load_week(root, tuan_mac_dinh(root, now.astimezone(VN_TZ).date()))
+        for b in tuan
         if _gio_vn(b.gio_dang) > now and so_duyet.trang_thai_bai(conn, b.ma_bai, content_hash(root, b)) != "bo"
     ]
     return min(ung_vien, key=lambda b: _gio_vn(b.gio_dang)) if ung_vien else None
@@ -98,16 +101,16 @@ def tinh_den(conn: sqlite3.Connection, root: Path, now: datetime) -> dict[str, A
         cau = f"Đang tạm dừng đăng bài · máy văn phòng đang gặp sự cố, {_da_bao(goi, xung_ho)}"
         return {"mau": "do", "cau": cau, "viec": None, "goi": goi}
 
-    ket = _bai_ket_ke_tiep(conn, root, now)
-    if ket is not None:
-        cau = f"Bài {gio_bang_chu(ket.gio_dang)} chưa chắc đã hẹn giờ, em đã báo người cài đặt"
-        return {"mau": "vang", "cau": cau, "viec": None, "goi": goi}
-
     cho = so_duyet.bai_cho(conn, root, now)
     if cho:
         n = len(cho)
         cau = f"Cần anh/chị: {n} bài chờ đồng ý trước {gio_bang_chu(cho[0].gio_dang)}"
         return {"mau": "vang", "cau": cau, "viec": {"nhan": f"Xem {n} bài", "the": "tuan-nay"}, "goi": None}
+
+    ket = _bai_ket_ke_tiep(conn, root, now)
+    if ket is not None:
+        cau = f"Bài {gio_bang_chu(ket.gio_dang)} chưa chắc đã hẹn giờ, em đã báo người cài đặt"
+        return {"mau": "vang", "cau": cau, "viec": None, "goi": goi}
 
     tiep = _bai_tiep_theo(conn, root, now)
     cau = "Mọi thứ ổn." + (f" Bài tiếp theo: {gio_bang_chu(tiep.gio_dang)}" if tiep else "")

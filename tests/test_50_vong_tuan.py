@@ -224,10 +224,10 @@ def test_hen_gio_loi_duyet_chua_du_15_phut(tmp_path, gui):
     assert [b["ma_bai"] for b in doc_luot(ws, NOW)["bai"]] == ["T1214-02"]
 
 
-def test_hen_gio_gio_dang_cach_chua_du_20_phut(tmp_path, gui):
+def test_hen_gio_gio_dang_cach_chua_du_30_phut(tmp_path, gui):
     posts = [
-        _bai("T1214-01", (NOW + timedelta(minutes=19)).isoformat()),
-        _bai("T1214-02", (NOW + timedelta(minutes=20)).isoformat()),
+        _bai("T1214-01", (NOW + timedelta(minutes=29)).isoformat()),
+        _bai("T1214-02", (NOW + timedelta(minutes=30)).isoformat()),
     ]
     ws = _ws(tmp_path, posts)
     conn = _db(ws)
@@ -597,3 +597,199 @@ def test_skill_lich_noi_dung_tuan_nhac_lo_bai_json():
     text = (REPO / "templates" / "skills" / "lich-noi-dung-tuan" / "SKILL.md").read_text(encoding="utf-8")
     for tu in ("campaigns/tuan-", "lo-bai.json", "vi_sao", "gio_dang", "mau", "ma_bai", "co_nguoi_ai", "ma_phieu", "Video có sử dụng AI"):
         assert tu in text
+
+
+# ---------- vòng sửa 1 ----------
+
+import threading  # noqa: E402
+
+
+def _viet_lo(ws, posts, tuan=TUAN):
+    (ws / "campaigns" / f"tuan-{tuan}" / "lo-bai.json").write_text(json.dumps({"bai": posts}, ensure_ascii=False), encoding="utf-8")
+
+
+def test_c1_gac_cham_chay_cung_hen_gio_khong_lam_mat_ghi_nho(tmp_path, monkeypatch):
+    posts = [_bai(f"T1214-0{i}", f"2026-12-17T{18 + i}:00:00+07:00") for i in (1, 2, 3)]
+    ws = _ws(tmp_path, posts)
+    conn = _db(ws)
+    _dong_y(ws, conn, "T1214-01")
+    _dong_y(ws, conn, "T1214-02")
+    conn.close()  # bài 03 chưa duyệt: đèn vàng, gac có tin để gửi
+    bat_dau, tiep, chu, kt = threading.Event(), threading.Event(), [], []
+
+    def cham(text, the=None, **k):
+        bat_dau.set()
+        tiep.wait(15)
+        chu.append(text)
+        return True
+
+    monkeypatch.setattr(thong_bao, "gui_chu", cham)
+    monkeypatch.setattr(thong_bao, "gui_nguoi_cai_dat", lambda t, **k: (kt.append(t) or True))
+    monkeypatch.setattr(den_trang_thai, "bridge_status", lambda conn: {"online": True, "seconds_since_seen": 5})
+    t = threading.Thread(target=lambda: _chay(ws, "gac"))
+    t.start()
+    try:
+        assert bat_dau.wait(15)
+        assert _chay(ws, "hen-gio")["da_gui"] is True  # gac đang chờ Telegram, hen-gio ghi nhật ký giữa chừng
+    finally:
+        tiep.set()
+        t.join(30)
+    assert chu and json.loads((ws / ".memory" / "vong-tuan.json").read_text(encoding="utf-8")).get("den") == "vang"
+    kq = _chay(ws, "hen-gio", NOW + timedelta(minutes=30))
+    assert kq["da_gui"] is False and kq["ly_do"] == "đã xếp"
+    assert len(_hang_doi(ws)) == 1
+
+
+def test_c2_ban_cu_da_hen_thi_ban_sua_khong_duoc_hen_them(tmp_path, gui):
+    ws, posts = _ba_bai_5(tmp_path, 1)
+    conn = _db(ws)
+    b1 = load_week(ws, _vn(2026, 12, 14).date())[0]
+    ghi_dang(conn, ma_bai="T1214-01", ma_bam=content_hash(ws, b1), trang_thai="da_hen")
+    posts[0]["chu_thich"] = "Bản sửa của chủ."
+    _viet_lo(ws, posts)
+    ma_bam2 = _dong_y(ws, conn, "T1214-01")
+    kq = _chay(ws, "hen-gio")
+    assert kq["da_gui"] is False and doc_luot(ws, NOW) is None
+    assert len(gui.ky_thuat) == 1 and "T1214-01" in gui.ky_thuat[0] and "gỡ bản cũ" in gui.ky_thuat[0]
+    _chay(ws, "hen-gio", NOW + timedelta(minutes=30))
+    assert len(gui.ky_thuat) == 1
+    # kiem cũng từ chối bản sửa dù đã nằm trong một lượt
+    from ai_office.luot_hen_gio import ghi_luot
+
+    b2 = load_week(ws, _vn(2026, 12, 14).date())[0]
+    tep = [{"duong": r, "sha256": hashlib.sha256((ws / r).read_bytes()).hexdigest()} for r in b2.tep]
+    ghi_luot(ws, loai="hen-gio", bai=[{"ma_bai": "T1214-01", "ma_bam": ma_bam2, "tep": tep}], het_han=NOW + timedelta(hours=1))
+    k = dang_bai_cong_cu.dang_bai_kiem(ws, conn, "T1214-01", ma_bam2, now=NOW)
+    assert k["duoc_dang"] is False and "da_hen" in k["ly_do"]
+
+
+def test_c2_go_khoi_lich_roi_duyet_lai_thi_hen_duoc(tmp_path, gui):
+    ws, posts = _ba_bai_5(tmp_path, 1)
+    conn = _db(ws)
+    b1 = load_week(ws, _vn(2026, 12, 14).date())[0]
+    ghi_dang(conn, ma_bai="T1214-01", ma_bam=content_hash(ws, b1), trang_thai="da_hen")
+    ghi_dang(conn, ma_bai="T1214-01", ma_bam=content_hash(ws, b1), trang_thai="go_khoi_lich")
+    assert _chay(ws, "hen-gio")["da_gui"] is True  # cùng bản đã duyệt, đã gỡ khỏi lịch
+    assert gui.ky_thuat == []
+
+
+def test_i3_lo_hong_khong_lam_sap_hen_gio_va_gac(tmp_path, gui, monkeypatch):
+    posts = [_bai("T1221-01", "2026-12-21T11:30:00+07:00", tuan="2026-12-21")]
+    ws = _ws(tmp_path, posts, tuan="2026-12-21")
+    conn = _db(ws)
+    b = load_week(ws, _vn(2026, 12, 21).date())[0]
+    record(conn, ma_bai=b.ma_bai, ma_bam=content_hash(ws, b), hanh_dong="dong_y", now=DUYET)
+    (ws / "campaigns" / f"tuan-{TUAN}").mkdir(parents=True)
+    for hong in ("[1, 2]", json.dumps({"bai": ["x"]}), json.dumps({"bai": [_bai("T1214-01", "2026-12-17T19:00:00+07:00") | {"tep": 5}]})):
+        (ws / "campaigns" / f"tuan-{TUAN}" / "lo-bai.json").write_text(hong, encoding="utf-8")
+        for buoc in ("hen-gio", "nhac"):
+            _chay(ws, buoc)
+        assert [x["ma_bai"] for x in doc_luot(ws, NOW)["bai"]] == ["T1221-01"]
+        (ws / ".memory" / "luot-hen-gio.json").unlink()
+        (ws / ".memory" / "vong-tuan.json").unlink()
+    # gac vẫn chạy các phần còn lại: bài kẹt trong sổ vẫn được báo
+    monkeypatch.setattr(so_duyet, "bay_gio", lambda: NOW - timedelta(minutes=50))
+    ghi_dang(conn, ma_bai="T9999-01", ma_bam="x", trang_thai="dang_hen")
+    conn.close()
+    kq = _chay(ws, "gac")
+    assert any("T9999-01" in t for t in gui.ky_thuat) and kq["loi"] == []
+
+
+def test_i3_mot_phan_gac_hong_thi_phan_khac_van_chay(tmp_path, gui, monkeypatch):
+    ws, _ = _ba_bai_5(tmp_path, 1)
+    conn = _db(ws)
+    monkeypatch.setattr(so_duyet, "bay_gio", lambda: NOW - timedelta(minutes=50))
+    ghi_dang(conn, ma_bai="T1214-01", ma_bam="x", trang_thai="loi")
+    conn.close()
+
+    def hong(*a, **k):
+        raise RuntimeError("giả")
+
+    monkeypatch.setattr(vong_tuan, "_gac_den", hong)
+    kq = _chay(ws, "gac")
+    assert kq["loi"] == ["den: RuntimeError"]
+    assert any("T1214-01" in t for t in gui.ky_thuat) and any("RuntimeError" in t for t in gui.ky_thuat)
+    n = len(gui.ky_thuat)
+    _chay(ws, "gac", NOW + timedelta(minutes=30))
+    assert len(gui.ky_thuat) == n  # mỗi việc một lần mỗi ngày
+
+
+def test_i3_cli_buoc_nem_loi_bao_nguoi_cai_dat_mot_lan_va_thoat_khac_0(tmp_path, gui, monkeypatch, capsys):
+    from ai_office.cli import main
+
+    ws = tmp_path / "ws"
+    ws.mkdir()
+
+    def hong(*a, **k):
+        raise RuntimeError("giả")
+
+    monkeypatch.setattr(vong_tuan, "chay", hong)
+    assert main(["vong-tuan", "gac", "--root", str(ws)]) == 1
+    assert main(["vong-tuan", "gac", "--root", str(ws)]) == 1
+    assert len(gui.ky_thuat) == 1 and "gac" in gui.ky_thuat[0] and "RuntimeError" in gui.ky_thuat[0]
+    assert json.loads(capsys.readouterr().out.splitlines()[0])["da_gui"] is False
+
+
+def _ws_mot_bai_duyet(tmp_path, **kieu):
+    p = _bai("T1214-01", "2026-12-17T19:00:00+07:00", **{k: v for k, v in kieu.items() if k == "chu_thich"})
+    p["co_ai"] = kieu.get("co_ai", False)
+    ws = _ws(tmp_path, [p])
+    if kieu.get("lon"):
+        with (ws / p["tep"][0]).open("r+b") as f:
+            f.truncate(dang_bai_cong_cu.TEP_TOI_DA + 1)
+    conn = _db(ws)
+    _dong_y(ws, conn, "T1214-01")
+    conn.close()
+    return ws
+
+
+@pytest.mark.parametrize("kieu", [{"co_ai": True}, {"lon": True}])
+def test_i4_bai_kiem_luon_tu_choi_khong_vao_luot_va_bao_mot_lan(tmp_path, gui, kieu):
+    ws = _ws_mot_bai_duyet(tmp_path, **kieu)
+    for i in range(3):
+        kq = _chay(ws, "hen-gio", NOW + timedelta(minutes=30 * i))
+        assert kq["da_gui"] is False
+    assert doc_luot(ws, NOW) is None and _hang_doi(ws) == []
+    assert len(gui.ky_thuat) == 1 and "T1214-01" in gui.ky_thuat[0]
+
+
+def test_i4_validate_bao_loi_tinh_va_gui_lo_coi_la_lo_hong(tmp_path, gui):
+    from ai_office.bai_tuan import validate
+
+    ws = _lo_tuan_sau(tmp_path)
+    b = load_week(ws, _vn(2026, 12, 21).date())[0]
+    with (ws / b.tep[0]).open("r+b") as f:
+        f.truncate(dang_bai_cong_cu.TEP_TOI_DA + 1)
+    assert any("quá lớn" in e for e in validate(ws, b))
+    kq = _chay(ws, "gui-lo", CHU_NHAT)
+    assert kq["da_gui"] is False and gui.chu == [] and len(gui.ky_thuat) == 1
+
+
+def test_i4_gac_quen_hen_gio_sau_9h_gui_lai_mot_lan_roi_bao(tmp_path, gui):
+    p = _bai("T1214-01", "2026-12-15T19:00:00+07:00")
+    ws = _ws(tmp_path, [p])
+    conn = _db(ws)
+    _dong_y(ws, conn, "T1214-01", _vn(2026, 12, 15, 7, 0))
+    conn.close()
+    _chay(ws, "gac", _vn(2026, 12, 15, 8, 30))
+    assert _hang_doi(ws) == [] and gui.ky_thuat == []
+    _chay(ws, "gac", _vn(2026, 12, 15, 9, 30))
+    hd = _hang_doi(ws)
+    assert len(hd) == 1 and hd[0][2] == {"vai": "dang-bai", "buoc": "hen-gio"} and gui.ky_thuat == []
+    _chay(ws, "gac", _vn(2026, 12, 15, 10, 0))
+    assert len(gui.ky_thuat) == 1 and "T1214-01" in gui.ky_thuat[0]
+    _chay(ws, "gac", _vn(2026, 12, 15, 10, 30))
+    assert len(gui.ky_thuat) == 1
+
+
+def test_i5_cho_duyet_van_dung_truoc_bai_ket(tmp_path, gui, monkeypatch):
+    posts = [_bai("T1214-01", "2026-12-17T19:00:00+07:00"), _bai("T1214-02", "2026-12-17T20:00:00+07:00")]
+    ws = _ws(tmp_path, posts)
+    conn = _db(ws)
+    _dong_y(ws, conn, "T1214-01")
+    b = load_week(ws, _vn(2026, 12, 14).date())[0]
+    monkeypatch.setattr(so_duyet, "bay_gio", lambda: NOW - timedelta(minutes=45))
+    ghi_dang(conn, ma_bai="T1214-01", ma_bam=content_hash(ws, b), trang_thai="dang_hen")
+    d = tinh_den(conn, ws, NOW)
+    assert d["mau"] == "vang" and d["cau"].startswith("Cần anh/chị: 1 bài chờ đồng ý")
+    assert d["viec"] == {"nhan": "Xem 1 bài", "the": "tuan-nay"}

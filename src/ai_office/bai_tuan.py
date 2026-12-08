@@ -14,6 +14,9 @@ from ai_office import rui_ro
 # Việt Nam không có giờ mùa hè nên độ lệch cố định là đúng (máy không có tzdata).
 VN_TZ = timezone(timedelta(hours=7), "ICT")
 
+TEP_TOI_DA = 9_961_472  # 9,5 MB, trần của file_upload qua hook
+DONG_AI = "Video có sử dụng AI"
+
 _THU = ("Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật")
 
 
@@ -162,6 +165,29 @@ def content_hash(root: Path, bai: BaiDang) -> str:
     return h.hexdigest()
 
 
+def kiem_tinh(root: Path, bai: BaiDang, *, bao_tep_khong_doc_duoc: bool = True) -> list[str]:
+    """Điều kiện tĩnh để Business Suite nhận bài: tệp ≤ 9,5 MB, bài có AI thì chú thích có dòng nhãn AI.
+
+    Dùng chung cho `validate` (lô bài, gui-lo), `hen-gio` và `dang_bai_kiem`. Rỗng nghĩa là đạt.
+    """
+    errs: list[str] = []
+    if bai.co_ai and DONG_AI not in bai.chu_thich:
+        errs.append(f"Bài có dùng AI nhưng chú thích thiếu dòng \"{DONG_AI}\".")
+    for rel in bai.tep:
+        full = _resolve_inside(root, rel)
+        if full is None:
+            continue
+        try:
+            kich_thuoc = full.stat().st_size
+        except OSError:
+            if bao_tep_khong_doc_duoc:
+                errs.append(f"Không đọc được tệp {rel}.")
+            continue
+        if kich_thuoc > TEP_TOI_DA:
+            errs.append(f"Tệp {rel} quá lớn: Business Suite chỉ nhận tối đa 9,5 MB.")
+    return errs
+
+
 def validate(root: Path, bai: BaiDang) -> list[str]:
     """Danh sách lỗi tiếng Việt; rỗng nghĩa là hợp lệ."""
     errs: list[str] = []
@@ -177,4 +203,5 @@ def validate(root: Path, bai: BaiDang) -> list[str]:
             errs.append(f"Tệp nằm ngoài thư mục công ty: {rel}")
         elif not full.is_file():
             errs.append(f"Thiếu tệp {rel}")
+    errs.extend(kiem_tinh(root, bai, bao_tep_khong_doc_duoc=False))
     return errs
