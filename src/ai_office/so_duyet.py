@@ -226,6 +226,33 @@ def bai_hai_tuan(root: Path, now: datetime) -> list[BaiDang]:
     return out
 
 
+TRANG_THAI_DANG_HEN = ("dang_hen", "da_hen", "gui_chu_tu_dang")
+
+
+def bai_dang_hen(conn: sqlite3.Connection, root: Path, now: datetime) -> list[BaiDang]:
+    """Bài tuần này và tuần sau chưa tới giờ đăng mà vẫn nằm trong tay Facebook hay người đăng tay.
+
+    Dòng chặn mới nhất của bài (sau lần `go_khoi_lich` gần nhất, mọi bản) là `dang_hen`, `da_hen` hay `gui_chu_tu_dang`.
+    Bài đã lên (`da_len`) hay đã quá giờ thì không còn gỡ được nên không tính.
+    """
+    now = _gio(now)
+    return [
+        b
+        for b in bai_hai_tuan(root, now)
+        if _gio_vn(b.gio_dang) > now and bai_bi_chan(conn, b.ma_bai) in TRANG_THAI_DANG_HEN
+    ]
+
+
+def ban_duyet_moi_nhat(conn: sqlite3.Connection, ma_bai: str) -> str | None:
+    """Mã băm của lần chủ đồng ý mới nhất của bài (mọi bản), hoặc None nếu chưa từng đồng ý."""
+    ensure_so_duyet_schema(conn)
+    row = conn.execute(
+        "SELECT ma_bam FROM owner_approvals WHERE ma_bai = ? AND hanh_dong = 'dong_y' ORDER BY id DESC LIMIT 1",
+        (ma_bai,),
+    ).fetchone()
+    return None if row is None else str(row[0])
+
+
 def bai_cua_phieu(root: Path, ma_phieu: str, now: datetime | None = None) -> list[BaiDang]:
     """Mọi bài mang mã phiếu này trong lô tuần này và tuần sau (rỗng nếu mã trống)."""
     ma = (ma_phieu or "").strip()

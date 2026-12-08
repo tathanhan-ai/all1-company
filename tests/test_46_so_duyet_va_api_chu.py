@@ -687,3 +687,55 @@ def test_closing_by_posts_unlocks_dependants_only(client_factory):
     assert c.execute("SELECT status FROM office_tasks WHERE task_code = '261208-CT08'").fetchone()[0] == "in_progress"
     sau = c.execute("SELECT total_done_tasks FROM trust_ladder WHERE agent_slug = 'media'").fetchone()
     assert (truoc[0] if truoc else None) == (sau[0] if sau else None)  # không cộng điểm như một lời duyệt
+
+
+# ---------- Tạm dừng: báo người cài đặt gỡ bài đang hẹn trên Facebook ----------
+
+
+@pytest.fixture()
+def ky_thuat(monkeypatch):
+    from ai_office import thong_bao
+
+    tin: list[str] = []
+    monkeypatch.setattr(thong_bao, "gui_nguoi_cai_dat", lambda text, **k: (tin.append(text) or True))
+    return tin
+
+
+def test_pause_tells_installer_once_which_scheduled_posts_to_remove(client_factory, ky_thuat):
+    app, tc, _ = client_factory([BAI_DO, BAI_XANH, dict(BAI_XANH, ma_bai="T1214-03", gio_dang="2026-12-18T11:30:00+07:00")])
+    conn = app.state.store.conn
+    bai = {b["ma_bai"]: b for b in _week(tc, TUAN)["bai"]}
+    ghi_dang(conn, ma_bai="T1214-01", ma_bam=bai["T1214-01"]["ma_bam"], trang_thai="da_hen")
+    ghi_dang(conn, ma_bai="T1214-02", ma_bam=bai["T1214-02"]["ma_bam"], trang_thai="dang_hen")
+    ghi_dang(conn, ma_bai="T1214-02", ma_bam=bai["T1214-02"]["ma_bam"], trang_thai="go_khoi_lich")  # đã gỡ
+    assert tc.post("/api/v5/chu/tam-dung", json={"bat": True, "ly_do": "đi vắng"}).status_code == 200
+    assert len(ky_thuat) == 1
+    tin = ky_thuat[0]
+    assert "T1214-01 (Thứ Năm, 8 giờ tối)" in tin
+    assert "T1214-02" not in tin and "T1214-03" not in tin
+    assert "ai-office dang-bai chot <mã bài> --go-khoi-lich" in tin
+    # Bấm lại khi đang tạm dừng: không báo thêm.
+    tc.post("/api/v5/chu/tam-dung", json={"bat": True, "ly_do": "đi vắng"})
+    assert len(ky_thuat) == 1
+
+
+def test_pause_without_scheduled_posts_sends_nothing(client_factory, ky_thuat):
+    app, tc, _ = client_factory([BAI_DO])
+    assert tc.post("/api/v5/chu/tam-dung", json={"bat": True}).status_code == 200
+    assert ky_thuat == []
+
+
+def test_pause_still_works_when_the_installer_notice_breaks(client_factory, monkeypatch):
+    from ai_office import thong_bao
+
+    app, tc, _ = client_factory([BAI_DO])
+    conn = app.state.store.conn
+    ghi_dang(conn, ma_bai="T1214-01", ma_bam=_week(tc, TUAN)["bai"][0]["ma_bam"], trang_thai="da_hen")
+
+    def hong(*a, **k):
+        raise RuntimeError("telegram hỏng")
+
+    monkeypatch.setattr(thong_bao, "gui_nguoi_cai_dat", hong)
+    r = tc.post("/api/v5/chu/tam-dung", json={"bat": True})
+    assert r.status_code == 200 and r.json()["paused"] is True
+    assert so_duyet.paused(conn)[0] is True

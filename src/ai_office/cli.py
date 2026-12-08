@@ -562,6 +562,21 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_vt.add_argument("--root", type=Path, default=None, help="Thư mục công ty (mặc định: công ty đang hoạt động)")
 
+    p_db = sub.add_parser(
+        "dang-bai",
+        help="Việc tay của người cài đặt với sổ đăng bài fanpage (chot: ghi lại bài đã gỡ khỏi lịch, đã hẹn hay lỗi)",
+    )
+    p_db.add_argument("viec", choices=["chot"], help="chot: ghi một dòng sổ đăng bài cho bản chủ đồng ý mới nhất")
+    p_db.add_argument("ma_bai", help="Mã bài, ví dụ T1214-04")
+    p_db_tt = p_db.add_mutually_exclusive_group(required=True)
+    p_db_tt.add_argument("--go-khoi-lich", dest="trang_thai", action="store_const", const="go_khoi_lich",
+                         help="Đã gỡ bài khỏi Đã lên lịch trên Facebook: bài được hẹn lại ở lượt sau")
+    p_db_tt.add_argument("--da-hen", dest="trang_thai", action="store_const", const="da_hen",
+                         help="Bài đang có trong Đã lên lịch trên Facebook")
+    p_db_tt.add_argument("--loi", dest="trang_thai", action="store_const", const="loi", help="Bài không hẹn được")
+    p_db.add_argument("--link", default="", help="Link bài trên facebook.com (nếu có)")
+    p_db.add_argument("--root", type=Path, default=None, help="Thư mục công ty (mặc định: công ty đang hoạt động)")
+
     p_tg = sub.add_parser("telegram", help="Bot Telegram của chủ: cài token, ghép tài khoản, chạy bot (giai đoạn 5)")
     p_tg.add_argument(
         "viec",
@@ -1261,6 +1276,41 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps({"buoc": args.buoc, "da_gui": False, "inbox_id": None, "ly_do": f"lỗi: {exc.__class__.__name__}"}, ensure_ascii=False))
             return 1
         print(json.dumps(kq, ensure_ascii=False))
+        return 0
+
+    if args.cmd == "dang-bai":
+        import sqlite3
+
+        from . import dang_bai_cong_cu, so_duyet
+        from .desktop_watchdog import active_workspace
+
+        ws = Path(args.root).expanduser().resolve() if args.root else active_workspace()
+        db = ws / ".memory" / "office_brain.db" if ws is not None else None
+        if db is None or not db.is_file():
+            print("Chưa có công ty đang hoạt động (không thấy .memory/office_brain.db), chưa ghi gì.")
+            return 1
+        conn = sqlite3.connect(str(db), timeout=15.0)
+        try:
+            so_duyet.ensure_so_duyet_schema(conn)
+            kq = dang_bai_cong_cu.chot_tay(ws, conn, args.ma_bai, args.trang_thai, args.link)
+        finally:
+            conn.close()
+        if not kq["ok"]:
+            print("Chưa ghi: " + kq["ly_do"])
+            return 1
+        ban = kq["ma_bam"][:12]
+        if kq["trang_thai"] == "go_khoi_lich":
+            cau = f"Đã ghi: bài {kq['ma_bai']} (bản {ban}) đã gỡ khỏi lịch Facebook."
+            cau += (
+                " Bài hẹn giờ lại được ở lượt sau (khi không tạm dừng và còn cách giờ đăng ít nhất 30 phút)."
+                if kq["con_chan"] is None
+                else f" Bài vẫn bị chặn bởi dòng \"{kq['con_chan']}\" ghi sau đó."
+            )
+        elif kq["trang_thai"] == "da_hen":
+            cau = f"Đã ghi: bài {kq['ma_bai']} (bản {ban}) đang có trong Đã lên lịch của Facebook; hệ thống không hẹn lại bài này."
+        else:
+            cau = f"Đã ghi lỗi cho bài {kq['ma_bai']} (bản {ban})."
+        print(cau)
         return 0
 
     if args.cmd == "serve":

@@ -5,6 +5,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 
 import { writeClipboardText } from '../../../terminal/clipboard.js';
 import {
+  CAU_GO_BAI_DANG_HEN,
   daVaoLich,
   DemGiayXem,
   duocDongY,
@@ -203,8 +204,7 @@ export function BaiFacebookCard({
 
       {banCu && dangHenGio ? (
         <p className="font-semibold text-destructive">
-          Facebook đang giữ bản cũ, khác với bài đang hiện ở đây. Muốn bản cũ không lên, anh/chị bấm
-          Tạm dừng đăng bài ở cuối trang.
+          {`Facebook đang giữ bản cũ, khác với bài đang hiện ở đây. ${CAU_GO_BAI_DANG_HEN}`}
         </p>
       ) : null}
       {dang === 'dang_hen' && !banCu ? <p className="font-semibold">Đang hẹn giờ…</p> : null}
@@ -216,8 +216,7 @@ export function BaiFacebookCard({
       ) : null}
       {dangHenGio && !banCu && moiSua ? (
         <p className="text-[16px] text-muted-foreground">
-          Nếu anh/chị bấm Sửa, bản đang hẹn vẫn sẽ lên đúng giờ. Muốn giữ lại thì bấm Tạm dừng đăng
-          bài ở cuối trang.
+          {`Bấm Sửa hay Bỏ không gỡ bài khỏi lịch Facebook. ${CAU_GO_BAI_DANG_HEN}`}
         </p>
       ) : null}
       {dang === 'da_len' && banCu ? (

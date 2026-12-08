@@ -254,6 +254,60 @@ def dang_bai_ghi_so(
     return {"ok": True, "id": id_, "trang_thai": trang_thai}
 
 
+TRANG_THAI_CHOT = ("go_khoi_lich", "da_hen", "loi")
+
+
+def _gio_dang_trong_lo(root: Path, ma_bai: str, now: datetime) -> str:
+    thu_hai = monday_of(now.astimezone(VN_TZ).date())
+    for monday in (thu_hai, thu_hai - timedelta(days=7), thu_hai + timedelta(days=7)):
+        try:
+            for b in load_week(root, monday):
+                if b.ma_bai == ma_bai:
+                    return _gio_vn(b.gio_dang).isoformat()
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+    return ""
+
+
+def chot_tay(
+    root: Path, conn: sqlite3.Connection, ma_bai: str, trang_thai: str, link: str = "", *, now: datetime | None = None
+) -> dict[str, Any]:
+    """Người cài đặt chốt tay trạng thái một bài sau khi xem Business Suite (lệnh `ai-office dang-bai chot`).
+
+    Ghi một dòng sổ đăng bài cho bản chủ đồng ý mới nhất của bài: `go_khoi_lich` (đã gỡ khỏi lịch Facebook, bài hẹn lại
+    được), `da_hen` (bài có trong Đã lên lịch) hoặc `loi`. Không có lần đồng ý nào thì không ghi.
+    """
+    now = _gio(now)
+    ma_bai = str(ma_bai or "").strip()
+    if trang_thai not in TRANG_THAI_CHOT:
+        return {"ok": False, "ly_do": f"Trạng thái phải là một trong {', '.join(TRANG_THAI_CHOT)}."}
+    if not ma_bai:
+        return {"ok": False, "ly_do": "Thiếu mã bài."}
+    link = str(link or "").strip()
+    if link and not _link_facebook(link):
+        return {"ok": False, "ly_do": "Link phải là https trên facebook.com (www, m, business) hoặc fb.com, fb.watch."}
+    ma_bam = so_duyet.ban_duyet_moi_nhat(conn, ma_bai)
+    if ma_bam is None:
+        return {"ok": False, "ly_do": f"Bài {ma_bai} chưa có lần chủ đồng ý nào trong sổ duyệt nên không ghi gì."}
+    id_ = so_duyet.ghi_dang(
+        conn,
+        ma_bai=ma_bai,
+        ma_bam=ma_bam,
+        trang_thai=trang_thai,
+        gio_dang=_gio_dang_trong_lo(root, ma_bai, now),
+        link=link,
+        ghi_chu="Người cài đặt chốt tay (ai-office dang-bai chot)",
+    )
+    return {
+        "ok": True,
+        "id": id_,
+        "ma_bai": ma_bai,
+        "ma_bam": ma_bam,
+        "trang_thai": trang_thai,
+        "con_chan": so_duyet.bai_bi_chan(conn, ma_bai),
+    }
+
+
 def _doc_lich_su(path: Path) -> list[datetime]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))

@@ -17,7 +17,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
-from .. import luot_hen_gio, rui_ro, so_duyet
+from .. import luot_hen_gio, rui_ro, so_duyet, thong_bao
 from ..bai_tuan import BaiDang, content_hash, gio_bang_chu, load_week, monday_of, tuan_mac_dinh
 from ..den_trang_thai import tinh_den
 from ..bridges.decision_writer import list_decisions
@@ -290,6 +290,27 @@ def duyet_bai(ma_bai: str, req: DuyetBaiRequest, request: Request) -> dict[str, 
     return {"ok": True, "id": dong, "ma_bai": ma_bai, "trang_thai": so_duyet.trang_thai_bai(conn, ma_bai, req.ma_bam)}
 
 
+def _bao_go_bai_dang_hen(request: Request) -> None:
+    """Chủ vừa bật tạm dừng: báo người cài đặt MỘT tin liệt kê bài đang hẹn trên Facebook để gỡ tay.
+
+    Tạm dừng không tự kéo được bài khỏi lịch Facebook (bài đã hẹn vẫn lên đúng giờ). Lỗi chỉ ghi nhật ký, không làm hỏng việc tạm dừng.
+    """
+    try:
+        root = request.app.state.office_root
+        conn = request.app.state.store.conn
+        cac_bai = so_duyet.bai_dang_hen(conn, root, so_duyet.bay_gio())
+        if not cac_bai:
+            return
+        ds = "; ".join(f"{b.ma_bai} ({gio_bang_chu(b.gio_dang)})" for b in cac_bai)
+        thong_bao.gui_nguoi_cai_dat(
+            f"Chủ vừa bấm Tạm dừng đăng bài. {len(cac_bai)} bài đang hẹn trên Facebook vẫn sẽ lên đúng giờ nếu không gỡ: {ds}. "
+            "Cần mở Business Suite, Content, Đã lên lịch, gỡ từng bài, rồi ghi lại mỗi bài bằng lệnh "
+            "\"ai-office dang-bai chot <mã bài> --go-khoi-lich\"."
+        )
+    except Exception:  # noqa: BLE001 - tạm dừng đã có hiệu lực, tin báo hỏng thì chỉ ghi nhật ký
+        logging.getLogger(__name__).exception("Không báo được người cài đặt gỡ bài đang hẹn khi tạm dừng")
+
+
 @router.post("/tam-dung", dependencies=[Depends(chi_chu)])
 def tam_dung(req: TamDungRequest, request: Request) -> dict[str, Any]:
     conn = request.app.state.store.conn
@@ -307,6 +328,7 @@ def tam_dung(req: TamDungRequest, request: Request) -> dict[str, Any]:
             except Exception as exc:  # noqa: BLE001
                 raise HTTPException(status_code=500, detail="Chưa tạm dừng được, anh/chị bấm lại giúp em") from exc
             so_duyet.set_paused(conn, True, req.ly_do)
+            _bao_go_bai_dang_hen(request)
         # Đang tạm dừng vẫn cần quyền ghi trên Chrome để gỡ bài đã hẹn về nháp: mở lượt "go-khoi-lich" 45 phút.
         # Bấm lại chỉ ghi lượt mới khi chưa có lượt "go-khoi-lich" còn hạn (chữa lần trước ghi lỗi, không kéo dài mãi).
         try:

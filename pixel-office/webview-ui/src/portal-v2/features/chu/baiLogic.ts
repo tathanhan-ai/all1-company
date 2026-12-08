@@ -10,6 +10,10 @@ export interface DoanChu {
   ruiRo: boolean;
 }
 
+/** Bài đã hẹn trên Facebook: Sửa, Bỏ hay Tạm dừng không tự gỡ nó; Tạm dừng báo người cài đặt gỡ tay. */
+export const CAU_GO_BAI_DANG_HEN =
+  'Bản đang hẹn vẫn lên đúng giờ. Muốn gỡ, anh/chị bấm Tạm dừng: em sẽ báo người cài đặt gỡ bài trên Facebook.';
+
 /** "Tạm dừng đăng bài" hỏi lại một lần rồi mới gửi. */
 export function buocTamDung(
   dangHoi: boolean,

@@ -3,6 +3,7 @@ import { BaiFacebookCard } from '@v2/features/chu/BaiFacebookCard.js';
 import {
   buocTamDung,
   canRutDongY,
+  CAU_GO_BAI_DANG_HEN,
   DemGiayXem,
   duocDongY,
   ghiBanDaXem,
@@ -348,7 +349,7 @@ describe('Duyệt đúng bản đã thấy (sửa lỗi soát Task 10)', () => {
   it('Facebook đang giữ bản cũ thì nói rõ, không đánh dấu như bản đang xem', () => {
     const daHen = the({ trang_thai: 'cho', trang_thai_dang: 'da_hen' });
     expect(chu(daHen)).toContain('Facebook đang giữ bản cũ');
-    expect(chu(daHen)).toContain('Tạm dừng đăng bài');
+    expect(chu(daHen)).toContain(CAU_GO_BAI_DANG_HEN);
     expect(chu(daHen)).not.toContain('Đã hẹn giờ trên Facebook');
     expect(daHen).not.toContain('dau-da-hen');
 
@@ -361,9 +362,14 @@ describe('Duyệt đúng bản đã thấy (sửa lỗi soát Task 10)', () => {
     expect(nut(tuDang, 'Chép chữ')).toBeUndefined();
   });
 
-  it('bài đã hẹn giờ: nhắc rằng sửa thì bản đang hẹn vẫn lên', () => {
-    const html = the({ trang_thai: 'dong_y', trang_thai_dang: 'da_hen' });
-    expect(chu(html)).toContain('bản đang hẹn vẫn sẽ lên');
+  it('bài đã hẹn giờ: nói thật là bản đang hẹn vẫn lên, Tạm dừng thì người cài đặt gỡ', () => {
+    const html = chu(the({ trang_thai: 'dong_y', trang_thai_dang: 'da_hen' }));
+    expect(html).toContain(
+      'Bản đang hẹn vẫn lên đúng giờ. Muốn gỡ, anh/chị bấm Tạm dừng: em sẽ báo người cài đặt gỡ bài trên Facebook.',
+    );
+    // Không còn hứa Tạm dừng tự kéo bài về.
+    expect(html).not.toContain('Muốn giữ lại thì bấm Tạm dừng');
+    expect(html).not.toContain('Muốn bản cũ không lên');
   });
 
   it('không dùng kiểu khớp chữ làm iPhone cũ không mở được trang', async () => {

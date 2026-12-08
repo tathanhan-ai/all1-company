@@ -563,6 +563,8 @@ Video không qua cổng thì không được đưa vào lô.
 
 Nếu Chrome đang hỏng, nút hiện hướng dẫn 3 bước có hình để chủ shop tự gỡ trong app Facebook, kèm nút gọi người cài đặt. Đây là lý do giữ khoảng hẹn trước ngắn: hai đợt mỗi tuần, mỗi đợt tối đa 4 bài.
 
+> **Bản 1a làm khác:** việc 2 và 3 chưa có. Tạm dừng chỉ đóng băng hẹn giờ mới và gửi người cài đặt một tin liệt kê từng bài đang hẹn kèm giờ; người cài đặt gỡ tay trên Business Suite rồi ghi lại bằng `ai-office dang-bai chot <mã bài> --go-khoi-lich`. Bài chưa gỡ vẫn lên đúng giờ, và trang của chủ shop nói đúng như vậy. Xem [docs/28](28-cai-dat-tai-cho-va-thu-tay.md), giới hạn 4.
+
 ### Chạy trên VPS: lịch Windows đánh thức Trực ban, người gác kiểm tệp kết quả
 
 **Thêm các tác vụ Windows cho vòng tuần** vào [register-tasks.ps1](C:/Code/VanPhongAI/deploy/windows-vps/register-tasks.ps1), cạnh các tác vụ hiện có. Mỗi tác vụ gửi một lệnh loại `he_thong` vào hàng đợi Trực ban. Chỉ chạy "khi người dùng đã đăng nhập", và Windows tự đăng nhập sau khi khởi động lại.

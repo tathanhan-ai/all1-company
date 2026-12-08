@@ -796,3 +796,71 @@ def test_i5_cho_duyet_van_dung_truoc_bai_ket(tmp_path, gui, monkeypatch):
     d = tinh_den(conn, ws, NOW)
     assert d["mau"] == "vang" and d["cau"].startswith("Cần anh/chị: 1 bài chờ đồng ý")
     assert d["viec"] == {"nhan": "Xem 1 bài", "the": "tuan-nay"}
+
+
+# ---------- vòng sửa cuối: Tạm dừng không kéo được bài khỏi Facebook, người cài đặt chốt tay ----------
+
+
+def _cli(ws, *args, capsys):
+    from ai_office.cli import main
+
+    ma = main(["dang-bai", "chot", *args, "--root", str(ws)])
+    return ma, capsys.readouterr().out
+
+
+def test_c2_cli_chot_ghi_dung_dong_cho_ban_duyet_moi_nhat(tmp_path, gui, capsys):
+    ws, posts = _ba_bai_5(tmp_path, 1)
+    conn = _db(ws)
+    h_cu = content_hash(ws, load_week(ws, _vn(2026, 12, 14).date())[0])
+    posts[0]["chu_thich"] = "Bản sửa của chủ."
+    _viet_lo(ws, posts)
+    h_moi = _dong_y(ws, conn, "T1214-01")
+    assert h_moi != h_cu
+    conn.close()
+    ma, out = _cli(ws, "T1214-01", "--da-hen", capsys=capsys)
+    assert ma == 0 and "T1214-01" in out and "Đã lên lịch" in out
+    ma, out = _cli(ws, "T1214-01", "--go-khoi-lich", "--link", "https://business.facebook.com/latest/posts", capsys=capsys)
+    assert ma == 0 and "gỡ khỏi lịch" in out and "hẹn giờ lại được" in out
+    conn = _db(ws)
+    rows = conn.execute("SELECT ma_bai, ma_bam, trang_thai, gio_dang, link FROM fanpage_post_log ORDER BY id").fetchall()
+    assert rows == [
+        ("T1214-01", h_moi, "da_hen", "2026-12-17T19:00:00+07:00", ""),
+        ("T1214-01", h_moi, "go_khoi_lich", "2026-12-17T19:00:00+07:00", "https://business.facebook.com/latest/posts"),
+    ]
+    assert so_duyet.bai_bi_chan(conn, "T1214-01") is None
+
+
+def test_c2_cli_chot_tu_choi_bai_chua_duyet_va_link_la(tmp_path, gui, capsys):
+    posts = [_bai("T1214-01", "2026-12-17T19:00:00+07:00")]
+    ws = _ws(tmp_path, posts)
+    _db(ws).close()
+    ma, out = _cli(ws, "T1214-01", "--loi", capsys=capsys)
+    assert ma == 1 and "chưa có lần chủ đồng ý" in out
+    conn = _db(ws)
+    _dong_y(ws, conn, "T1214-01")
+    conn.close()
+    ma, out = _cli(ws, "T1214-01", "--loi", "--link", "https://evil.example.com/x", capsys=capsys)
+    assert ma == 1 and "facebook.com" in out
+    conn = _db(ws)
+    assert conn.execute("SELECT COUNT(*) FROM fanpage_post_log").fetchone()[0] == 0
+    with pytest.raises(SystemExit):
+        from ai_office.cli import main
+
+        main(["dang-bai", "chot", "T1214-01", "--root", str(ws)])  # thiếu trạng thái
+
+
+def test_c2_tam_dung_roi_chot_go_khoi_lich_thi_hen_lai_duoc(tmp_path, gui, capsys):
+    ws, _posts = _ba_bai_5(tmp_path, 1)
+    conn = _db(ws)
+    h = content_hash(ws, load_week(ws, _vn(2026, 12, 14).date())[0])
+    ghi_dang(conn, ma_bai="T1214-01", ma_bam=h, trang_thai="da_hen")
+    set_paused(conn, True, "đi vắng")
+    assert _chay(ws, "hen-gio")["ly_do"] == "đang tạm dừng"
+    set_paused(conn, False, "")
+    assert _chay(ws, "hen-gio")["da_gui"] is False  # vẫn coi như đang hẹn trên Facebook
+    conn.close()
+    ma, _out = _cli(ws, "T1214-01", "--go-khoi-lich", capsys=capsys)
+    assert ma == 0
+    kq = _chay(ws, "hen-gio", NOW + timedelta(minutes=5))
+    assert kq["da_gui"] is True and kq["so_bai"] == 1
+    assert [b["ma_bai"] for b in doc_luot(ws, NOW + timedelta(minutes=5))["bai"]] == ["T1214-01"]
