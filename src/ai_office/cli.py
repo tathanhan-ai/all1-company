@@ -553,9 +553,11 @@ def main(argv: list[str] | None = None) -> int:
     p_tg = sub.add_parser("telegram", help="Bot Telegram của chủ: cài token, ghép tài khoản, chạy bot (giai đoạn 5)")
     p_tg.add_argument(
         "viec",
-        choices=["cai-token", "ma-ghep", "trang-thai", "chay", "xoa"],
-        help="cai-token (gõ token ẩn), ma-ghep (mã 6 số sống 10 phút), trang-thai, chay (chạy bot), xoa (xoá token)",
+        choices=["cai-token", "ma-ghep", "trang-thai", "chay", "xoa", "nguoi-cai-dat"],
+        help="cai-token (gõ token ẩn), ma-ghep (mã 6 số sống 10 phút), trang-thai, chay (chạy bot), xoa (xoá token), nguoi-cai-dat (thêm kênh người cài đặt)",
     )
+    p_tg.add_argument("--chat-id", default=None, help="Với `nguoi-cai-dat`: chat id Telegram của người cài đặt")
+    p_tg.add_argument("--xoa", action="store_true", help="Với `nguoi-cai-dat`: bỏ chat id này khỏi danh sách")
     p_tg.add_argument("--may-chu", default="http://127.0.0.1:8080", help="Địa chỉ máy chủ văn phòng")
     p_tg.add_argument("--xac-nhan", action="store_true", help="Bắt buộc với `xoa`")
 
@@ -1190,6 +1192,22 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Đã lưu token cho bot @{status['bot']} (ngoài thư mục công ty).")
             if not status["da_ghep"]:
                 print("Bước tiếp: trên web bấm 'Tạo mã ghép' hoặc chạy `ai-office telegram ma-ghep`, rồi nhắn /start <mã> cho bot.")
+            return 0
+        if args.viec == "nguoi-cai-dat":
+            try:
+                chat_id = int(str(args.chat_id).strip())
+            except (TypeError, ValueError):
+                print("Cần --chat-id là một số nguyên (chat id Telegram của người cài đặt).")
+                return 1
+            cfg = tg.load_config()
+            ids = [int(i) for i in (cfg.get("installer_chat_ids") or []) if str(i).lstrip("-").isdigit()]
+            if args.xoa:
+                ids = [i for i in ids if i != chat_id]
+            elif chat_id not in ids:
+                ids.append(chat_id)
+            cfg["installer_chat_ids"] = ids
+            tg.save_config(cfg)
+            print(f"Kênh người cài đặt hiện có {len(ids)} chat id.")
             return 0
         if args.viec == "xoa":
             if not args.xac_nhan:
