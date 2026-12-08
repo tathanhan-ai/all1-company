@@ -1,5 +1,7 @@
 # 29 · Đăng bài Fanpage qua ALL1 CRM thay cho Chrome
 
+> **KHÔNG DÙNG (08/12/2026).** Chủ dự án đổi ý: "không dùng lại phần đăng bài trên crm kia, chỉ dùng mcp điều khiển trình duyệt của claude để tự đăng bài, tìm cách để đăng lên mà không bị dính lỗi đã nêu trên". Giai đoạn 1a quay lại đường Claude in Chrome + Meta Business Suite của docs/27. Tài liệu này chỉ giữ lại làm hồ sơ: phần "Hợp đồng API" vẫn đúng với mã CRM ngày 08/12 nếu sau này cần đọc số liệu từ CRM.
+
 Ngày 08/12/2026. Lời chủ dự án: "hiện tại cứ để nguyên crm kia đã, hãy tận dụng những gì có sẵn crm đã mở để tích hợp vào để giải quyết vấn đề đăng bài, mục tiêu chính khi tôi hoàn thiện VanPhongAI là kết hợp với ALl1 chat, crm và workflơ".
 
 Tài liệu này sửa phần "Đăng" của [docs/27](27-thiet-ke-fanpage-tu-chay.md). Mọi thứ dưới đây dùng những gì ALL1 CRM (repo `T-Thanh-An-Group/crm-all1`, nhánh `main`) đã có. **Không sửa mã CRM.**
