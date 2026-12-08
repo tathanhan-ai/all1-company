@@ -1453,3 +1453,359 @@ def test_send_body_caps_rejected_by_pydantic(tmp_path):
         r = client.post("/api/v5/chats/agent:seo/send", json={"content": "x" * 64000}, headers=API_HDR)
         assert r.status_code == 400 and "8 000" in r.json()["detail"]
         assert fake.calls == [] and _api_count(app, "chat_messages") == 0
+
+
+# ---------------------------------------------------------------------------
+# Rà soát cuối nhánh: che khóa theo giá trị, phân loại lệnh đọc/đăng, mã quyết định của phiếu,
+# đếm chưa đọc, giữ `running`, vai hợp lệ, lỗi đủ chi tiết, tắt máy chủ.
+# ---------------------------------------------------------------------------
+
+SECRET_LINES = (
+    "SEPAY_TOKEN=abc123def456ghi789",
+    "CLOUDFLARE_TUNNEL_TOKEN=eyJabcdefghijklmnop",
+    "Authorization: Bearer abcdefghijklmnop",
+    '{"access_token": "EAAGabcdefghijk"}',
+)
+SECRET_VALUES = ("abc123def456ghi789", "eyJabcdefghijklmnop", "abcdefghijklmnop", "EAAGabcdefghijk")
+
+
+@pytest.mark.parametrize("line", SECRET_LINES)
+def test_add_message_redacts_chat_secret_patterns(conn, line):
+    cr.add_message(conn, "agent:ceo", sender_type="agent", sender_slug="ceo", content=f"Cấu hình: {line}",
+                   meta={"note": line, "nested": [{"value": line}]})
+    row = conn.execute("SELECT content, meta_json FROM chat_messages").fetchone()
+    for value in SECRET_VALUES:
+        assert value not in row["content"], (line, row["content"])
+        assert value not in row["meta_json"], (line, row["meta_json"])
+    json.loads(row["meta_json"])
+    assert "REDACTED" in row["content"]
+
+
+def test_add_message_keeps_secret_names():
+    out = cr.scrub_chat_text("SEPAY_TOKEN=abc123def456ghi789 và DB_PASSWORD: hunter2")
+    assert "SEPAY_TOKEN=" in out and "DB_PASSWORD: " in out
+    assert "abc123def456ghi789" not in out and "hunter2" not in out
+    assert cr.scrub_chat_text("Authorization: Bearer abcdefghijklmnop") == "Authorization: Bearer «REDACTED_SECRET»"
+    assert cr.scrub_chat_text('{"access_token": "EAAGabcdefghijk", "id": 1}') == (
+        '{"access_token": "«REDACTED_SECRET»", "id": 1}'
+    )
+    assert cr.scrub_chat_text("viết 3 bài về token hóa dữ liệu") == "viết 3 bài về token hóa dữ liệu"
+
+
+def test_meta_keys_named_like_secrets_are_redacted(conn):
+    cr.add_message(conn, "agent:ceo", sender_type="tool", kind="tool_use", content="Gọi API",
+                   meta={"input": {"token": "khong-co-mau-1234", "api_key": "khong-co-mau-5678", "so": 3}})
+    meta = cr.list_messages(conn, "agent:ceo")["messages"][0]["meta"]
+    assert meta["input"]["token"] == "«REDACTED_SECRET»"
+    assert meta["input"]["api_key"] == "«REDACTED_SECRET»"
+    assert meta["input"]["so"] == 3
+
+
+def test_cli_output_redacts_env_secret_values_without_pattern(tmp_path):
+    value = "chuoi-bi-mat-khong-mau-9f8e7d"  # không khớp mẫu nào: chỉ che được nhờ danh sách giá trị
+    assert cr.scrub_chat_text(f"in ra {value}") == f"in ra {value}"
+    fake = FakeSpawner({"seo": [{"lines": [
+        l_init("sess-0001"),
+        l_text(f"Giá trị là {value}"),
+        l_tool_use("Bash", "tu1", {"command": f"echo {value}", "ghi_chu": value}),
+        l_tool_result("tu1", f"{value}\n" + "y" * 3000),
+        "dòng stderr lộ " + value,
+        l_result(f"Hỏng vì {value}", is_error=True, sid="sess-0001"),
+    ], "code": 1}]})
+    router = cr.ChatRouter(
+        db_path=tmp_path / "b.db", office_root=tmp_path, decisions_file=tmp_path / "ops" / "DECISIONS.md",
+        spawn=fake, env_builder=lambda: ({"PATH": "", "MY_SECRET_ENV": value}, [value]),
+        claude_bin=lambda env: "claude", emit=lambda **kw: None,
+    )
+    router.send("agent:seo", "kiểm tra")
+    assert router.wait_idle("agent:seo")
+    assert fake.calls[0][1]["MY_SECRET_ENV"] == value  # tiến trình con vẫn nhận đủ môi trường
+    c = _db(tmp_path)
+    try:
+        rows = c.execute("SELECT kind, content, meta_json FROM chat_messages").fetchall()
+    finally:
+        c.close()
+    kinds = {r["kind"] for r in rows}
+    assert {"text", "tool_use", "tool_result", "error"} <= kinds
+    for row in rows:
+        assert value not in row["content"], row["content"]
+        assert value not in row["meta_json"], row["meta_json"]
+    err = next(r for r in rows if r["kind"] == "error")
+    assert "dòng stderr lộ" in err["content"] and "Hỏng vì" in err["content"]
+
+
+def test_default_env_keeps_secret_values(tmp_path, monkeypatch):
+    from ai_office import headless_runner
+
+    monkeypatch.setattr(headless_runner, "_read_company_slug", lambda root: "cty-thu")
+    monkeypatch.setattr(headless_runner, "_build_env_and_secrets",
+                        lambda slug, ws: ({"PATH": "", "X_ENV": "gia-tri-1234"}, ["gia-tri-1234"]))
+    router = cr.ChatRouter(db_path=tmp_path / "b.db", office_root=tmp_path,
+                           decisions_file=tmp_path / "ops" / "DECISIONS.md")
+    env, secrets = router._build_env()
+    assert env["X_ENV"] == "gia-tri-1234" and secrets == ("gia-tri-1234",)
+
+
+READ_ONLY_PHRASES = (
+    "đăng nhập facebook rồi đọc tin nhắn mới",
+    "mở fanpage xem bài đăng hôm qua bao nhiêu like",
+    "kiểm tra lịch đăng tuần này trên fb",
+    "đăng ký tài khoản",
+    "đăng xuất",
+    "Đăng nhập Meta Business Suite xem lượt đăng tuần trước",
+    "bài này đã đăng chưa",
+)
+PUBLISH_PHRASES = (
+    "/dang-da-kenh-tu-dong T1",
+    "/dang-da-kenh-tu-dong đăng nhập rồi xem",
+    "đăng bài lên fanpage",
+    "đăng video này lên tiktok",
+    "hẹn giờ đăng bài thứ năm",
+    "lên lịch đăng bài thứ năm",
+    "post this to facebook",
+    "publish bài viết",
+    "xuất bản bài",
+)
+
+
+@pytest.mark.parametrize("text", READ_ONLY_PHRASES)
+def test_read_requests_are_not_publish(text):
+    assert not cr.is_publish_request(text)
+    assert not cr.is_publish_request(unicodedata.normalize("NFD", text))
+
+
+@pytest.mark.parametrize("text", PUBLISH_PHRASES)
+def test_publish_requests_stay_publish(text):
+    assert cr.is_publish_request(text)
+    assert cr.is_publish_request(unicodedata.normalize("NFD", text.upper()))
+
+
+@pytest.mark.parametrize("text", ("mở Meta Business Suite", "vào business suite xem", "đăng reels mới"))
+def test_facebook_detection_knows_business_suite_and_reels(text):
+    assert cr.is_facebook_request(text, False)
+
+
+def _l2_ticket(c: sqlite3.Connection, code: str, decision_id: str | None, assignee: str = "social") -> None:
+    c.execute("CREATE TABLE IF NOT EXISTS office_tasks (task_code TEXT PRIMARY KEY, title TEXT, status TEXT, "
+              "assignee_slug TEXT, decision_id TEXT)")
+    c.execute("INSERT OR REPLACE INTO office_tasks VALUES (?, ?, 'awaiting_ceo', ?, ?)",
+              (code, f"Phiếu {code}", assignee, decision_id))
+    c.commit()
+
+
+def test_ticket_decision_id_unlocks_red_lane_without_request_id(l2):
+    ws, c = l2
+    (ws / "ops" / "DECISIONS.md").write_text(L2_DECISIONS + "| D-7 | Đăng TikTok | DUYỆT |\n", encoding="utf-8")
+    _l2_ticket(c, "T1", "D-7")
+    p = _l2_plan(ws, c, "issue:T1", "/dang-da-kenh-tu-dong T1 tiktok")
+    assert p["action"] == "queued" and p["path"] == "red_lane", p
+    row = _outbox(c)[-1]
+    assert json.loads(row["meta_json"])["decision_id"] == "D-7"
+    assert "Chủ đã DUYỆT quyết định [D-7]" in row["content_text"]
+    assert not _luot(ws).exists()
+
+
+def test_ticket_decision_id_without_duyet_row_is_blocked(l2):
+    ws, c = l2
+    (ws / "ops" / "DECISIONS.md").write_text(L2_DECISIONS + "| D-7 | Đăng TikTok | CHỜ |\n", encoding="utf-8")
+    _l2_ticket(c, "T1", "D-7")
+    p = _l2_plan(ws, c, "issue:T1", "/dang-da-kenh-tu-dong T1 tiktok")
+    assert p["action"] == "blocked" and p["path"] == "red_lane"
+    _l2_ticket(c, "T2", None)
+    assert _l2_plan(ws, c, "issue:T2", "/dang-da-kenh-tu-dong T2 tiktok")["action"] == "blocked"
+    assert _outbox(c) == []
+
+
+def test_request_decision_id_wins_over_ticket(l2):
+    ws, c = l2
+    _l2_ticket(c, "T1", "D-404")
+    p = _l2_plan(ws, c, "issue:T1", "/dang-da-kenh-tu-dong T1 tiktok", decision_id="D-9")
+    assert p["action"] == "queued" and json.loads(_outbox(c)[-1]["meta_json"])["decision_id"] == "D-9"
+
+
+def test_ticket_decision_id_never_used_for_facebook(l2):
+    ws, c = l2
+    _l2_ticket(c, L2_PHIEU, "D-9")  # D-9 có DUYỆT, nhưng phiếu có bài tuần: chỉ sổ của chủ quyết định
+    p = _l2_plan(ws, c, f"issue:{L2_PHIEU}", "/dang-da-kenh-tu-dong đăng 2 bài tuần này")
+    assert p["action"] == "blocked" and p["path"] == "facebook_1a"
+    assert _outbox(c) == []
+
+
+def test_unread_counts_only_agent_text_and_error(conn):
+    key = "agent:ceo"
+    cr.add_message(conn, key, sender_type="owner", content="chào")
+    cr.add_message(conn, key, sender_type="tool", kind="tool_use", content="Read a.md")
+    cr.add_message(conn, key, sender_type="tool", kind="tool_result", content="nội dung")
+    cr.add_message(conn, key, sender_type="system", kind="status", content="Đã dừng")
+    cr.add_message(conn, key, sender_type="system", kind="chrome_handoff", content="Đã giao")
+    cr.add_message(conn, key, sender_type="system", kind="error", content="Lỗi hệ thống")
+    cr.add_message(conn, key, sender_type="agent", kind="status", content="trạng thái")
+    assert cr.get_thread(conn, key)["unread_count"] == 0
+    cr.add_message(conn, key, sender_type="agent", sender_slug="ceo", content="Dạ em xong")
+    cr.add_message(conn, key, sender_type="agent", sender_slug="ceo", kind="error", content="Trang lỗi")
+    assert cr.get_thread(conn, key)["unread_count"] == 2
+
+
+def test_desktop_reply_does_not_idle_a_running_thread(tmp_path):
+    c = _db(tmp_path)
+    try:
+        cr.ensure_chat_schema(c)
+        cr.link_inbox(c, 41, "agent:social")
+        cr.update_thread(c, "agent:social", run_status="running")
+        assert cr.on_desktop_reply(c, inbox_id=41, content="Xong việc Chrome", kind="hoan_tat") == "agent:social"
+        assert cr.get_thread(c, "agent:social")["run_status"] == "running"
+        assert [m["content"] for m in cr.list_messages(c, "agent:social")["messages"]] == ["Xong việc Chrome"]
+        cr.update_thread(c, "agent:social", run_status="error")
+        cr.on_desktop_reply(c, inbox_id=41, content="Báo thêm", kind="hoan_tat")
+        assert cr.get_thread(c, "agent:social")["run_status"] == "error"
+        cr.update_thread(c, "agent:social", run_status="awaiting_desktop_chrome")
+        cr.on_desktop_reply(c, inbox_id=41, content="Xong hẳn", kind="hoan_tat")
+        assert cr.get_thread(c, "agent:social")["run_status"] == "idle"
+    finally:
+        c.close()
+
+
+def test_router_desktop_reply_during_lane1_turn_keeps_running(tmp_path):
+    hang = {"lines": [l_init("sess-0001"), l_result("xong", sid="sess-0001")], "code": 0, "hang": True}
+    fake = FakeSpawner({"social": [hang]})
+    router = _router(tmp_path, fake)
+    c = _db(tmp_path)
+    try:
+        cr.link_inbox(c, 77, "agent:social")
+        router.send("agent:social", "viết caption")
+        _wait_started(fake, 1)
+        assert cr.on_desktop_reply(c, inbox_id=77, content="Claude Desktop báo xong", kind="hoan_tat")
+        assert cr.get_thread(c, "agent:social")["run_status"] == "running"
+        assert router.is_busy("agent:social")
+    finally:
+        c.close()
+    fake.procs[0].release.set()
+    assert router.wait_idle("agent:social")
+    assert _thread(tmp_path, "agent:social")["run_status"] == "idle"
+
+
+def test_ops_completed_never_overwrites_running(tmp_path):
+    c = _db(tmp_path)
+    try:
+        cr.ensure_chat_schema(c)
+        cr.update_thread(c, "issue:T-3", run_status="running")
+        cr.on_ops_completed(c, task_code="T-3", evidence_url="https://fb.com/p/3")
+        assert cr.get_thread(c, "issue:T-3")["run_status"] == "running"
+        assert len(cr.list_messages(c, "issue:T-3")["messages"]) == 1
+        cr.update_thread(c, "issue:T-3", run_status="awaiting_desktop_chrome")
+        cr.on_ops_completed(c, task_code="T-3", evidence_url="https://fb.com/p/3")
+        assert cr.get_thread(c, "issue:T-3")["run_status"] == "idle"
+    finally:
+        c.close()
+
+
+@pytest.mark.parametrize("bad", ["--dangerously-skip-permissions", "SEO", "seo x", "", "a" * 80, "seo\n"])
+def test_issue_thread_role_is_validated_before_argv(tmp_path, bad):
+    c = _db(tmp_path)
+    try:
+        cr.ensure_chat_schema(c)
+        _l2_ticket(c, "T-8", None, assignee=bad)
+        assert cr.ensure_thread(c, "issue:T-8")["role_slug"] == "ceo"
+        cr.ensure_thread(c, "issue:T-9")
+        c.execute("UPDATE chat_threads SET role_slug = ? WHERE thread_key = 'issue:T-9'", (bad,))
+        c.commit()
+    finally:
+        c.close()
+    fake = FakeSpawner({"*": [_ok("sess-0001")]})
+    router = _router(tmp_path, fake)
+    for key in ("issue:T-8", "issue:T-9"):
+        router.send(key, "làm tiếp")
+        assert router.wait_idle(key)
+    for cmd, *_rest in fake.calls:
+        assert cmd[cmd.index("--agent") + 1] == "ceo"
+        assert bad not in cmd[1:] or bad == ""
+    assert cr.safe_role("seo") == "seo" and cr.safe_role(bad) == "ceo"
+    assert cr.build_cli_command("claude", bad, None)[4] == "ceo"
+
+
+def test_error_text_shows_result_and_tail():
+    turn = cr._Turn(exit_code=1, result=cr.StreamEvent("result", text="Hết hạn mức hôm nay", is_error=True),
+                    tail=["stderr: kết nối bị đóng"])
+    text = turn.error_text()
+    assert "Hết hạn mức hôm nay" in text and "stderr: kết nối bị đóng" in text
+    only_tail = cr._Turn(exit_code=2, tail=["chỉ có đuôi"]).error_text()
+    assert only_tail.endswith("\nchỉ có đuôi")
+    same = cr._Turn(exit_code=1, result=cr.StreamEvent("result", text="lỗi y hệt", is_error=True),
+                    tail=["lỗi y hệt"]).error_text()
+    assert same.count("lỗi y hệt") == 1
+
+
+def test_shutdown_stops_every_running_turn(tmp_path):
+    hang = {"lines": [l_init("sess-0001"), l_result("xong", sid="sess-0001")], "code": 0, "hang": True}
+    fake = FakeSpawner({"seo": [hang], "noi-dung": [hang]})
+    router = _router(tmp_path, fake)
+    assert router.shutdown() == 0
+    router.send("agent:seo", "việc dài một")
+    router.send("agent:noi-dung", "việc dài hai")
+    _wait_started(fake, 2)
+    assert router.shutdown() == 2
+    assert all(p.terminated for p in fake.procs)
+    for key in ("agent:seo", "agent:noi-dung"):
+        assert router.is_busy(key) is False
+        assert _thread(tmp_path, key)["run_status"] == "idle"
+        assert any(m["content"] == cr.MSG_SHUTDOWN for m in _msgs(tmp_path, key))
+
+
+def test_app_lifespan_shutdown_stops_chat_turns(tmp_path):
+    app = _api_app(tmp_path)
+    with TestClient(app) as client:
+        hang = {"lines": [l_init("sess-api-0009"), l_text("Đang làm")], "hang": True}
+        fake, router = _api_router(app, {"*": [hang]})
+        r = client.post("/api/v5/chats/agent:seo/send", json={"content": "Việc dài"}, headers=API_HDR)
+        assert r.status_code == 200, r.text
+        _wait_started(fake, 1)
+    assert fake.procs[0].terminated is True
+    assert router.wait_idle("agent:seo")
+    assert router.is_busy("agent:seo") is False
+
+
+def test_desktop_reply_chat_sync_failure_is_logged(tmp_path, monkeypatch, caplog):
+    import logging
+
+    def boom(*a, **k):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(cr, "on_desktop_reply", boom)
+    c = _db(tmp_path)
+    try:
+        with caplog.at_level(logging.WARNING, logger="ai_office.desktop_bridge"):
+            rid = desktop_bridge.post_reply(c, content="Xong", inbox_id=12, kind="hoan_tat")
+    finally:
+        c.close()
+    assert rid > 0
+    recs = [r for r in caplog.records if r.name == "ai_office.desktop_bridge"]
+    assert len(recs) == 1 and recs[0].levelno == logging.WARNING
+    assert "#12" in recs[0].getMessage() and "OperationalError" in recs[0].getMessage()
+
+
+def test_ops_completed_chat_sync_failure_is_logged(tmp_path, monkeypatch, caplog):
+    import logging
+
+    def boom(*a, **k):
+        raise ValueError("khóa luồng lạ")
+
+    monkeypatch.setattr(cr, "on_ops_completed", boom)
+    store = OfficeMemoryStore(db_path=tmp_path / "t.db", office_root=tmp_path, enable_neural=False)
+    try:
+        ops = OfficeOperationsEngine(store, roster_preset="modular_v5")
+        ops.submit_six_line_goal(
+            muc_tieu="Ra 3 video ngắn thử nghiệm", han="3 ngày", ngan_sach_vnd=500_000,
+            rang_buoc="Không hứa thu nhập", xong_khi="Đạt 8/10", can_toi_duyet="Kịch bản cuối",
+            preset_type="core_6_video_chain",
+        )
+        code = str(store.conn.execute("SELECT task_code FROM office_tasks ORDER BY rowid LIMIT 1").fetchone()[0])
+        store.conn.execute("UPDATE office_tasks SET status = 'awaiting_ops' WHERE task_code = ?", (code,))
+        store.conn.commit()
+        with caplog.at_level(logging.WARNING, logger="ai_office.office_ops"):
+            ops.complete_ops_handoff(code, evidence_url="https://fb.com/p/9", operator_note="Lên rồi")
+        status = store.conn.execute("SELECT status FROM office_tasks WHERE task_code = ?", (code,)).fetchone()[0]
+        assert status == "done"
+    finally:
+        store.conn.close()
+    recs = [r for r in caplog.records if r.name == "ai_office.office_ops" and "luồng chat" in r.getMessage()]
+    assert len(recs) == 1 and code in recs[0].getMessage() and "ValueError" in recs[0].getMessage()

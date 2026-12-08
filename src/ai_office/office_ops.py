@@ -3575,7 +3575,11 @@ class OfficeOperationsEngine:
             chat_router.on_ops_completed(
                 self.conn, task_code=clean_task_code, evidence_url=clean_url, note=clean_note
             )
-        except (sqlite3.Error, ValueError):
+        except (sqlite3.Error, ValueError) as exc:
+            logging.getLogger(__name__).warning(
+                "Không báo được link nghiệm thu vào luồng chat của phiếu %s: %s",
+                clean_task_code, type(exc).__name__,
+            )
             try:
                 self.conn.rollback()  # việc nghiệm thu đã commit ở trên; chỉ bỏ phần ghi dở của luồng chat
             except sqlite3.Error:

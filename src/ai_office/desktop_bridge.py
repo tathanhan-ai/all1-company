@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import logging
 import os
 import sqlite3
 import time
@@ -293,7 +294,12 @@ def _sync_chat(conn: sqlite3.Connection, inbox_id: int | None, content: str, kin
         from . import chat_router
 
         chat_router.on_desktop_reply(conn, inbox_id=inbox_id, content=content, kind=kind)
-    except (sqlite3.Error, ValueError):
+    except (sqlite3.Error, ValueError) as exc:
+        # Chỉ tên lỗi, không kèm nội dung trả lời (có thể chứa dữ liệu nhạy cảm).
+        logging.getLogger(__name__).warning(
+            "Không nối được trả lời Claude Desktop vào luồng chat (lệnh #%s): %s",
+            inbox_id, type(exc).__name__,
+        )
         try:
             conn.rollback()  # trả lời đã commit ở trên; chỉ bỏ phần ghi dở của luồng chat
         except sqlite3.Error:

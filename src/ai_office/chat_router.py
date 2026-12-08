@@ -41,6 +41,8 @@ LANES = ("cli_stream", "desktop_chrome")
 RUN_STATUSES = ("idle", "running", "awaiting_desktop_chrome", "error")
 SENDER_TYPES = ("owner", "agent", "tool", "system")
 KINDS = ("text", "tool_use", "tool_result", "status", "chrome_handoff", "error")
+# Loại tin của nhân sự (``sender_type == "agent"``) được tính là chưa đọc.
+UNREAD_KINDS = ("text", "error")
 PAGE_DEFAULT = 40
 PAGE_MAX = 200
 CONTEXT_MESSAGES = 8
@@ -51,6 +53,17 @@ KEEP: object = object()
 
 _AGENT_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _ISSUE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+DEFAULT_ROLE = "ceo"
+
+
+def safe_role(value: Any) -> str:
+    """Mã vai đưa vào argv (``--agent``): đúng mẫu mã vai thì giữ.
+
+    Còn lại (rỗng, chữ hoa, dấu cách, ``--…``, xuống dòng) là ``ceo``.
+    """
+    role = value if isinstance(value, str) else ""
+    return role if _AGENT_RE.fullmatch(role) else DEFAULT_ROLE
+
 
 _ISSUE_COLUMNS = (
     "task_code", "title", "goal_title", "status", "assignee_slug", "reviewer_slug",
@@ -156,7 +169,7 @@ def ensure_thread(conn: sqlite3.Connection, thread_key: str) -> dict[str, Any]:
         except sqlite3.OperationalError:
             row = None
         if row is not None:
-            role_slug = str(row[0] or "ceo")
+            role_slug = safe_role(row[0])
             title = str(row[1] or value)
     now = _now()
     conn.execute(
@@ -200,20 +213,63 @@ def virtual_thread(thread_key: str) -> dict[str, Any]:
     )
 
 
-def _clean_meta(value: Any) -> Any:
-    """``nfc`` + ``redact_secrets`` trên từng lá chuỗi (khóa dict giữ nguyên) để JSON luôn hợp lệ.
+REDACTED = "«REDACTED_SECRET»"
+
+# Mẫu riêng của chat, chạy sau ``redact_secrets`` (không sửa ``security.py``): giữ tên biến, che giá trị.
+_CHAT_SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (
+        re.compile(r'(?i)"([A-Za-z0-9_]*(?:access_token|refresh_token|token|secret|password|api_?key))"'
+                   r'\s*:\s*"[^"]+"'),
+        r'"\1": "' + REDACTED + '"',
+    ),
+    (re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{8,}"), "Bearer " + REDACTED),
+    (
+        re.compile(r"(?i)\b([A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|API_?KEY))\b(\s*[:=]\s*)\S+"),
+        r"\1\2" + REDACTED,
+    ),
+)
+# Khóa meta mang tên kiểu khóa bí mật (``token``, ``api_key``, ``client_secret``…): che cả giá trị chuỗi.
+_SECRET_META_KEY_RE = re.compile(r"(?i)^[a-z0-9_-]*(?:token|secret|password|api_?key)$")
+MIN_SECRET_VALUE_CHARS = 3
+
+
+def secret_value_list(values: Iterable[str] | None) -> tuple[str, ...]:
+    """Giá trị bí mật của môi trường tiến trình con: NFC, bỏ chuỗi quá ngắn, dài trước (che chuỗi dài trước)."""
+    out = {nfc(str(v)).strip() for v in (values or ()) if v}
+    return tuple(sorted((v for v in out if len(v) >= MIN_SECRET_VALUE_CHARS), key=len, reverse=True))
+
+
+def scrub_chat_text(text: str, secret_values: Iterable[str] = ()) -> str:
+    """NFC → che theo giá trị thật của môi trường → ``redact_secrets`` → mẫu riêng của chat."""
+    out = nfc(str(text))
+    for secret in secret_values:
+        if secret:
+            out = out.replace(secret, REDACTED)
+    out = redact_secrets(out)
+    for rx, replacement in _CHAT_SECRET_PATTERNS:
+        out = rx.sub(replacement, out)
+    return out
+
+
+def _clean_meta(value: Any, secret_values: Iterable[str] = ()) -> Any:
+    """``scrub_chat_text`` trên từng lá chuỗi (khóa dict giữ nguyên) để JSON luôn hợp lệ.
 
     Che khóa trên chuỗi JSON đã ghép có thể ăn mất dấu ngoặc kép đóng, làm hỏng ``meta_json``.
     """
+    secrets = tuple(secret_values)
     if isinstance(value, str):
-        return redact_secrets(nfc(value))
+        return scrub_chat_text(value, secrets)
     if isinstance(value, dict):
-        return {k: _clean_meta(v) for k, v in value.items()}
+        return {
+            k: REDACTED if isinstance(v, str) and v and _SECRET_META_KEY_RE.match(str(k))
+            else _clean_meta(v, secrets)
+            for k, v in value.items()
+        }
     if isinstance(value, (list, tuple)):
-        return [_clean_meta(v) for v in value]
+        return [_clean_meta(v, secrets) for v in value]
     if value is None or isinstance(value, (bool, int, float)):
         return value
-    return redact_secrets(nfc(str(value)))
+    return scrub_chat_text(str(value), secrets)
 
 
 def add_message(
@@ -226,18 +282,21 @@ def add_message(
     lane: str = "cli_stream",
     sender_slug: str = "",
     meta: dict[str, Any] | None = None,
+    secret_values: Iterable[str] = (),
 ) -> int:
+    """Lưu một tin. ``secret_values``: giá trị bí mật của môi trường lượt chạy, che thêm theo giá trị."""
     if sender_type not in SENDER_TYPES:
         raise ValueError("Loại người gửi không hợp lệ.")
     if kind not in KINDS:
         raise ValueError("Loại tin nhắn không hợp lệ.")
     if lane not in LANES:
         raise ValueError("Làn chat không hợp lệ.")
-    text = redact_secrets(nfc(content)).strip()
+    secrets = tuple(secret_values)
+    text = scrub_chat_text(content, secrets).strip()
     if not text:
         raise ValueError("Nội dung tin nhắn không được để trống.")
     text = text[:MAX_CONTENT_CHARS]
-    meta_json = json.dumps(_clean_meta(meta or {}), ensure_ascii=False)
+    meta_json = json.dumps(_clean_meta(meta or {}, secrets), ensure_ascii=False)
     ensure_thread(conn, thread_key)
     now = _now()
     cur = conn.execute(
@@ -245,7 +304,8 @@ def add_message(
         "meta_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (thread_key, sender_type, nfc(sender_slug), lane, kind, text, meta_json, now),
     )
-    bump = 0 if sender_type == "owner" else 1
+    # Chỉ lời của nhân sự (chữ hoặc lỗi) mới là "chưa đọc"; tin công cụ/trạng thái/hệ thống thì không.
+    bump = 1 if sender_type == "agent" and kind in UNREAD_KINDS else 0
     conn.execute(
         "UPDATE chat_threads SET last_message_at = ?, unread_count = unread_count + ? "
         "WHERE thread_key = ?",
@@ -442,6 +502,7 @@ VN_TZ = timezone(timedelta(hours=7), "ICT")
 
 MSG_NO_CLAUDE = "Máy chủ chưa tìm thấy lệnh claude; nhờ người cài đặt kiểm tra Claude Code."
 MSG_STOPPED = "Đã dừng theo lệnh của chủ."
+MSG_SHUTDOWN = "Máy chủ đang tắt nên em dừng lượt này; gửi lại khi máy chủ chạy lại."
 MSG_TIMEOUT = "Lượt chạy quá 30 phút nên em đã dừng."
 MSG_RESTARTED = "Máy chủ vừa khởi động lại khi luồng đang chạy; gửi lại nếu cần."
 MSG_SESSION_RENEWED = "Phiên cũ của {role} không còn; em mở phiên mới kèm 8 tin gần nhất."
@@ -460,9 +521,9 @@ def valid_session_id(value: Any) -> str | None:
 
 
 def build_cli_command(claude_bin: str, role_slug: str, session_id: str | None) -> list[str]:
-    """Lệnh Làn 1. Lời nhắc KHÔNG nằm trong argv: nó đi qua stdin (phán quyết R3)."""
+    """Lệnh Làn 1. Lời nhắc KHÔNG nằm trong argv: nó đi qua stdin (phán quyết R3). Vai lạ → ``ceo``."""
     cmd = [
-        claude_bin, "-p", "--no-chrome", "--agent", role_slug,
+        claude_bin, "-p", "--no-chrome", "--agent", safe_role(role_slug),
         "--output-format", "stream-json", "--verbose",
     ]
     sid = valid_session_id(session_id)
@@ -592,6 +653,8 @@ class ProcLike(Protocol):
 
 # (cmd, env, cwd, prompt) — lời nhắc được ghi vào stdin của tiến trình con (phán quyết R3).
 SpawnFn = Callable[[list[str], dict[str, str], Path, str], ProcLike]
+# Trả môi trường, hoặc (môi trường, giá trị bí mật cần che khi CLI in ra).
+EnvBuilder = Callable[[], "dict[str, str] | tuple[dict[str, str], Iterable[str]]"]
 
 
 def _env_get_ci(env: dict[str, str], key: str) -> str | None:
@@ -744,11 +807,14 @@ class _Turn:
         return is_unknown_session_error(result_text) or is_unknown_session_error("\n".join(self.tail))
 
     def error_text(self) -> str:
-        detail = "\n".join(self.tail).strip()
-        if not detail and self.result is not None:
-            detail = self.result.text.strip()
+        """Lời lỗi kèm cả kết quả CLI lẫn đuôi stdout/stderr khi có cả hai (bỏ phần trùng)."""
+        result_text = self.result.text.strip() if self.result is not None else ""
+        tail = "\n".join(self.tail).strip()
+        parts = [p for p in (result_text, tail) if p]
+        if len(parts) == 2 and parts[0] == parts[1]:
+            parts = parts[:1]
         head = f"Lượt chạy Claude CLI không thành công (mã thoát {self.exit_code})."
-        return f"{head}\n{detail}" if detail else head
+        return "\n".join([head, *parts])
 
 
 class ChatRouter:
@@ -764,7 +830,7 @@ class ChatRouter:
         office_root: Path,
         decisions_file: Path,
         spawn: SpawnFn | None = None,
-        env_builder: Callable[[], dict[str, str]] | None = None,
+        env_builder: EnvBuilder | None = None,
         claude_bin: Callable[[dict[str, str]], str | None] | None = None,
         emit: Callable[..., Any] | None = None,
         now: Callable[[], datetime] | None = None,
@@ -774,7 +840,7 @@ class ChatRouter:
         self.office_root = Path(office_root)
         self.decisions_file = Path(decisions_file)
         self._spawn: SpawnFn = spawn or _default_spawn
-        self._env_builder: Callable[[], dict[str, str]] = env_builder or self._default_env
+        self._env_builder: EnvBuilder = env_builder or self._default_env
         self._claude_bin: Callable[[dict[str, str]], str | None] = claude_bin or _default_claude_bin
         self._emit_fn = emit
         self.now: Callable[[], datetime] = now or _vn_now
@@ -786,7 +852,10 @@ class ChatRouter:
         self._last_worker: dict[str, threading.Thread] = {}  # để `wait_idle` join kể cả khi đã nhả "bận"
         self._procs: dict[str, ProcLike] = {}
         self._stop_requested: set[str] = set()
+        self._shutdown_requested: set[str] = set()
         self._last_tool_emit: dict[str, float] = {}
+        # Giá trị bí mật của môi trường lượt đang chạy, riêng cho từng luồng nền (mỗi lượt một luồng nền).
+        self._local = threading.local()
         conn = self._connect()
         try:
             ensure_chat_schema(conn)
@@ -802,10 +871,22 @@ class ChatRouter:
         conn.execute("PRAGMA busy_timeout=10000")
         return conn
 
-    def _default_env(self) -> dict[str, str]:
-        from ai_office.headless_runner import _read_company_slug, build_headless_claude_env
+    def _default_env(self) -> tuple[dict[str, str], list[str]]:
+        """Môi trường của ``build_headless_claude_env`` kèm danh sách giá trị bí mật để che theo giá trị."""
+        from ai_office.headless_runner import _build_env_and_secrets, _read_company_slug
 
-        return build_headless_claude_env(_read_company_slug(self.office_root), self.office_root)
+        return _build_env_and_secrets(_read_company_slug(self.office_root), self.office_root)
+
+    def _build_env(self) -> tuple[dict[str, str], tuple[str, ...]]:
+        built = self._env_builder()
+        if isinstance(built, tuple):
+            env, secrets = built
+        else:
+            env, secrets = built, ()
+        return dict(env), secret_value_list(secrets)
+
+    def _secrets(self) -> tuple[str, ...]:
+        return getattr(self._local, "secrets", ())
 
     def _reset_stale_running(self, conn: sqlite3.Connection) -> None:
         rows = conn.execute(
@@ -914,6 +995,24 @@ class ChatRouter:
         with self._lock:
             return self._alive(thread_key)
 
+    def shutdown(self, timeout: float = KILL_WAIT_SEC) -> int:
+        """Máy chủ tắt: dừng mọi lượt đang chạy (giết cả cây tiến trình) rồi chờ luồng nền xong trong ``timeout``.
+
+        Trả số lượt đã dừng. Luồng nền không kịp xong thì lần khởi động sau ``_reset_stale_running`` gỡ ``running``.
+        """
+        with self._lock:
+            keys = [key for key in list(self._workers) if self._alive(key)]
+            for key in keys:
+                self._stop_requested.add(key)
+                self._shutdown_requested.add(key)
+            procs = [self._procs[key] for key in keys if key in self._procs]
+        for proc in procs:
+            _terminate(proc)
+        deadline = time.monotonic() + max(0.0, float(timeout))
+        for key in keys:
+            self.wait_idle(key, max(0.0, deadline - time.monotonic()))
+        return len(keys)
+
     # ----- luồng nền Làn 1 -----
 
     def _first_turn_prompt(
@@ -934,7 +1033,7 @@ class ChatRouter:
         try:
             conn = self._connect()
             thread = ensure_thread(conn, thread_key)
-            role = str(thread.get("role_slug") or "ceo")
+            role = safe_role(thread.get("role_slug"))
             self._emit("chat_started", role, "Nhận chỉ đạo mới của chủ qua chat.", thread_key)
             if lane == "desktop_chrome":
                 plan = plan_desktop_lane(
@@ -952,6 +1051,7 @@ class ChatRouter:
         except Exception as exc:  # noqa: BLE001 — không bao giờ để luồng kẹt `running`
             self._fail_safely(conn, thread_key, role, exc, lane=lane)
         finally:
+            self._local.secrets = ()
             if conn is not None:
                 conn.close()
             with self._lock:
@@ -969,7 +1069,8 @@ class ChatRouter:
         role: str,
         content: str,
     ) -> None:
-        env = dict(self._env_builder())
+        env, secrets = self._build_env()
+        self._local.secrets = secrets
         claude = self._claude_bin(env)
         if not claude:
             self._finish(conn, thread_key, role, "error", MSG_NO_CLAUDE)
@@ -986,7 +1087,7 @@ class ChatRouter:
         ):
             update_thread(conn, thread_key, claude_session_id=None)
             add_message(conn, thread_key, sender_type="system", kind="status",
-                        content=MSG_SESSION_RENEWED.format(role=role))
+                        content=MSG_SESSION_RENEWED.format(role=role), secret_values=self._secrets())
             retry_prompt = (
                 recent_context(conn, thread_key)
                 + "\n\n"
@@ -1063,13 +1164,15 @@ class ChatRouter:
     def _store_event(
         self, conn: sqlite3.Connection, thread_key: str, role: str, event: StreamEvent
     ) -> None:
+        secrets = self._secrets()
         if event.type == "session":
             update_thread(conn, thread_key, claude_session_id=event.session_id)
         elif event.type == "text":
             add_message(conn, thread_key, sender_type="agent", sender_slug=role,
-                        content=event.text)
+                        content=event.text, secret_values=secrets)
         elif event.type == "tool_use":
-            raw_input = redact_secrets(nfc(_json_dump(event.tool_input)))
+            # Che trước khi cắt: cắt trước có thể để lại nửa khóa không còn khớp giá trị/mẫu.
+            raw_input = scrub_chat_text(_json_dump(event.tool_input), secrets)
             name = event.tool_name or "công cụ"
             meta_input: Any = (
                 event.tool_input if len(raw_input) <= MAX_CONTENT_CHARS
@@ -1079,14 +1182,16 @@ class ChatRouter:
                 conn, thread_key, sender_type="tool", sender_slug=role, kind="tool_use",
                 content=f"{name} {raw_input[:TOOL_INPUT_PREVIEW_CHARS]}",
                 meta={"tool_use_id": event.tool_use_id, "input": meta_input},
+                secret_values=secrets,
             )
             self._emit_tool(thread_key, role, name)
         elif event.type == "tool_result":
-            body = redact_secrets(nfc(event.text)).strip()[:TOOL_RESULT_CHARS]
+            body = scrub_chat_text(event.text, secrets).strip()[:TOOL_RESULT_CHARS]
             add_message(
                 conn, thread_key, sender_type="tool", sender_slug=role, kind="tool_result",
                 content=body or "(công cụ không trả nội dung)",
                 meta={"tool_use_id": event.tool_use_id, "is_error": event.is_error},
+                secret_values=secrets,
             )
 
     def _finish(
@@ -1103,13 +1208,18 @@ class ChatRouter:
         # Nhả "bận" TRƯỚC khi ghi trạng thái cuối, trong cùng vùng khóa mà `send` dùng để kiểm
         # "bận": ai thấy luồng đã `idle` rồi bấm Gửi ngay sẽ không nhận ChatBusyError, và `send`
         # mới không thể chen giữa lúc nhả "bận" và lúc ghi `idle` (nên không ghi đè `running`).
+        secrets = self._secrets()
+        stopped_text = MSG_STOPPED
         with self._lock:
             if self._workers.get(thread_key) is threading.current_thread():
                 del self._workers[thread_key]
             self._stop_requested.discard(thread_key)
+            if thread_key in self._shutdown_requested:
+                self._shutdown_requested.discard(thread_key)
+                stopped_text = MSG_SHUTDOWN
             if outcome == "stopped":
                 add_message(conn, thread_key, sender_type="system", kind="status", lane=lane,
-                            content=MSG_STOPPED)
+                            content=stopped_text)
                 update_thread(conn, thread_key, run_status="idle")
             elif outcome == "done":
                 update_thread(conn, thread_key, run_status="idle")
@@ -1117,10 +1227,10 @@ class ChatRouter:
                 _record_desktop_plan(conn, thread_key, plan or {})
             else:
                 add_message(conn, thread_key, sender_type="system", kind="error", lane=lane,
-                            content=detail)
+                            content=detail, secret_values=secrets)
                 update_thread(conn, thread_key, run_status="error")
         if outcome == "stopped":
-            self._emit("chat_done", role, MSG_STOPPED, thread_key)
+            self._emit("chat_done", role, stopped_text, thread_key)
         elif outcome == "done":
             self._emit("chat_done", role, "Xong lượt trả lời trong chat.", thread_key)
         elif outcome == "desktop":
@@ -1213,8 +1323,18 @@ def _word_re(words: Iterable[str]) -> re.Pattern[str]:
     return re.compile(r"(?<!\w)(?:" + "|".join(parts) + r")(?!\w)")
 
 
-_PUBLISH_RE = _word_re(("đăng", "post", "publish", "xuất bản", "hẹn giờ", "lên lịch"))
-_FACEBOOK_RE = _word_re(("facebook", "fanpage", "fb"))
+# Hẹn lịch đăng: kiểm trên văn bản gốc (trước khi bỏ từ dừng) để "lên lịch đăng" không mất vì "lịch đăng".
+_SCHEDULE_RE = _word_re(("hẹn giờ", "lên lịch"))
+# Danh từ và động từ khác chứa "đăng": bỏ đi trước khi tìm động từ đăng.
+_PUBLISH_STOP_RE = _word_re((
+    "đăng nhập", "đăng ký", "đăng kí", "đăng xuất",
+    "bài đăng", "đã đăng", "lịch đăng", "lượt đăng",
+))
+# Động từ đăng: "đăng" có tân ngữ hoặc "lên" theo sau, và post/publish/xuất bản.
+_PUBLISH_VERB_RE = re.compile(
+    r"(?<!\w)đăng(?=\s+\w)|" + _word_re(("post", "publish", "xuất bản")).pattern
+)
+_FACEBOOK_RE = _word_re(("facebook", "fanpage", "fb", "meta business suite", "business suite", "reels"))
 
 
 def resolve_lane(content: str, lane: str) -> str:
@@ -1228,16 +1348,34 @@ def resolve_lane(content: str, lane: str) -> str:
 
 
 def is_publish_request(content: str) -> bool:
-    """Lệnh đăng: bắt đầu bằng ``DANG_DA_KENH`` hoặc có từ đăng/post/publish/xuất bản/hẹn giờ/lên lịch.
+    """Lệnh đăng: bắt đầu bằng ``DANG_DA_KENH``, có "hẹn giờ"/"lên lịch", hoặc có động từ đăng (``_PUBLISH_VERB_RE``)
+    sau khi bỏ các cụm chỉ đọc (đăng nhập, đăng ký, đăng xuất, bài đăng, đã đăng, lịch đăng, lượt đăng).
 
     Phân loại sai không mở được đường ghi: hook Chrome của 1a vẫn chặn mọi thao tác ghi của vai khác ``dang-bai``.
     """
     text = _fold(content).strip()
-    return text.startswith(DANG_DA_KENH) or bool(_PUBLISH_RE.search(text))
+    if text.startswith(DANG_DA_KENH) or _SCHEDULE_RE.search(text):
+        return True
+    return bool(_PUBLISH_VERB_RE.search(_PUBLISH_STOP_RE.sub(" ", text)))
 
 
 def is_facebook_request(content: str, has_posts: bool) -> bool:
     return bool(has_posts) or bool(_FACEBOOK_RE.search(_fold(content)))
+
+
+def _ticket_decision_id(conn: sqlite3.Connection, task_code: str) -> str | None:
+    """``office_tasks.decision_id`` của phiếu (mã quyết định Làn Đỏ/Vàng mà phiếu đang chờ), không có thì ``None``."""
+    if not task_code:
+        return None
+    try:
+        row = conn.execute(
+            "SELECT decision_id FROM office_tasks WHERE task_code = ?", (task_code,)
+        ).fetchone()
+    except sqlite3.Error:
+        return None
+    if row is None or row[0] is None:
+        return None
+    return nfc(str(row[0])).strip() or None
 
 
 def _desktop_plan(action: str, path: str, message: str, inbox_id: int | None = None) -> dict[str, Any]:
@@ -1321,6 +1459,9 @@ def plan_desktop_lane(
     if is_publish_request(content):
         if is_facebook_request(content, bool(posts)):
             return _facebook_1a(conn, office_root, task_code, posts, now)
+        if did is None:
+            # Luồng phiếu: chủ không gửi mã thì dùng mã quyết định của chính phiếu (vẫn phải có DUYỆT).
+            did = _ticket_decision_id(conn, task_code)
         try:
             require_red_lane_approval("dang_da_kenh_qua_chrome", did, Path(decisions_file))
         except RedLaneApprovalRequiredError:
@@ -1359,7 +1500,8 @@ def on_desktop_reply(
     """Nối trả lời ``tra_loi_web`` của Claude Desktop vào luồng đã giao lệnh ``inbox_id``.
 
     Không có ``inbox_id`` hoặc lệnh không gắn luồng nào: không ghi gì, trả ``None`` (không tạo luồng ma).
-    ``tien_do`` giữ trạng thái chờ; loại khác đưa luồng về ``idle``. Trả khóa luồng đã ghi.
+    ``tien_do`` giữ trạng thái chờ; loại khác đưa luồng đang ``awaiting_desktop_chrome`` về ``idle`` (luồng đang
+    ``running`` hay ``error`` giữ nguyên). Trả khóa luồng đã ghi.
     """
     if not inbox_id:
         return None
@@ -1373,7 +1515,13 @@ def on_desktop_reply(
         meta={"inbox_id": inbox, "reply_kind": kind},
     )
     if kind != "tien_do":
-        update_thread(conn, thread_key, run_status="idle")
+        # Chỉ gỡ trạng thái chờ Claude Desktop; không bao giờ ghi đè lượt Làn 1 đang chạy hay lỗi.
+        conn.execute(
+            "UPDATE chat_threads SET run_status = 'idle' "
+            "WHERE thread_key = ? AND run_status = 'awaiting_desktop_chrome'",
+            (thread_key,),
+        )
+        conn.commit()
     return thread_key
 
 
@@ -1392,4 +1540,9 @@ def on_ops_completed(
         body += f"\nGhi chú: {clean_note}"
     add_message(conn, thread_key, sender_type="system", lane="desktop_chrome", content=body,
                 meta={"evidence_url": url})
-    update_thread(conn, thread_key, run_status="idle")
+    # Lượt Làn 1 đang chạy giữ `running` (luồng nền của nó tự đưa về trạng thái cuối).
+    conn.execute(
+        "UPDATE chat_threads SET run_status = 'idle' WHERE thread_key = ? AND run_status != 'running'",
+        (thread_key,),
+    )
+    conn.commit()

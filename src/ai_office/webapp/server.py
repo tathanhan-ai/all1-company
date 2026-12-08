@@ -980,6 +980,12 @@ def create_app(
             yield
         finally:
             _app.state.loop = None
+            # Dừng mọi lượt chat đang chạy (giết cả cây tiến trình `claude`) trước khi đóng kho.
+            for router in list(getattr(_app.state, "chat_routers", {}).values()):
+                try:
+                    await asyncio.to_thread(router.shutdown)
+                except Exception:  # noqa: BLE001
+                    pass
             with db_lock:
                 try:
                     store.close()
