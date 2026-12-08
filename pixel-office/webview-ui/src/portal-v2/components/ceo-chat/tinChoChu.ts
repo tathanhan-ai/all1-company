@@ -13,7 +13,8 @@ export const GOI_Y_CHU = [
   GOI_Y_ANH,
 ] as const;
 
-const MA_CAU_HOI = /(?<![\w-])q-[0-9a-f]{6,}(?![\w-])/i;
+// Không dùng kiểu khớp "nhìn lùi": iPhone cũ gặp nó thì không mở được cả trang.
+const MA_CAU_HOI = /(?:^|[^\w-])q-[0-9a-f]{6,}(?![\w-])/i;
 
 /** Lời hiện cho chủ shop, hoặc null nếu là nhật ký máy. */
 export function loiChoChuDoc(item: CeoChatItem): string | null {

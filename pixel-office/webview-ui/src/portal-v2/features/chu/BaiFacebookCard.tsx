@@ -14,6 +14,8 @@ import {
   quaGio,
   rutGon,
   toTuRuiRo,
+  urlBan,
+  xemDuocTep,
 } from './baiLogic.js';
 import type { BaiTuan } from './chuApi.js';
 
@@ -27,6 +29,9 @@ export interface BaiFacebookCardProps {
   hoanTacDen?: number;
   dangGui?: boolean;
   loi?: string;
+  /** Bài bị đổi bản trong lúc đang xem: phải xác nhận đã xem rồi mới đồng ý được. */
+  vuaDoi?: boolean;
+  onDaXemBanMoi?: () => void;
   onDongY: (bai: BaiTuan, kem: { daXacNhanGia: boolean; giayXem: number }) => void;
   onSua: (bai: BaiTuan) => void;
   onBo: (bai: BaiTuan) => void;
@@ -39,6 +44,8 @@ export function BaiFacebookCard({
   hoanTacDen,
   dangGui = false,
   loi,
+  vuaDoi = false,
+  onDaXemBanMoi,
   onDongY,
   onSua,
   onBo,
@@ -50,13 +57,11 @@ export function BaiFacebookCard({
   const [giaDung, setGiaDung] = useState(false);
   const [ngayDung, setNgayDung] = useState(false);
   const [daChep, setDaChep] = useState<boolean | null>(null);
+  const [hongTep, setHongTep] = useState(false);
 
   const { hien, conNua } = rutGon(bai.chu_thich);
-  const soTuRuiRo = (text: string) => toTuRuiRo(text, bai.tu_rui_ro).filter((d) => d.ruiRo).length;
-  // Từ cần xem kỹ nằm sau "Xem thêm" thì mở sẵn cả bài.
-  const [moHet, setMoHet] = useState(
-    () => bai.mau === 'do' && conNua && soTuRuiRo(bai.chu_thich) > soTuRuiRo(hien),
-  );
+  // Bài cần xem kỹ (hoặc có giá, ngày) mở sẵn cả bài, để không đánh dấu đúng khi chưa thấy.
+  const [moHet, setMoHet] = useState(() => bai.mau === 'do' || bai.can_xac_nhan_gia);
 
   useEffect(() => {
     const nhip = setInterval(() => setLuc(Date.now()), NHIP_XEM_GIO_MS);
@@ -108,6 +113,11 @@ export function BaiFacebookCard({
   const moiDongY = !vaoLich && !treGio && bai.trang_thai !== 'dong_y';
   const moiBo = !vaoLich && !treGio && bai.trang_thai !== 'bo';
   const moiSua = dang !== 'da_len' && !treGio;
+  // Bước đăng đang giữ bản trước, không phải bản đang hiện (bài đã bị sửa sau khi đồng ý).
+  const banCu = vaoLich && bai.trang_thai !== 'dong_y';
+  const dangHenGio = dang === 'dang_hen' || dang === 'da_hen';
+  const khongXemDuoc = hongTep || bai.tep.some((t) => !xemDuocTep(t));
+  const tepUrl = bai.tep_url.map((url) => urlBan(url, bai.ma_bam));
   const link = linkAnToan(bai.link_dang);
   const gio = gioPhut(bai.luc_dang ?? '');
   const coVideo = bai.tep.some(laVideo);
@@ -161,29 +171,57 @@ export function BaiFacebookCard({
         ) : null}
       </div>
 
-      {bai.tep_url.map((url, i) =>
-        laVideo(bai.tep[i] ?? '') ? (
+      {tepUrl.map((url, i) =>
+        !xemDuocTep(bai.tep[i] ?? '') ? null : laVideo(bai.tep[i] ?? '') ? (
           <video
             key={url}
             src={url}
             controls
             playsInline
             preload="metadata"
+            onError={() => setHongTep(true)}
             className="max-h-[70dvh] w-full rounded-lg bg-black"
           />
         ) : (
-          <img key={url} src={url} alt="Ảnh trong bài" className="w-full rounded-lg" />
+          <img
+            key={url}
+            src={url}
+            alt="Ảnh trong bài"
+            onError={() => setHongTep(true)}
+            className="w-full rounded-lg"
+          />
         ),
       )}
+      {khongXemDuoc ? (
+        <p role="alert" className="font-semibold text-destructive">
+          Em chưa mở được ảnh hoặc video của bài này nên chưa đồng ý được. Anh/chị tải lại trang,
+          hoặc nhắn em ở thẻ Nhắn AI.
+        </p>
+      ) : null}
       {bai.co_ai ? <p className="text-[16px] text-muted-foreground">Video có sử dụng AI</p> : null}
       <p className="text-[16px] text-muted-foreground">{`Vì sao có bài này: ${bai.vi_sao}`}</p>
 
-      {dang === 'dang_hen' ? <p className="font-semibold">Đang hẹn giờ…</p> : null}
-      {dang === 'da_hen' ? (
+      {banCu && dangHenGio ? (
+        <p className="font-semibold text-destructive">
+          Facebook đang giữ bản cũ, khác với bài đang hiện ở đây. Muốn bản cũ không lên, anh/chị bấm
+          Tạm dừng đăng bài ở cuối trang.
+        </p>
+      ) : null}
+      {dang === 'dang_hen' && !banCu ? <p className="font-semibold">Đang hẹn giờ…</p> : null}
+      {dang === 'da_hen' && !banCu ? (
         <p className="flex items-center gap-1.5 font-semibold text-emerald-600">
           <span>Đã hẹn giờ trên Facebook</span>
           <Check className="size-5" data-testid="dau-da-hen" />
         </p>
+      ) : null}
+      {dangHenGio && !banCu && moiSua ? (
+        <p className="text-[16px] text-muted-foreground">
+          Nếu anh/chị bấm Sửa, bản đang hẹn vẫn sẽ lên đúng giờ. Muốn giữ lại thì bấm Tạm dừng đăng
+          bài ở cuối trang.
+        </p>
+      ) : null}
+      {dang === 'da_len' && banCu ? (
+        <p className="font-semibold">Bản đã lên Facebook là bản cũ, khác với bài đang hiện ở đây.</p>
       ) : null}
       {dang === 'da_len' ? (
         <div className="flex flex-wrap items-center gap-x-2 font-semibold">
@@ -206,18 +244,24 @@ export function BaiFacebookCard({
       {dang === 'loi' ? (
         <p className="font-semibold text-destructive">Chưa lên được, em đã báo người cài đặt</p>
       ) : null}
-      {dang === 'gui_chu_tu_dang' ? (
+      {dang === 'gui_chu_tu_dang' && banCu ? (
+        <p className="font-semibold text-destructive">
+          Bài đã đổi sau khi anh/chị đồng ý, anh/chị đừng đăng bản này. Anh/chị nhắn cho em ở thẻ
+          Nhắn AI nhé.
+        </p>
+      ) : null}
+      {dang === 'gui_chu_tu_dang' && !banCu ? (
         <div className="space-y-2 rounded-xl border-2 border-dashed p-3">
           <p className="font-semibold">Gửi bài để tôi tự đăng</p>
           <p>{`Anh/chị lưu ${coVideo ? 'video' : 'ảnh'}, chép chữ rồi đăng trên Facebook giúp em.`}</p>
-          {bai.tep_url.map((url, i) => (
+          {tepUrl.map((url, i) => (
             <a
               key={url}
               href={url}
               download=""
               className="flex min-h-12 items-center justify-center rounded-xl border px-4 font-semibold"
             >
-              {`${laVideo(bai.tep[i] ?? '') ? 'Lưu video' : 'Lưu ảnh'}${bai.tep_url.length > 1 ? ` ${i + 1}` : ''}`}
+              {`${laVideo(bai.tep[i] ?? '') ? 'Lưu video' : 'Lưu ảnh'}${tepUrl.length > 1 ? ` ${i + 1}` : ''}`}
             </a>
           ))}
           <button
@@ -267,6 +311,19 @@ export function BaiFacebookCard({
         </p>
       ) : null}
 
+      {moiDongY && vuaDoi ? (
+        <div className="space-y-2 rounded-xl border-2 border-amber-500 p-3">
+          <p className="font-semibold">Bài vừa được sửa, anh/chị xem lại bản mới giúp em.</p>
+          <button
+            type="button"
+            onClick={() => onDaXemBanMoi?.()}
+            className="min-h-12 w-full rounded-xl border px-4 font-semibold"
+          >
+            Tôi đã xem bản mới
+          </button>
+        </div>
+      ) : null}
+
       {moiDongY && bai.can_xac_nhan_gia ? (
         <div className="flex flex-wrap gap-2">
           <label className="flex min-h-12 flex-1 items-center gap-2 rounded-xl border px-3">
@@ -293,7 +350,7 @@ export function BaiFacebookCard({
       {moiDongY ? (
         <button
           type="button"
-          disabled={dangGui || !duocDongY(bai, giaDung, ngayDung)}
+          disabled={dangGui || vuaDoi || khongXemDuoc || !duocDongY(bai, giaDung, ngayDung)}
           onClick={() =>
             onDongY(bai, {
               daXacNhanGia: bai.can_xac_nhan_gia && giaDung && ngayDung,

@@ -3,7 +3,15 @@ import { GHI_CHU_CHO_SUA } from '@v2/components/ceo-chat/tinChoChu.js';
 import { useCallback, useEffect, useState } from 'react';
 
 import { BaiFacebookCard } from './BaiFacebookCard.js';
-import { buocTamDung, canRutDongY, HOAN_TAC_MS, loiGuiDuyet, suaPrefill } from './baiLogic.js';
+import {
+  buocTamDung,
+  canRutDongY,
+  ghiBanDaXem,
+  HOAN_TAC_MS,
+  loiGuiDuyet,
+  suaPrefill,
+  vuaDoiBan,
+} from './baiLogic.js';
 import {
   type BaiTuan,
   datTamDung,
@@ -32,10 +40,14 @@ export function TuanNayTab({ tenTrang, duLieuBanDau, onSua, onThayDoi }: TuanNay
   const [hanHoanTac, setHanHoanTac] = useState<Record<string, number>>({});
   const [hoiTamDung, setHoiTamDung] = useState(false);
   const [loiTamDung, setLoiTamDung] = useState('');
+  const [daXem, setDaXem] = useState(() => ghiBanDaXem({}, duLieuBanDau?.bai ?? []));
 
   const taiLai = useCallback(async () => {
     const moi = await fetchTuanNay();
-    if (moi) setDuLieu(moi);
+    if (moi) {
+      setDuLieu(moi);
+      setDaXem((cu) => ghiBanDaXem(cu, moi.bai));
+    }
     setLoiTai(!moi);
   }, []);
 
@@ -116,6 +128,8 @@ export function TuanNayTab({ tenTrang, duLieuBanDau, onSua, onThayDoi }: TuanNay
               hoanTacDen={hanHoanTac[khoa]}
               dangGui={dangGui === khoa}
               loi={loi[bai.ma_bai]}
+              vuaDoi={vuaDoiBan(daXem, bai)}
+              onDaXemBanMoi={() => setDaXem((cu) => ({ ...cu, [bai.ma_bai]: bai.ma_bam }))}
               onDongY={(b, kem) =>
                 void gui(b, {
                   hanh_dong: 'dong_y',

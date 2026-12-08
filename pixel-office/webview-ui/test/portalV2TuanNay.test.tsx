@@ -5,11 +5,14 @@ import {
   canRutDongY,
   DemGiayXem,
   duocDongY,
+  ghiBanDaXem,
   gioPhut,
   loiGuiDuyet,
   rutGon,
   suaPrefill,
   toTuRuiRo,
+  vuaDoiBan,
+  xemDuocTep,
 } from '@v2/features/chu/baiLogic.js';
 import { type BaiTuan, duyetBai, fetchTuanNay, type TuanNay } from '@v2/features/chu/chuApi.js';
 import { TuanNayTab } from '@v2/features/chu/TuanNayTab.js';
@@ -98,7 +101,10 @@ describe('Thẻ bài xem trước giống Facebook (Task 10)', () => {
       tep: ['thanh-pham/a.jpg'],
       tep_url: ['/api/v5/phieu/tep?duong=thanh-pham%2Fa.jpg'],
     });
-    expect(html).toMatch(/<img[^>]*src="\/api\/v5\/phieu\/tep\?duong=thanh-pham%2Fa\.jpg"/);
+    // Kèm mã bản để trình duyệt không hiện ảnh cũ đã lưu tạm khi tệp bị sửa.
+    expect(html).toMatch(
+      /<img[^>]*src="\/api\/v5\/phieu\/tep\?duong=thanh-pham%2Fa\.jpg&amp;v=bam-1"/,
+    );
     expect(html).not.toContain('<video');
     expect(chu(html)).not.toContain('Video có sử dụng AI');
   });
@@ -180,7 +186,9 @@ describe('Thẻ bài xem trước giống Facebook (Task 10)', () => {
     );
     expect(nut(daLen, 'Sửa')).toBeUndefined();
 
-    expect(chu(the({ trang_thai_dang: 'dang_hen' }))).toContain('Đang hẹn giờ…');
+    expect(chu(the({ trang_thai: 'dong_y', trang_thai_dang: 'dang_hen' }))).toContain(
+      'Đang hẹn giờ…',
+    );
     expect(chu(the({ trang_thai_dang: 'loi' }))).toContain(
       'Chưa lên được, em đã báo người cài đặt',
     );
@@ -286,6 +294,86 @@ describe('Thẻ bài xem trước giống Facebook (Task 10)', () => {
         },
       },
     ]);
+  });
+});
+
+describe('Duyệt đúng bản đã thấy (sửa lỗi soát Task 10)', () => {
+  it('bài đỏ luôn mở hết chữ, để giá và ngày không bị khuất', () => {
+    const text = chu(
+      the({
+        mau: 'do',
+        chu_thich: 'Giá sốc cuối năm\nHai\nBa\nChỉ 199k tới 31/12',
+        tu_rui_ro: ['giá'],
+        can_xac_nhan_gia: true,
+      }),
+    );
+    expect(text).toContain('Chỉ 199k tới 31/12');
+  });
+
+  it('ảnh hoặc video web không mở được thì chưa cho đồng ý', () => {
+    expect(xemDuocTep('thanh-pham/a.webp')).toBe(true);
+    expect(xemDuocTep('thanh-pham/a.MOV')).toBe(true);
+    expect(xemDuocTep('thanh-pham/a.avi')).toBe(false);
+    const html = the({ tep: ['thanh-pham/a.avi'], tep_url: ['/api/v5/phieu/tep?duong=a.avi'] });
+    expect(chu(html)).toContain('Em chưa mở được ảnh hoặc video của bài này');
+    expect(nut(html, 'Đồng ý')).toContain('disabled=""');
+    expect(html).not.toContain('<img');
+  });
+
+  it('bài vừa đổi bản khi đang xem thì phải xác nhận đã xem rồi mới đồng ý được', () => {
+    const daXem = ghiBanDaXem({}, [bai()]);
+    expect(daXem).toEqual({ 'T1214-01': 'bam-1' });
+    expect(vuaDoiBan(daXem, bai())).toBe(false);
+    const moi = bai({ ma_bam: 'bam-2' });
+    expect(vuaDoiBan(ghiBanDaXem(daXem, [moi]), moi)).toBe(true);
+    expect(vuaDoiBan({}, moi)).toBe(false);
+
+    const html = renderToStaticMarkup(
+      <BaiFacebookCard
+        bai={moi}
+        tenTrang="Trà An"
+        vuaDoi
+        onDaXemBanMoi={vi.fn()}
+        onDongY={vi.fn()}
+        onSua={vi.fn()}
+        onBo={vi.fn()}
+        onHoanTac={vi.fn()}
+      />,
+    );
+    expect(chu(html)).toContain('Bài vừa được sửa');
+    expect(nut(html, 'Tôi đã xem bản mới')).toContain('min-h-12');
+    expect(nut(html, 'Đồng ý')).toContain('disabled=""');
+  });
+
+  it('Facebook đang giữ bản cũ thì nói rõ, không đánh dấu như bản đang xem', () => {
+    const daHen = the({ trang_thai: 'cho', trang_thai_dang: 'da_hen' });
+    expect(chu(daHen)).toContain('Facebook đang giữ bản cũ');
+    expect(chu(daHen)).toContain('Tạm dừng đăng bài');
+    expect(chu(daHen)).not.toContain('Đã hẹn giờ trên Facebook');
+    expect(daHen).not.toContain('dau-da-hen');
+
+    const daLen = chu(the({ trang_thai: 'cho', trang_thai_dang: 'da_len' }));
+    expect(daLen).toContain('Bản đã lên Facebook là bản cũ');
+
+    const tuDang = the({ trang_thai: 'cho', trang_thai_dang: 'gui_chu_tu_dang' });
+    expect(chu(tuDang)).toContain('đừng đăng bản này');
+    expect(chu(tuDang)).not.toContain('Lưu video');
+    expect(nut(tuDang, 'Chép chữ')).toBeUndefined();
+  });
+
+  it('bài đã hẹn giờ: nhắc rằng sửa thì bản đang hẹn vẫn lên', () => {
+    const html = the({ trang_thai: 'dong_y', trang_thai_dang: 'da_hen' });
+    expect(chu(html)).toContain('bản đang hẹn vẫn sẽ lên');
+  });
+
+  it('không dùng kiểu khớp chữ làm iPhone cũ không mở được trang', async () => {
+    const { readFileSync } = await import('node:fs');
+    for (const duong of [
+      '../src/portal-v2/features/chu/baiLogic.ts',
+      '../src/portal-v2/components/ceo-chat/tinChoChu.ts',
+    ]) {
+      expect(readFileSync(new URL(duong, import.meta.url), 'utf8')).not.toMatch(/\(\?<[=!]/);
+    }
   });
 });
 

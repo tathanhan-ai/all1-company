@@ -94,15 +94,50 @@ export function toTuRuiRo(text: string, tu: readonly string[]): DoanChu[] {
     .sort((a, b) => b.length - a.length)
     .map((t) => {
       const than = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
-      const truoc = /^\p{L}/u.test(t) ? '(?<!\\p{L})' : '';
       const sau = /\p{L}$/u.test(t) ? '(?!\\p{L})' : '';
-      return `${truoc}${than}${sau}`;
+      return `${than}${sau}`;
     });
   if (mau.length === 0) return [{ chu: text, ruiRo: false }];
-  return text
-    .split(new RegExp(`(${mau.join('|')})`, 'giu'))
-    .map((chu, i) => ({ chu, ruiRo: i % 2 === 1 }))
-    .filter((doan) => doan.chu !== '');
+  const khop = new RegExp(mau.join('|'), 'giu');
+  const doan: DoanChu[] = [];
+  let daLay = 0;
+  for (let m = khop.exec(text); m; m = khop.exec(text)) {
+    // Không dùng kiểu khớp "nhìn lùi" (iPhone cũ không mở được trang): tự xem chữ đứng trước.
+    if (/^\p{L}/u.test(m[0]) && /\p{L}$/u.test(text.slice(0, m.index))) {
+      khop.lastIndex = m.index + 1;
+      continue;
+    }
+    doan.push({ chu: text.slice(daLay, m.index), ruiRo: false }, { chu: m[0], ruiRo: true });
+    daLay = m.index + m[0].length;
+  }
+  doan.push({ chu: text.slice(daLay), ruiRo: false });
+  return doan.filter((d) => d.chu !== '');
+}
+
+/** Ghi lại mã bản đầu tiên chủ thấy của mỗi bài trong lúc đang mở trang. */
+export function ghiBanDaXem(
+  daXem: Record<string, string>,
+  bai: readonly BaiTuan[],
+): Record<string, string> {
+  const moi = bai.filter((b) => daXem[b.ma_bai] === undefined);
+  if (moi.length === 0) return daXem;
+  return { ...daXem, ...Object.fromEntries(moi.map((b) => [b.ma_bai, b.ma_bam])) };
+}
+
+/** Bài bị đổi bản trong lúc chủ đang xem: chưa cho đồng ý ngay, tránh bấm nhầm bản mới. */
+export function vuaDoiBan(daXem: Record<string, string>, bai: BaiTuan): boolean {
+  const cu = daXem[bai.ma_bai];
+  return cu !== undefined && cu !== bai.ma_bam;
+}
+
+/** Web chỉ mở được các loại này (khớp FILE_KINDS phía máy chủ). */
+export function xemDuocTep(duong: string): boolean {
+  return /\.(png|jpe?g|webp|gif)$/i.test(duong) || laVideo(duong);
+}
+
+/** Kèm mã bản vào địa chỉ tệp, để trình duyệt không hiện tệp cũ đã lưu tạm. */
+export function urlBan(url: string, maBam: string): string {
+  return `${url}${url.includes('?') ? '&' : '?'}v=${encodeURIComponent(maBam)}`;
 }
 
 /** Quá giờ đăng mà chưa vào lịch: đồng ý nữa cũng không đăng được. */
