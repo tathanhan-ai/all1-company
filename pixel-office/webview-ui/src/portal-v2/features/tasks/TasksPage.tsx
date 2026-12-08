@@ -46,6 +46,7 @@ import type { OfficeTaskItem } from '../../../vn/vnOfficeDrawerHelpers.js';
 import { GoiYTuanNay } from '../chu/GoiYTuanNay.js';
 import { KhoiBaiChoDuyet } from '../chu/KhoiBaiChoDuyet.js';
 import { moTuanNay, phieuCoBaiDang, useChoDuyet, usePhieuCoBai } from '../chu/useMotChoDuyet.js';
+import { taskClickMode } from './taskClickMode.js';
 import { useTaskFiles } from './taskFilesApi.js';
 import { TaskFilesPanel } from './TaskFilesPanel.js';
 
@@ -137,6 +138,10 @@ export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
     task: OfficeTaskItem,
     focus: 'inspect' | 'ops_url' | 'ceo_verdict' | 'ceo_override' = 'inspect',
   ) => {
+    if (focus === 'inspect' && ctx.onOpenIssue && taskClickMode(ctx) === 'issue-view') {
+      ctx.onOpenIssue(task.task_code);
+      return;
+    }
     setSelectedTask(task);
     setGateFocus(focus);
     setLiveUrl(task.ops_evidence_url || '');

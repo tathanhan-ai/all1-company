@@ -12,7 +12,10 @@ import {
 import { composerKeyAction, laneForSend, nextLaneChoice } from '@v2/features/chat/chatComposer.js';
 import { ChatThreadView } from '@v2/features/chat/ChatThreadView.js';
 import { nextConnectionState } from '@v2/features/chat/useChatThread.js';
+import { IssueDetailView } from '@v2/features/issues/IssueDetailView.js';
 import { AgentProperties } from '@v2/features/properties/AgentProperties.js';
+import { IssueProperties } from '@v2/features/properties/IssueProperties.js';
+import { taskClickMode } from '@v2/features/tasks/taskClickMode.js';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
@@ -237,5 +240,111 @@ describe('chat composer helpers', () => {
     );
     expect(html).toContain('Tự chọn làn');
     expect(html).not.toContain('aria-pressed="true"');
+  });
+});
+
+function issuePage(): ChatPage {
+  const base = page('idle');
+  return {
+    ...base,
+    thread: { ...base.thread, thread_key: 'issue:TSK-1', thread_type: 'issue', task_code: 'TSK-1' },
+    issue: {
+      task_code: 'TSK-1',
+      title: 'Viết bài',
+      status: 'awaiting_ceo',
+      assignee_slug: 'seo',
+      draft_output: '## Bài viết\n\nNội dung',
+      peer_reviews: [
+        {
+          reviewer_slug: 'qa',
+          review_round: 1,
+          total_score: 9,
+          passed: 1,
+          created_at: '2026-12-08T00:00:00',
+        },
+      ],
+    },
+  };
+}
+
+const TASK = {
+  task_code: 'TSK-1',
+  goal_title: 'G',
+  title: 'Viết bài',
+  assignee_slug: 'seo',
+  assignee_name: 'SEO',
+  reviewer_slug: 'qa',
+  status: 'awaiting_ceo',
+  requires_ceo_approval: 1,
+};
+
+const NOOP = () => undefined;
+
+describe('issue detail and properties', () => {
+  it('IssueDetailView renders document, timeline and the issue thread', () => {
+    const html = renderToStaticMarkup(
+      <IssueDetailView
+        taskCode="TSK-1"
+        initialPage={issuePage()}
+        files={{ ket_qua: [], lam_viec: [], noi_dung: '', thu_muc: '' }}
+      />,
+    );
+    for (const t of ['issue-detail', 'issue-doc', 'Bài viết', 'issue-timeline-review-1', '9/10', 'chat-composer']) {
+      expect(html).toContain(t);
+    }
+  });
+
+  it('IssueProperties offers the owner actions and Chrome hand-off', () => {
+    const render = (status: string) =>
+      renderToStaticMarkup(
+        <IssueProperties
+          task={{ ...TASK, status }}
+          issue={null}
+          desktopOnline
+          onJumpToAgentDesk={NOOP}
+          onOpenAgent={NOOP}
+          onDone={NOOP}
+        />,
+      );
+    const html = render('awaiting_ceo');
+    for (const t of [
+      'issue-action-approve',
+      'issue-action-revise',
+      'issue-action-reject',
+      'issue-action-chrome',
+      'Giao Claude Desktop đăng qua Chrome',
+      'Claude Desktop: Online',
+      'issue-action-evidence',
+      'issue-jump-desk-btn',
+    ]) {
+      expect(html).toContain(t);
+    }
+    expect(html).toMatch(/data-testid="issue-evidence-url"[^>]*disabled/);
+    expect(render('awaiting_ops')).not.toMatch(/data-testid="issue-evidence-url"[^>]*disabled/);
+  });
+
+  it('a post ticket shows the Tuần này hint and keeps the verdict buttons, with no post approval', () => {
+    const html = renderToStaticMarkup(
+      <IssueProperties
+        task={TASK}
+        issue={null}
+        desktopOnline={false}
+        phieu={new Map([['TSK-1', 'BAI-1']])}
+        onOpenTuanNay={NOOP}
+        onJumpToAgentDesk={NOOP}
+        onOpenAgent={NOOP}
+        onDone={NOOP}
+      />,
+    );
+    expect(html).toContain('Có bài đăng: xem ở Tuần này');
+    for (const t of ['issue-action-approve', 'issue-action-revise', 'issue-action-reject']) {
+      expect(html).toContain(t);
+    }
+    expect(html).not.toMatch(/duyệt bài|duyet-bai|approve-post|chu\/bai/i);
+  });
+
+  it('taskClickMode picks the issue view only when the shell provides onOpenIssue', () => {
+    expect(taskClickMode({ onOpenIssue: NOOP })).toBe('issue-view');
+    expect(taskClickMode({})).toBe('modal');
   });
 });

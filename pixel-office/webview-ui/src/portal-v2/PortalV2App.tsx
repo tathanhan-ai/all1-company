@@ -38,13 +38,21 @@ import {
 import { SidebarInset, SidebarProvider } from '@v2/components/ui/sidebar.js';
 import { ApprovalsPage } from '@v2/features/approvals/ApprovalsPage.js';
 import { AgentChatView } from '@v2/features/chat/AgentChatView.js';
-import { agentThreadKey, type ChatThread, fetchChatThreads } from '@v2/features/chat/chatApi.js';
+import {
+  agentThreadKey,
+  type ChatThread,
+  fetchChatThreads,
+  issueThreadKey,
+} from '@v2/features/chat/chatApi.js';
 import { cauHoiBatLen, hienKhoiTao } from '@v2/features/chu/cauHoiChu.js';
 import { ChuHomePage } from '@v2/features/chu/ChuHomePage.js';
+import { moTuanNay } from '@v2/features/chu/useMotChoDuyet.js';
 import { FinanceReportsPage } from '@v2/features/finance/FinanceReportsPage.js';
+import { IssueDetailView } from '@v2/features/issues/IssueDetailView.js';
 import { KnowledgeBackupPage } from '@v2/features/knowledge-backup/KnowledgeBackupPage.js';
 import { OverviewPage } from '@v2/features/overview/OverviewPage.js';
 import { AgentProperties } from '@v2/features/properties/AgentProperties.js';
+import { IssuePropertiesLive } from '@v2/features/properties/IssueProperties.js';
 import { TasksPage } from '@v2/features/tasks/TasksPage.js';
 import { WorkforcePage } from '@v2/features/workforce/WorkforcePage.js';
 import {
@@ -194,6 +202,14 @@ function renderPortalView(
         roleSlug={view.roleSlug}
         role={ctx.fullRoster.find((r) => r.slug === view.roleSlug)}
         thread={chatThreads[agentThreadKey(view.roleSlug)] ?? null}
+      />
+    );
+  }
+  if (view.kind === 'issue') {
+    return (
+      <IssueDetailView
+        taskCode={view.taskCode}
+        task={(ctx.v4State?.tasks ?? []).find((t) => t.task_code === view.taskCode) ?? null}
       />
     );
   }
@@ -650,6 +666,7 @@ export function PortalV2App({
     onOpenSkillDoc: handleOpenSkillDoc,
     onOpenWikiDoc: handleOpenWikiDoc,
     onJumpToAgentDesk,
+    onOpenIssue: (code) => navigate({ kind: 'issue', taskCode: code }),
     onOpenAgentChat: (slug) => navigate({ kind: 'agent', roleSlug: slug }),
     onAnswerQuestion: handleAnswerQuestion,
   };
@@ -674,6 +691,21 @@ export function PortalV2App({
         thread={chat.threads[agentThreadKey(view.roleSlug)] ?? null}
         desktopOnline={chat.desktopOnline}
         onJumpToAgentDesk={onJumpToAgentDesk}
+      />
+    ) : view.kind === 'issue' ? (
+      <IssuePropertiesLive
+        taskCode={view.taskCode}
+        task={(v4State?.tasks ?? []).find((t) => t.task_code === view.taskCode) ?? null}
+        role={effectiveRoster.find(
+          (r) =>
+            r.slug === (v4State?.tasks ?? []).find((t) => t.task_code === view.taskCode)?.assignee_slug,
+        )}
+        thread={chat.threads[issueThreadKey(view.taskCode)] ?? null}
+        desktopOnline={chat.desktopOnline}
+        onOpenTuanNay={() => moTuanNay(navigateSection)}
+        onJumpToAgentDesk={onJumpToAgentDesk}
+        onOpenAgent={(slug) => navigate({ kind: 'agent', roleSlug: slug })}
+        onDone={() => void refreshAll()}
       />
     ) : null;
 
