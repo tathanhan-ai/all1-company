@@ -44,21 +44,46 @@ def company(tmp_path: Path) -> Path:
     c = sqlite3.connect(str(root / ".memory" / "office_brain.db"))
     so_duyet.ensure_so_duyet_schema(c)
     c.close()
+    _viet_lo_that(root)
     return root
+
+
+def _viet_lo_that(root: Path) -> None:
+    """Lô bài thật B0..B4 (không tệp): hook đối chiếu mỗi bài của lượt với lô bài lúc ghi."""
+    lo = root / "campaigns" / "tuan-2026-12-14" / "lo-bai.json"
+    lo.parent.mkdir(parents=True, exist_ok=True)
+    bai = [
+        {"ma_bai": f"B{i}", "gio_dang": f"2026-12-17T{18 + i}:00:00+07:00", "loai": "cau-hoi-meo", "mau": "xanh",
+         "vi_sao": "mẹo", "chu_thich": f"Mẹo số {i}", "tep": [], "co_ai": False, "co_nguoi_ai": False, "ma_phieu": ""}
+        for i in range(5)
+    ]
+    lo.write_text(json.dumps({"bai": bai}, ensure_ascii=False), encoding="utf-8")
+
+
+def _that(root: Path, ma_bai: str) -> str:
+    """Mã băm thật của bài trong lô tuần 14/12."""
+    from ai_office.bai_tuan import content_hash, load_week
+
+    return next(content_hash(root, b) for b in load_week(root, datetime(2026, 12, 14).date()) if b.ma_bai == ma_bai)
 
 
 def _db(root: Path) -> sqlite3.Connection:
     return sqlite3.connect(str(root / ".memory" / "office_brain.db"))
 
 
-def _duyet(root: Path, ma_bai: str = "B1", ma_bam: str = "h1", hanh_dong: str = "dong_y") -> None:
+def _duyet(root: Path, ma_bai: str = "B1", ma_bam: str | None = None, hanh_dong: str = "dong_y") -> None:
+    """ma_bam None: mã băm thật của bài trong lô."""
     c = _db(root)
-    so_duyet.record(c, ma_bai=ma_bai, ma_bam=ma_bam, hanh_dong=hanh_dong)
+    so_duyet.record(c, ma_bai=ma_bai, ma_bam=ma_bam if ma_bam is not None else _that(root, ma_bai), hanh_dong=hanh_dong)
     c.close()
 
 
-def _luot(root: Path, loai: str = "hen-gio", bai=(("B1", "h1"),), het_han: datetime = SAU) -> None:
-    luot_hen_gio.ghi_luot(root, loai=loai, bai=[{"ma_bai": a, "ma_bam": b} for a, b in bai], het_han=het_han)
+def _luot(root: Path, loai: str = "hen-gio", bai=(("B1", None),), het_han: datetime = SAU) -> None:
+    """Mã băm None trong `bai`: mã băm thật của bài trong lô."""
+    luot_hen_gio.ghi_luot(
+        root, loai=loai, bai=[{"ma_bai": a, "ma_bam": b if b is not None else _that(root, a)} for a, b in bai],
+        het_han=het_han,
+    )
 
 
 def _call(root: Path, sid: str, tool: str, now: datetime = T1000, **tool_input) -> dict:
@@ -204,8 +229,8 @@ def test_round_of_five_posts_is_denied(company):
 
 def test_round_of_four_posts_is_allowed(company):
     for i in range(4):
-        _duyet(company, f"B{i}", "h")
-    _luot(company, bai=[(f"B{i}", "h") for i in range(4)])
+        _duyet(company, f"B{i}")
+    _luot(company, bai=[(f"B{i}", None) for i in range(4)])
     assert _quyet_dinh(_call(company, "s-dang", "form_input")) == "allow"
 
 
@@ -217,7 +242,7 @@ def test_empty_round_is_denied(company):
 def test_round_with_undone_approval_is_denied(company):
     _duyet(company)
     c = _db(company)
-    so_duyet.record(c, ma_bai="B1", ma_bam="h1", hanh_dong="hoan_tac")
+    so_duyet.record(c, ma_bai="B1", ma_bam=_that(company, "B1"), hanh_dong="hoan_tac")
     c.close()
     _luot(company)
     out = _call(company, "s-dang", "form_input")
@@ -231,13 +256,13 @@ def test_round_whose_content_changed_is_denied(company):
 
 
 def test_round_needs_every_post_approved(company):
-    _duyet(company, "B1", "h1")
-    _luot(company, bai=[("B1", "h1"), ("B2", "h2")])
+    _duyet(company, "B1")
+    _luot(company, bai=[("B1", None), ("B2", None)])
     assert _quyet_dinh(_call(company, "s-dang", "form_input")) == "deny"
-    _duyet(company, "B2", "h2")
+    _duyet(company, "B2")
     assert _quyet_dinh(_call(company, "s-dang", "form_input")) == "allow"
     c = _db(company)
-    so_duyet.record(c, ma_bai="B2", ma_bam="h2", hanh_dong="bo")
+    so_duyet.record(c, ma_bai="B2", ma_bam=_that(company, "B2"), hanh_dong="bo")
     c.close()
     assert _quyet_dinh(_call(company, "s-dang", "form_input")) == "deny"
 
@@ -326,7 +351,7 @@ def test_navigate_rules_for_dang_bai(company, url, kq):
 def test_navigate_is_read_for_other_sessions(company):
     assert _quyet_dinh(_call(company, "s-social", "navigate", url="https://example.com")) == "allow"
     assert _quyet_dinh(_call(company, "s-social", "navigate", url="example.com/x")) == "allow"
-    assert _quyet_dinh(_call(company, "s-social", "navigate", url="localhost:3000/a")) == "allow"
+    assert _quyet_dinh(_call(company, "s-social", "navigate", url="localhost:3000/a")) == "deny"  # máy này: vòng sửa cuối
     assert _quyet_dinh(_call(company, "s-social", "navigate", url="back")) == "allow"
 
 
@@ -542,9 +567,14 @@ def test_schemeless_non_http_schemes_denied_for_every_role(company, url):
     assert _quyet_dinh(_call(company, "s-social", "browser_batch", **_batch(("navigate", {"url": url})))) == "deny"
 
 
-@pytest.mark.parametrize("url", ["localhost:3000/a", "example.com:8080/x", "LOCALHOST:3000"])
+@pytest.mark.parametrize("url", ["example.com:8080/x", "shop.vn:443"])
 def test_schemeless_host_port_still_allowed_for_social(company, url):
     assert _quyet_dinh(_call(company, "s-social", "navigate", url=url)) == "allow"
+
+
+@pytest.mark.parametrize("url", ["localhost:3000/a", "LOCALHOST:3000"])
+def test_schemeless_localhost_denied_for_social(company, url):
+    assert _quyet_dinh(_call(company, "s-social", "navigate", url=url)) == "deny"
 
 
 @pytest.mark.parametrize("url", ["BACK", "Forward", " back", "back ", "FORWARD"])
@@ -666,7 +696,8 @@ def test_file_upload_changed_byte_denied(company):
     _luot_tep(company, [_tep(company)])
     (company / "media" / "a.png").write_bytes(b"anh-that-da-duyeT")
     out = _up(company, "s-dang", [str(company / "media" / "a.png")])
-    assert _quyet_dinh(out) == "deny" and "mã băm không khớp" in _ly_do(out)
+    # Từ vòng sửa cuối, mọi lần ghi đối chiếu cả lượt với lô bài nên bị chặn sớm hơn, vẫn vì mã băm tệp.
+    assert _quyet_dinh(out) == "deny" and "khác mã băm" in _ly_do(out)
 
 
 def test_file_upload_two_paths_denied(company):
@@ -827,3 +858,155 @@ def test_file_upload_denied_in_go_khoi_lich_round_and_ghi_luot_refuses_it(compan
             company, loai="go-khoi-lich", bai=[{"ma_bai": "B1", "ma_bam": "h1", "tep": [t]}], het_han=SAU
         )
     luot_hen_gio.ghi_luot(company, loai="go-khoi-lich", bai=[{"ma_bai": "B1", "ma_bam": "h1", "tep": []}], het_han=SAU)
+
+
+# ---------- vòng sửa cuối: chốt Chrome chặt bằng đường hợp tác (I2) ----------
+
+
+def test_i2a_write_denied_when_batch_changed_after_approval(company):
+    """Lượt mang mã băm cũ đã duyệt, nhưng AI sửa chú thích trong lô sau đó: không gõ được chữ mới."""
+    _duyet(company)
+    _luot(company)
+    assert _quyet_dinh(_call(company, "s-dang", "computer", action="type", text="Mẹo số 1")) == "allow"
+    lo = company / "campaigns" / "tuan-2026-12-14" / "lo-bai.json"
+    data = json.loads(lo.read_text(encoding="utf-8"))
+    data["bai"][1]["chu_thich"] = "Giá sốc chỉ hôm nay, cam kết rẻ nhất"
+    lo.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    out = _call(company, "s-dang", "computer", T1005, action="type", text="Giá sốc chỉ hôm nay, cam kết rẻ nhất")
+    assert _quyet_dinh(out) == "deny" and "B1" in _ly_do(out) and "không còn khớp" in _ly_do(out)
+    out = _call(company, "s-dang", "form_input", T1005)
+    assert _quyet_dinh(out) == "deny"
+
+
+def test_i2a_write_denied_when_post_vanished_from_batch(company):
+    _duyet(company, "B2")
+    _luot(company, bai=[("B2", None)])
+    lo = company / "campaigns" / "tuan-2026-12-14" / "lo-bai.json"
+    data = json.loads(lo.read_text(encoding="utf-8"))
+    data["bai"] = [b for b in data["bai"] if b["ma_bai"] != "B2"]
+    lo.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    out = _call(company, "s-dang", "form_input")
+    assert _quyet_dinh(out) == "deny" and "Không tìm thấy bài" in _ly_do(out)
+
+
+def _canh_bao(root: Path, het_han: datetime) -> None:
+    (root / ".memory" / "canh-bao-facebook.json").write_text(
+        json.dumps({"luc": T1000.isoformat(), "het_han": het_han.isoformat(), "ly_do": "checkpoint"}), encoding="utf-8"
+    )
+
+
+@pytest.mark.parametrize("tool,inp", [("computer", {"action": "left_click"}), ("computer", {"action": "type", "text": "x"}),
+                                      ("form_input", {}), ("select_browser", {})])
+def test_i2b_click_and_write_denied_while_facebook_warning(company, tool, inp):
+    _duyet(company)
+    _luot(company)
+    _canh_bao(company, T1000 + timedelta(hours=6))
+    out = _call(company, "s-dang", tool, **inp)
+    assert _quyet_dinh(out) == "deny" and "Facebook cảnh báo" in _ly_do(out)
+    # đọc vẫn được
+    assert _quyet_dinh(_call(company, "s-dang", "read_page")) == "allow"
+    # hết hạn thì bấm, ghi lại được
+    _canh_bao(company, T1000 - timedelta(minutes=1))
+    assert _quyet_dinh(_call(company, "s-dang", tool, **inp)) == "allow"
+
+
+def test_i2b_broken_warning_file_counts_as_warning(company):
+    (company / ".memory" / "canh-bao-facebook.json").write_text("{hỏng", encoding="utf-8")
+    assert _quyet_dinh(_call(company, "s-dang", "computer", action="left_click")) == "deny"
+
+
+def test_i2c_click_while_paused_needs_go_khoi_lich_round(company):
+    c = _db(company)
+    so_duyet.set_paused(c, True, "đi vắng")
+    c.close()
+    out = _call(company, "s-dang", "computer", action="left_click", ref="ref_9")
+    assert _quyet_dinh(out) == "deny" and "tạm dừng" in _ly_do(out)
+    _duyet(company)
+    _luot(company)  # lượt hẹn giờ không đủ khi đang tạm dừng
+    assert _quyet_dinh(_call(company, "s-dang", "computer", action="left_click")) == "deny"
+    _luot(company, loai="go-khoi-lich", bai=())
+    assert _quyet_dinh(_call(company, "s-dang", "computer", action="left_click")) == "allow"
+    batch = _batch(("navigate", {"url": "https://business.facebook.com/latest/posts"}), ("computer", {"action": "left_click"}))
+    assert _quyet_dinh(_call(company, "s-dang", "browser_batch", **batch)) == "allow"
+
+
+def test_i2c_click_without_database_denied(company):
+    (company / ".memory" / "office_brain.db").unlink()
+    assert _quyet_dinh(_call(company, "s-dang", "computer", action="left_click")) == "deny"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://127.0.0.1:3100/?the=tuan-nay",
+        "http://localhost:3100/",
+        "https://app.localhost/",
+        "http://127.1:3100/",
+        "http://2130706433/",
+        "http://0x7f.0.0.1/",
+        "http://0177.0.0.1/",
+        "http://0.0.0.0:8080/",
+        "http://[::1]:3100/",
+        "http://[::ffff:127.0.0.1]/",
+        "http://10.0.0.5/",
+        "http://172.16.0.1/",
+        "http://172.31.255.255/",
+        "http://192.168.1.10/",
+        "http://169.254.169.254/latest/meta-data",
+        "https://ten-ngau-nhien.trycloudflare.com/?token=x",
+        "https://TRYCLOUDFLARE.COM/",
+        "http://1.2.3.08/",
+        "localhost:3100",
+        "127.0.0.1:3100/x",
+    ],
+)
+def test_i2d_no_role_may_open_this_machine_lan_or_tunnel(company, url):
+    for sid in ("s-ceo", "s-social", "s-dang", "khong-co"):
+        out = _call(company, sid, "navigate", url=url)
+        assert _quyet_dinh(out) == "deny", (sid, url)
+    out = _call(company, "s-social", "browser_batch", **_batch(("navigate", {"url": url})))
+    assert _quyet_dinh(out) == "deny"
+
+
+@pytest.mark.parametrize("url", ["https://172.32.0.1/", "https://8.8.8.8/", "https://example.com/", "https://1.2.3.4/"])
+def test_i2d_public_addresses_still_open_for_other_roles(company, url):
+    assert _quyet_dinh(_call(company, "s-social", "navigate", url=url)) == "allow"
+
+
+def test_i2d_configured_tunnel_host_denied(company, monkeypatch):
+    import ai_office.tunnel as tunnel
+
+    monkeypatch.setattr(tunnel, "read_tunnel_state", lambda *a, **k: {"public_url": "https://vanphong.shopcuatoi.vn"})
+    for sid in ("s-ceo", "s-dang"):
+        out = _call(company, sid, "navigate", url="https://VanPhong.ShopCuaToi.vn/?the=tuan-nay")
+        assert _quyet_dinh(out) == "deny"
+    assert _quyet_dinh(_call(company, "s-ceo", "navigate", url="https://shopcuatoi.vn/")) == "allow"
+    monkeypatch.setattr(tunnel, "read_tunnel_state", lambda *a, **k: 1 / 0)
+    assert _quyet_dinh(_call(company, "s-ceo", "navigate", url="https://shopcuatoi.vn/")) == "allow"
+
+
+@pytest.mark.parametrize(
+    "url,kq",
+    [
+        ("https://business.facebook.com/latest/settings", "deny"),
+        ("https://business.facebook.com/latest/inbox/settings", "deny"),
+        ("https://business.facebook.com/latest/billing_hub/accounts", "deny"),
+        ("https://business.facebook.com/x/payments", "deny"),
+        ("https://business.facebook.com/latest/ads", "deny"),
+        ("https://business.facebook.com/a/b/adsmanager/c", "deny"),
+        ("https://business.facebook.com/latest/security/x", "deny"),
+        ("https://business.facebook.com/latest/Billing", "deny"),
+        ("https://business.facebook.com/latest/composer/", "allow"),
+        ("https://business.facebook.com/latest/content_calendar", "allow"),
+        ("https://business.facebook.com/latest/posts/published_posts", "allow"),
+        ("https://www.facebook.com/profile.php?id=1", "deny"),
+        ("https://www.facebook.com/photo.php?fbid=1", "deny"),
+        ("https://www.facebook.com/x.php/posts/1", "deny"),
+        ("https://m.facebook.com/login.php", "deny"),
+        ("https://www.facebook.com/permalink.php?story_fbid=1", "allow"),
+        ("https://m.facebook.com/story.php?id=1", "allow"),
+        ("https://www.facebook.com/tuan.page/posts/123", "allow"),
+    ],
+)
+def test_i2e_facebook_path_rules(company, url, kq):
+    assert _quyet_dinh(_call(company, "s-dang", "navigate", url=url)) == kq

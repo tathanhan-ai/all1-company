@@ -1907,8 +1907,19 @@ def record_subagent_flow(
 
 _CHROME_KHOA_PHUT = 15
 _CHROME_SQLITE_TIMEOUT_S = 2.0
-# business.facebook.com: mở được mọi trang trừ các đường dẫn dưới đây.
-_CHROME_CAM_BUSINESS = ("/settings", "/latest/settings", "/security", "/billing", "/payments", "/ads", "/adsmanager")
+# business.facebook.com: mở được mọi trang trừ trang có một đoạn đường dẫn (ở bất cứ vị trí nào) thuộc danh sách này.
+_CHROME_DOAN_CAM_BUSINESS = frozenset({"settings", "billing", "billing_hub", "payments", "ads", "adsmanager", "security"})
+# www/m.facebook.com: đoạn đầu là tệp .php thì chỉ hai trang xem bài này được mở.
+_CHROME_PHP_DUOC_MO = frozenset({"permalink.php", "story.php"})
+# Mọi vai: không mở máy này, mạng nội bộ, đường hầm của văn phòng (trang của chủ shop có chìa duyệt bài).
+_CHROME_MANG_CAM = (
+    "0.0.0.0/8", "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16",
+    "::/128", "::1/128", "fc00::/7", "fe80::/10",
+)
+_CHROME_LY_DO_MANG_NOI_BO = (
+    "Không được mở trang trên máy này, mạng nội bộ hay đường hầm của văn phòng "
+    "(localhost, 127.x, 10.x, 172.16–31.x, 192.168.x, 169.254.x, *.trycloudflare.com)."
+)
 # www/m.facebook.com: chỉ để xác minh bài vừa đăng.
 _CHROME_MAY_CHU_FB = frozenset({"www.facebook.com", "m.facebook.com"})
 _CHROME_DOAN_DAU_CAM = frozenset(
@@ -1945,6 +1956,69 @@ def _chrome_urls_navigate(tool_name: str, tool_input: dict[str, Any]) -> list[st
     return []
 
 
+def _chrome_ip(host: str) -> Any:
+    """Địa chỉ IP mà Chrome sẽ hiểu từ `host` (kể cả dạng 127.1, 0x7f.0.0.1, 2130706433), None nếu là tên miền,
+    hoặc chuỗi "hong" khi host kết thúc bằng số mà không phải IPv4 hợp lệ (Chrome từ chối địa chỉ đó)."""
+    import ipaddress
+
+    h = host.strip("[]").rstrip(".")
+    try:
+        ip = ipaddress.ip_address(h.split("%", 1)[0])
+    except ValueError:
+        ip = None
+    if ip is not None:
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            return ip.ipv4_mapped
+        return ip
+    phan = h.split(".")
+    if not re.fullmatch(r"0x[0-9a-f]*|[0-9]+", phan[-1]):
+        return None
+    so: list[int] = []
+    for p in phan:
+        if re.fullmatch(r"0x[0-9a-f]*", p):
+            so.append(int(p[2:] or "0", 16))
+        elif re.fullmatch(r"0[0-7]+", p):
+            so.append(int(p, 8))
+        elif re.fullmatch(r"0|[1-9][0-9]*", p):
+            so.append(int(p))
+        else:
+            return "hong"
+    if len(so) > 4 or any(n > 255 for n in so[:-1]) or so[-1] >= 256 ** (5 - len(so)):
+        return "hong"
+    gia_tri = so[-1] + sum(n * 256 ** (3 - i) for i, n in enumerate(so[:-1]))
+    return ipaddress.IPv4Address(gia_tri)
+
+
+def _chrome_may_duong_ham() -> str:
+    try:
+        from ai_office.tunnel import read_tunnel_state
+
+        st = read_tunnel_state() or {}
+        return (urllib.parse.urlsplit(str(st.get("public_url") or "")).hostname or "").lower().rstrip(".")
+    except Exception:  # noqa: BLE001 - không đọc được trạng thái đường hầm thì chỉ dựa vào các luật khác
+        return ""
+
+
+def _chrome_ly_do_mang_noi_bo(host: str) -> str | None:
+    """Lý do chặn khi `host` là máy này, mạng nội bộ, *.trycloudflare.com hay đường hầm của văn phòng; None nếu được mở."""
+    import ipaddress
+
+    h = host.lower().strip("[]").rstrip(".")
+    if h == "localhost" or h.endswith(".localhost"):
+        return _CHROME_LY_DO_MANG_NOI_BO
+    if h == "trycloudflare.com" or h.endswith(".trycloudflare.com"):
+        return _CHROME_LY_DO_MANG_NOI_BO
+    ip = _chrome_ip(h)
+    if ip == "hong":
+        return "Địa chỉ không hợp lệ."
+    if ip is not None and any(ip in ipaddress.ip_network(m) for m in _CHROME_MANG_CAM):
+        return _CHROME_LY_DO_MANG_NOI_BO
+    duong_ham = _chrome_may_duong_ham()
+    if duong_ham and h == duong_ham:
+        return _CHROME_LY_DO_MANG_NOI_BO
+    return None
+
+
 def _chrome_navigate_ly_do_cam(url: str, vai: str) -> str | None:
     """Lý do chặn khi phiên vai `vai` mở `url`, hoặc None nếu được mở. Quy tắc chung cho mọi vai, thêm quy tắc riêng Đăng bài."""
     import posixpath
@@ -1971,6 +2045,9 @@ def _chrome_navigate_ly_do_cam(url: str, vai: str) -> str | None:
         return "Chỉ được mở địa chỉ http hoặc https."
     if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
         return "Địa chỉ có tên đăng nhập kèm theo nên không được mở."
+    ly_do_noi_bo = _chrome_ly_do_mang_noi_bo(host)
+    if ly_do_noi_bo:
+        return ly_do_noi_bo
     if vai != "dang-bai":
         return None
     path = urllib.parse.unquote(parsed.path or "/")
@@ -1980,7 +2057,7 @@ def _chrome_navigate_ly_do_cam(url: str, vai: str) -> str | None:
     if not path.startswith("/"):
         path = "/" + path
     if host == "business.facebook.com":
-        if any(path == p or path.startswith(p) for p in _CHROME_CAM_BUSINESS):
+        if any(doan in _CHROME_DOAN_CAM_BUSINESS for doan in path.split("/")):
             return "Vai Đăng bài không được mở trang cài đặt, bảo mật, thanh toán hay quảng cáo của Facebook."
         return None
     if host not in _CHROME_MAY_CHU_FB:
@@ -1988,8 +2065,10 @@ def _chrome_navigate_ly_do_cam(url: str, vai: str) -> str | None:
     doan_dau = path.split("/")[1] if path != "/" else ""
     if doan_dau in _CHROME_DOAN_DAU_CAM:
         return "Vai Đăng bài không được mở trang cài đặt, bảo mật, thanh toán hay quảng cáo của Facebook."
+    if doan_dau.endswith(".php") and doan_dau not in _CHROME_PHP_DUOC_MO:
+        return "Trên www hoặc m.facebook.com, vai Đăng bài chỉ được mở trang bài viết, video hay ảnh để xác minh bài đã đăng."
     if (
-        path in ("/permalink.php", "/story.php", "/watch", "/photo", "/photo.php")
+        path in ("/permalink.php", "/story.php", "/watch", "/photo")
         or path.startswith(("/reel/", "/watch/", "/photo/"))
         or _CHROME_BAI_DA_DANG.match(path)
     ):
@@ -2025,9 +2104,46 @@ def _chrome_xet_ghi(project_root: Path, now: datetime) -> tuple[str | None, dict
             return "Một lượt hẹn giờ chỉ được 1 đến 4 bài, lượt này có " + str(len(bai)) + " bài.", None
         if not all(so_duyet.trang_thai_bai(conn, b["ma_bai"], b["ma_bam"]) == "dong_y" for b in bai):
             return chua_co + " Có bài trong lượt chưa được chủ đồng ý (hoặc đã bị hoàn tác, hoặc nội dung đổi sau khi duyệt).", None
+        # Đúng như dang_bai_kiem: lô bài lúc này phải còn đúng bản chủ đã duyệt (chú thích, tệp, giờ), không chỉ mã trong lượt.
+        from ai_office.dang_bai_cong_cu import bai_khop_duyet
+
+        for b in bai:
+            khop, ly_do = bai_khop_duyet(project_root, conn, b, now)
+            if khop is None:
+                return f"Bài {b['ma_bai']} trong lượt không còn khớp bản chủ đã duyệt: {ly_do}", None
         return None, luot
     finally:
         conn.close()
+
+
+def _chrome_xet_bam_ghi(project_root: Path, now: datetime, action: str) -> str | None:
+    """Kiểm chung cho mọi lần BẤM hay GHI của vai Đăng bài: Facebook đang cảnh báo thì chặn cả hai;
+    chủ đang tạm dừng thì chỉ cho bấm khi có lượt gỡ bài khỏi lịch. Lý do None nghĩa là qua (ghi còn kiểm lượt riêng)."""
+    import sqlite3
+
+    from ai_office import so_duyet
+    from ai_office.dang_bai_cong_cu import canh_bao_con_han
+    from ai_office.luot_hen_gio import doc_luot
+
+    canh_bao = canh_bao_con_han(project_root, now)
+    if canh_bao:
+        return "Đăng bài đang nghỉ vì Facebook cảnh báo, không bấm hay ghi gì trên Chrome. " + canh_bao
+    if action != "bam":
+        return None
+    db = project_root / ".memory" / "office_brain.db"
+    if not db.is_file():
+        return "Không kiểm được trạng thái tạm dừng đăng bài nên tạm chặn để an toàn."
+    conn = sqlite3.connect(str(db), timeout=_CHROME_SQLITE_TIMEOUT_S)
+    try:
+        dang_dung, _ = so_duyet.paused(conn)
+    finally:
+        conn.close()
+    if not dang_dung:
+        return None
+    luot = doc_luot(project_root, now)
+    if luot is not None and luot["loai"] == "go-khoi-lich":
+        return None
+    return "Chủ đang tạm dừng đăng bài: chỉ được bấm trên Chrome khi đang có lượt gỡ bài khỏi lịch."
 
 
 _CHROME_CAM_MOI_VAI = frozenset({"upload_image", "gif_creator"})
@@ -2164,6 +2280,8 @@ def handle_chrome_tool(data: dict[str, Any], project_root: Path, now: datetime |
         if vai != "dang-bai":
             if action != "doc":
                 return _chrome_quyet_dinh("deny", "Chỉ vai Đăng bài được bấm hay nhập trên Chrome; vai khác chỉ được đọc.")
+        elif action in ("bam", "ghi") and (ly_do_chung := _chrome_xet_bam_ghi(root, gio, action)):
+            return _chrome_quyet_dinh("deny", ly_do_chung)
         elif action == "ghi":
             ly_do, luot = _chrome_xet_ghi(root, gio)
             if ly_do or luot is None:
