@@ -59,7 +59,6 @@ from ..github_backup import (
     sync_company_to_github,
     test_github_connection,
 )
-from .. import so_duyet
 from ..copy_qa import verify_vietnamese_copy
 from ..desktop_bridge import (
     bridge_status,
@@ -1051,8 +1050,6 @@ def create_app(
             if clean_did
             else []
         )
-        if clean_did and so_duyet.de_xuat_cua_bai_dang(store.conn, root, clean_did):
-            raise HTTPException(status_code=409, detail="Bài đăng duyệt ở thẻ Tuần này")
         was_pending = any(
             str(d.get("decision_id", "")).upper() == clean_did and d.get("state") == "pending"
             for d in list_decisions(decisions_file)
@@ -1341,10 +1338,6 @@ def create_app(
     @app.get("/api/v4/state")
     def api_v4_state(since_choreo_id: int = 0) -> dict[str, Any]:
         decisions = list_decisions(decisions_file)
-        try:
-            _de_xuat_bai_dang = so_duyet.de_xuat_cua_bai_dang(store.conn, root)
-        except Exception:  # noqa: BLE001 - đếm menu không được hỏng vì lô bài
-            _de_xuat_bai_dang = set()
         pending_questions = _open_questions()
         return {
             "ok": True,
@@ -1354,12 +1347,7 @@ def create_app(
             "trust_roster": ops_engine.get_trust_roster(),
             "tasks": ops_engine.list_tasks(),
             "decisions": decisions,
-            "pending_decisions_count": sum(
-                1
-                for d in decisions
-                if d["state"] == "pending"
-                and str(d.get("decision_id", "")).strip().upper() not in _de_xuat_bai_dang
-            ),
+            "pending_decisions_count": sum(1 for d in decisions if d["state"] == "pending"),
             "pending_questions": pending_questions,
             "pending_questions_count": len(pending_questions),
             "daily_21h_report": ops_engine.build_21h_mobile_report(),

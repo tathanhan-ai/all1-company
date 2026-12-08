@@ -507,6 +507,8 @@ def test_lap_ke_hoach_mot_lenh_tu_chua_moi_ngay(tmp_path, gui):
     assert "campaigns/tuan-2026-12-21/lo-bai.json" in text
     for tu in ("vi_sao", "mau", "gio_dang", "6 bài", "Video có sử dụng AI"):
         assert tu in text
+    # Chủ duyệt từng bài ở Tuần này: phiếu làm bài không đòi CEO duyệt, không viết đề xuất.
+    assert "KHÔNG có requires_ceo_approval" in text and "Tuần này" in text
     kq2 = _chay(ws, "lap-ke-hoach", thu_sau + timedelta(hours=1))
     assert kq2["da_gui"] is False and len(_hang_doi(ws)) == 1
     assert _chay(ws, "lap-ke-hoach", thu_sau + timedelta(days=1))["da_gui"] is True
@@ -597,6 +599,7 @@ def test_skill_lich_noi_dung_tuan_nhac_lo_bai_json():
     text = (REPO / "templates" / "skills" / "lich-noi-dung-tuan" / "SKILL.md").read_text(encoding="utf-8")
     for tu in ("campaigns/tuan-", "lo-bai.json", "vi_sao", "gio_dang", "mau", "ma_bai", "co_nguoi_ai", "ma_phieu", "Video có sử dụng AI"):
         assert tu in text
+    assert "KHÔNG bật `requires_ceo_approval`" in text and "trang Tuần này" in text
 
 
 # ---------- vòng sửa 1 ----------

@@ -43,14 +43,9 @@ import {
 import { useState } from 'react';
 
 import type { OfficeTaskItem } from '../../../vn/vnOfficeDrawerHelpers.js';
+import { GoiYTuanNay } from '../chu/GoiYTuanNay.js';
 import { KhoiBaiChoDuyet } from '../chu/KhoiBaiChoDuyet.js';
-import {
-  coChamTay,
-  duyetOTuanNay,
-  moTuanNay,
-  useChoDuyet,
-  usePhieuCoBai,
-} from '../chu/useMotChoDuyet.js';
+import { moTuanNay, phieuCoBaiDang, useChoDuyet, usePhieuCoBai } from '../chu/useMotChoDuyet.js';
 import { useTaskFiles } from './taskFilesApi.js';
 import { TaskFilesPanel } from './TaskFilesPanel.js';
 
@@ -130,11 +125,11 @@ export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
 
   const tasks = ctx.v4State?.tasks ?? [];
 
-  // Phiếu của bài đăng trong tuần chỉ duyệt ở trang Tuần này, không có nút duyệt riêng ở đây.
+  // Phiếu có bài đăng vẫn duyệt, trả sửa như mọi phiếu; chỉ kèm lời nhắc: bài xem và đồng ý ở Tuần này.
   const choDuyet = useChoDuyet();
   const phieuBai = usePhieuCoBai();
   const phieuTuanNay = new Set(
-    tasks.filter((t) => duyetOTuanNay(t, phieuBai)).map((t) => t.task_code),
+    tasks.filter((t) => phieuCoBaiDang(t, phieuBai)).map((t) => t.task_code),
   );
   const moTuan = () => moTuanNay(ctx.onNavigateSection);
 
@@ -829,23 +824,11 @@ export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
                 <TaskFilesPanel files={selectedFiles} />
 
                 {selectedOTuanNay ? (
-                  <div
-                    className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3"
-                    data-testid="task-gate-tuan-nay"
-                  >
-                    <p className="text-[16px] text-foreground">
-                      Đây là một bài đăng trong tuần. Anh/chị đồng ý, sửa hoặc bỏ bài ở trang Tuần
-                      này.
-                    </p>
-                    <Button type="button" className="min-h-12 w-full" onClick={moTuan}>
-                      Mở Tuần này
-                    </Button>
-                  </div>
+                  <GoiYTuanNay testId="task-goi-y-tuan-nay" onMo={moTuan} />
                 ) : null}
 
                 {/* Gate A: CEO Verdict (Approve or Special Override) */}
-                {!selectedOTuanNay &&
-                selectedTask.status !== 'done' &&
+                {selectedTask.status !== 'done' &&
                 (!selectedTask.requires_ops_handoff || Boolean(selectedTask.ops_evidence_url)) ? (
                   <div
                     className={
@@ -923,9 +906,7 @@ export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
                 ) : null}
 
                 {/* Gate B: Verified Live URL (Ops Proof) */}
-                {!selectedOTuanNay &&
-                (selectedTask.status === 'awaiting_ops' ||
-                  Boolean(selectedTask.requires_ops_handoff)) ? (
+                {selectedTask.status === 'awaiting_ops' || Boolean(selectedTask.requires_ops_handoff) ? (
                   <div className="space-y-2 rounded-lg border border-indigo-500/35 bg-indigo-500/6 p-3">
                     <div className="flex items-center gap-1.5 font-semibold text-foreground">
                       <Clock className="size-3.5 text-indigo-600" aria-hidden="true" />
@@ -952,7 +933,7 @@ export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
                 ) : null}
 
                 {/* Secondary Manual Peer Review Simulator */}
-                {coChamTay(selectedTask, selectedOTuanNay) ? (
+                {selectedTask.status === 'review' ? (
                   <div className="space-y-2 rounded-lg border p-3">
                     <div className="font-semibold text-foreground">
                       Chấm điểm thay Trưởng phòng AI (từ 8/10 điểm sẽ đạt)

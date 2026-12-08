@@ -65,27 +65,24 @@ export function usePhieuCoBai(): ReadonlyMap<string, string> {
   return useHoiDinhKy(fetchPhieuBaTuan, NHIP_LO_TUAN_MS) ?? CHUA_CO_PHIEU;
 }
 
-/** Phiếu của một bài đăng còn phải duyệt: duyệt ở Tuần này. Đã duyệt, chỉ chờ dán link thì ở lại bảng việc. */
-export function duyetOTuanNay(task: OfficeTaskItem, phieu: ReadonlyMap<string, string>): boolean {
-  return phieu.has(task.task_code) && task.status !== 'done' && task.status !== 'awaiting_ops';
+/** Phiếu này đã làm ra bài trong lô tuần: bài duyệt ở Tuần này, còn phiếu và đề xuất của nó duyệt như mọi phiếu. */
+export function phieuCoBaiDang(task: OfficeTaskItem, phieu: ReadonlyMap<string, string>): boolean {
+  return phieu.has(task.task_code);
 }
 
-/** Mã đề xuất sinh từ phiếu bài đăng: duyệt nó chỉ đóng phiếu, bài vẫn chưa được đồng ý. */
-export function deXuatCuaBaiDang(
+/** Mã đề xuất (in hoa) gắn với phiếu có bài đăng: vẫn duyệt hay bác bỏ được, chỉ kèm lời nhắc xem bài ở Tuần này. */
+export function deXuatCoBaiDang(
   tasks: readonly OfficeTaskItem[],
   phieu: ReadonlyMap<string, string>,
 ): ReadonlySet<string> {
   return new Set(
     tasks.flatMap((t) =>
-      t.decision_id && duyetOTuanNay(t, phieu) ? [t.decision_id.trim().toUpperCase()] : [],
+      t.decision_id && phieuCoBaiDang(t, phieu) ? [t.decision_id.trim().toUpperCase()] : [],
     ),
   );
 }
 
-/** Nút chủ chấm thay Trưởng phòng: không dành cho phiếu bài đăng. */
-export function coChamTay(task: OfficeTaskItem, oTuanNay: boolean): boolean {
-  return !oTuanNay && task.status === 'review';
-}
+export const GOI_Y_TUAN_NAY = 'Có bài đăng: xem ở Tuần này';
 
 export function moTuanNay(chuyenTrang: (muc: 'chu') => void): void {
   datTheTrenDiaChi('tuan-nay');

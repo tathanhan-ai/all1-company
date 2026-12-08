@@ -46,6 +46,7 @@ import {
 import { useEffect, useState } from 'react';
 
 import type { OfficeTaskItem } from '../../../vn/vnOfficeDrawerHelpers.js';
+import { GoiYTuanNay } from '../../features/chu/GoiYTuanNay.js';
 
 export type KanbanColumnId =
   | 'pending'
@@ -216,7 +217,6 @@ export function classifyKanbanDropIntent(
   sourceColumn: KanbanColumnId,
   targetColumn: KanbanColumnId,
   allTasks: readonly OfficeTaskItem[],
-  phieuTuanNay?: ReadonlySet<string>,
 ): KanbanDropIntent {
   if (sourceColumn === targetColumn) {
     return { kind: 'noop' };
@@ -249,14 +249,6 @@ export function classifyKanbanDropIntent(
   // 2. Target = Đang làm & Nháp (Activate from queue OR CEO Pullback for AI Revision)
   if (targetColumn === 'in_progress') {
     if (srcRank >= 2) {
-      // Sửa phiếu không đụng tới bài: bài đã đồng ý vẫn được hẹn giờ. Phải quyết ở trang Tuần này.
-      if (phieuTuanNay?.has(task.task_code)) {
-        return {
-          kind: 'blocked',
-          dropHint: 'Bài đăng trong tuần: sửa ở trang Tuần này',
-          reason: 'Đây là một bài đăng trong tuần. Anh/chị sửa hoặc bỏ bài ở trang Tuần này.',
-        };
-      }
       return {
         kind: 'request_revision',
         task,
@@ -484,7 +476,7 @@ function SortableTaskCard({
   lockedByDep: boolean;
   onSelect: (task: OfficeTaskItem) => void;
   onQuickAction: (intent: KanbanDropIntent) => void;
-  /** Có thì phiếu này là một bài đăng: nút duyệt, trả sửa đổi thành nút mở trang Tuần này. */
+  /** Có thì phiếu này đã làm ra bài đăng: thêm lời nhắc mở trang Tuần này (nút duyệt, trả sửa vẫn như mọi phiếu). */
   onMoTuanNay?: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -542,6 +534,16 @@ function SortableTaskCard({
 
       <TaskPipelineBadges task={task} lockedByDep={lockedByDep} />
 
+      {onMoTuanNay ? (
+        <div
+          className="mt-1.5"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <GoiYTuanNay testId={`kanban-goi-y-tuan-nay-${task.task_code}`} onMo={onMoTuanNay} />
+        </div>
+      ) : null}
+
       {revisionReason ? (
         <div className="mt-1.5 rounded border border-amber-500/30 bg-amber-500/8 px-2 py-1 text-[11px] leading-snug text-amber-900 dark:text-amber-200">
           Ghi chú sửa: {revisionReason}
@@ -577,17 +579,7 @@ function SortableTaskCard({
             <Clock className="size-3 text-muted-foreground" />
           )}
 
-          {(currentColumnId === 'awaiting_approval' || currentColumnId === 'peer_reviewed') &&
-          onMoTuanNay ? (
-            <button
-              type="button"
-              data-testid={`kanban-action-tuan-nay-${task.task_code}`}
-              onClick={onMoTuanNay}
-              className="inline-flex h-6 items-center gap-1 rounded-md bg-primary px-2 text-[11px] font-semibold text-primary-foreground transition-opacity hover:opacity-90"
-            >
-              Mở Tuần này
-            </button>
-          ) : currentColumnId === 'awaiting_approval' ? (
+          {currentColumnId === 'awaiting_approval' ? (
             <button
               type="button"
               data-testid={`kanban-action-approve-${task.task_code}`}
@@ -764,7 +756,7 @@ export interface KanbanBoardProps {
   tasks: readonly OfficeTaskItem[];
   onSelectTask: (task: OfficeTaskItem) => void;
   onGuardedAction?: (intent: KanbanDropIntent) => void;
-  /** Mã các phiếu mà việc duyệt nằm ở trang Tuần này. */
+  /** Mã các phiếu đã làm ra bài đăng (bài duyệt ở trang Tuần này). */
   phieuTuanNay?: ReadonlySet<string>;
   onMoTuanNay?: () => void;
 }
@@ -841,7 +833,6 @@ export function KanbanBoard({
       currentDrag.sourceCol,
       targetColId,
       tasks,
-      phieuTuanNay,
     );
     if (intent.kind === 'noop') return;
 
@@ -871,13 +862,7 @@ export function KanbanBoard({
 
   const activeDropIntent =
     activeDrag && overColId
-      ? classifyKanbanDropIntent(
-          activeDrag.task,
-          activeDrag.sourceCol,
-          overColId,
-          tasks,
-          phieuTuanNay,
-        )
+      ? classifyKanbanDropIntent(activeDrag.task, activeDrag.sourceCol, overColId, tasks)
       : null;
 
   return (

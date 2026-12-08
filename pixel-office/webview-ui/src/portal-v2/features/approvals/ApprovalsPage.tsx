@@ -49,9 +49,10 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { GoiYTuanNay } from '../chu/GoiYTuanNay.js';
 import { KhoiBaiChoDuyet } from '../chu/KhoiBaiChoDuyet.js';
 import {
-  deXuatCuaBaiDang,
+  deXuatCoBaiDang,
   moTuanNay,
   useChoDuyet,
   usePhieuCoBai,
@@ -119,12 +120,12 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
   );
 
   const decisions = useMemo(() => ctx.v4State?.decisions ?? [], [ctx.v4State?.decisions]);
-  // Đề xuất sinh từ phiếu bài đăng không duyệt ở đây (và không đếm lần hai): bài duyệt ở Tuần này.
+  // Đề xuất của phiếu có bài đăng vẫn duyệt hay bác bỏ ở đây như mọi đề xuất; chỉ kèm lời nhắc xem bài ở Tuần này.
   const deXuatBaiDang = useMemo(
-    () => deXuatCuaBaiDang(ctx.v4State?.tasks ?? [], phieuBai),
+    () => deXuatCoBaiDang(ctx.v4State?.tasks ?? [], phieuBai),
     [ctx.v4State?.tasks, phieuBai],
   );
-  const openDecisions = useMemo(
+  const pendingDecisions = useMemo(
     () =>
       decisions.filter(
         (d) =>
@@ -133,11 +134,6 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
       ),
     [decisions, coveredSkillDecisionIds],
   );
-  const pendingDecisions = useMemo(
-    () => openDecisions.filter((d) => !deXuatBaiDang.has(d.id.trim().toUpperCase())),
-    [openDecisions, deXuatBaiDang],
-  );
-  const soDeXuatBaiDang = openDecisions.length - pendingDecisions.length;
   const historyDecisions = useMemo(
     () => decisions.filter((d) => (d.state || 'pending') !== 'pending'),
     [decisions],
@@ -448,12 +444,6 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
                 <p className="text-xs text-muted-foreground">
                   AI không bao giờ tự chi tiền hoặc tự đăng công khai khi chưa có lệnh duyệt của bạn
                 </p>
-                {soDeXuatBaiDang > 0 ? (
-                  <p className="text-[16px] text-foreground" data-testid="de-xuat-o-tuan-nay">
-                    {soDeXuatBaiDang} đề xuất là bài đăng trong tuần: anh/chị xem và quyết ở trang
-                    Tuần này.
-                  </p>
-                ) : null}
                 {verdictNotice ? (
                   <p
                     className="rounded-md border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs text-foreground"
@@ -485,14 +475,21 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
             ) : (
               <div className="space-y-3">
                 {pendingPage.pageItems.map((dec) => (
-                  <RedLaneApprovalCard
-                    key={dec.id}
-                    decision={dec}
-                    busy={busy}
-                    onApprove={(id, note) => void handleVerdict(id, 'approve', note)}
-                    onRevise={(id, note) => void handleVerdict(id, 'revise', note)}
-                    onReject={(id, note) => void handleVerdict(id, 'reject', note)}
-                  />
+                  <div key={dec.id} className="space-y-1.5">
+                    {deXuatBaiDang.has(dec.id.trim().toUpperCase()) ? (
+                      <GoiYTuanNay
+                        testId={`goi-y-tuan-nay-${dec.id}`}
+                        onMo={() => moTuanNay(ctx.onNavigateSection)}
+                      />
+                    ) : null}
+                    <RedLaneApprovalCard
+                      decision={dec}
+                      busy={busy}
+                      onApprove={(id, note) => void handleVerdict(id, 'approve', note)}
+                      onRevise={(id, note) => void handleVerdict(id, 'revise', note)}
+                      onReject={(id, note) => void handleVerdict(id, 'reject', note)}
+                    />
+                  </div>
                 ))}
 
                 <PaginationBar

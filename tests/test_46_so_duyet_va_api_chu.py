@@ -574,19 +574,93 @@ def test_missing_ticket_does_not_fail_the_click(client_factory):
     assert _bam_hanh_dong(tc, "P-1", "dong_y").status_code == 200
 
 
-def test_verdict_on_post_ticket_decision_is_refused(client_factory):
-    app, tc, _ = client_factory([_bai_phieu("P-1")])
+def _decisions_md(ws: Path) -> str:
+    p = ws / "ops" / "DECISIONS.md"
+    return p.read_text(encoding="utf-8") if p.exists() else ""
+
+
+def _dong_de_xuat(ws: Path, did: str) -> str:
+    return next((line for line in _decisions_md(ws).splitlines() if did in line), "")
+
+
+def test_all_posts_dropped_closes_ticket_without_duyet(client_factory):
+    app, tc, ws = client_factory([_bai_phieu("P-1"), _bai_phieu("P-2")])
+    _tao_phieu(app)
+    assert _bam_hanh_dong(tc, "P-1", "bo").status_code == 200
+    assert _trang_thai_phieu(app) == "awaiting_ceo"
+    assert _bam_hanh_dong(tc, "P-2", "bo").status_code == 200
+    assert _trang_thai_phieu(app) == "done"
+    assert "**DUYỆT**" not in _decisions_md(ws)
+    ev = app.state.store.conn.execute(
+        "SELECT bubble_text FROM choreography_events WHERE event_type = 'task_closed_by_owner_posts'"
+    ).fetchall()
+    assert [r[0] for r in ev] == [f"[{MA_PHIEU}] Chủ bỏ hết bài"]
+
+
+def test_ticket_close_note_when_a_post_is_approved(client_factory):
+    app, tc, _ = client_factory([_bai_phieu("P-1"), _bai_phieu("P-2")])
+    _tao_phieu(app)
+    _bam_hanh_dong(tc, "P-1", "bo")
+    _bam_hanh_dong(tc, "P-2", "dong_y")
+    ev = app.state.store.conn.execute(
+        "SELECT bubble_text FROM choreography_events WHERE event_type = 'task_closed_by_owner_posts'"
+    ).fetchall()
+    assert [r[0] for r in ev] == [f"[{MA_PHIEU}] Chủ đã quyết bài ở Tuần này"]
+
+
+def test_closing_by_posts_never_writes_decisions_md(client_factory):
+    app, tc, ws = client_factory([_bai_phieu("P-1"), _bai_phieu("P-2")])
+    did = "DEC-261208-09P"
+    assert tc.post(
+        "/api/decisions/enqueue", json={"decision_id": did, "department": "marketing", "proposal": "Duyệt bài"}
+    ).status_code == 200
+    _tao_phieu(app, decision_id=did)
+    truoc = _decisions_md(ws)
+    assert truoc and did in truoc
+    assert _bam_hanh_dong(tc, "P-1", "dong_y").status_code == 200
+    assert _bam_hanh_dong(tc, "P-2", "bo").status_code == 200
+    assert _trang_thai_phieu(app) == "done"
+    assert _decisions_md(ws) == truoc  # không một byte nào đổi
+    assert so_duyet.trang_thai_bai(app.state.store.conn, did, "") == "cho"  # đề xuất chưa có lời quyết nào
+
+
+def test_unrelated_red_decision_linked_by_ma_phieu_stays_pending_and_owner_can_reject(client_factory):
+    app, tc, ws = client_factory([_bai_phieu("P-1")])
+    did = "DEC-261208-05R"
+    assert tc.post(
+        "/api/decisions/enqueue",
+        json={"decision_id": did, "department": "marketing", "proposal": "Chạy quảng cáo 500.000đ/ngày (Làn Đỏ)"},
+    ).status_code == 200
+    _tao_phieu(app, decision_id=did)
+    assert tc.get("/api/v4/state").json()["pending_decisions_count"] == 1
+    # Chủ chỉ bấm "Bỏ" trên bài vô hại mang mã phiếu này.
+    assert _bam_hanh_dong(tc, "P-1", "bo").status_code == 200
+    assert _trang_thai_phieu(app) == "done"
+    dong = _dong_de_xuat(ws, did)
+    assert dong and "**DUYỆT**" not in dong and "Chờ CEO duyệt" in dong
+    st = tc.get("/api/v4/state").json()
+    assert st["pending_decisions_count"] == 1
+    assert [d["state"] for d in st["decisions"] if d["decision_id"].upper() == did] == ["pending"]
+    # Đề xuất vẫn quyết được ở chỗ cũ.
+    r = tc.post("/api/decisions/verdict", json={"decision_id": did, "action": "reject", "actor_name": "Chủ"})
+    assert r.status_code == 200, r.text
+    assert "**BÁC BỎ**" in _dong_de_xuat(ws, did)
+    assert tc.get("/api/v4/state").json()["pending_decisions_count"] == 0
+
+
+def test_verdict_on_post_ticket_decision_works_normally(client_factory):
+    app, tc, ws = client_factory([_bai_phieu("P-1")])
     assert tc.post(
         "/api/decisions/enqueue", json={"decision_id": "DEC-261208-09P", "department": "marketing", "proposal": "Duyệt bài"}
     ).status_code == 200
     _tao_phieu(app, decision_id="DEC-261208-09P")
     r = tc.post("/api/decisions/verdict", json={"decision_id": "DEC-261208-09P", "action": "approve", "actor_name": "CEO"})
-    assert r.status_code == 409
-    assert r.json()["detail"] == "Bài đăng duyệt ở thẻ Tuần này"
-    assert _trang_thai_phieu(app) == "awaiting_ceo"
+    assert r.status_code == 200
+    assert _trang_thai_phieu(app) == "done"
+    assert "**DUYỆT**" in _dong_de_xuat(ws, "DEC-261208-09P")
 
 
-def test_pending_decisions_count_excludes_post_ticket_decisions(client_factory):
+def test_pending_decisions_count_includes_post_ticket_decisions(client_factory):
     app, tc, _ = client_factory([_bai_phieu("P-1")])
     for did in ("DEC-261208-09P", "DEC-261208-09Q"):
         assert tc.post(
@@ -594,4 +668,22 @@ def test_pending_decisions_count_excludes_post_ticket_decisions(client_factory):
         ).status_code == 200
     assert tc.get("/api/v4/state").json()["pending_decisions_count"] == 2
     _tao_phieu(app, decision_id="DEC-261208-09P")
-    assert tc.get("/api/v4/state").json()["pending_decisions_count"] == 1
+    assert tc.get("/api/v4/state").json()["pending_decisions_count"] == 2
+
+
+def test_closing_by_posts_unlocks_dependants_only(client_factory):
+    app, tc, _ = client_factory([_bai_phieu("P-1")])
+    _tao_phieu(app)
+    app.state.ops.create_delegated_task(
+        title="Bước sau", assignee_slug="media", delegated_by="ceo", ticket_type="le", task_code="261208-CT08",
+        depends_on_code=MA_PHIEU,
+    )
+    c = app.state.store.conn
+    c.execute("UPDATE office_tasks SET status = 'not_started' WHERE task_code = '261208-CT08'")
+    c.commit()
+    truoc = c.execute("SELECT total_done_tasks FROM trust_ladder WHERE agent_slug = 'media'").fetchone()
+    assert _bam_hanh_dong(tc, "P-1", "dong_y").status_code == 200
+    assert _trang_thai_phieu(app) == "done"
+    assert c.execute("SELECT status FROM office_tasks WHERE task_code = '261208-CT08'").fetchone()[0] == "in_progress"
+    sau = c.execute("SELECT total_done_tasks FROM trust_ladder WHERE agent_slug = 'media'").fetchone()
+    assert (truoc[0] if truoc else None) == (sau[0] if sau else None)  # không cộng điểm như một lời duyệt

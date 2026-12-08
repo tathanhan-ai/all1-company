@@ -260,6 +260,8 @@ def _text_lap_ke_hoach(monday: date) -> str:
         "Bài có dùng AI (co_ai true) thì chu_thich phải có dòng \"Video có sử dụng AI\". Bài có người do AI tạo (co_nguoi_ai true) "
         "luôn xếp màu đỏ. Mỗi tuần đúng 1 bài đỏ là bài hàng về/ưu đãi. Chỉ dùng số liệu và giá có nguồn trong sổ sự thật; "
         "chưa có thì không ghi. Chưa cần làm tệp ảnh/video ở bước này (bước san-xuat làm). "
+        "Phiếu việc làm bài (mã ghi ở ma_phieu) mở KHÔNG có requires_ceo_approval và không viết đề xuất vào ops/DECISIONS.md: "
+        "chủ đồng ý từng bài ở trang Tuần này; ma_phieu chỉ ghi mã phiếu thật đã làm ra bài đó. "
         "Không hẹn giờ, không đăng, không gửi tin cho chủ shop: chủ sẽ duyệt từng bài sau khi lô được gửi chiều Chủ nhật."
     )
 

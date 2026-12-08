@@ -3455,6 +3455,55 @@ class OfficeOperationsEngine:
             "note": clean_note,
         }
 
+    def close_awaiting_ceo_status_only(self, task_code: str, *, note: str) -> dict[str, Any]:
+        """Chuyển ĐÚNG trạng thái một phiếu `awaiting_ceo` sang `done` (chủ đã quyết mọi bài của phiếu ở Tuần này).
+
+        Không phải lời duyệt: không ghi `DECISIONS.md`, không đụng đề xuất gắn với phiếu (đề xuất vẫn chờ chủ quyết),
+        không cộng điểm tin cậy. Chỉ mở các phiếu đứng sau như bộ quét 3 giờ vẫn làm với phiếu `done`.
+        Phiếu không ở `awaiting_ceo` thì để nguyên (`changed` False).
+        """
+        clean_task_code = nfc(task_code).strip()
+        clean_note = nfc(note).strip()
+        row = self.conn.execute(
+            "SELECT status, assignee_slug FROM office_tasks WHERE task_code = ?",
+            (clean_task_code,),
+        ).fetchone()
+        if row is None:
+            raise KeyError(f"Task not found: {task_code}")
+        if str(row["status"]) != "awaiting_ceo":
+            return {"ok": True, "task_code": clean_task_code, "status": str(row["status"]), "changed": False}
+        now = now_iso()
+        cur = self.conn.execute(
+            """
+            UPDATE office_tasks
+            SET status = 'done', blocked_reason = NULL, waiting_on = NULL, updated_at = ?
+            WHERE task_code = ? AND status = 'awaiting_ceo'
+            """,
+            (now, clean_task_code),
+        )
+        if not cur.rowcount:
+            self.conn.commit()
+            return {"ok": True, "task_code": clean_task_code, "status": "done", "changed": False}
+        unlocked = self._unlock_next_tasks(clean_task_code)
+        self.conn.commit()
+        self._sync_tasks_markdown()
+        self.emit_choreography(
+            event_type="task_closed_by_owner_posts",
+            from_slug="ceo",
+            to_slug=str(row["assignee_slug"]),
+            bubble_text=f"[{clean_task_code}] {clean_note}",
+            badge_tone="success",
+            payload={"note": clean_note, "unlocked_next_tasks": unlocked},
+        )
+        return {
+            "ok": True,
+            "task_code": clean_task_code,
+            "status": "done",
+            "changed": True,
+            "note": clean_note,
+            "unlocked_next_tasks": unlocked,
+        }
+
     def complete_ops_handoff(
         self,
         task_code: str,

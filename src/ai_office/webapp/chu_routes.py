@@ -220,8 +220,16 @@ def _tim_bai(root, ma_bai: str, tuan: str) -> BaiDang | None:
     return None
 
 
+GHI_CHU_PHIEU_DA_QUYET = "Chủ đã quyết bài ở Tuần này"
+GHI_CHU_PHIEU_BO_HET = "Chủ bỏ hết bài"
+
+
 def _dong_phieu_neu_du_bai(request: Request, ma_phieu: str) -> None:
-    """Mọi bài của phiếu đã `dong_y`/`bo` thì chủ coi như duyệt phiếu việc (đang `awaiting_ceo`). Lỗi chỉ ghi nhật ký."""
+    """Mọi bài của phiếu (tuần này và tuần sau) đã `dong_y`/`bo` thì chỉ chuyển trạng thái phiếu `awaiting_ceo` sang `done`.
+
+    Không phải lời duyệt phiếu: `ma_phieu` do AI ghi nên không ghi DUYỆT, không đụng đề xuất gắn với phiếu
+    (đề xuất vẫn chờ chủ quyết ở trang Cần duyệt). Lỗi chỉ ghi nhật ký.
+    """
     ma = (ma_phieu or "").strip()
     if not ma:
         return
@@ -229,16 +237,16 @@ def _dong_phieu_neu_du_bai(request: Request, ma_phieu: str) -> None:
         root = request.app.state.office_root
         conn = request.app.state.store.conn
         cac_bai = so_duyet.bai_cua_phieu(root, ma)
-        if not cac_bai or any(
-            so_duyet.trang_thai_bai(conn, b.ma_bai, content_hash(root, b)) not in ("dong_y", "bo") for b in cac_bai
-        ):
+        if not cac_bai:
+            return
+        trang_thai = [so_duyet.trang_thai_bai(conn, b.ma_bai, content_hash(root, b)) for b in cac_bai]
+        if any(t not in ("dong_y", "bo") for t in trang_thai):
             return
         row = conn.execute("SELECT status FROM office_tasks WHERE task_code = ?", (ma,)).fetchone()
         if row is None or str(row[0]) != "awaiting_ceo":
             return
-        request.app.state.ops.apply_ceo_approval_to_task(
-            ma, verdict="DUYỆT", actor_name="Chủ", note="Chủ đồng ý bài trên thẻ Tuần này"
-        )
+        ghi_chu = GHI_CHU_PHIEU_DA_QUYET if "dong_y" in trang_thai else GHI_CHU_PHIEU_BO_HET
+        request.app.state.ops.close_awaiting_ceo_status_only(ma, note=ghi_chu)
     except Exception:  # noqa: BLE001 - lời duyệt bài đã ghi, không để việc đóng phiếu làm hỏng cú bấm của chủ
         logging.getLogger(__name__).exception("Không đóng được phiếu %s sau khi chủ duyệt bài", ma)
 
