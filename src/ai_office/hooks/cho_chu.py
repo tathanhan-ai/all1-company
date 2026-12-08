@@ -242,3 +242,42 @@ WAITING_NOTIFICATIONS = frozenset(
     {"permission_prompt", "elicitation_dialog", "elicitation_url_dialog", "agent_needs_input"}
 )
 NOTIFICATION_MATCHER = "|".join(sorted(WAITING_NOTIFICATIONS))
+
+
+# --- Công cụ Chrome (Claude in Chrome): đọc, bấm hay ghi ---------------------------------------------------
+CHROME_PREFIX = "mcp__claude-in-chrome__"
+_CHROME_GHI_HANH_DONG = frozenset({"type", "left_click_drag", "double_click", "triple_click", "key"})
+_CHROME_GHI_CONG_CU = frozenset({"form_input", "file_upload", "upload_image", "javascript_tool"})
+_CHROME_THU_TU = {"doc": 0, "bam": 1, "ghi": 2}
+
+
+def chrome_action(tool_name: str, tool_input: dict[str, Any]) -> str:
+    """"doc" | "bam" | "ghi" cho một lần gọi công cụ Chrome (tên có hoặc không có tiền tố `mcp__claude-in-chrome__`).
+
+    `browser_batch` (nhiều bước trong một lần gọi) lấy mức mạnh nhất của các bước bên trong; dữ liệu lạ thì coi là "ghi".
+    """
+    name = str(tool_name or "")
+    if name.startswith(CHROME_PREFIX):
+        name = name[len(CHROME_PREFIX):]
+    inp = tool_input if isinstance(tool_input, dict) else {}
+    if name in _CHROME_GHI_CONG_CU:
+        return "ghi"
+    if name == "computer":
+        action = str(inp.get("action") or "")
+        if action in _CHROME_GHI_HANH_DONG:
+            return "ghi"
+        return "bam" if action == "left_click" else "doc"
+    if name == "browser_batch":
+        steps = inp.get("actions")
+        if not isinstance(steps, list):
+            return "ghi"
+        worst = "doc"
+        for step in steps:
+            if not isinstance(step, dict):
+                return "ghi"
+            sub = step.get("input") if isinstance(step.get("input"), dict) else {}
+            kind = chrome_action(str(step.get("name") or ""), sub)
+            if _CHROME_THU_TU[kind] > _CHROME_THU_TU[worst]:
+                worst = kind
+        return worst
+    return "doc"

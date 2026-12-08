@@ -418,3 +418,17 @@ def test_verdict_invalid_action_writes_no_row(client_factory):
     assert r.status_code == 400
     n = app.state.store.conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE name='owner_approvals'").fetchone()[0]
     assert n == 0 or app.state.store.conn.execute("SELECT COUNT(*) FROM owner_approvals").fetchone()[0] == 0
+
+
+def test_pause_writes_go_khoi_lich_round(client_factory):
+    from ai_office import luot_hen_gio
+
+    app, tc, _ = client_factory([BAI_DO])
+    root = app.state.office_root
+    assert luot_hen_gio.doc_luot(root, so_duyet.bay_gio()) is None
+    assert tc.post("/api/v5/chu/tam-dung", json={"bat": True, "ly_do": "đi vắng"}).status_code == 200
+    now = so_duyet.bay_gio()
+    luot = luot_hen_gio.doc_luot(root, now)
+    assert luot is not None and luot["loai"] == "go-khoi-lich" and luot["bai"] == []
+    assert timedelta(hours=1, minutes=55) < luot["het_han"] - now <= timedelta(hours=2)
+    assert luot_hen_gio.doc_luot(root, now + timedelta(hours=3)) is None

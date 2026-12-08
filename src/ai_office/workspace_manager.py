@@ -922,6 +922,8 @@ WRAP_UP_TOOL_MATCHER = "mcp__ccd_turn__wrap_up"
 PERMISSION_REQUEST_MATCHER = "*"
 ELICITATION_MATCHER = "*"
 SHELL_TOOLS_MATCHER = "Bash|PowerShell"
+# Claude in Chrome: every call passes the Fanpage gate (office_hook.handle_chrome_tool).
+CHROME_TOOLS_MATCHER = "mcp__claude-in-chrome__.*"
 # Notification types meaning "something waits for the owner inside Claude Desktop" (hooks/cho_chu.py).
 NOTIFICATION_MATCHER = "agent_needs_input|elicitation_dialog|elicitation_url_dialog|permission_prompt"
 
@@ -1010,6 +1012,11 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 # Read-only shell commands inside the company folder run without asking (hooks/cho_chu.py).
                 {
                     "matcher": SHELL_TOOLS_MATCHER,
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                },
+                # Chrome tools: only the posting role writes, only with an approved round, one chat at a time.
+                {
+                    "matcher": CHROME_TOOLS_MATCHER,
                     "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
                 },
             ],

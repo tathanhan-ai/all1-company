@@ -39,7 +39,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -1850,6 +1850,144 @@ def record_subagent_flow(
         pass
 
 
+_CHROME_KHOA_PHUT = 15
+_CHROME_CAM_DUONG = ("/settings", "/security", "/privacy", "/password", "/payments", "/billing", "/adsmanager", "/ads/")
+_CHROME_MAY_CHU_FB = frozenset({"www.facebook.com", "m.facebook.com"})
+
+
+def _chrome_quyet_dinh(quyet: str, ly_do: str) -> dict[str, Any]:
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": quyet,
+            "permissionDecisionReason": nfc(ly_do),
+        }
+    }
+
+
+def _chrome_navigate_ly_do_cam(url: str) -> str | None:
+    """Lý do chặn khi vai Đăng bài mở `url`, hoặc None nếu được mở."""
+    import posixpath
+
+    raw = str(url or "").strip()
+    if raw.lower() in ("back", "forward"):
+        return None
+    parsed = urllib.parse.urlsplit(raw if "://" in raw else "https://" + raw)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme not in ("http", "https") or not host:
+        return "Vai Đăng bài chỉ được mở trang Facebook (địa chỉ http/https hợp lệ)."
+    if host == "business.facebook.com":
+        return None
+    if host not in _CHROME_MAY_CHU_FB:
+        return "Vai Đăng bài chỉ được mở trang Facebook, không mở trang web khác."
+    path = re.sub(r"/+", "/", urllib.parse.unquote(parsed.path or "/")).lower()
+    path = posixpath.normpath(path)
+    if not path.startswith("/"):
+        path = "/" + path
+    if any(path.startswith(p) or path + "/" == p for p in _CHROME_CAM_DUONG):
+        return "Vai Đăng bài không được mở trang cài đặt, bảo mật, thanh toán hay quảng cáo của Facebook."
+    return None
+
+
+def _chrome_ly_do_cam_ghi(project_root: Path, now: datetime) -> str | None:
+    """Lý do chặn một lần GHI của vai Đăng bài (cần lượt hẹn giờ đã duyệt), hoặc None nếu được ghi."""
+    import sqlite3
+
+    from ai_office import so_duyet
+    from ai_office.luot_hen_gio import doc_luot
+
+    chua_co = "Đăng bài chưa được ghi gì trên Facebook vì chưa có lượt hẹn giờ đã duyệt (hoặc lượt đã hết hạn)."
+    luot = doc_luot(project_root, now)
+    if luot is None:
+        return chua_co
+    db = project_root / ".memory" / "office_brain.db"
+    if not db.is_file():
+        return chua_co
+    conn = sqlite3.connect(str(db), timeout=5.0)
+    try:
+        dang_dung, _ = so_duyet.paused(conn)
+        if dang_dung:
+            if luot["loai"] != "go-khoi-lich":
+                return "Chủ đang tạm dừng đăng bài: chỉ được gỡ bài đã hẹn giờ về bản nháp, không hẹn thêm bài nào."
+            return None
+        if luot["loai"] != "hen-gio":
+            return chua_co
+        bai = luot["bai"]
+        if not 1 <= len(bai) <= 4:
+            return "Một lượt hẹn giờ chỉ được 1 đến 4 bài, lượt này có " + str(len(bai)) + " bài."
+        if not any(so_duyet.trang_thai_bai(conn, b["ma_bai"], b["ma_bam"]) == "dong_y" for b in bai):
+            return chua_co + " Bài trong lượt chưa được chủ đồng ý (hoặc nội dung đã đổi sau khi duyệt)."
+        return None
+    finally:
+        conn.close()
+
+
+def _chrome_doc_khoa(path: Path, now: datetime) -> dict[str, Any] | None:
+    """Khoá còn hạn, hoặc None (không có, hỏng hay quá 15 phút kể từ lần gọi cuối)."""
+    from ai_office.bai_tuan import VN_TZ
+
+    try:
+        khoa = json.loads(path.read_text(encoding="utf-8"))
+        luc = datetime.fromisoformat(str(khoa["luc"]))
+        if luc.tzinfo is None:
+            luc = luc.replace(tzinfo=VN_TZ)
+        if not str(khoa["session_id"]) or now - luc >= timedelta(minutes=_CHROME_KHOA_PHUT):
+            return None
+        return {"session_id": str(khoa["session_id"]), "vai": str(khoa.get("vai") or ""), "luc": luc}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def handle_chrome_tool(data: dict[str, Any], project_root: Path, now: datetime | None = None) -> dict[str, Any]:
+    """PreToolUse của công cụ Claude in Chrome: luôn trả quyết định `allow` hoặc `deny` (lỗi bất ngờ thì `deny`).
+
+    Chỉ vai `dang-bai` được bấm/ghi; ghi cần lượt hẹn giờ đã duyệt; cùng lúc chỉ một đoạn chat dùng Chrome.
+    """
+    try:
+        from ai_office.bai_tuan import VN_TZ
+        from ai_office.hooks.cho_chu import chrome_action
+        from ai_office.work_flow import chat_of_session
+
+        gio = now if now is not None else datetime.now(VN_TZ)
+        if gio.tzinfo is None:
+            gio = gio.replace(tzinfo=VN_TZ)
+        tool_name = str(data.get("tool_name") or "")
+        tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+        sid = str(data.get("session_id") or "").strip()
+        root = Path(project_root)
+        vai = chat_of_session(root, sid)["vai"]
+        action = chrome_action(tool_name, tool_input)
+
+        if vai != "dang-bai":
+            if action != "doc":
+                return _chrome_quyet_dinh("deny", "Chỉ vai Đăng bài được bấm hay nhập trên Chrome; vai khác chỉ được đọc.")
+        elif action == "ghi":
+            ly_do = _chrome_ly_do_cam_ghi(root, gio)
+            if ly_do:
+                return _chrome_quyet_dinh("deny", ly_do)
+        elif tool_name.endswith("__navigate") or tool_name == "navigate":
+            ly_do = _chrome_navigate_ly_do_cam(str(tool_input.get("url") or ""))
+            if ly_do:
+                return _chrome_quyet_dinh("deny", ly_do)
+
+        khoa_path = root / ".memory" / "khoa-chrome.json"
+        giu = _chrome_doc_khoa(khoa_path, gio)
+        if giu is not None and giu["session_id"] != sid:
+            return _chrome_quyet_dinh(
+                "deny", "Một đoạn chat khác đang dùng Chrome; chờ họ xong (khoá tự mở sau 15 phút không dùng)."
+            )
+        khoa_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = khoa_path.with_name(f"{khoa_path.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            tmp.write_text(json.dumps({"session_id": sid, "vai": vai, "luc": gio.isoformat()}, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, khoa_path)
+        finally:
+            tmp.unlink(missing_ok=True)
+        return _chrome_quyet_dinh("allow", "Được dùng Chrome")
+    except Exception:  # noqa: BLE001 - a broken gate must close, never open
+        return _chrome_quyet_dinh("deny", "Chốt Chrome gặp lỗi nên tạm chặn để an toàn; báo người quản trị nếu lặp lại.")
+
+
 def handle_pre_tool_use(
     data: dict[str, Any],
     project_root: Path,
@@ -1877,6 +2015,8 @@ def handle_pre_tool_use(
             except Exception:  # noqa: BLE001 - the flow log must never change the decision
                 pass
         return decision
+    if isinstance(tool_name, str) and tool_name.startswith("mcp__claude-in-chrome__"):
+        return handle_chrome_tool(data, project_root)
     if tool_name in ("Bash", "PowerShell"):
         try:
             return handle_readonly_shell(data, project_root)
