@@ -23,6 +23,17 @@ export function gioTuMoTa(moTa: string): string {
   return GIO.exec(moTa)?.[0] ?? '—';
 }
 
+interface KetQuaTaiLich {
+  data: LichPayload | null;
+  failed: boolean;
+}
+
+/** `getJson` trả `null` khi lỗi (không ném): coi là tải hỏng thay vì "Đang tải…" mãi. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function trangThaiTaiLich(d: LichPayload | null): KetQuaTaiLich {
+  return d ? { data: d, failed: false } : { data: null, failed: true };
+}
+
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function RoutinesPage(_props: { ctx: PortalV2Context }) {
   const [data, setData] = useState<LichPayload | null>(null);
@@ -31,7 +42,12 @@ export function RoutinesPage(_props: { ctx: PortalV2Context }) {
   useEffect(() => {
     let alive = true;
     getJson<LichPayload>('/api/v5/lich-tu-chay')
-      .then((d) => alive && setData(d))
+      .then((d) => {
+        if (!alive) return;
+        const kq = trangThaiTaiLich(d);
+        setData(kq.data);
+        setFailed(kq.failed);
+      })
       .catch(() => alive && setFailed(true));
     return () => {
       alive = false;

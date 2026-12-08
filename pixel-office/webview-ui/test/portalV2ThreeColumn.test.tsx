@@ -10,7 +10,7 @@ import type { ChatThread } from '@v2/features/chat/chatApi.js';
 import { GoalsPage } from '@v2/features/goals/GoalsPage.js';
 import { inboxCountOf,InboxPage } from '@v2/features/inbox/InboxPage.js';
 import { ProjectView } from '@v2/features/projects/ProjectView.js';
-import { RoutinesPage } from '@v2/features/routines/RoutinesPage.js';
+import { RoutinesPage, trangThaiTaiLich } from '@v2/features/routines/RoutinesPage.js';
 import { SkillsPage } from '@v2/features/skills/SkillsPage.js';
 import {
   breadcrumbsFor,
@@ -77,6 +77,14 @@ describe('portalNav', () => {
   it('reads theme preference', () => {
     expect(readThemePref(store({}))).toEqual({ theme: 'dark', chosen: false });
     expect(readThemePref(store({ vn_v2_theme: 'light' }))).toEqual({ theme: 'dark', chosen: false });
+    // R8: một giá trị 'dark' đã lưu (không có cờ) là lựa chọn thật; 'light' không cờ vẫn bị bỏ qua.
+    expect(readThemePref(store({ vn_v2_theme: 'dark' }))).toEqual({ theme: 'dark', chosen: true });
+    expect(readThemePref(store({ vn_v2_theme: 'dark', vn_v2_theme_chon: '1' }))).toEqual({
+      theme: 'dark',
+      chosen: true,
+    });
+    expect(readThemePref(store({ vn_v2_theme: 'tim' }))).toEqual({ theme: 'dark', chosen: false });
+    expect(readThemePref(null)).toEqual({ theme: 'dark', chosen: false });
     expect(readThemePref(store({ vn_v2_theme: 'light', vn_v2_theme_chon: '1' }))).toEqual({
       theme: 'light',
       chosen: true,
@@ -181,6 +189,19 @@ describe('PortalSidebar (Paperclip 5 blocks)', () => {
     expect(html).not.toContain('sidebar-agent-running-noi-dung');
     expect(html).toContain('sidebar-agent-noi-dung');
     expect(html).not.toContain('sidebar-agent-cu');
+  });
+
+  it('hides the unread badge of the agent whose chat is open', () => {
+    const html = renderSidebar({
+      activeView: { kind: 'agent', roleSlug: 'seo' },
+      chatThreads: {
+        'agent:seo': thread('seo', 'running', 3),
+        'agent:noi-dung': thread('noi-dung', 'idle', 2),
+      },
+    });
+    expect(html).not.toContain('sidebar-agent-unread-seo');
+    expect(html).toContain('sidebar-agent-running-seo');
+    expect(html).toMatch(/sidebar-agent-unread-noi-dung[^>]*>2</);
   });
 
   it('keeps 2D/3D switches in the footer', () => {
@@ -392,6 +413,12 @@ describe('remaining sidebar pages', () => {
     expect(html).toContain('inbox-task-T-9');
     expect(html).toMatch(/data-testid="inbox-total"[^>]*>5</);
     expect(inboxCountOf(ctx)).toBe(5);
+  });
+
+  it('Routines shows the failed state when the schedule GET returns nothing', () => {
+    expect(trangThaiTaiLich(null)).toEqual({ data: null, failed: true });
+    const ok = { ok: true, lich: [], vong_tuan: ['hen-gio'] };
+    expect(trangThaiTaiLich(ok)).toEqual({ data: ok, failed: false });
   });
 
   it('Routines, Goals, Project, Activity and Skills pages render', () => {

@@ -390,11 +390,13 @@ export function PortalSidebar({
                   {activeRoles.map((r) => {
                     const th = chatThreads[agentThreadKey(r.slug)];
                     const running = th?.run_status === 'running';
-                    const unread = th?.unread_count ?? 0;
+                    const open = isActive({ kind: 'agent', roleSlug: r.slug });
+                    // Chat của nhân sự này đang mở: chủ đang đọc nên không hiện số chưa đọc.
+                    const unread = open ? 0 : (th?.unread_count ?? 0);
                     return (
                       <SidebarMenuItem key={r.slug}>
                         <SidebarMenuButton
-                          isActive={isActive({ kind: 'agent', roleSlug: r.slug })}
+                          isActive={open}
                           tooltip={r.display_name}
                           data-testid={`sidebar-agent-${r.slug}`}
                           className="max-md:min-h-10 max-md:py-2"

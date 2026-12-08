@@ -147,11 +147,19 @@ export interface ThemePref {
   chosen: boolean;
 }
 
+/**
+ * Lựa chọn Sáng/Tối của người dùng. Có cờ `vn_v2_theme_chon=1` thì giá trị đã lưu là lựa chọn. Không có cờ (phán quyết R8):
+ * `dark` vẫn là lựa chọn thật (bản cũ chỉ ghi `dark` khi người dùng bấm), còn `light` bản cũ tự ghi khi mở trang nên bỏ qua.
+ */
 export function readThemePref(storage: Pick<Storage, 'getItem'> | null): ThemePref {
   try {
-    if (storage && storage.getItem(THEME_CHOSEN_KEY) === '1') {
+    if (storage) {
       const saved = storage.getItem(THEME_KEY);
-      if (saved === 'dark' || saved === 'light') return { theme: saved, chosen: true };
+      if (storage.getItem(THEME_CHOSEN_KEY) === '1') {
+        if (saved === 'dark' || saved === 'light') return { theme: saved, chosen: true };
+      } else if (saved === 'dark') {
+        return { theme: 'dark', chosen: true };
+      }
     }
   } catch {
     // storage lỗi: dùng mặc định
