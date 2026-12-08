@@ -47,6 +47,7 @@ Các lệnh dưới đây chạy trong tác vụ con `san-xuat` (đoạn chat gi
 
 - Luôn chạy bước 7 với `--ban-dang`. Tệp đưa vào bài của lô là `ban-dang.mp4` ≤ 9,5 MB, không phải `final.mp4`. Không ra được bản ≤ 9,5 MB: `KẸT`, không đưa bản lớn hơn vào lô.
 - Phụ đề và mọi chữ không nằm trong 20% đáy khung: mép dưới vùng `phu_de` (và toạ độ `y` của mọi `chu_phu`) không quá y 1536 trên khung cao 1920, vì nút và chú thích của Facebook che phần này. Khung đã duyệt đặt thấp hơn: không tự dời, đặt phiếu `KẸT` và gửi đề xuất cho `media`.
+- Riêng phụ đề phải cao hơn nữa: thước phim che tới 35% đáy khung, nên mép dưới vùng `phu_de` không quá y 1248. Thấp hơn: xử lý như dòng trên (`KẸT`, đề xuất cho `media`).
 
 ## Mẫu đầu ra
 

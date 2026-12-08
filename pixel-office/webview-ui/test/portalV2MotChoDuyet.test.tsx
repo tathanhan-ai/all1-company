@@ -1,13 +1,21 @@
 // typescript ~5.9 / pixel-office/webview-ui/test/portalV2MotChoDuyet.test.tsx / vitest
+import { classifyKanbanDropIntent } from '@v2/components/kanban/KanbanBoard.js';
 import { ApprovalsPage } from '@v2/features/approvals/ApprovalsPage.js';
 import type { TuanNay } from '@v2/features/chu/chuApi.js';
-import { duyetOTuanNay, moTuanNay, phieuCoBai } from '@v2/features/chu/useMotChoDuyet.js';
+import {
+  coChamTay,
+  duyetOTuanNay,
+  fetchPhieuBaTuan,
+  moTuanNay,
+  phieuCoBai,
+} from '@v2/features/chu/useMotChoDuyet.js';
 import { TasksPage } from '@v2/features/tasks/TasksPage.js';
 import type { PortalV2Context } from '@v2/PortalV2App.js';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { OfficeTaskItem } from '../src/vn/vnOfficeDrawerHelpers.js';
+import { VnOfficeDrawer } from '../src/vn/VnOfficeDrawer.js';
+import type { OfficeTaskItem, V4StateSnapshot } from '../src/vn/vnOfficeDrawerHelpers.js';
 
 // Số "2" và phiếu của bài đăng đến từ API; trong môi trường test không có máy chủ nên giả hai hook.
 vi.mock('@v2/features/chu/useMotChoDuyet.js', async (goc) => {
@@ -108,5 +116,96 @@ describe('Một chỗ duyệt trên các trang cũ (Task 12)', () => {
     moTuanNay(chuyen);
     expect(replaceState).toHaveBeenCalledWith(null, '', '/?token=abc&the=tuan-nay');
     expect(chuyen).toHaveBeenCalledWith('chu');
+  });
+
+  const coDeXuat = {
+    ...ctx,
+    v4State: {
+      tasks: [
+        viec({ decision_id: 'RED-CT-07' }),
+        viec({ task_code: 'CT-08', title: 'Báo giá quà Tết', decision_id: 'RED-CT-08' }),
+      ],
+      decisions: [
+        { id: 'RED-CT-07', proposal: '[CT-07] Dựng video', department: 'content', state: 'pending' },
+        { id: 'RED-CT-08', proposal: '[CT-08] Báo giá', department: 'content', state: 'pending' },
+      ],
+      wiki_status: [],
+    },
+  } as unknown as PortalV2Context;
+
+  it('đề xuất sinh từ phiếu bài đăng không duyệt được ở Cần duyệt và không bị đếm hai lần', () => {
+    const html = renderToStaticMarkup(<ApprovalsPage ctx={coDeXuat} />);
+    expect(html).not.toContain('data-testid="red-lane-card-RED-CT-07"');
+    expect(html).toContain('data-testid="red-lane-card-RED-CT-08"');
+    // 2 bài chờ đồng ý + 1 đề xuất khác.
+    expect(chu(html)).toContain('Cần Bạn Quyết Định (3)');
+    expect(chu(html)).toContain('1 đề xuất là bài đăng trong tuần');
+  });
+
+  it('ngăn kéo văn phòng 2D cũng không có nút duyệt hay chấm tay cho bài đăng', () => {
+    const ve = (tab: 'ceo' | 'tasks') =>
+      renderToStaticMarkup(
+        <VnOfficeDrawer
+          tab={tab}
+          onTabChange={vi.fn()}
+          onClose={vi.fn()}
+          onRefreshState={vi.fn()}
+          v4State={coDeXuat.v4State as unknown as V4StateSnapshot}
+        />,
+      );
+    const duyet = ve('ceo');
+    expect(duyet).not.toContain('data-testid="approve-RED-CT-07"');
+    expect(duyet).toContain('data-testid="approve-RED-CT-08"');
+    expect(chu(duyet)).toContain('Bài đăng trong tuần: quyết ở trang Tuần này');
+    const bang = ve('tasks');
+    expect(bang.split('Chấm Chéo (9/10)').length - 1).toBe(1);
+  });
+
+  it('phiếu của lô tuần trước và tuần sau cũng được gác, không chỉ tuần đang hiện', async () => {
+    const daGoi: string[] = [];
+    const lo = (tuan: string, ma_phieu: string) => ({
+      tuan,
+      bai: [{ ma_bai: `B-${ma_phieu}`, ma_phieu }],
+    });
+    const gia = vi.fn(async (url: string) => {
+      daGoi.push(url);
+      const du = url.endsWith('?tuan=2026-12-07')
+        ? lo('2026-12-07', 'CU-01')
+        : url.endsWith('?tuan=2026-12-21')
+          ? lo('2026-12-21', 'SAU-01')
+          : lo('2026-12-14', 'NAY-01');
+      return { ok: true, json: async () => du };
+    }) as unknown as typeof fetch;
+    const phieu = await fetchPhieuBaTuan(gia);
+    expect([...(phieu?.keys() ?? [])].sort()).toEqual(['CU-01', 'NAY-01', 'SAU-01']);
+    expect(daGoi).toHaveLength(3);
+    const hong = vi.fn(async () => ({ ok: false })) as unknown as typeof fetch;
+    expect(await fetchPhieuBaTuan(hong)).toBeNull();
+  });
+
+  it('phiếu bài đăng đang chấm không có nút Trả AI sửa, kéo về Đang làm cũng bị chặn', () => {
+    const tasks = [viec({ status: 'review' }), viec({ task_code: 'CT-08', status: 'review' })];
+    const html = renderToStaticMarkup(
+      <TasksPage ctx={{ ...ctx, v4State: { tasks } } as unknown as PortalV2Context} />,
+    );
+    expect(html).not.toContain('data-testid="kanban-action-revise-CT-07"');
+    expect(html).toContain('data-testid="kanban-action-tuan-nay-CT-07"');
+    expect(html).toContain('data-testid="kanban-action-revise-CT-08"');
+
+    const bai = new Set(['CT-07']);
+    for (const cot of ['peer_reviewed', 'awaiting_approval'] as const) {
+      expect(classifyKanbanDropIntent(viec({}), cot, 'in_progress', tasks, bai).kind).toBe(
+        'blocked',
+      );
+      expect(classifyKanbanDropIntent(viec({}), cot, 'in_progress', tasks).kind).toBe(
+        'request_revision',
+      );
+    }
+  });
+
+  it('không có nút chấm thay Trưởng phòng cho phiếu bài đăng', () => {
+    expect(coChamTay(viec({ status: 'review' }), false)).toBe(true);
+    expect(coChamTay(viec({ status: 'review' }), true)).toBe(false);
+    expect(coChamTay(viec({ status: 'awaiting_ceo' }), false)).toBe(false);
   });
 });

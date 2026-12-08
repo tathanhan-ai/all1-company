@@ -50,7 +50,12 @@ import {
 import { useMemo, useState } from 'react';
 
 import { KhoiBaiChoDuyet } from '../chu/KhoiBaiChoDuyet.js';
-import { moTuanNay, useChoDuyet } from '../chu/useMotChoDuyet.js';
+import {
+  deXuatCuaBaiDang,
+  moTuanNay,
+  useChoDuyet,
+  usePhieuCoBai,
+} from '../chu/useMotChoDuyet.js';
 import { TelegramPairCard } from './TelegramPairCard.js';
 import { VideoGallery } from './VideoGallery.js';
 
@@ -66,6 +71,7 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
   const [busy, setBusy] = useState(false);
   const [verdictNotice, setVerdictNotice] = useState('');
   const choDuyet = useChoDuyet();
+  const phieuBai = usePhieuCoBai();
 
   // Copy QA state
   const [copyDraft, setCopyDraft] = useState('');
@@ -113,7 +119,12 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
   );
 
   const decisions = useMemo(() => ctx.v4State?.decisions ?? [], [ctx.v4State?.decisions]);
-  const pendingDecisions = useMemo(
+  // Đề xuất sinh từ phiếu bài đăng không duyệt ở đây (và không đếm lần hai): bài duyệt ở Tuần này.
+  const deXuatBaiDang = useMemo(
+    () => deXuatCuaBaiDang(ctx.v4State?.tasks ?? [], phieuBai),
+    [ctx.v4State?.tasks, phieuBai],
+  );
+  const openDecisions = useMemo(
     () =>
       decisions.filter(
         (d) =>
@@ -122,6 +133,11 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
       ),
     [decisions, coveredSkillDecisionIds],
   );
+  const pendingDecisions = useMemo(
+    () => openDecisions.filter((d) => !deXuatBaiDang.has(d.id.trim().toUpperCase())),
+    [openDecisions, deXuatBaiDang],
+  );
+  const soDeXuatBaiDang = openDecisions.length - pendingDecisions.length;
   const historyDecisions = useMemo(
     () => decisions.filter((d) => (d.state || 'pending') !== 'pending'),
     [decisions],
@@ -432,6 +448,12 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
                 <p className="text-xs text-muted-foreground">
                   AI không bao giờ tự chi tiền hoặc tự đăng công khai khi chưa có lệnh duyệt của bạn
                 </p>
+                {soDeXuatBaiDang > 0 ? (
+                  <p className="text-[16px] text-foreground" data-testid="de-xuat-o-tuan-nay">
+                    {soDeXuatBaiDang} đề xuất là bài đăng trong tuần: anh/chị xem và quyết ở trang
+                    Tuần này.
+                  </p>
+                ) : null}
                 {verdictNotice ? (
                   <p
                     className="rounded-md border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs text-foreground"

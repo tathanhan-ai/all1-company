@@ -73,8 +73,10 @@ export interface LoiDuyet {
   tuan?: string;
 }
 
-export function fetchTuanNay(fetchImpl: typeof fetch = fetch) {
-  return getJson<TuanNay>(CHU_TUAN_NAY_API, fetchImpl);
+/** Bỏ trống `tuan` (thứ Hai, năm-tháng-ngày) thì máy chủ trả tuần đang hiện. */
+export function fetchTuanNay(fetchImpl: typeof fetch = fetch, tuan?: string) {
+  const duong = tuan ? `${CHU_TUAN_NAY_API}?tuan=${tuan}` : CHU_TUAN_NAY_API;
+  return getJson<TuanNay>(duong, fetchImpl);
 }
 
 export function duyetBai(maBai: string, loi: LoiDuyet, fetchImpl: typeof fetch = fetch) {

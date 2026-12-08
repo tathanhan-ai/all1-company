@@ -44,7 +44,13 @@ import { useState } from 'react';
 
 import type { OfficeTaskItem } from '../../../vn/vnOfficeDrawerHelpers.js';
 import { KhoiBaiChoDuyet } from '../chu/KhoiBaiChoDuyet.js';
-import { duyetOTuanNay, moTuanNay, useChoDuyet, usePhieuCoBai } from '../chu/useMotChoDuyet.js';
+import {
+  coChamTay,
+  duyetOTuanNay,
+  moTuanNay,
+  useChoDuyet,
+  usePhieuCoBai,
+} from '../chu/useMotChoDuyet.js';
 import { useTaskFiles } from './taskFilesApi.js';
 import { TaskFilesPanel } from './TaskFilesPanel.js';
 
@@ -946,7 +952,7 @@ export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
                 ) : null}
 
                 {/* Secondary Manual Peer Review Simulator */}
-                {selectedTask.status === 'review' ? (
+                {coChamTay(selectedTask, selectedOTuanNay) ? (
                   <div className="space-y-2 rounded-lg border p-3">
                     <div className="font-semibold text-foreground">
                       Chấm điểm thay Trưởng phòng AI (từ 8/10 điểm sẽ đạt)

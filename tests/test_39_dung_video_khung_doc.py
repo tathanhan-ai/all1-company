@@ -404,6 +404,9 @@ def test_flow_chi_ghi_mo_hinh_dang_co_va_video_lo_tuan_dang_duoc_len_facebook() 
     dung = (tpl / "modules" / "san-xuat" / "skills" / "dung-video-khung-doc" / "SKILL.md").read_text(encoding="utf-8")
     assert "ban-dang.mp4" in dung and "≤ 9,5 MB" in dung
     assert "20% đáy khung" in dung and "1536" in dung
+    # Thiết kế 27: thước phim che 35% phía dưới, nên riêng phụ đề phải cao hơn mức đó.
+    lo_tuan = dung.split("## Video cho lô bài tuần")[1].split("\n## ")[0]
+    assert "35% đáy khung" in lo_tuan and "1248" in lo_tuan
 
 
 def test_san_xuat_chat_delegates_commands_to_subagent() -> None:
