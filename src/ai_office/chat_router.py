@@ -98,9 +98,9 @@ def parse_thread_key(thread_key: str) -> tuple[str, str]:
     key = str(thread_key or "")
     kind, sep, value = key.partition(":")
     if sep:
-        if kind == "agent" and _AGENT_RE.match(value):
+        if kind == "agent" and _AGENT_RE.fullmatch(value):
             return ("agent", value)
-        if kind == "issue" and _ISSUE_RE.match(value):
+        if kind == "issue" and _ISSUE_RE.fullmatch(value):
             return ("issue", value)
     raise ValueError(
         "Khóa luồng chat không hợp lệ: cần dạng agent:<mã-vai> (chữ thường, số, gạch) "
@@ -201,7 +201,7 @@ def add_message(
     if not text:
         raise ValueError("Nội dung tin nhắn không được để trống.")
     text = text[:MAX_CONTENT_CHARS]
-    meta_json = redact_secrets(json.dumps(meta or {}, ensure_ascii=False))
+    meta_json = redact_secrets(nfc(json.dumps(meta or {}, ensure_ascii=False)))
     ensure_thread(conn, thread_key)
     now = _now()
     cur = conn.execute(

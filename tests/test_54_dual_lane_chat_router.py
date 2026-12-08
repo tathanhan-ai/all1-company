@@ -55,7 +55,10 @@ def test_schema_idempotent(conn):
 def test_parse_thread_key():
     assert cr.parse_thread_key("agent:noi-dung") == ("agent", "noi-dung")
     assert cr.parse_thread_key("issue:T-01.2") == ("issue", "T-01.2")
-    for bad in ["agent:", "agent:../x", "agent:CEO", "issue:A B", "foo:bar", ""]:
+    for bad in ["agent:", "agent:../x", "agent:CEO", "issue:A B", "foo:bar", "",
+                "agent:ceo
+", "issue:T1
+"]:
         with pytest.raises(ValueError):
             cr.parse_thread_key(bad)
 
@@ -175,3 +178,20 @@ def test_issue_meta_and_virtual_thread(real_task):
     assert cr.issue_meta(conn, "KHONG-CO") is None
     v = cr.virtual_thread("agent:ceo")
     assert v["run_status"] == "idle" and v["unread_count"] == 0 and v["has_session"] is False
+
+
+def test_meta_is_nfc(conn):
+    cr.add_message(
+        conn, "agent:ceo", sender_type="owner", content="x",
+        meta={"ghi_chu": unicodedata.normalize("NFD", "Tiếng Việt")},
+    )
+    row = conn.execute("SELECT meta_json FROM chat_messages").fetchone()
+    assert unicodedata.is_normalized("NFC", row[0])
+    assert "Tiếng Việt" in row[0]
+
+
+def test_bad_key_creates_nothing(conn):
+    with pytest.raises(ValueError):
+        cr.add_message(conn, "agent:../x", sender_type="owner", content="x")
+    assert conn.execute("SELECT COUNT(*) FROM chat_threads").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM chat_messages").fetchone()[0] == 0
