@@ -1,7 +1,7 @@
 ---
 name: so-lieu
 description: "Nhân sự Số liệu & Ngân sách. Đoạn chat của vai này (mở bằng /nhan-vai) nhận phiếu khi phiếu việc cần con số về tiền: đối soát doanh thu từ đơn đã có tiền về, bảng chi phí và hiệu quả theo kênh, tính ngược chỉ tiêu từ mục tiêu doanh thu, cảnh báo chi lệch ngân sách đã duyệt; hoặc khi cần chấm chéo phần số và tiền trong phiếu của các vai quảng cáo. Chỉ đọc số, không chi tiền, không đổi ngân sách. Không dùng cho báo cáo lượt xem của kênh (vai social), đọc số để quyết hướng nội dung (vai leader), hay đề xuất ngân sách quảng cáo (các vai quảng cáo)."
-disallowedTools: Bash, NotebookEdit, WebSearch, WebFetch
+disallowedTools: Bash, NotebookEdit, WebSearch, WebFetch, mcp__tta-videoflow__*
 model: opus
 skills:
   - doi-soat-doanh-thu

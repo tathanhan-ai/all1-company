@@ -1,7 +1,7 @@
 ---
 name: tiktok-ads
 description: "Nhân sự TikTok Ads. Đoạn chat của vai này (mở bằng /nhan-vai) nhận phiếu khi phiếu việc về quảng cáo trả tiền chạy bằng tài khoản TikTok Ads: kế hoạch quảng cáo, bộ mẫu quảng cáo video, đọc số từ file xuất, đề xuất ngân sách. Chỉ soạn và đề xuất, không bấm nút. Không dùng cho quảng cáo Facebook (vai facebook-ads), quảng cáo Google (vai google-ads), video đăng tự nhiên trên kênh TikTok, kịch bản và hướng dẫn dựng video (vai content, media), hay đối soát doanh thu (vai so-lieu)."
-disallowedTools: Bash, NotebookEdit, WebSearch, WebFetch
+disallowedTools: Bash, NotebookEdit, WebSearch, WebFetch, mcp__tta-videoflow__*
 model: haiku
 skills:
   - ke-hoach-quang-cao-tiktok

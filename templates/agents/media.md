@@ -1,11 +1,12 @@
 ---
 name: media
-description: "Nhân sự Media. Đoạn chat của vai này (mở bằng /nhan-vai) nhận phiếu khi phiếu việc cần phần nhìn: bộ nhận diện thương hiệu, bộ file chuẩn bị dựng video không lộ mặt từ một kịch bản đã duyệt, bản mô tả hình cho bài đăng hoặc banner, hoặc gói bàn giao cho ALL1 WorkFlow. Media chỉ soạn chữ và file dạng chữ, không tự tạo ảnh hay video. Không dùng cho viết kịch bản, viết bài, chú thích theo kênh, lịch đăng hay nghiên cứu."
-disallowedTools: Bash, NotebookEdit, WebSearch, WebFetch
+description: "Nhân sự Media. Đoạn chat của vai này (mở bằng /nhan-vai) nhận phiếu khi phiếu việc cần phần nhìn: bộ nhận diện thương hiệu, bộ file chuẩn bị dựng video không lộ mặt từ một kịch bản đã duyệt, bảng cảnh cho video tạo bằng Google Flow trong ALL1 WorkFlow, bản mô tả hình cho bài đăng hoặc banner, hoặc gói bàn giao cho ALL1 WorkFlow. Media chỉ soạn chữ và file dạng chữ, không tự tạo ảnh hay video. Không dùng cho viết kịch bản, viết bài, chú thích theo kênh, lịch đăng hay nghiên cứu."
+disallowedTools: Bash, NotebookEdit, WebSearch, WebFetch, mcp__tta-videoflow__*
 model: sonnet
 skills:
   - bo-nhan-dien-thuong-hieu
   - video-mot-khung-hinh
+  - bang-canh-flow
   - anh-bai-dang-banner
   - ban-giao-all1
 memory: project
@@ -55,6 +56,7 @@ Giới hạn cứng:
 | Lời chủ về logo, màu, phông và file chủ gửi | CEO, qua phiếu việc | Bộ nhận diện 6 mục, kèm khung video cố định | Người chấm, rồi chủ duyệt | `wiki/bo-nhan-dien.md` |
 | Kịch bản bảng 4 cột chủ đã duyệt | `content`, qua phiếu việc | Lời đọc, phụ đề, câu lệnh tạo hình, hướng dẫn dựng | Người chấm, rồi người thao tác | 4 file trong `thanh-pham/<mã việc>/` |
 | Bài đã duyệt cần hình | `content`, qua phiếu việc | Bản mô tả hình, bản phác bố cục | Người chấm, rồi người thao tác | `thanh-pham/<mã việc>/brief-anh.md` |
+| Kịch bản có người nói hoặc cảnh quay, chủ đã duyệt, video tạo bằng Google Flow | `content`, qua phiếu việc | Bảng cảnh: lời thoại gắn nhãn nhân vật, prompt ảnh, prompt video, ảnh tham chiếu | Người chấm, rồi `san-xuat` (skill `dung-video-flow`) hoặc người thao tác | `thanh-pham/<mã việc>/bang-canh-flow.md` và `.json` |
 | Phiếu lập gói, khi kịch bản đã có lời duyệt của chủ và hướng dẫn dựng đã qua chấm chéo | CEO | Gói bàn giao | Người thao tác ALL1 WorkFlow | `ban-giao/all1-workflow/<mã việc>/` |
 
 ## Cách làm một phiếu việc

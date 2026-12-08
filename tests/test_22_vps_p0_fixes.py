@@ -23,7 +23,8 @@ def test_ceo_profile_keeps_session_and_mcp_tools() -> None:
     raw = (REPO_ROOT / "templates" / "agents" / "ceo.md").read_text(encoding="utf-8")
     front = raw.split("---\n", 2)[1]
     assert not re.search(r"(?m)^tools:", front), "ceo.md must not whitelist tools (drops ToolSearch/Agent/MCP)"
-    assert re.search(r"(?m)^disallowedTools: Bash, NotebookEdit$", front)
+    # docs/26: every profile but san-xuat also blocks the ALL1 WorkFlow MCP (Google Flow spends the owner's credits).
+    assert re.search(r"(?m)^disallowedTools: Bash, NotebookEdit, mcp__tta-videoflow__\*$", front)
 
 
 def test_no_role_profile_uses_tools_whitelist() -> None:

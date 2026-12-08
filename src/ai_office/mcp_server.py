@@ -209,7 +209,7 @@ MCP_TOOLS_V3: list[dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "strict": {"type": "boolean", "default": False},
-                "scope": {"type": "string", "enum": ["day-du", "khung-doc"], "default": "day-du"},
+                "scope": {"type": "string", "enum": ["day-du", "khung-doc", "flow"], "default": "day-du"},
                 "trial": {"type": "boolean", "default": False},
             },
         },

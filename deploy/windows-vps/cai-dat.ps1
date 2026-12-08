@@ -27,7 +27,9 @@
 
 .PARAMETER Phan
   Chọn từng phần riêng lẻ thay cho -Muc: node, ffmpeg, python, python-day-du, git, zerotts, vanphong-core, pixel-office,
-  giong-doc (edge-tts ghim phiên bản, cho giọng đọc tiếng Việt), video-co-ban (= ffmpeg + giong-doc, docs/26).
+  giong-doc (edge-tts ghim phiên bản, cho giọng đọc tiếng Việt), video-co-ban (= ffmpeg + giong-doc, docs/26),
+  videoflow (CHỈ KIỂM, không cài: ứng dụng ALL1 WorkFlow / TTA VideoFlow, MCP tta-videoflow, skill TTA mức máy;
+  chủ tự cài các gói của TTA, docs/26).
 
 .PARAMETER KhongVideo
   Với -Muc 1: không cài ffmpeg và giong-doc (máy không cần dựng video).
@@ -46,7 +48,7 @@
 param(
     [ValidateSet('kiem', '0', '1', '2', '3', '4')]
     [string]$Muc = 'kiem',
-    [ValidateSet('node', 'ffmpeg', 'python', 'python-day-du', 'git', 'zerotts', 'vanphong-core', 'pixel-office', 'giong-doc', 'video-co-ban')]
+    [ValidateSet('node', 'ffmpeg', 'python', 'python-day-du', 'git', 'zerotts', 'vanphong-core', 'pixel-office', 'giong-doc', 'video-co-ban', 'videoflow')]
     [string[]]$Phan,
     [switch]$KhongVideo,
     [string]$ThuMuc = '',
@@ -891,14 +893,52 @@ function Remove-CongCuDaCai {
     Write-Host "Đã gỡ công cụ portable tại $ThuMuc (giữ nguyên workspaces.json và secrets\ nếu có)."
 }
 
+# ---------------- ALL1 WorkFlow (chỉ kiểm, docs/26) ----------------
+
+function Show-KiemVideoflow {
+    # Ứng dụng TTA VideoFlow và gói TTA-VideoFlow-MCP do chủ tự cài từ gói của TTA (máy chủ MCP theo AGPL-3.0,
+    # VanPhongAI không đóng kèm). Hàm này chỉ xem tệp có hay không và tìm tên MCP trong tệp cấu hình Claude:
+    # không đọc automation.json của ứng dụng, không chạy máy chủ MCP, không sửa cấu hình nào.
+    Write-Buoc "videoflow : chỉ kiểm (ALL1 WorkFlow, MCP tta-videoflow). Bộ cài VanPhongAI không cài phần này."
+    $app = @((Join-Path $env:LOCALAPPDATA 'Programs\TTA VideoFlow'), (Join-Path $env:ProgramFiles 'TTA VideoFlow')) |
+        Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) } | Select-Object -First 1
+    $mcp = @($env:TTA_VIDEOFLOW_MCP, (Join-Path $env:USERPROFILE 'TTA-VideoFlow-MCP\tta-videoflow-mcp.exe')) |
+        Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+    $cfgs = @((Join-Path $env:USERPROFILE '.claude.json'), (Join-Path $env:APPDATA 'Claude\claude_desktop_config.json')) +
+        @(Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Packages\Claude_*\LocalCache\Roaming\Claude\claude_desktop_config.json') -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+    $dangKy = @($cfgs | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) -and
+        (Select-String -LiteralPath $_ -Pattern '"tta-videoflow"\s*:\s*\{' -Quiet -ErrorAction SilentlyContinue) })
+    $skillMay = @('autovideo', 'tta-flow', 'humanizer' | Where-Object {
+        Test-Path -LiteralPath (Join-Path $env:USERPROFILE ".claude\skills\$_\SKILL.md") -PathType Leaf })
+    Write-Host ("    Ứng dụng TTA VideoFlow : " + $(if ($app) { $app } else { 'không thấy ở chỗ cài thường gặp' }))
+    Write-Host ("    Máy chủ MCP            : " + $(if ($mcp) { $mcp } else { 'chưa có' }))
+    Write-Host ("    MCP đăng ký với Claude : " + $(if ($dangKy) { $dangKy -join '; ' } else { 'chưa' }))
+    if (-not $mcp -or -not $dangKy) {
+        Write-Host "    Chủ tự cài (không ai cài hộ):"
+        Write-Host "      1. Ứng dụng TTA VideoFlow (TTA-VideoFlow-Setup.exe) từ TTA."
+        Write-Host "      2. Thoát hẳn Claude, bấm CAI-DAT.cmd trong gói TTA-VideoFlow-MCP. Gói này sửa cấu hình Claude Desktop,"
+        Write-Host "         Claude Code và thêm luật chặn đọc vào ~/.claude/settings.json (có bản .bak)."
+    }
+    Write-Host "    Khi dùng: mở ứng dụng, vào một dự án, chủ tự bật Cài đặt > Tự động hóa > Script và ứng dụng; dùng xong nên tắt."
+    if ($skillMay) {
+        Write-Host ("    LƯU Ý: skill mức máy " + ($skillMay -join ', ') + " ở ~/.claude/skills (gói TTA-Flow-Skills chép vào).")
+        Write-Host "    Skill mức máy thắng skill cùng tên của công ty: autovideo của TTA đè bản autovideo VanPhongAI đã sửa."
+        Write-Host "    Chủ quyết giữ hay chuyển các thư mục đó ra khỏi ~/.claude/skills. VanPhongAI không cần gói TTA-Flow-Skills."
+    }
+    [void]$KetQua.Add([pscustomobject]@{ phan = 'videoflow'; ketQua = $(if ($mcp -and $dangKy) { 'có' } else { 'chưa đủ' });
+        ungDung = $app; mcp = $mcp; dangKy = $dangKy; skillMucMay = $skillMay })
+}
+
 # ---------------- Chạy ----------------
 
 if ($Go) { Remove-CongCuDaCai; exit 0 }
 
 $canCai = @()
+$kiemFlow = $false
 if ($Phan) {
     # video-co-ban là tên gộp (docs/26): FFmpeg + giọng đọc, đủ cho video khung dọc.
     foreach ($ph in $Phan) {
+        if ($ph -eq 'videoflow') { $kiemFlow = $true; continue }
         if ($ph -eq 'video-co-ban') { $canCai += @('ffmpeg', 'giong-doc') } else { $canCai += $ph }
     }
     $canCai = @($canCai | Select-Object -Unique)
@@ -913,6 +953,11 @@ if ($Phan) {
         '3' { $canCai = @('ffmpeg', 'python', 'python-day-du', 'node', 'vanphong-core', 'pixel-office') }
         '4' { $canCai = @('ffmpeg', 'python', 'python-day-du', 'node', 'git', 'vanphong-core', 'pixel-office') }
     }
+}
+
+if ($kiemFlow) {
+    Show-KiemVideoflow
+    if (-not $canCai) { exit 0 }
 }
 
 # Chế độ -Muc kiem hoàn toàn chỉ đọc: không sửa PATH phiên, không tạo thư mục

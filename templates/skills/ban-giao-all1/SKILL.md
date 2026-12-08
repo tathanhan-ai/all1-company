@@ -39,7 +39,7 @@ Thiếu lời duyệt hoặc thời điểm duyệt: không tạo gói, đặt p
 | Phần mềm | Vai tạo gói | Thư mục trong `ban-giao/` | File trong gói |
 |---|---|---|---|
 | ALL1 Browser | `social` | `all1-browser/<YYYY-MM-DD ngày đăng sớm nhất>/<mã việc>/` | Mỗi kênh một file `chu-thich-<kênh>.txt` chỉ chứa khối chú thích của kênh đó trong `goi-dang.md`. File hình, video và ngày giờ đăng lấy từ bảng tổng của gói đăng. Phiếu phân loại bình luận: `tra-loi-binh-luan.md` gồm các dòng có câu trả lời nguyên văn từ FAQ |
-| ALL1 WorkFlow | `media` | `all1-workflow/<mã việc>/` | Video: `huong-dan-dung.md`, `loi-doc.txt`, `phu-de.srt`, `prompt-hinh.md`. Hình: `brief-anh.md`. Thông số xuất chép vào "Việc cần làm" |
+| ALL1 WorkFlow | `media` | `all1-workflow/<mã việc>/` | Video: `huong-dan-dung.md`, `loi-doc.txt`, `phu-de.srt`, `prompt-hinh.md`; video tạo bằng Google Flow: `bang-canh-flow.md`, `bang-canh-flow.json`. Hình: `brief-anh.md`. Thông số xuất chép vào "Việc cần làm". Vai `san-xuat` đang bật và máy có ALL1 WorkFlow nối MCP `tta-videoflow`: không lập gói, CEO giao `san-xuat` phiếu `dung-video-flow` |
 | ALL1 Browser, ALL1 Chat | `seeding`, `sale-cskh`, `web-seo` (khi đang bật) | Như dòng ALL1 Browser hoặc dòng ALL1 Chat, tuỳ phần mềm | File chữ đã duyệt của phiếu, chép nguyên văn: lời mời, bản mô tả công việc, câu trả lời cộng đồng, kịch bản tư vấn |
 | ALL1 Chat | CEO | `all1-chat/<YYYY-MM-DD ngày tạo gói>/` | `cau-tra-loi.md` gồm các dòng còn hiệu lực của `wiki/faq-da-duyet.md`, `bang-gia.md` gồm bảng sản phẩm của `wiki/san-pham.md`, đều chép nguyên văn |
 

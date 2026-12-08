@@ -206,7 +206,7 @@ def _read_optional_json(path: Path) -> Any:
         return None
 
 
-CHECK_ENV_SCOPES: frozenset[str] = frozenset({"day-du", "khung-doc"})
+CHECK_ENV_SCOPES: frozenset[str] = frozenset({"day-du", "khung-doc", "flow"})
 
 
 def video_check_env(

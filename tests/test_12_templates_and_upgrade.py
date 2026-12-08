@@ -1364,10 +1364,10 @@ def test_all1_93_skills_and_lifecycle_parity_and_init_provisioning(
         "xuat-tai-lieu",
     }
     assert lifecycle_skills == expected_lifecycle
-    assert len(core_skills) == 43  # +truc-ban, +phong-van-web (docs/21)
-    assert len(module_skills) == 45
+    assert len(core_skills) == 44  # +truc-ban, +phong-van-web (docs/21), +bang-canh-flow (docs/26)
+    assert len(module_skills) == 46  # +dung-video-flow (docs/26)
     assert len(lifecycle_skills - core_skills) == 7
-    assert len(core_skills | module_skills | lifecycle_skills) == 95  # 43 core + 45 module + 8 lifecycle - 1 shared (xuat-tai-lieu)
+    assert len(core_skills | module_skills | lifecycle_skills) == 97  # 44 core + 46 module + 8 lifecycle - 1 shared (xuat-tai-lieu)
 
     # Verify VanPhongAI v5 adaptations inside cai-dat and van-phong lifecycle skills
     cai_dat_text = (TEMPLATES_ROOT / "lifecycle-skills" / "cai-dat" / "SKILL.md").read_text(encoding="utf-8")
@@ -1422,7 +1422,7 @@ def test_all1_93_skills_and_lifecycle_parity_and_init_provisioning(
         for p in (wroot / "luu-tru" / "khuon-goc" / ".claude" / "skills").glob("*/SKILL.md")
     }
     expected_initial_skills = (core_skills - {"autovideo"}) | (lifecycle_skills - core_skills)
-    assert len(expected_initial_skills) == 49
+    assert len(expected_initial_skills) == 50  # +bang-canh-flow (docs/26)
     assert installed_skills == expected_initial_skills
     assert baseline_skills == expected_initial_skills
     assert "autovideo" not in installed_skills

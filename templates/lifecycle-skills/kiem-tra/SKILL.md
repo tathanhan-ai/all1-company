@@ -55,6 +55,7 @@ ai-office --workspace "<Đường dẫn workspace>" doctor --audit-safety
 | Mã phiếu con sai dạng | Phiếu `con` có `ma` không bắt đầu bằng `phieu_phong` cộng một chữ thường (tự động gắn cờ `invalid_child_ticket_code` ở `safety_audit.py`) | Mã phiếu |
 | Sổ phiên (`ops/so-phien.md`) | Kiểm tra cờ `session_registry_conflict` từ `safety_audit.py`: dòng `Thư mục:` phải khớp đúng workspace, không trùng mã `local_...` trong bảng `Phiên đang hoạt động`, mỗi phòng/thành viên `BẬT` có đúng 1 dòng | Đoạn chat thiếu, thừa, sai địa chỉ hoặc sai thư mục |
 | Hook & Tác vụ sai vai | Kiểm `ops/phien-tu-dong.jsonl` và cờ `cross_role_violation` từ `safety_audit.py`: có dòng `SessionStart` sau ngày dựng/nâng cấp, không có `cross_role_warning` / `owner_warning` | Mã phiên, đoạn chat, cảnh báo sai vai / sai `owner_role` |
+| Công cụ video | Vai `san-xuat` đang `BẬT`: `ai-office video check-env --muc khung-doc`; công ty dùng ALL1 WorkFlow thêm `--muc flow` (chỉ kiểm, không cài) | Phần còn thiếu; dòng `LƯU Ý` về skill mức máy (`~/.claude/skills/autovideo` của gói TTA đè bản của công ty) để chủ quyết |
 | Lịch chạy | Lịch ghi `BẬT` trong `ops/lich-chay.md` (hoặc lịch Task Scheduler) mà cột chạy thử lần cuối còn trống | Tên lịch |
 
 ## Bước 3: Soát an toàn rò rỉ (`safety_audit.py`)

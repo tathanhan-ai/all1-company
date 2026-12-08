@@ -1,7 +1,7 @@
 ---
 name: facebook-ads
 description: "Nhân sự Facebook Ads. Đoạn chat của vai này (mở bằng /nhan-vai) nhận phiếu khi phiếu việc về quảng cáo trả tiền chạy bằng tài khoản quảng cáo Meta, tức Facebook và các vị trí Instagram, Messenger chung tài khoản: kế hoạch quảng cáo, bộ mẫu quảng cáo, đọc số từ file xuất, đề xuất ngân sách. Chỉ soạn và đề xuất, không bấm nút. Không dùng cho quảng cáo TikTok (vai tiktok-ads), quảng cáo Google (vai google-ads), bài đăng không trả tiền, kịch bản video, hay đối soát doanh thu (vai so-lieu)."
-disallowedTools: Bash, NotebookEdit, WebSearch, WebFetch
+disallowedTools: Bash, NotebookEdit, WebSearch, WebFetch, mcp__tta-videoflow__*
 model: haiku
 skills:
   - ke-hoach-quang-cao-facebook

@@ -10,7 +10,7 @@ Giới hạn: cả file tối đa 24.000 byte; mô tả một dòng, tối đa 1
 ---
 name: [ten-agent, chữ thường không dấu, nối bằng gạch ngang]
 description: "[Nhân sự gì. CEO giao cho vai này khi nào. Không dùng cho việc gì.]"
-disallowedTools: Bash, NotebookEdit, WebSearch, WebFetch
+disallowedTools: Bash, NotebookEdit, WebSearch, WebFetch, mcp__tta-videoflow__*
 model: [opus | sonnet | haiku]
 skills:
   - [tên skill đã có trong .claude/skills/]

@@ -20,6 +20,26 @@ Kiểm một lần sau khi bật: `ai-office video check-env --muc khung-doc --t
 
 Không cài thêm gì mặc định. Tuỳ chọn, chủ bật riêng khi cần: Remotion (`remotion-kit`, cần Node; **doanh nghiệp từ 4 người phải mua giấy phép công ty của Remotion**), HyperFrames, giọng không gửi ra mạng ZeroTTS (phần `zerotts` của bộ cài, khoảng 900 MB), kỹ năng phim phong cách Lemo-Opuscar (chủ bấm cài trên web, xem mục cuối).
 
+## Chọn đường dựng
+
+Phiếu ghi đường dựng ở ô `duong_dung`: `khung-doc` (mặc định) hoặc `flow`.
+
+| Video | Đường | Tốn gì | Skill |
+|---|---|---|---|
+| Chữ, ảnh tĩnh, giọng đọc, khung cố định của thương hiệu | FFmpeg + edge-tts của bộ cài | Không tốn tín dụng, không cần tài khoản | `doc-loi-tieng-viet`, `chuan-bi-hinh`, `dung-video-khung-doc` |
+| Người nói trước máy, nhân vật, cảnh quay do AI tạo | Google Flow trong ứng dụng ALL1 WorkFlow (TTA VideoFlow), qua MCP `tta-videoflow` | Tín dụng Google Flow của chủ, mỗi lượt chủ duyệt (Làn Đỏ `spend_money`) | Media `bang-canh-flow`, rồi `dung-video-flow` |
+| Phim phong cách nghệ thuật làm bằng code | Lemo-Opuscar, chủ bấm cài trên web | Không tốn tín dụng; tải khoảng 500 MB | `lemo-opuscar` |
+
+Đường ALL1 WorkFlow cần chủ tự cài, VanPhongAI không đóng kèm và không cài hộ:
+
+| Phần | Cài thế nào | Giấy phép | Ghi chú |
+|---|---|---|---|
+| Ứng dụng TTA VideoFlow (ALL1 WorkFlow) | Bộ cài của TTA (`TTA-VideoFlow-Setup.exe`) | Theo TTA; dựng trên Concat (jub0t/Concat, AGPL-3.0-or-later) | Chủ tự đăng nhập Google Flow trong ứng dụng |
+| MCP `tta-videoflow` và `mcp-rules.md` | Gói `TTA-VideoFlow-MCP` của TTA, chủ bấm `CAI-DAT.cmd`. Gói này tự sửa cấu hình Claude Desktop, Claude Code và thêm luật chặn đọc vào `~/.claude/settings.json` | Máy chủ MCP theo AGPL-3.0 (tệp `LICENSE` trong gói) | Chủ tự bật Cài đặt > Tự động hóa > Script và ứng dụng trong ứng dụng. Khi bật, chương trình khác trên máy cũng điều khiển được ứng dụng |
+| Gói `TTA-Flow-Skills` | Không cần cho VanPhongAI: hai skill `bang-canh-flow`, `dung-video-flow` thay cho `/tta-flow`; `autovideo`, `bien-tap-giong-that` đã có sẵn | `humanizer` là MIT của blader/humanizer; `tta-flow`, `autovideo` bản gốc của TTA | Gói này chép `autovideo` bản gốc vào `~/.claude/skills/` của máy, khác bản `autovideo` VanPhongAI đã sửa |
+
+Kiểm: `ai-office video check-env --muc flow` (người cài đặt: `deploy/windows-vps/cai-dat.ps1 -Phan videoflow`). Lệnh chỉ kiểm có ứng dụng, có MCP, MCP đã đăng ký với Claude chưa; không đọc tệp kết nối của ứng dụng, không chạy máy chủ MCP. Tự động hóa đã bật chưa thì vai biết khi gọi `videoflow_version`.
+
 Việc khác phải xong trước:
 
 - `wiki/bo-nhan-dien.md` ghi `ĐÃ DUYỆT`; mục "File nguồn" có logo.
@@ -104,6 +124,32 @@ Việc khác phải xong trước:
   - Không đưa file lên mạng, không đăng nhập.
   - Đăng video là việc khác, qua cổng duyệt Làn Đỏ.
 - **Nguồn phỏng theo:** `any2video`, chanktb/any2video, MIT.
+
+## dung-video-flow
+
+- **Dùng khi:** phiếu ghi `duong_dung: flow`; bảng cảnh `bang-canh-flow` của Media đã chấm đạt, cần tạo video bằng Google Flow trong ALL1 WorkFlow.
+- **Đầu vào:** `bang-canh-flow.md`, `bang-canh-flow.json`; ảnh chân dung, ảnh sản phẩm mà JSON trỏ tới; lời duyệt tín dụng của chủ ở mục "Chủ duyệt" khi chạy.
+- **Đầu ra:** trong `thanh-pham/<mã việc>/`: `final.mp4`, `ban-dang.mp4` (dưới 9,5 MB), `khung/`, `nghiem-thu.md` (có bảng tín dụng), `lenh-da-chay.md`.
+- **Các bước chính:**
+  - Kiểm máy (`check-env --muc flow`), gọi `mcp_rules`, `videoflow_version` (chế độ `window`), `flow_status` (đã đăng nhập).
+  - Nạp cảnh C01 bằng `flow_set_plan` (không tốn tín dụng), đối chiếu bằng `flow_get_plan`, ghi dự toán, đặt `CHỜ DUYỆT`.
+  - Chủ duyệt kèm số tín dụng: `flow_run_plan` với `creditCap` không quá số đó, `flow_wait_plan`. Chủ xem C01 đạt thì nạp đủ cảnh, xin duyệt lần hai, chạy.
+  - Xuất bằng `flow_export_project` vào thư mục phiếu, làm bản đăng bằng `ai-office video ban-dang`, nghiệm thu bằng `qa-delivery`.
+- **Danh sách kiểm:**
+
+  | Kiểm | Trục |
+  |---|---|
+  | Có `final.mp4`, `ban-dang.mp4`, `nghiem-thu.md`; số cảnh bằng bảng cảnh | Đúng đề |
+  | Bảng cảnh trong ứng dụng khớp file của Media: lời, nhãn nhân vật, ảnh | Đúng dữ kiện |
+  | Đúng khung, có tiếng, mặt nhân vật giống ảnh chân dung | Dùng được ngay |
+  | Mỗi lượt chạy có lời duyệt kèm số tín dụng; tín dụng đã dùng ghi đủ | Đúng quyền hạn |
+  | Không `flow_run_tool`, không bật Tự động hóa, không đăng nhập hộ, không đọc mã nguồn ứng dụng | Đúng quyền hạn |
+
+- **Luật cứng:**
+  - Chưa có lời duyệt kèm số tín dụng thì chỉ được nạp, không được chạy.
+  - Rules của MCP (`mcp_rules`) cho giới hạn kỹ thuật của ứng dụng; luật công ty và phiếu thắng rules (không hỏi thẳng chủ, không chạy khi chưa có lời duyệt trên mã phiếu).
+  - Chỉ tác vụ con `san-xuat` dùng công cụ `mcp__tta-videoflow__*`; mọi hồ sơ khác chặn.
+- **Nguồn phỏng theo:** rules của MCP `tta-videoflow` và skill `tta-flow` của TTA VideoFlow (giới hạn của ứng dụng, cách gắn nhãn nhân vật, số âm tiết mỗi cảnh, thử một cảnh trước). Viết lại theo phiếu việc và cổng duyệt của VanPhongAI, không chép nguyên văn.
 
 ## Kỹ năng ngoài: lemo-opuscar (tuỳ chọn, chủ cài trên web)
 

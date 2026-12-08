@@ -40,6 +40,7 @@ Người dùng nói rõ việc họ định làm thì chọn mức tương ứng
 | 3 | Video đầy đủ (`autovideo` mọi bước) + Văn phòng 2D/3D | `ffmpeg`, `python`, `python-day-du`, `node`, `vanphong-core`, `pixel-office` | 1,2 GB |
 | 4 | Đầy đủ VPS 24/7 (Mức 3 cộng cập nhật qua Git & GitHub CLI) | như mức 3, cộng `git` | 1,3 GB |
 | Thêm | Dựng video khung dọc trên máy đã cài trước (FFmpeg + giọng edge-tts) | `-Phan video-co-ban` (Windows) hoặc `phan video-co-ban` (macOS/Linux) | khoảng 200 MB |
+| Kiểm | Vai `san-xuat` tạo video bằng Google Flow trong ALL1 WorkFlow (TTA VideoFlow) | `-Phan videoflow` (Windows): **chỉ kiểm**, không cài. Chủ tự cài ứng dụng và gói `TTA-VideoFlow-MCP` của TTA (máy chủ MCP theo AGPL-3.0, VanPhongAI không đóng kèm), tự bật Tự động hóa trong ứng dụng | 0 |
 | Thêm | Vai `san-xuat` cần đọc giọng ZeroTTS | `-Phan zerotts` (Windows) hoặc `phan zerotts` (macOS/Linux), cộng `node` | thêm khoảng 900 MB khi chạy lần đầu |
 
 Dung lượng là ước lượng, gồm cả tệp tải tạm. Lần đầu chạy, `faster-whisper`, `rembg` và `multilingual-e5-small` còn tự tải mô hình (0,5 đến 1,6 GB).

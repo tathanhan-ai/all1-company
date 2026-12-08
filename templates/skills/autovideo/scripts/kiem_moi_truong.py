@@ -9,6 +9,10 @@ Mức kiểm (--muc):
     day-du     (mặc định) toàn bộ script Autovideo.
     khung-doc  chỉ đường dựng video khung dọc của vai Sản xuất video (docs/26): ffmpeg + ffprobe có libass,
                zoompan, xfade, loudnorm; edge-tts; phông đóng kèm. Thêm --thu để dựng thử 3 giây và đọc thử một câu.
+    flow       đường tạo video bằng Google Flow trong ứng dụng ALL1 WorkFlow (TTA VideoFlow) qua MCP tta-videoflow:
+               có ứng dụng, có máy chủ MCP, MCP đã đăng ký với Claude chưa; skill autovideo, tta-flow, humanizer ở
+               mức máy (~/.claude/skills) có đè bản của công ty không. Chỉ kiểm tệp có hay không và đọc tệp cấu hình
+               Claude; không đọc tệp kết nối của ứng dụng, không chạy máy chủ MCP. Chủ tự cài các gói của TTA.
 Trong VanPhongAI, cách cài phần thiếu luôn là bộ cài chính thức (phần video-co-ban, giong-doc, python...), không
 winget hay pip lẻ; JSON có "phan_thieu" là tên phần của bộ cài.
 
@@ -61,7 +65,15 @@ PHAN_BO_CAI = {
     "rembg": "python-day-du",
     "yt-dlp": "python-day-du",
     "resemblyzer (+torch)": "python-day-du",
+    "MCP tta-videoflow": "videoflow",
+    "MCP tta-videoflow đã đăng ký với Claude": "videoflow",
 }
+
+TEN_MCP_FLOW = "tta-videoflow"
+# Chủ tự cài từ gói của TTA; bộ cài VanPhongAI chỉ kiểm (cai-dat.ps1 -Phan videoflow).
+CACH_CAI_FLOW = ("chủ tự cài: ứng dụng TTA VideoFlow (TTA-VideoFlow-Setup.exe), rồi gói TTA-VideoFlow-MCP (bấm CAI-DAT.cmd, "
+                 "thoát hẳn Claude trước). Bộ cài VanPhongAI không cài hộ. Nhân sự AI: đặt phiếu KẸT THIEU_CONG_CU: videoflow")
+SKILL_TTA_MUC_MAY = ("autovideo", "tta-flow", "humanizer")
 
 
 def phien_ban_dong(lenh):
@@ -265,6 +277,104 @@ def kiem_thu():
     return kq
 
 
+def _ho_so():
+    raw = os.environ.get("USERPROFILE", "").strip()
+    return Path(raw) if raw else Path.home()
+
+
+def tim_mcp_videoflow():
+    """Máy chủ MCP tta-videoflow: biến TTA_VIDEOFLOW_MCP, chỗ gói của TTA chép vào, hoặc chỗ của bộ all1."""
+    duoi = ".exe" if os.name == "nt" else ""
+    ung_vien = [os.environ.get("TTA_VIDEOFLOW_MCP", "").strip()]
+    ung_vien += [str(_ho_so() / "TTA-VideoFlow-MCP" / ("tta-videoflow-mcp" + duoi)),
+                 str(_ho_so() / ".all1" / "tools" / "videoflow-mcp" / ("tta-videoflow-mcp" + duoi))]
+    for x in ung_vien:
+        if x and Path(x).is_file():
+            return Path(x)
+    return None
+
+
+def tim_ung_dung_videoflow():
+    """Ứng dụng TTA VideoFlow ở chỗ cài thường gặp. Chỉ xem thư mục có hay không, không mở bên trong."""
+    ung_vien = []
+    if os.name == "nt":
+        for bien in ("LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"):
+            goc = os.environ.get(bien, "").strip()
+            if goc:
+                ung_vien.append(Path(goc) / ("Programs" if bien == "LOCALAPPDATA" else "") / "TTA VideoFlow")
+    elif sys.platform == "darwin":
+        ung_vien += [Path("/Applications/TTA VideoFlow.app"), _ho_so() / "Applications" / "TTA VideoFlow.app"]
+    for x in ung_vien:
+        if x.is_dir():
+            return x
+    return None
+
+
+def _co_mcp_trong(tep, ten=TEN_MCP_FLOW):
+    try:
+        import json
+        d = json.loads(Path(tep).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(d, dict) and isinstance(d.get("mcpServers"), dict) and ten in d["mcpServers"]
+
+
+def noi_dang_ky_mcp_flow():
+    """Những nơi MCP tta-videoflow đã đăng ký: Claude Code mức người dùng (~/.claude.json), Claude Desktop
+    (bản thường và bản Store trong Packages). Chỉ đọc khoá mcpServers."""
+    noi = []
+    if _co_mcp_trong(_ho_so() / ".claude.json"):
+        noi.append("Claude Code (~/.claude.json)")
+    cfg = []
+    appdata = os.environ.get("APPDATA", "").strip()
+    if appdata:
+        cfg.append(Path(appdata) / "Claude" / "claude_desktop_config.json")
+    local = os.environ.get("LOCALAPPDATA", "").strip()
+    if local:
+        cfg += sorted((Path(local) / "Packages").glob("Claude_*/LocalCache/Roaming/Claude/claude_desktop_config.json"))
+    for f in cfg:
+        if f.is_file() and _co_mcp_trong(f):
+            noi.append("Claude Desktop (%s)" % f)
+    return noi
+
+
+def skill_muc_may_de_cong_ty(goc_cong_ty=None):
+    """Skill trùng tên ở ~/.claude/skills thắng skill của công ty (.claude/skills) trong mọi phiên của công ty."""
+    may = _ho_so() / ".claude" / "skills"
+    cong_ty = Path(goc_cong_ty or os.environ.get("AI_OFFICE_ROOT", "") or os.getcwd()) / ".claude" / "skills"
+    ra = []
+    for ten in SKILL_TTA_MUC_MAY:
+        if (may / ten / "SKILL.md").is_file():
+            ra.append({"ten": ten, "muc_may": str(may / ten), "cong_ty_co": (cong_ty / ten / "SKILL.md").is_file()})
+    return ra
+
+
+def kiem_flow():
+    """Đường ALL1 WorkFlow (docs/26). Tự động hóa đã bật chưa chỉ biết khi vai gọi videoflow_version."""
+    ds = []
+    app = tim_ung_dung_videoflow()
+    ds.append({"ten": "Ứng dụng ALL1 WorkFlow (TTA VideoFlow)", "can_cho": "tạo video bằng Google Flow", "bat_buoc": False,
+               "ok": app is not None, "chi_tiet": str(app) if app else "không thấy ở chỗ cài thường gặp (cài chỗ khác thì bỏ qua dòng này)",
+               "cach_cai": CACH_CAI_FLOW, "chu_tu_cai": True})
+    mcp = tim_mcp_videoflow()
+    ds.append({"ten": "MCP tta-videoflow", "can_cho": "vai Sản xuất video điều khiển ứng dụng", "bat_buoc": True,
+               "ok": mcp is not None, "chi_tiet": str(mcp) if mcp else "chưa có tta-videoflow-mcp ở %s" % (_ho_so() / "TTA-VideoFlow-MCP"),
+               "cach_cai": CACH_CAI_FLOW, "chu_tu_cai": True})
+    noi = noi_dang_ky_mcp_flow()
+    ds.append({"ten": "MCP tta-videoflow đã đăng ký với Claude", "can_cho": "đoạn chat thấy công cụ mcp__tta-videoflow__*",
+               "bat_buoc": True, "ok": bool(noi), "chi_tiet": "; ".join(noi) if noi else "chưa đăng ký ở Claude Code hay Claude Desktop",
+               "cach_cai": CACH_CAI_FLOW, "chu_tu_cai": True})
+    for sk in skill_muc_may_de_cong_ty():
+        de = sk["ten"] == "autovideo" and sk["cong_ty_co"]
+        ds.append({"ten": "Skill %s mức máy" % sk["ten"], "can_cho": "giữ đúng skill của VanPhongAI trong mọi công ty",
+                   "bat_buoc": False, "ok": False,
+                   "chi_tiet": ("%s đè bản autovideo của công ty (skill mức máy thắng skill cùng tên của dự án)" % sk["muc_may"]) if de
+                   else "%s (gói TTA-Flow-Skills chép vào); mọi đoạn chat đều thấy" % sk["muc_may"],
+                   "cach_cai": "chủ quyết: giữ hay chuyển thư mục đó ra khỏi ~/.claude/skills. Nhân sự AI không tự gỡ",
+                   "chu_tu_cai": True, "luu_y": True})
+    return ds
+
+
 def ap_cach_cai_van_phong(ds):
     """Trong VanPhongAI: mọi cách cài trỏ về phần của bộ cài chính thức. Trả danh sách phần còn thiếu."""
     phan_thieu = []
@@ -273,7 +383,8 @@ def ap_cach_cai_van_phong(ds):
         if not phan:
             continue
         if not x["ok"]:
-            x["cach_cai"] = C.cach_cai_van_phong(phan)
+            if not x.get("chu_tu_cai"):
+                x["cach_cai"] = C.cach_cai_van_phong(phan)
             if x["bat_buoc"] and phan not in phan_thieu:
                 phan_thieu.append(phan)
     return phan_thieu
@@ -292,17 +403,19 @@ def main():
     ap = C.tao_parser(__doc__)
     ap.add_argument("--json", metavar="TEP.json", help="ghi thêm kết quả ra tệp JSON")
     ap.add_argument("--nghiem", action="store_true", help="mã thoát 3 nếu còn thiếu thứ bắt buộc (dùng trong script tự động)")
-    ap.add_argument("--muc", choices=["day-du", "khung-doc"], default="day-du", help="phạm vi kiểm (mặc định day-du)")
+    ap.add_argument("--muc", choices=["day-du", "khung-doc", "flow"], default="day-du", help="phạm vi kiểm (mặc định day-du)")
     ap.add_argument("--thu", action="store_true", help="dựng thử 3 giây và đọc thử một câu (cần mạng)")
     a = ap.parse_args()
 
-    if a.muc == "khung-doc":
+    if a.muc == "flow":
+        ds = [kiem_python()] + kiem_ffmpeg("khung-doc") + kiem_flow()
+    elif a.muc == "khung-doc":
         tts = kiem_edge_tts()
         tts["bat_buoc"] = True
         ds = [kiem_python()] + kiem_ffmpeg("khung-doc") + [kiem_numpy(), tts, kiem_phong()]
     else:
         ds = [kiem_python(), kiem_node()] + kiem_ffmpeg() + [kiem_numpy(), kiem_opencv(), kiem_whisper(), kiem_edge_tts(), kiem_gemini()] + kiem_tuy_chon()
-    if a.thu and not [x for x in ds if x["bat_buoc"] and not x["ok"]]:
+    if a.thu and a.muc != "flow" and not [x for x in ds if x["bat_buoc"] and not x["ok"]]:
         ds += kiem_thu()
     d = kiem_dia()
     if d:
@@ -314,22 +427,25 @@ def main():
     C.in_("KIỂM TRA MÔI TRƯỜNG AUTOVIDEO  (%s, Python %s)" % (platform.platform(), platform.python_version()))
     C.in_("=" * 74)
     for x in ds:
-        nhan = "[ OK ]" if x["ok"] else ("[THIẾU]" if x["bat_buoc"] else "[chưa có]")
+        nhan = "[ OK ]" if x["ok"] else ("[THIẾU]" if x["bat_buoc"] else ("[LƯU Ý]" if x.get("luu_y") else "[chưa có]"))
         C.in_("%-9s %s" % (nhan, x["ten"]))
         C.in_("          %s" % x["chi_tiet"])
         if not x["ok"]:
             C.in_("          cần cho: %s" % x["can_cho"])
-            C.in_("          cách cài: %s" % x["cach_cai"])
+            C.in_("          %s: %s" % ("việc cần làm" if x.get("luu_y") else "cách cài", x["cach_cai"]))
     thieu_bb = [x for x in ds if x["bat_buoc"] and not x["ok"]]
-    thieu_tc = [x for x in ds if not x["bat_buoc"] and not x["ok"]]
+    thieu_tc = [x for x in ds if not x["bat_buoc"] and not x["ok"] and not x.get("luu_y")]
+    luu_y = [x for x in ds if x.get("luu_y")]
     C.in_("-" * 74)
     if not thieu_bb and not thieu_tc:
-        C.in_("KẾT LUẬN: máy đủ đồ nghề cho toàn bộ script.")
+        C.in_("KẾT LUẬN: máy đủ đồ nghề cho phạm vi đã kiểm.")
     else:
         if thieu_bb:
             C.in_("KẾT LUẬN: còn THIẾU thứ bắt buộc: " + ", ".join(x["ten"] for x in thieu_bb))
         if thieu_tc:
             C.in_("Chưa có (tùy chọn, chỉ cần khi dùng script liên quan): " + ", ".join(x["ten"] for x in thieu_tc))
+    if luu_y:
+        C.in_("LƯU Ý cho chủ: " + ", ".join(x["ten"] for x in luu_y))
         if van_phong:
             if phan_thieu:
                 C.in_("Phần cần cài qua bộ cài VanPhongAI: %s. Nhân sự AI: đặt phiếu KẸT THIEU_CONG_CU: %s; không đưa lệnh cài cho chủ."
@@ -343,7 +459,8 @@ def main():
                 C.in_("Cài một lượt các gói Python thiếu:  python -m pip install " + " ".join(pip))
     if a.json:
         C.ghi_json(a.json, {"may": platform.platform(), "python": platform.python_version(), "pham_vi": a.muc, "muc": ds,
-                            "thieu_bat_buoc": [x["ten"] for x in thieu_bb], "van_phong_ai": van_phong, "phan_thieu": phan_thieu})
+                            "thieu_bat_buoc": [x["ten"] for x in thieu_bb], "van_phong_ai": van_phong, "phan_thieu": phan_thieu,
+                            "luu_y": [x["ten"] for x in luu_y]})
         C.in_("Đã ghi " + a.json)
     C.thoat_theo(not thieu_bb, a.nghiem)
 

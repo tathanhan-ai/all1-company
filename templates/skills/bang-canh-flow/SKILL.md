@@ -1,0 +1,144 @@
+---
+name: bang-canh-flow
+description: "Dùng khi phiếu việc giao một kịch bản video có người nói hoặc có cảnh quay đã được chủ duyệt, và video sẽ tạo bằng Google Flow trong ứng dụng ALL1 WorkFlow (TTA VideoFlow): cần bảng cảnh 8 hoặc 10 giây, lời thoại gắn nhãn nhân vật, prompt ảnh và prompt video từng cảnh, danh sách ảnh tham chiếu. Skill của vai Media. Media chỉ soạn chữ, không mở ứng dụng, không gọi công cụ của MCP tta-videoflow. CEO giao việc này cho media và dùng danh sách kiểm ở đây để chấm, không tự làm."
+user-invocable: false
+---
+
+# Bảng cảnh cho ALL1 WorkFlow
+
+Media biến kịch bản đã duyệt thành bảng cảnh mà ứng dụng ALL1 WorkFlow (tên trên máy: TTA VideoFlow) nạp được nguyên văn. Vai Sản xuất video nạp bảng, đọc dự toán tín dụng và chỉ chạy khi chủ đã duyệt mức tín dụng.
+
+## Khi nào dùng
+
+- Phiếu ghi `loai_viec: bang-canh-flow` (đường dựng `duong_dung: flow`). Mục "Đầu vào" có kịch bản của Content đã có lời duyệt của chủ.
+- Video cần người nói trước máy, nhân vật hay cảnh quay do AI tạo. Video chữ, ảnh tĩnh và giọng đọc thì dùng `video-mot-khung-hinh` (dựng bằng FFmpeg, không tốn tín dụng).
+- Không dùng để viết hay sửa kịch bản: đó là `kich-ban-video-ngan` và `bien-tap-giong-that` của Content.
+
+## Đầu vào bắt buộc
+
+| Cần có | Lấy ở đâu |
+|---|---|
+| Kịch bản đã duyệt, lời thoại đã qua `bien-tap-giong-that` | File ghi ở mục "Đầu vào" của phiếu; lời duyệt ở mục "Chủ duyệt" của phiếu kịch bản |
+| Ảnh chân dung từng nhân vật: người thật kèm văn bản cho phép dùng mặt (Làn Đỏ `use_real_person_likeness_or_quote`), hoặc nhân vật do AI tạo khi chủ đã cho phép | Thư mục ghi ở dòng "Ảnh và video gốc", mục 3 của `wiki/kenh-tai-nguyen.md`, hoặc `dau-vao/`. Lời cho phép nhân vật AI: phiếu, hoặc dòng "Nhân vật do AI tạo" cùng mục |
+| Ảnh sản phẩm, ảnh bối cảnh (tối đa 8) | Như trên |
+| Giọng miền (Bắc, Nam) | Dòng "Giọng đọc", mục 3 của `wiki/kenh-tai-nguyen.md` |
+| Màu, phong cách hình, khung | `wiki/bo-nhan-dien.md`, trang phải ghi `ĐÃ DUYỆT` |
+| Công dụng, giá, ưu đãi của sản phẩm | `wiki/san-pham.md`, số liệu có mã `[FACT-xxx]` |
+
+Thiếu kịch bản đã duyệt: đặt phiếu `KẸT`, ghi thiếu gì, dừng. Nhân vật có lộ mặt mà chưa có ảnh chân dung: chủ cho dùng nhân vật AI thì viết `prompt-chan-dung.md` theo `references/13-anh-nhan-vat-chan-that.md` của skill `autovideo` (người không giống ai có thật), người thao tác tạo ảnh rồi để vào `dau-vao/`; chủ chưa cho thì đặt `KẸT`. Không viết prompt để AI tạo mặt một người có thật.
+
+## Giới hạn của ứng dụng
+
+Theo rules của MCP `tta-videoflow` và skill `tta-flow` đi kèm ứng dụng. Rules của ứng dụng đổi thì theo rules mới.
+
+| Mục | Giới hạn |
+|---|---|
+| Số cảnh | 1 đến 15, mã C01, C02… theo thứ tự phát |
+| Mỗi cảnh | 8 hoặc 10 giây, tổng tối đa 150 giây |
+| `imagePrompt` | Ảnh khung đầu của cảnh, tối đa 3.500 ký tự |
+| `videoPrompt` | Chuyển động, máy quay, giọng điệu, tối đa 5.000 ký tự |
+| `dialogue` | Mỗi dòng một câu, mở đầu bằng nhãn `NV1:`, `NV2:`… |
+| Nhân vật | Tên, ảnh chân dung có thật trên máy, giọng (để trống thì ứng dụng tự chọn) |
+| Ảnh sản phẩm, bối cảnh | Tối đa 8, đánh số SP1, SP2… |
+| Video tham chiếu | Tối đa 1, chỉ dùng video của chính thương hiệu |
+| Khung | `9:16` (mặc định) hoặc `16:9`; giọng `northern` hoặc `southern` |
+
+## Các bước
+
+1. Chia kịch bản thành cảnh. Mỗi cảnh một ý và một vai trò trong mạch: móc ở C01; kết và lời kêu gọi ở cảnh cuối. Cảnh sau nối ý cảnh trước bằng câu nối của kịch bản. C01 là cảnh thử: Sản xuất video chạy C01 trước để chủ xem.
+2. Ghép lời thoại vào cảnh. Chép nguyên văn kịch bản, mỗi câu một dòng, gắn nhãn nhân vật, kể cả cảnh chỉ lộ tay hay lời ngoài khung. Không dùng `narrator:`, `presenter:`, trừ khi kịch bản có người dẫn riêng có ảnh và giọng riêng.
+3. Đếm âm tiết từng cảnh. Cảnh 8 giây cần 25 đến 28 âm tiết, cảnh 10 giây 31 đến 35. Dưới khoảng 16 âm tiết, nhân vật nói chậm và lặp câu; trên 32 âm tiết, câu dễ bị ngắt giữa chừng. Cảnh lệch khoảng: không tự thêm, bớt chữ. Ghi đề xuất cho Content vào mục "Kết quả" của phiếu, đặt `KẸT`, chờ Content sửa qua `bien-tap-giong-that`.
+4. Soát cách viết lời cho máy đọc, chỉ báo cho Content, không tự sửa: câu mở đầu bằng cụm ngắn rồi dấu phẩy ("Thật ra, …") hay bị đọc lặp; số trong lời phải viết bằng chữ; tên nước ngoài khó đọc nên để trên hình; mỗi câu ít nhất 8 âm tiết.
+5. Viết `imagePrompt` từng cảnh bằng tiếng Anh: khung đầu của cảnh. Cảnh có lộ mặt thì khung đầu phải có mặt nhân vật rõ. Nhân vật có ảnh thì không tả lại mặt, ghi "same face and same hairstyle as the portrait". Trang phục, bối cảnh, sản phẩm tả giống hệt nhau ở mọi cảnh. Không cận sát nhãn sản phẩm. Luôn kết thúc bằng "no text, no captions, no logo".
+6. Viết `videoPrompt` từng cảnh bằng tiếng Anh: shot, máy quay, cử chỉ, giọng điệu riêng của cảnh. Một câu khoá giọng chép y hệt ở mọi cảnh, ví dụ "NV1 speaks the dialogue line once in a Northern Vietnamese accent, same voice in every scene, never repeating any words". Không chép lại câu thoại vào `videoPrompt`. Cảnh 8 giây có 1 đến 3 shot, mỗi shot ít nhất 2,5 giây, cắt đúng chỗ ngắt câu.
+7. Lập bảng "Chữ dựng sau" khi kịch bản có chữ trên màn hình: cảnh, chữ, vị trí (trên hoặc dưới khung, không che mặt). Sản xuất video thêm chữ trên timeline của ứng dụng, phông Be Vietnam Pro, sau khi có clip.
+8. Ghi `bang-canh-flow.md` (bản đọc cho người chấm và chủ) và `bang-canh-flow.json` (bản máy đọc, đúng khoá của công cụ `flow_set_plan`). Đường dẫn ảnh trong JSON là đường dẫn tuyệt đối trên máy.
+9. Đối chiếu: ghép mọi dòng `dialogue` theo thứ tự cảnh, bỏ nhãn, phải ra đúng lời thoại của kịch bản đã duyệt. JSON và bản md có cùng số cảnh, cùng prompt, cùng lời.
+
+## Mẫu đầu ra
+
+Hai file trong `thanh-pham/<mã việc>/`. `bang-canh-flow.md`:
+
+```markdown
+# Bảng cảnh [mã việc] cho ALL1 WorkFlow
+
+- **Kịch bản đã duyệt:** [đường dẫn], chủ duyệt lúc [YYYY-MM-DD HH:mm]
+- **Khung:** 9:16 · **Giọng:** northern · **Tổng:** [N] cảnh, [giây] giây
+- **Cảnh thử:** C01
+- **Tín dụng:** Sản xuất video đọc dự toán từ ứng dụng sau khi nạp; chưa chạy khi chủ chưa duyệt mức tín dụng
+
+## Nhân vật và ảnh
+
+| Nhãn | Tên | Ảnh chân dung | Văn bản cho phép dùng mặt | Giọng |
+|---|---|---|---|---|
+
+| Số | Ảnh sản phẩm, bối cảnh | Nguồn, quyền dùng |
+|---|---|---|
+
+## Bảng cảnh
+
+| Cảnh | Giây | Lời thoại (nhãn NV) | Âm tiết | Khung đầu, tóm tắt | Shot và giọng điệu, tóm tắt |
+|---|---|---|---|---|---|
+
+## Chữ dựng sau
+
+| Cảnh | Chữ | Vị trí |
+|---|---|---|
+```
+
+`bang-canh-flow.json`, đúng khoá của `flow_set_plan`:
+
+```json
+{
+  "aspect": "9:16",
+  "dialect": "northern",
+  "characters": [{"name": "Lan", "image": "C:/.../dau-vao/lan-chan-dung.jpg", "voice": null}],
+  "productImages": ["C:/.../dau-vao/hop-tra.jpg"],
+  "referenceVideo": null,
+  "scenes": [
+    {"seconds": 8, "imagePrompt": "... no text, no captions, no logo", "videoPrompt": "...", "dialogue": "NV1: ...\nNV1: ..."}
+  ]
+}
+```
+
+## Danh sách kiểm
+
+| Kiểm | Trục |
+|---|---|
+| 1 đến 15 cảnh, mỗi cảnh 8 hoặc 10 giây, có `imagePrompt` và `videoPrompt` trong giới hạn ký tự | Đúng đề |
+| Ghép `dialogue` (bỏ nhãn) ra đúng lời thoại của kịch bản đã duyệt; mọi dòng có nhãn `NV` | Đúng dữ kiện |
+| Mỗi cảnh trong khoảng âm tiết, hoặc đã trả Content kèm đề xuất | Dùng được ngay |
+| Mọi ảnh có thật trên máy, có nguồn và quyền dùng; mặt người thật có văn bản cho phép; nhân vật AI có lời cho phép của chủ và không giống người thật nào | Đúng quyền hạn |
+| Prompt kết thúc bằng "no text"; nhân vật, trang phục, bối cảnh tả giống nhau mọi cảnh; màu theo bộ nhận diện | Đúng thương hiệu |
+| Không có công dụng, giá, số liệu ngoài `wiki/san-pham.md` và `[FACT-xxx]` | Đúng dữ kiện |
+
+## Ví dụ đạt
+
+Thương hiệu hư cấu Rang Sớm, 3 cảnh 8 giây, 9:16, giọng Bắc. C01 có hai dòng, 15 và 10 âm tiết, tổng 25:
+
+```
+NV1: Sáng nào cũng uống cà phê mà vẫn thấy mệt thì nghe mình nói này.
+NV1: Có khi bạn mệt vì uống sai giờ đấy nhé.
+```
+
+`imagePrompt` của C01 có mặt nhân vật rõ, kết thúc "no text, no captions, no logo". Ảnh chân dung nằm trong `dau-vao/`, kèm văn bản cho phép dùng mặt.
+
+Đạt vì: lời thoại trùng kịch bản đã duyệt; số âm tiết trong khoảng; ảnh có thật và có quyền dùng; chưa chạy khi chưa có lời duyệt tín dụng.
+
+## Ví dụ không đạt
+
+> Thêm hai câu cho đủ âm tiết, tự viết "giảm 50% hôm nay". Không có ảnh nhân vật nên viết prompt tả một người mẫu nổi tiếng. Ghi "đã tạo video".
+
+Không đạt vì: tự đổi lời đã duyệt; bịa ưu đãi; dùng mặt người có thật không có văn bản cho phép; Media không tạo video.
+
+## Luật cứng
+
+- Không đổi một chữ của lời thoại đã duyệt. Cảnh lệch số âm tiết thì trả Content.
+- Không mở ứng dụng ALL1 WorkFlow, không gọi công cụ của MCP `tta-videoflow`. Nạp, chạy và xuất là việc của Sản xuất video.
+- Không bịa công dụng, thành phần, giá, ưu đãi.
+- Không dùng mặt, giọng, video của người khác. Không viết prompt bắt chước người có thật.
+- Không ghi "đã nạp", "đã tạo video" ở bất kỳ đâu.
+
+## Sau khi làm xong
+
+Nhân sự tự chấm rồi đặt `CHỜ CHẤM`. Chấm chéo đạt thì CEO giao `san-xuat` phiếu `dung-video-flow` với hai file này (khi vai đang bật và máy có ALL1 WorkFlow), hoặc giao `ban-giao-all1` để người vận hành tự nạp.

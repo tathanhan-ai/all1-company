@@ -42,6 +42,7 @@ File này đi kèm mọi bản sao của gói và mọi công ty được dựng
 | `bien-tap-giong-that` | lõi | `humanizer` của blader/humanizer, giấy phép MIT. |
 | `bai-dang-mang-xa-hoi` | lõi | `37-caption-social` của minhnv0807/ai-business-skills, giấy phép MIT, và `social` của coreyhaines31/marketingskills, giấy phép MIT. |
 | `bao-cao-kenh` | lõi | `07-bao-cao-marketing` của minhnv0807/ai-business-skills, giấy phép MIT, và `performance-report` của anthropics/knowledge-work-plugins, giấy phép Apache-2.0. |
+| `bang-canh-flow` | lõi | như `dung-video-flow`: giới hạn của ứng dụng ALL1 WorkFlow, cách gắn nhãn nhân vật, số âm tiết mỗi cảnh. Viết lại, không chép nguyên văn. |
 | `bo-nhan-dien-thuong-hieu` | lõi | `46-brand-guideline` của minhnv0807/ai-business-skills, giấy phép MIT, và `theme-factory` của anthropics/skills, giấy phép Apache-2.0. |
 | `chan-dung-khach-hang` | lõi | `09-insight-khach-hang` của minhnv0807/ai-business-skills, giấy phép MIT, và `customer-research` của coreyhaines31/marketingskills, giấy phép MIT. |
 | `chien-luoc-thuong-hieu` | lõi | `58-positioning` và `35-brand-voice` của minhnv0807/ai-business-skills, giấy phép MIT. |
@@ -82,6 +83,7 @@ File này đi kèm mọi bản sao của gói và mọi công ty được dựng
 | `chuan-bi-hinh` | san-xuat | cách làm của `scenario-skills` của scenario-labs/skills, giấy phép MIT, và `lanshu-create-ai-presenter-video` của cclank/lanshu-create-ai-presenter-video, giấy phép MIT. |
 | `doc-loi-tieng-viet` | san-xuat | cách làm của `any2video` của chanktb/any2video, giấy phép MIT, và tài liệu `ZeroTTS` của zeroweight-ai/ZeroTTS, giấy phép MIT. |
 | `dung-video-khung-doc` | san-xuat | cách làm của `any2video` của chanktb/any2video, giấy phép MIT, và tài liệu `hyperframes` của heygen-com/hyperframes, giấy phép Apache-2.0. |
+| `dung-video-flow` | san-xuat | giới hạn và cách làm trong rules của MCP `tta-videoflow` và skill `tta-flow` của ứng dụng ALL1 WorkFlow (TTA VideoFlow), do chủ dự án cung cấp ngày 2026-12-08. Viết lại theo phiếu việc và cổng duyệt của gói, không chép nguyên văn. |
 | `brief-nguoi-sang-tao` | seeding | `06-brief-ugc-egc` của minhnv0807/ai-business-skills, giấy phép MIT. |
 | `cham-soc-cong-dong` | seeding | `38-seeding-plan` của minhnv0807/ai-business-skills, giấy phép MIT. |
 | `ke-hoach-seeding-minh-bach` | seeding | `38-seeding-plan` của minhnv0807/ai-business-skills, giấy phép MIT. |
@@ -325,6 +327,8 @@ Gói không chứa mã của các phần mềm sau. Người dùng tự cài khi
 | [heygen-com/hyperframes](https://github.com/heygen-com/hyperframes) | Dựng video cho vai `san-xuat`, đường 1 | Apache-2.0 |
 | [zeroweight-ai/ZeroTTS](https://github.com/zeroweight-ai/ZeroTTS) | Giọng đọc tiếng Việt cho vai `san-xuat` | MIT, cả mã và trọng số theo kho |
 | FFmpeg | Ghép và nén video cho vai `san-xuat` | LGPL hoặc GPL tuỳ bản dựng; chủ kiểm bản mình cài |
+| Ứng dụng TTA VideoFlow (ALL1 WorkFlow) và máy chủ MCP `tta-videoflow` (gói `TTA-VideoFlow-MCP`) | Vai `san-xuat` tạo video bằng Google Flow (skill `dung-video-flow`). Chủ tự cài từ gói của TTA; bộ cài VanPhongAI chỉ kiểm (`-Phan videoflow`) | Máy chủ MCP: AGPL-3.0 (tệp `LICENSE` trong gói); dựng trên [jub0t/Concat](https://github.com/jub0t/concat), AGPL-3.0-or-later. Không đóng kèm vì gói này chưa có cách cung cấp mã nguồn tương ứng theo AGPL |
+| Google Flow | Tạo ảnh và clip trong ứng dụng trên, bằng tài khoản Google của chủ, tốn tín dụng | Điều khoản dịch vụ của Google |
 | Node.js, Python | Chạy hai phần mềm trên | Giấy phép riêng của từng dự án |
 
 ## Nội dung của bên thứ ba đóng kèm trong `skills/autovideo/`

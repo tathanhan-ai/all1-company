@@ -456,9 +456,10 @@ def main(argv: list[str] | None = None) -> int:
     p_vid_env.add_argument("--strict", action="store_true", help="Trả mã lỗi nếu thiếu công cụ bắt buộc")
     p_vid_env.add_argument(
         "--muc",
-        choices=["day-du", "khung-doc"],
+        choices=["day-du", "khung-doc", "flow"],
         default="day-du",
-        help="Phạm vi kiểm: day-du (mọi script) hoặc khung-doc (đường dựng của vai Sản xuất video, docs/26)",
+        help="Phạm vi kiểm: day-du (mọi script), khung-doc (đường dựng của vai Sản xuất video) hoặc flow "
+        "(ALL1 WorkFlow, MCP tta-videoflow), docs/26",
     )
     p_vid_env.add_argument("--thu", action="store_true", help="Dựng thử 3 giây và đọc thử một câu (cần mạng)")
     p_vid_env.add_argument("--workspace", dest="video_workspace", type=Path, default=None)

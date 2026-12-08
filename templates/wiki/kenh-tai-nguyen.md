@@ -27,6 +27,7 @@ Cột "Giờ đăng tốt" chỉ ghi khi có số liệu từ báo cáo kênh. C
 | Ảnh và video gốc | chưa có dữ liệu | | |
 | Nhạc | chưa có dữ liệu | | |
 | Giọng đọc | chưa có dữ liệu | | |
+| Nhân vật do AI tạo (video Google Flow) | chưa có dữ liệu | | Ghi "có" ở cột thứ ba chỉ khi chủ cho dùng người do AI tạo, không giống người thật nào. Người thật: Làn Đỏ `use_real_person_likeness_or_quote` |
 
 ## 4. Phần mềm ALL1 đang dùng
 
