@@ -1,13 +1,18 @@
 // typescript ~5.9 / pixel-office/webview-ui/test/portalV2Chat.test.tsx / vitest
 import {
   type ChatMessage,
+  type ChatPage,
+  type ChatRunStatus,
   chatUrl,
   mergeChatMessages,
   parseSseChunk,
   sendChatMessage,
   sendErrorText,
 } from '@v2/features/chat/chatApi.js';
+import { ChatThreadView } from '@v2/features/chat/ChatThreadView.js';
 import { nextConnectionState } from '@v2/features/chat/useChatThread.js';
+import { AgentProperties } from '@v2/features/properties/AgentProperties.js';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 function msg(id: number, content: string): ChatMessage {
@@ -86,5 +91,121 @@ describe('portal v2 chat api', () => {
     expect(nextConnectionState('offline', 'stream_data')).toBe('live');
     expect(nextConnectionState('live', 'poll_ok')).toBe('polling');
     expect(nextConnectionState('polling', 'poll_fail')).toBe('offline');
+  });
+});
+
+function page(runStatus: ChatRunStatus): ChatPage {
+  const base = msg(1, 'Chào anh');
+  const thread = {
+    thread_key: 'agent:seo',
+    thread_type: 'agent' as const,
+    role_slug: 'seo',
+    task_code: null,
+    title: 'SEO',
+    active_lane: 'cli_stream' as const,
+    run_status: runStatus,
+    unread_count: 0,
+    last_message_at: '2026-12-08T00:00:00',
+    has_session: false,
+  };
+  return {
+    ok: true,
+    thread,
+    has_more: false,
+    issue: null,
+    desktop_online: true,
+    messages: [
+      { ...base, id: 1, sender_type: 'owner', sender_slug: 'chu', content: 'Viết bài giúp em' },
+      { ...base, id: 2, content: 'Em nhận việc' },
+      { ...base, id: 3, sender_type: 'tool', kind: 'tool_use', content: 'Read file.md' },
+      {
+        ...base,
+        id: 4,
+        sender_type: 'system',
+        kind: 'chrome_handoff',
+        lane: 'desktop_chrome',
+        content: 'Đã chuyển sang Chrome',
+      },
+      { ...base, id: 5, sender_type: 'system', kind: 'error', content: 'Lượt trước lỗi nặng' },
+    ],
+  };
+}
+
+describe('ChatThreadView', () => {
+  it('renders every sender type and chrome handoff', () => {
+    const html = renderToStaticMarkup(
+      <ChatThreadView threadKey="agent:seo" initialPage={page('running')} />,
+    );
+    for (const id of [
+      'chat-msg-owner',
+      'chat-msg-agent',
+      'chat-msg-tool',
+      'chat-msg-chrome',
+      'chat-msg-system',
+      'chat-stop-btn',
+      'chat-composer',
+      'chat-lane-desktop',
+      'chat-lane-cli',
+      'chat-send-btn',
+    ]) {
+      expect(html).toContain(id);
+    }
+    expect(html).toContain('Làn 2 · Chrome');
+    expect(html).toContain('Đang chạy');
+  });
+
+  it('hides stop when idle', () => {
+    const html = renderToStaticMarkup(
+      <ChatThreadView threadKey="agent:seo" initialPage={page('idle')} />,
+    );
+    expect(html).not.toContain('chat-stop-btn');
+    expect(html).toContain('chat-composer');
+  });
+});
+
+describe('AgentProperties', () => {
+  it('shows desk jump and Claude Desktop state', () => {
+    const html = renderToStaticMarkup(
+      <AgentProperties
+        roleSlug="seo"
+        role={{
+          slug: 'seo',
+          display_name: 'SEO',
+          tier: 'staff',
+          department_name: 'Marketing',
+          model: 'claude-opus-4-5',
+          active: true,
+          default_skills: ['viet-bai-seo'],
+          visual_profile: { seat_uid: 'seat-1' },
+        }}
+        trust={{
+          agent_slug: 'seo',
+          display_name: 'SEO',
+          block_name: 'Marketing',
+          trust_level: 3,
+          trust_label: 'Tin cậy',
+          consecutive_pass_streak: 0,
+          clean_days_streak: 0,
+          total_done_tasks: 0,
+          total_demotions: 0,
+          peer_reviewer: 'qa',
+        }}
+        thread={page('idle').thread}
+        desktopOnline={false}
+        onJumpToAgentDesk={() => undefined}
+      />,
+    );
+    for (const t of [
+      'agent-properties',
+      'Opus',
+      'Chờ bật',
+      'Lv.3',
+      'agent-jump-desk-btn',
+      'Xem bàn làm việc 2D/3D',
+      'Marketing',
+      'viet-bai-seo',
+    ]) {
+      expect(html).toContain(t);
+    }
   });
 });

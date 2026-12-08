@@ -37,12 +37,14 @@ import {
 } from '@v2/components/ui/credenza.js';
 import { SidebarInset, SidebarProvider } from '@v2/components/ui/sidebar.js';
 import { ApprovalsPage } from '@v2/features/approvals/ApprovalsPage.js';
-import { type ChatThread, fetchChatThreads } from '@v2/features/chat/chatApi.js';
+import { AgentChatView } from '@v2/features/chat/AgentChatView.js';
+import { agentThreadKey, type ChatThread, fetchChatThreads } from '@v2/features/chat/chatApi.js';
 import { cauHoiBatLen, hienKhoiTao } from '@v2/features/chu/cauHoiChu.js';
 import { ChuHomePage } from '@v2/features/chu/ChuHomePage.js';
 import { FinanceReportsPage } from '@v2/features/finance/FinanceReportsPage.js';
 import { KnowledgeBackupPage } from '@v2/features/knowledge-backup/KnowledgeBackupPage.js';
 import { OverviewPage } from '@v2/features/overview/OverviewPage.js';
+import { AgentProperties } from '@v2/features/properties/AgentProperties.js';
 import { TasksPage } from '@v2/features/tasks/TasksPage.js';
 import { WorkforcePage } from '@v2/features/workforce/WorkforcePage.js';
 import {
@@ -184,7 +186,17 @@ function renderPortalView(
   ctx: PortalV2Context,
   crumbs: readonly Crumb[],
   onNavigate: (view: PortalView) => void,
+  chatThreads: Readonly<Record<string, ChatThread>>,
 ): ReactNode {
+  if (view.kind === 'agent') {
+    return (
+      <AgentChatView
+        roleSlug={view.roleSlug}
+        role={ctx.fullRoster.find((r) => r.slug === view.roleSlug)}
+        thread={chatThreads[agentThreadKey(view.roleSlug)] ?? null}
+      />
+    );
+  }
   if (view.kind === 'page') {
     switch (view.page) {
       case 'overview':
@@ -638,6 +650,7 @@ export function PortalV2App({
     onOpenSkillDoc: handleOpenSkillDoc,
     onOpenWikiDoc: handleOpenWikiDoc,
     onJumpToAgentDesk,
+    onOpenAgentChat: (slug) => navigate({ kind: 'agent', roleSlug: slug }),
     onAnswerQuestion: handleAnswerQuestion,
   };
 
@@ -647,12 +660,22 @@ export function PortalV2App({
   });
 
   // Cột Thuộc tính: cố định 320px trên máy tính, ngăn trượt Sheet trên màn hẹp (mặc định đóng để không che bài).
-  const propertiesDocked = viewport.width >= DESKTOP_MIN_WIDTH;
+  const propertiesDocked = effectiveCrmWidth >= DESKTOP_MIN_WIDTH;
   const propertiesAvailable = view.kind === 'issue' || view.kind === 'agent';
   const propertiesShown = propertiesDocked ? propertiesOpen : propertiesSheetOpen;
   const setPropertiesShown = propertiesDocked ? setPropertiesOpen : setPropertiesSheetOpen;
   // Chỗ cắm nội dung: Task 10 (view agent → AgentProperties), Task 11 (view issue → IssueProperties).
-  const propertiesContent: ReactNode = null;
+  const propertiesContent: ReactNode =
+    view.kind === 'agent' ? (
+      <AgentProperties
+        roleSlug={view.roleSlug}
+        role={effectiveRoster.find((r) => r.slug === view.roleSlug)}
+        trust={(v4State?.trust_roster ?? []).find((t) => t.agent_slug === view.roleSlug)}
+        thread={chat.threads[agentThreadKey(view.roleSlug)] ?? null}
+        desktopOnline={chat.desktopOnline}
+        onJumpToAgentDesk={onJumpToAgentDesk}
+      />
+    ) : null;
 
   const activeHeadQuestion = cauHoiBatLen(
     activeSection,
@@ -807,7 +830,7 @@ export function PortalV2App({
                   </div>
                 ) : null}
 
-                {renderPortalView(view, ctx, crumbs, navigate)}
+                {renderPortalView(view, ctx, crumbs, navigate, chat.threads)}
               </div>
             </main>
 
