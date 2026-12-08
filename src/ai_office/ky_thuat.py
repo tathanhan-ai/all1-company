@@ -9,47 +9,62 @@ import re
 
 from .text_vn import nfc
 
-_VERB = r"(?:chạy|chép|sao chép|copy|di chuyển|dời|xoá|xóa|sửa|mở|dán|lưu|đổi tên)"
-_THING = r"(?:file|tệp|thư mục|folder|dòng|lệnh)"
+_VERB = r"(?:chạy|chép|sao chép|copy|di chuyển|dời|xoá|xóa|sửa|mở|dán)"
+_THING = r"(?:file|tệp|thư mục|folder)"
+# Việc nhờ người đọc làm: động từ hành động trong cùng một câu.
+_ACTION = (
+    r"\b(?:chạy|cài|cài đặt|mở|sửa|chép|sao chép|copy|xoá|xóa|di chuyển|dời|dán|gõ|nhập|"
+    r"khởi động|bật|tắt|thoát|restart)\b"
+)
 
-_PATTERNS = [
-    # chạy (lại) lệnh, nút Run, dán lệnh
+# Dấu hiệu đủ rõ tự thân.
+_STRONG = [
     r"\bchạy (?:lại )?(?:lệnh|script|kịch bản|file|tệp)\b",
     r"\b(?:dán|gõ|nhập) lệnh\b",
     r"\bnút run\b",
     r"\bclick run\b",
-    # thao tác với tệp trên máy
     rf"\b{_VERB} (?:lại )?(?:cái |các |giúp )?{_THING}\b",
+    # sửa/xoá dòng của một tệp: dòng có số, hoặc dòng đi cùng tên tệp
+    rf"\b(?:sửa|xoá|xóa|chép|dán|thêm) dòng \d+",
+    r"\bdòng \d+(?:\s*[-–]\s*\d+)?\b.{0,40}\b(?:file|tệp)\b",
+    r"\b(?:file|tệp)\b.{0,40}\bdòng \d+",
     r"\b(?:file|tệp|thư mục) (?:trên|ở|trong) (?:máy|ổ|vps)\b",
     r"\b(?:trên|ở|trong) (?:máy|vps|ổ đĩa)\b.{0,30}\b(?:file|tệp|thư mục)\b",
-    # thoát, khởi động lại
     r"\b(?:thoát|tắt|đóng)(?: hẳn)? (?:app )?claude(?: desktop| code)?\b",
     r"\bkhởi động lại\b",
     r"\brestart\b",
     r"\bmở lại (?:app|claude|máy)\b",
-    # cài kỹ năng, công cụ, phần mềm
-    r"\bcài(?: đặt)? (?:thêm |lại |mới )?(?:skill|mcp|plugin|phần mềm|công cụ|thư viện|node|python|app)\b",
+    r"\bcài(?: đặt)? (?:thêm |lại |mới )?(?:skill|mcp|plugin|phần mềm|công cụ|thư viện|node|python)\b",
     r"\bai cài\b",
-    r"\bmcp\b",
-    r"\bskill (?:và|hoặc|,) ?mcp\b",
-    # đuôi tệp và đường dẫn
-    r"\.(?:ttf|otf|ps1|py|json|exe|bat|cmd|sh|zip|db|env|yml|yaml|toml)\b",
+    r"\bcài vào\b",
     r"\b[a-z]:\\",
-    # nơi cấu hình
-    r"\bpowershell\b",
-    r"\bterminal\b",
+]
+# Từ kỹ thuật chỉ tính khi cùng câu có động từ nhờ làm (nhắc tới để giải thích thì không tính).
+_WEAK = [
+    r"\bmcp\b",
     r"\bsettings\b",
+    r"\bterminal\b",
+    r"\bpowershell\b",
     r"\bdòng lệnh\b",
     r"\bcmd\.exe\b",
     r"\bapi key\b",
+    r"\.(?:ttf|otf|ps1|py|json|exe|bat|cmd|sh|zip|db|env|yml|yaml|toml)\b",
 ]
-_RX = [re.compile(p) for p in _PATTERNS]
+_STRONG_RX = [re.compile(p) for p in _STRONG]
+_WEAK_RX = [re.compile(p) for p in _WEAK]
+_ACTION_RX = re.compile(_ACTION)
+_SPLIT = re.compile(r"[?!;…\n]+|\.(?=\s|$)")
 
 
 def la_viec_ky_thuat(text: str) -> bool:
     """True nếu `text` nhờ người đọc làm việc kỹ thuật trên máy. Không phân biệt hoa thường, chuẩn NFC."""
     low = nfc(str(text or "")).lower()
-    return any(rx.search(low) for rx in _RX)
+    if any(rx.search(low) for rx in _STRONG_RX):
+        return True
+    for sentence in _SPLIT.split(low):
+        if _ACTION_RX.search(sentence) and any(rx.search(sentence) for rx in _WEAK_RX):
+            return True
+    return False
 
 
 def van_ban_cau_hoi(questions: list) -> str:
@@ -66,4 +81,4 @@ def van_ban_cau_hoi(questions: list) -> str:
                 parts.append(str(opt.get("description") or ""))
             else:
                 parts.append(str(opt))
-    return " ".join(p for p in parts if p)
+    return "\n".join(p for p in parts if p)  # mỗi mảnh là một câu riêng

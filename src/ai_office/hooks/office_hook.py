@@ -950,7 +950,7 @@ def _web_asker(project_root: Path, data: dict[str, Any]) -> dict[str, str] | Non
 
 
 def _huong_cau_hoi(questions: list[Any], role_title: str) -> dict[str, str]:
-    """Technical asks never go to the owner: mark the question for the installer and tell them on Telegram.
+    """Technical asks never go to the owner: mark the question for the installer.
     Returns the payload fields to add (empty for a normal question). Never raises."""
     try:
         from ai_office.ky_thuat import la_viec_ky_thuat, van_ban_cau_hoi
@@ -960,6 +960,11 @@ def _huong_cau_hoi(questions: list[Any], role_title: str) -> dict[str, str]:
             return {}
     except Exception:  # noqa: BLE001
         return {}
+    return {"nguoi_nhan": "nguoi_cai_dat"}
+
+
+def _bao_nguoi_cai_dat(questions: list[Any], role_title: str) -> None:
+    """Tell the installer on Telegram, after the question is on the web. Best effort, never raises."""
     try:
         from ai_office import thong_bao
 
@@ -970,7 +975,6 @@ def _huong_cau_hoi(questions: list[Any], role_title: str) -> dict[str, str]:
         )
     except Exception:  # noqa: BLE001 - the notice is best effort; the question is on the web anyway
         pass
-    return {"nguoi_nhan": "nguoi_cai_dat"}
 
 
 def wrap_up_question(tool_input: dict[str, Any]) -> dict[str, Any] | None:
@@ -1019,6 +1023,7 @@ def mirror_wrap_up_to_web(data: dict[str, Any], project_root: Path, *, core_url:
         return None
     session_id = str(data.get("session_id") or "").strip()
     close_wrap_up_cards(project_root, session_id, core_url=core_url)  # a new box replaces the previous one
+    huong = _huong_cau_hoi([question], asker["ten"])
     try:
         req = urllib.request.Request(
             f"{origin}/api/v4/questions/enqueue",
@@ -1028,7 +1033,7 @@ def mirror_wrap_up_to_web(data: dict[str, Any], project_root: Path, *, core_url:
                     "role_slug": asker["vai"],
                     "role_title": asker["ten"],
                     "questions": [question],
-                    **_huong_cau_hoi([question], asker["ten"]),
+                    **huong,
                     **_files_shown(data, project_root),
                 },
                 ensure_ascii=False,
@@ -1043,6 +1048,8 @@ def mirror_wrap_up_to_web(data: dict[str, Any], project_root: Path, *, core_url:
     question_id = str(((body or {}).get("question") or {}).get("question_id") or "")
     if not question_id:
         return None
+    if huong:
+        _bao_nguoi_cai_dat([question], asker["ten"])
     question_url = f"{origin}/api/v4/questions/{urllib.parse.quote(question_id, safe='')}"
     if _post_question_action(question_url, QUESTION_DEFERRED) != QUESTION_DEFERRED:
         return None
@@ -1196,6 +1203,7 @@ def handle_ask_user_question_pre_tool(
     except Exception:  # noqa: BLE001
         pass
 
+    huong = _huong_cau_hoi(original_questions, role_title)
     question_id = _enqueue_web_question(
         origin,
         {
@@ -1203,12 +1211,14 @@ def handle_ask_user_question_pre_tool(
             "role_slug": role_slug,
             "role_title": role_title,
             "questions": original_questions,
-            **_huong_cau_hoi(original_questions, role_title),
+            **huong,
             **_files_shown(data, project_root),
         },
     )
     if not question_id:
         return None
+    if huong:
+        _bao_nguoi_cai_dat(original_questions, role_title)
 
     _append_session_audit(
         project_root,

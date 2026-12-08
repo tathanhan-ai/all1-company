@@ -30,7 +30,36 @@ CAU_THUONG = [
     "Bài đăng dùng giọng vui hay nghiêm túc?",
     "Anh/chị chọn ảnh bìa nào cho bài khuyến mãi?",
     "Có nên giảm 20% cho khách quen đến hết tuần không?",
+    "Anh/chị sửa dòng chữ khuyến mãi này nhé?",
+    "Mở bài này lúc 8 giờ tối được không?",
+    "Lưu ý giá mới từ thứ Hai, anh/chị duyệt không?",
+    "Đổi tên sản phẩm thành Áo len mùa đông nhé?",
+    "Số liệu nằm trong file .json, anh/chị không cần làm gì, chỉ cần chọn giá nào?",
+    "Skill này dùng MCP để lấy dữ liệu bán hàng. Anh/chị ưng cách trình bày không?",
 ]
+
+
+def test_option_description_mentioning_file_or_mcp_is_not_a_request():
+    from ai_office.ky_thuat import van_ban_cau_hoi
+
+    qs = [{"question": "Chọn kiểu trình bày?", "header": "Kiểu", "options": [
+        {"label": "Gọn", "description": "Dữ liệu lưu trong file .json của hệ thống"},
+        {"label": "Đầy đủ", "description": "Có thêm số liệu lấy qua MCP"}]}]
+    assert la_viec_ky_thuat(van_ban_cau_hoi(qs)) is False
+
+
+def test_line_edit_needs_a_file_or_a_number():
+    assert la_viec_ky_thuat("Sửa dòng 12 trong tệp này nhé")
+    assert la_viec_ky_thuat("Anh/chị mở file trên máy, xoá dòng 79–90")
+
+
+def test_notice_is_sent_only_after_enqueue_succeeds(sent, tmp_path):
+    from ai_office.hooks.office_hook import handle_ask_user_question_pre_tool
+
+    data = {"hook_event_name": "PreToolUse", "session_id": "s", "tool_name": "AskUserQuestion", "tool_use_id": "a",
+            "tool_input": {"questions": [{"question": "Chạy lại lệnh giúp em?", "options": [{"label": "A"}, {"label": "B"}]}]}}
+    assert handle_ask_user_question_pre_tool(data, tmp_path, tmp_path / "st", core_url="http://127.0.0.1:9", max_wait_sec=1) is None
+    assert sent == []
 
 
 @pytest.mark.parametrize("text", CAU_KY_THUAT)
