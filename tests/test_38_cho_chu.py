@@ -331,3 +331,20 @@ def test_content_readers_reject_comma_lists_and_flag_equals_values(company: Path
     (company / "nhat-ky" / "runtime").mkdir(parents=True, exist_ok=True)
     (company / "nhat-ky" / "runtime" / "other.txt").write_text("x", encoding="utf-8")
     assert not readonly_shell_command(command, company)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "grep -fnhat-ky/runtime/other.txt ops/STATE.md",
+        "grep -flnk/runtime/other.txt ops/STATE.md",
+        "grep -f./lnk/runtime/other.txt ops/STATE.md",
+        "grep -flnk\\runtime\\other.txt ops/STATE.md",
+    ],
+)
+def test_content_readers_reject_short_flag_with_attached_path(company: Path, command: str) -> None:
+    (company / "ops").mkdir(exist_ok=True)
+    (company / "ops" / "STATE.md").write_text("x", encoding="utf-8")
+    (company / "nhat-ky" / "runtime").mkdir(parents=True, exist_ok=True)
+    (company / "nhat-ky" / "runtime" / "other.txt").write_text("x", encoding="utf-8")
+    assert not readonly_shell_command(command, company)

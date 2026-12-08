@@ -183,7 +183,11 @@ def _reader_reads_too_much(name: str, toks: list[str], root: Path, here: Path, a
         if tok.startswith("-"):
             cut = [i for i in (clean.find(":"), clean.find("=")) if i >= 0]
             value = clean[min(cut) + 1 :] if cut else ""
+            if not cut and re.search(r"[\\/]", clean):
+                return True  # `-fPATH`: the rest of a short flag is its value (grep -f reads it as a file name)
         elif name == "findstr" and tok.startswith("/"):
+            if ":" not in clean and "=" not in clean and re.search(r"[\\/]", clean[1:]):
+                return True
             continue
         else:
             value = clean
