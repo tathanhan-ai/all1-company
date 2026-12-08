@@ -226,6 +226,37 @@ def bai_hai_tuan(root: Path, now: datetime) -> list[BaiDang]:
     return out
 
 
+def bai_cua_phieu(root: Path, ma_phieu: str, now: datetime | None = None) -> list[BaiDang]:
+    """Mọi bài mang mã phiếu này trong lô tuần này và tuần sau (rỗng nếu mã trống)."""
+    ma = (ma_phieu or "").strip()
+    if not ma:
+        return []
+    return [b for b in bai_hai_tuan(root, now or bay_gio()) if b.ma_phieu.strip() == ma]
+
+
+def phieu_co_bai(root: Path, ma_phieu: str) -> bool:
+    """Phiếu việc này sinh ra bài trong lô tuần hiện hành (duyệt ở thẻ Tuần này, không duyệt ở phiếu)."""
+    return bool(bai_cua_phieu(root, ma_phieu))
+
+
+def de_xuat_cua_bai_dang(conn: sqlite3.Connection, root: Path, decision_id: str | None = None) -> set[str]:
+    """Mã đề xuất (in hoa) gắn với phiếu bài đăng còn phải duyệt; phiếu đã `done`/`awaiting_ops` thì không tính.
+    Cho `decision_id` thì chỉ xét mã đó."""
+    sql = "SELECT task_code, decision_id FROM office_tasks WHERE decision_id IS NOT NULL AND TRIM(decision_id) != '' AND status NOT IN ('done', 'awaiting_ops')"
+    args: tuple = ()
+    if decision_id:
+        sql += " AND UPPER(decision_id) = UPPER(?)"
+        args = (decision_id,)
+    try:
+        rows = conn.execute(sql, args).fetchall()
+    except sqlite3.Error:
+        return set()
+    if not rows:
+        return set()
+    ma_co_bai = {b.ma_phieu.strip() for b in bai_hai_tuan(root, bay_gio()) if b.ma_phieu.strip()}
+    return {str(r[1]).strip().upper() for r in rows if str(r[0]).strip() in ma_co_bai}
+
+
 def bai_ket(conn: sqlite3.Connection, now: datetime) -> list[dict[str, str]]:
     """Bài có thể chưa hẹn giờ được: dòng mới nhất của (ma_bai, ma_bam) là "dang_hen" quá 30 phút, hoặc là "loi".
 

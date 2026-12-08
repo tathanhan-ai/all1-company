@@ -499,3 +499,99 @@ def test_owner_photos_reject_bad_files(client_factory, body):
     assert "anh/chị" in r.json()["detail"].lower()
     assert _tep_da_luu(ws) == []  # một tệp sai thì không lưu tệp nào
     assert _count_events(app, "web_chi_dao") == before
+
+
+# ---------- chủ đồng ý bài thì đóng phiếu việc; phiếu bài đăng chỉ duyệt ở Tuần này ----------
+
+MA_PHIEU = "261208-CT07"
+
+
+def _bai_phieu(ma_bai: str, **kw) -> dict:
+    return dict(BAI_XANH, ma_bai=ma_bai, ma_phieu=MA_PHIEU, **kw)
+
+
+def _tao_phieu(app, status: str = "awaiting_ceo", decision_id: str | None = None) -> str:
+    app.state.ops.create_delegated_task(
+        title="Viết bài fanpage tuần 14/12", assignee_slug="media", delegated_by="ceo", ticket_type="le",
+        requires_ceo_approval=True, task_code=MA_PHIEU,
+    )
+    c = app.state.store.conn
+    c.execute("UPDATE office_tasks SET status = ?, decision_id = ? WHERE task_code = ?", (status, decision_id, MA_PHIEU))
+    c.commit()
+    return MA_PHIEU
+
+
+def _trang_thai_phieu(app) -> str:
+    return app.state.store.conn.execute(
+        "SELECT status FROM office_tasks WHERE task_code = ?", (MA_PHIEU,)
+    ).fetchone()[0]
+
+
+def _bam(tc, ma_bai: str) -> str:
+    return next(b["ma_bam"] for b in _week(tc, TUAN)["bai"] if b["ma_bai"] == ma_bai)
+
+
+def _bam_hanh_dong(tc, ma_bai: str, hanh_dong: str):
+    return tc.post(
+        f"/api/v5/chu/bai/{ma_bai}", json={"hanh_dong": hanh_dong, "ma_bam": _bam(tc, ma_bai), "ghi_chu": "ok"}
+    )
+
+
+def test_ticket_closes_only_when_every_post_of_it_is_decided(client_factory):
+    app, tc, _ = client_factory([_bai_phieu("P-1"), _bai_phieu("P-2")])
+    _tao_phieu(app)
+    assert _bam_hanh_dong(tc, "P-1", "dong_y").status_code == 200
+    assert _trang_thai_phieu(app) == "awaiting_ceo"
+    assert _bam_hanh_dong(tc, "P-2", "dong_y").status_code == 200
+    assert _trang_thai_phieu(app) == "done"
+
+
+def test_ticket_closes_with_one_approved_and_one_dropped(client_factory):
+    app, tc, _ = client_factory([_bai_phieu("P-1"), _bai_phieu("P-2")])
+    _tao_phieu(app)
+    assert _bam_hanh_dong(tc, "P-1", "dong_y").status_code == 200
+    assert _bam_hanh_dong(tc, "P-2", "bo").status_code == 200
+    assert _trang_thai_phieu(app) == "done"
+
+
+def test_ticket_stays_when_a_post_is_sent_back_for_edit(client_factory):
+    app, tc, _ = client_factory([_bai_phieu("P-1"), _bai_phieu("P-2")])
+    _tao_phieu(app)
+    assert _bam_hanh_dong(tc, "P-1", "sua").status_code == 200
+    assert _bam_hanh_dong(tc, "P-2", "dong_y").status_code == 200
+    assert _trang_thai_phieu(app) == "awaiting_ceo"
+
+
+def test_ticket_not_awaiting_ceo_is_left_alone(client_factory):
+    app, tc, _ = client_factory([_bai_phieu("P-1")])
+    _tao_phieu(app, status="in_progress")
+    assert _bam_hanh_dong(tc, "P-1", "dong_y").status_code == 200
+    assert _trang_thai_phieu(app) == "in_progress"
+
+
+def test_missing_ticket_does_not_fail_the_click(client_factory):
+    app, tc, _ = client_factory([_bai_phieu("P-1")])
+    assert _bam_hanh_dong(tc, "P-1", "dong_y").status_code == 200
+
+
+def test_verdict_on_post_ticket_decision_is_refused(client_factory):
+    app, tc, _ = client_factory([_bai_phieu("P-1")])
+    assert tc.post(
+        "/api/decisions/enqueue", json={"decision_id": "DEC-261208-09P", "department": "marketing", "proposal": "Duyệt bài"}
+    ).status_code == 200
+    _tao_phieu(app, decision_id="DEC-261208-09P")
+    r = tc.post("/api/decisions/verdict", json={"decision_id": "DEC-261208-09P", "action": "approve", "actor_name": "CEO"})
+    assert r.status_code == 409
+    assert r.json()["detail"] == "Bài đăng duyệt ở thẻ Tuần này"
+    assert _trang_thai_phieu(app) == "awaiting_ceo"
+
+
+def test_pending_decisions_count_excludes_post_ticket_decisions(client_factory):
+    app, tc, _ = client_factory([_bai_phieu("P-1")])
+    for did in ("DEC-261208-09P", "DEC-261208-09Q"):
+        assert tc.post(
+            "/api/decisions/enqueue", json={"decision_id": did, "department": "marketing", "proposal": "Đề xuất " + did}
+        ).status_code == 200
+    assert tc.get("/api/v4/state").json()["pending_decisions_count"] == 2
+    _tao_phieu(app, decision_id="DEC-261208-09P")
+    assert tc.get("/api/v4/state").json()["pending_decisions_count"] == 1

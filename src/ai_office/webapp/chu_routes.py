@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import hmac
+import logging
 import re
 from datetime import date, timedelta
 from typing import Any
@@ -219,6 +220,29 @@ def _tim_bai(root, ma_bai: str, tuan: str) -> BaiDang | None:
     return None
 
 
+def _dong_phieu_neu_du_bai(request: Request, ma_phieu: str) -> None:
+    """Mọi bài của phiếu đã `dong_y`/`bo` thì chủ coi như duyệt phiếu việc (đang `awaiting_ceo`). Lỗi chỉ ghi nhật ký."""
+    ma = (ma_phieu or "").strip()
+    if not ma:
+        return
+    try:
+        root = request.app.state.office_root
+        conn = request.app.state.store.conn
+        cac_bai = so_duyet.bai_cua_phieu(root, ma)
+        if not cac_bai or any(
+            so_duyet.trang_thai_bai(conn, b.ma_bai, content_hash(root, b)) not in ("dong_y", "bo") for b in cac_bai
+        ):
+            return
+        row = conn.execute("SELECT status FROM office_tasks WHERE task_code = ?", (ma,)).fetchone()
+        if row is None or str(row[0]) != "awaiting_ceo":
+            return
+        request.app.state.ops.apply_ceo_approval_to_task(
+            ma, verdict="DUYỆT", actor_name="Chủ", note="Chủ đồng ý bài trên thẻ Tuần này"
+        )
+    except Exception:  # noqa: BLE001 - lời duyệt bài đã ghi, không để việc đóng phiếu làm hỏng cú bấm của chủ
+        logging.getLogger(__name__).exception("Không đóng được phiếu %s sau khi chủ duyệt bài", ma)
+
+
 @router.post("/bai/{ma_bai}", dependencies=[Depends(chi_chu)])
 def duyet_bai(ma_bai: str, req: DuyetBaiRequest, request: Request) -> dict[str, Any]:
     root = request.app.state.office_root
@@ -253,6 +277,8 @@ def duyet_bai(ma_bai: str, req: DuyetBaiRequest, request: Request) -> dict[str, 
             kind="chi_dao",
             meta={"ma_bai": ma_bai, "nguon": "chu-duyet-bai"},
         )
+    if req.hanh_dong in {"dong_y", "bo", "hoan_tac"}:
+        _dong_phieu_neu_du_bai(request, bai.ma_phieu)
     return {"ok": True, "id": dong, "ma_bai": ma_bai, "trang_thai": so_duyet.trang_thai_bai(conn, ma_bai, req.ma_bam)}
 
 
