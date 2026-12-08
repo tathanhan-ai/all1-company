@@ -4,6 +4,7 @@ import { Button } from '@v2/components/ui/button.js';
 import { Input } from '@v2/components/ui/input.js';
 import { formatTaskStatusMeta } from '@v2/lib/humanizeBusinessText.js';
 import { cn } from '@v2/lib/utils.js';
+import { Globe } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
 import type { OfficeTaskItem, RosterRoleItem } from '../../../vn/vnOfficeDrawerHelpers.js';
@@ -248,7 +249,8 @@ export function IssueProperties({
           disabled={busy}
           onClick={() => void handoffChrome()}
         >
-          🌐 Giao Claude Desktop đăng qua Chrome
+          <Globe className="size-3.5" aria-hidden />
+          Giao Claude Desktop đăng qua Chrome
         </Button>
         <p data-testid="issue-desktop-status" className="text-xs text-muted-foreground">
           Claude Desktop: {desktopOnline ? 'Online' : 'Chờ bật'}
