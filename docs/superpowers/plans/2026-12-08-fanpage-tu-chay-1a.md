@@ -330,7 +330,7 @@ def test_api_week_approve_red_needs_price_check(client, company): ...
 ### Task 13: Danh sách người cài đặt, thử tay giai đoạn 0, đóng gói
 
 **Files:**
-- Create: `docs/28-cai-dat-tai-cho-va-thu-tay.md` (bảng "Danh sách việc của người cài đặt tại chỗ" của docs/27 cộng phần CRM của docs/29: workspace CRM có gói `FACEBOOK_POSTS_AUTOMATION`, chủ shop tự nối Fanpage trong CRM, tạo thành viên "Máy VanPhongAI", `ai-office crm luu-khoa`, kiểm ứng dụng Meta có Advanced Access và Live; + kịch bản thử tay giai đoạn 0 trên Trang phụ qua CRM: bài ảnh hẹn giờ, thước phim hẹn giờ, xem bằng trình duyệt chưa đăng nhập, tạm dừng rồi chạy lại, khởi động lại VPS)
+- Create: `docs/28-cai-dat-tai-cho-va-thu-tay.md` (bảng "Danh sách việc của người cài đặt tại chỗ" của docs/27 cộng phần CRM của docs/29: workspace CRM có gói `FACEBOOK_POSTS_AUTOMATION`, chủ shop tự nối Fanpage trong CRM, tạo thành viên "Máy VanPhongAI", `ai-office crm luu-khoa`; ứng dụng Meta "All in 1" đã Live và Verified nhưng `pages_manage_posts` mới ở Standard Access (kiểm 08/12/2026), nên tới khi được duyệt Advanced Access: mời tài khoản Facebook của chủ shop làm Tester (App roles), chủ shop tự đăng nhập nhận lời mời rồi mới tự nối Fanpage trong CRM; + kịch bản thử tay giai đoạn 0 trên Trang phụ qua CRM: bài ảnh hẹn giờ, thước phim hẹn giờ, xem bằng trình duyệt chưa đăng nhập, tạm dừng rồi chạy lại, khởi động lại VPS)
 - Modify: `docs/22-tach-code-va-ban-cai.md` (một dòng cho 1a), `pyproject.toml`, `.claude-plugin/plugin.json` (5.2.0)
 
 - [ ] **Step 1: Viết docs/28; mỗi mục thử có cột "Đạt khi" và "Nếu hỏng".**
