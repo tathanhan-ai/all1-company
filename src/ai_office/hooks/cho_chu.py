@@ -122,6 +122,49 @@ def _touches_pixel_log(tok: str) -> bool:
     return bool(_PIXEL_LOG.search(low)) or ("nhat-ky/runtime" in low and bool(_WILDCARD.search(low)))
 
 
+# Commands that print file CONTENT (a log can hold secrets): kept to a named file, never a folder, a search tree or a pipe.
+_CONTENT_READERS = frozenset(
+    {"cat", "head", "tail", "type", "more", "get-content", "gc", "grep", "rg", "select-string", "sls", "findstr", "sort",
+     "uniq", "jq"}
+)
+_SHORT_FLAG_READERS = frozenset({"grep", "rg", "head", "tail", "sort", "uniq", "jq"})
+_RECURSE_LONG = frozenset({"-recurse", "-recursive", "--recursive", "-rec", "-recur", "/s"})
+
+
+def _is_recursive_flag(name: str, tok: str) -> bool:
+    low = tok.lower()
+    if low in _RECURSE_LONG or (low.startswith("-rec") and len(low) > 3 and "recurse".startswith(low[1:])):
+        return True
+    return name in _SHORT_FLAG_READERS and bool(re.fullmatch(r"-[a-z0-9]+", low)) and "r" in low
+
+
+def _references_nhat_ky(tok: str) -> bool:
+    return "nhat-ky" in tok.replace("\\", "/").lower().split("/")
+
+
+def _is_directory(tok: str, here: Path) -> bool:
+    raw = os.path.expanduser(tok)
+    try:
+        return (Path(raw) if Path(raw).is_absolute() else here / raw).is_dir()
+    except (OSError, ValueError):
+        return False
+
+
+def _reader_reads_too_much(name: str, toks: list[str], here: Path, after_pipe: bool) -> bool:
+    """A content reader behind a pipe, recursive, aimed at a folder, or touching nhat-ky/ is never auto-allowed."""
+    if after_pipe:
+        return True
+    args = toks[1:]
+    plain = [t for t in args if t and not t.startswith("-") and not (name == "findstr" and t.startswith("/"))]
+    if any(_is_recursive_flag(name, t) for t in args if t.startswith(("-", "/"))):
+        return True
+    if any(_references_nhat_ky(t) for t in args) or _references_nhat_ky(str(here)):
+        return True
+    if any(_is_directory(t, here) for t in plain):
+        return True
+    return name == "rg" and not any(_looks_like_path(t) for t in plain[1:])
+
+
 def readonly_shell_command(command: str, project_root: Path, cwd: str | None = None) -> bool:
     """True only for a command that surely just reads inside the company folder."""
     text = nfc(str(command or "")).strip()
@@ -129,7 +172,7 @@ def readonly_shell_command(command: str, project_root: Path, cwd: str | None = N
         return False
     root = Path(project_root)
     here = Path(cwd) if cwd else root
-    for segment in text.split("|"):
+    for index, segment in enumerate(text.split("|")):
         toks = _tokens(segment.strip())
         if not toks:
             return False
@@ -139,6 +182,8 @@ def readonly_shell_command(command: str, project_root: Path, cwd: str | None = N
         if name not in READONLY_POWERSHELL and name not in READONLY_POSIX:
             return False
         if name == "find" and _FIND_WRITES.search(segment):
+            return False
+        if name in _CONTENT_READERS and _reader_reads_too_much(name, toks, here, index > 0):
             return False
         for tok in toks[1:]:
             if not tok or tok.startswith("-"):

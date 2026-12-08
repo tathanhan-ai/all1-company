@@ -372,6 +372,24 @@ function Get-PixelOfficeLocalUrl {
     return $baseUrl
 }
 
+function Get-PixelOfficeShownUrl {
+    <#
+    .SYNOPSIS
+      Địa chỉ Văn phòng để IN RA. Chỉ khi đầu ra là màn hình thật mới kèm `?token=`; đầu ra bị chuyển hướng
+      (cap-nhat.ps1 ghi vào tệp nhật ký, Task Scheduler...) thì chỉ trả địa chỉ trần.
+    #>
+    param(
+        [int]$Port = 3100,
+        [int]$WaitSeconds = 0,
+        [Nullable[bool]]$OutputRedirected = $null
+    )
+    $redirected = if ($null -ne $OutputRedirected) { [bool]$OutputRedirected } else { [Console]::IsOutputRedirected }
+    if ($redirected) {
+        return ("http://127.0.0.1:{0}" -f $Port)
+    }
+    return (Get-PixelOfficeLocalUrl -Port $Port -WaitSeconds $WaitSeconds)
+}
+
 function Start-DetachedOfficeProcess {
     <#
     .SYNOPSIS

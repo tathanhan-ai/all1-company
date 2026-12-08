@@ -494,3 +494,34 @@ def test_hide_token_in_logs_rewrites_only_the_token(tmp_path):
 def test_start_office_hides_tokens_before_starting_servers():
     text = (Path(__file__).resolve().parents[1] / "deploy" / "windows-vps" / "start-office.ps1").read_text(encoding="utf-8-sig")
     assert text.index("Hide-TokenInLogs -Folder $runtimeLogDir") < text.index("Start-DetachedOfficeProcess")
+
+
+@pytest.mark.skipif(_POWERSHELL is None, reason="cần PowerShell")
+def test_shown_url_has_no_token_when_output_is_redirected(tmp_path):
+    import subprocess
+
+    common = Path(__file__).resolve().parents[1] / "deploy" / "windows-vps" / "_common.ps1"
+    token = "aaaabbbb-cccc-4ddd-8eee-ffff00001111"
+    (tmp_path / ".pixel-agents").mkdir()
+    (tmp_path / ".pixel-agents" / "standalone-token").write_text(token + "\n", encoding="utf-8")
+
+    def shown(flag: str) -> str:
+        run = subprocess.run(
+            [_POWERSHELL, "-NoProfile", "-NonInteractive", "-Command",
+             f'$env:USERPROFILE="{tmp_path}"; . "{common}"; Get-PixelOfficeShownUrl -Port 3100 -OutputRedirected {flag}'],
+            capture_output=True, timeout=60,
+        )
+        assert run.returncode == 0, run.stderr.decode("utf-8", "replace")
+        return run.stdout.decode("utf-8", "replace").strip()
+
+    assert shown("$true") == "http://127.0.0.1:3100"
+    assert shown("$false") == f"http://127.0.0.1:3100/?token={token}"
+
+
+def test_start_and_update_scripts_keep_the_token_out_of_logs():
+    root = Path(__file__).resolve().parents[1] / "deploy" / "windows-vps"
+    start = (root / "start-office.ps1").read_text(encoding="utf-8-sig")
+    assert "Get-PixelOfficeShownUrl" in start and "Get-PixelOfficeLocalUrl" not in start
+    update = (root / "cap-nhat.ps1").read_text(encoding="utf-8-sig")
+    assert "Hide-TokenInLogs" in update
+    assert update.index("Hide-TokenInLogs") < update.index("function Write-CapNhat")

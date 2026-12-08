@@ -237,4 +237,46 @@ def test_pixel_runtime_logs_are_not_auto_allowed(company: Path, command: str) ->
 def test_other_reads_stay_auto_allowed_next_to_pixel_logs(company: Path) -> None:
     (company / "ops").mkdir(exist_ok=True)
     assert readonly_shell_command("cat ops/STATE.md", company)
-    assert readonly_shell_command("cat nhat-ky/runtime/core-8080.out.log", company)
+    # Round 1: nothing under nhat-ky/ is read as content without asking (cat on a listing of it is a prompt too).
+    assert not readonly_shell_command("cat nhat-ky/runtime/core-8080.out.log", company)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "Get-ChildItem nhat-ky/runtime | Get-Content",
+        "grep -r token nhat-ky",
+        "grep -rn token .",
+        "rg token",
+        "Select-String token -Path nhat-ky\\runtime\\*",
+        "Get-ChildItem . -Recurse | Select-String token",
+        "cat nhat-ky/ghi-chu.md",
+        "Get-Content -Recurse ops",
+        "grep -n token ops",
+        "Get-ChildItem ops | Get-Content",
+        "findstr /s token *.md",
+        "ls | head -5",
+    ],
+)
+def test_content_readers_cannot_sweep_folders_or_pipes(company: Path, command: str) -> None:
+    (company / "nhat-ky" / "runtime").mkdir(parents=True, exist_ok=True)
+    (company / "ops").mkdir(exist_ok=True)
+    assert not readonly_shell_command(command, company)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cat ops/STATE.md",
+        "grep -n DUYỆT ops/DECISIONS.md",
+        "ls nhat-ky",
+        "Get-ChildItem ops",
+        "Get-ChildItem nhat-ky\\runtime",
+        "rg -n DUYỆT ops/DECISIONS.md",
+        "Get-Content ops\\STATE.md | Select-Object -First 5",
+    ],
+)
+def test_listings_and_named_file_reads_stay_auto_allowed(company: Path, command: str) -> None:
+    (company / "nhat-ky" / "runtime").mkdir(parents=True, exist_ok=True)
+    (company / "ops").mkdir(exist_ok=True)
+    assert readonly_shell_command(command, company)
