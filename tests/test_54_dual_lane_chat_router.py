@@ -56,9 +56,7 @@ def test_parse_thread_key():
     assert cr.parse_thread_key("agent:noi-dung") == ("agent", "noi-dung")
     assert cr.parse_thread_key("issue:T-01.2") == ("issue", "T-01.2")
     for bad in ["agent:", "agent:../x", "agent:CEO", "issue:A B", "foo:bar", "",
-                "agent:ceo
-", "issue:T1
-"]:
+                "agent:ceo\n", "issue:T1\n"]:
         with pytest.raises(ValueError):
             cr.parse_thread_key(bad)
 
