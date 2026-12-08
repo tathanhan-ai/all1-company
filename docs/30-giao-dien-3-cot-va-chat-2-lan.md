@@ -38,19 +38,29 @@ một luồng chat riêng, nhớ phiên Claude của mình. Chủ shop trên đi
 2. **Giao diện tối.** Khung 3 cột mặc định tối. Trang `chu` chỉ tối khi người dùng đã tự bấm nút đổi Sáng/Tối
    (lựa chọn lưu ở `vn_v2_theme` kèm cờ `vn_v2_theme_chon=1`). Giá trị `light` mà bản cũ tự ghi khi mở trang không còn
    được coi là lựa chọn.
-3. **Làn 2 phân biệt lệnh đăng và lệnh đọc.** Lệnh đăng = bắt đầu bằng `/dang-da-kenh-tu-dong` hoặc chứa một trong các
-   từ "đăng", "post", "publish", "xuất bản", "hẹn giờ", "lên lịch". Lệnh còn lại chỉ đọc trên Chrome. Dù lời phân loại sai,
-   hook Chrome của 1a vẫn chặn mọi thao tác ghi của vai khác `dang-bai`.
-4. **Lệnh đăng Facebook** (phiếu có bài trong lô tuần, hoặc lệnh nhắc "facebook"/"fanpage"/"fb"): kiểm sổ
+3. **Làn 2 phân biệt lệnh đăng và lệnh đọc.** Lệnh đăng = bắt đầu bằng `/dang-da-kenh-tu-dong`, hoặc chứa "hẹn giờ" hay
+   "lên lịch", hoặc — sau khi bỏ các cụm chỉ đọc "đăng nhập", "đăng ký", "đăng xuất", "bài đăng", "đã đăng", "lịch đăng",
+   "lượt đăng" — còn một trong các từ "đăng", "post", "publish", "xuất bản" đứng nguyên từ (không nằm trong từ dài hơn).
+   Nghi thì nghiêng về lệnh đăng (phán quyết R9): "đăng.", "nhớ đăng", "đăng nhập xong thì đăng" là lệnh đăng. Lệnh còn lại
+   chỉ đọc trên Chrome, và lời báo trong luồng ghi rõ "chỉ đọc trên Chrome". Dù lời phân loại sai, hook Chrome của 1a vẫn
+   chặn mọi thao tác ghi của vai khác `dang-bai`.
+4. **Lệnh đăng Facebook** (phiếu có bài trong lô tuần, hoặc lệnh nhắc "facebook", "fanpage", "fb", "meta business suite",
+   "business suite" hay "reels"): kiểm sổ
    `owner_approvals` theo mã băm hiện tại. Phiếu có bài mà chưa bài nào được Đồng ý thì chặn và nhắc mở thẻ Tuần này.
    Còn lại gọi đúng bước `vong_tuan.chay(root, "hen-gio", now)`; bước này tự giữ mọi điều kiện của 1a (tạm dừng,
    cảnh báo Facebook, 15 phút sau khi đồng ý, 30 phút trước giờ đăng, kiểm tệp).
-5. **Lệnh đăng kênh khác:** giữ luật Làn Đỏ cũ, `require_red_lane_approval` với `decision_id` có chữ DUYỆT.
+5. **Lệnh đăng kênh khác:** giữ luật Làn Đỏ cũ, `require_red_lane_approval` với `decision_id` có chữ DUYỆT. Trong luồng
+   phiếu (`issue:<mã>`), chủ không gửi `decision_id` thì dùng `office_tasks.decision_id` của chính phiếu (vẫn phải có dòng
+   DUYỆT trong `ops/DECISIONS.md`); cột Thuộc tính hiện dòng "Mã quyết định" khi phiếu có mã. Lệnh đăng Facebook không
+   bao giờ dùng mã này.
 6. **Một luồng đang chạy thì không nhận tin mới** (409). Chủ bấm Dừng rồi gửi lại.
 7. **Nhịp 2D/3D:** chỉ phát `emit_choreography` lúc bắt đầu lượt, lúc xong lượt và tối đa một lần mỗi 5 giây cho bước gọi
    công cụ; mỗi nhịp làm web tải lại 8 API nên không phát theo từng dòng.
 8. **Lịch tự chạy** đọc `SCHEDULE_CATALOG` của `headless_runner` và các bước `vong_tuan.BUOC` qua đường chỉ đọc
    `GET /api/v5/lich-tu-chay`; chưa sửa được lịch trên web.
+9. **Nút phán quyết của phiếu.** Duyệt / Yêu cầu sửa / Bác bỏ ở cột Thuộc tính chỉ bật khi phiếu ở `awaiting_ceo` hoặc
+   `review` (như trang Phiếu việc cũ); trạng thái khác thì tắt kèm lời nhắc "Phiếu chưa ở bước chờ chủ duyệt". Bác bỏ
+   cần bấm hai lần ngay trên nút: lần một hiện "Bấm lần nữa để bác bỏ", lần hai mới gửi.
 
 ### A5. Cờ Claude CLI đã kiểm
 
