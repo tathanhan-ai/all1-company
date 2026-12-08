@@ -216,6 +216,7 @@ export function classifyKanbanDropIntent(
   sourceColumn: KanbanColumnId,
   targetColumn: KanbanColumnId,
   allTasks: readonly OfficeTaskItem[],
+  phieuTuanNay?: ReadonlySet<string>,
 ): KanbanDropIntent {
   if (sourceColumn === targetColumn) {
     return { kind: 'noop' };
@@ -248,6 +249,14 @@ export function classifyKanbanDropIntent(
   // 2. Target = Đang làm & Nháp (Activate from queue OR CEO Pullback for AI Revision)
   if (targetColumn === 'in_progress') {
     if (srcRank >= 2) {
+      // Sửa phiếu không đụng tới bài: bài đã đồng ý vẫn được hẹn giờ. Phải quyết ở trang Tuần này.
+      if (phieuTuanNay?.has(task.task_code)) {
+        return {
+          kind: 'blocked',
+          dropHint: 'Bài đăng trong tuần: sửa ở trang Tuần này',
+          reason: 'Đây là một bài đăng trong tuần. Anh/chị sửa hoặc bỏ bài ở trang Tuần này.',
+        };
+      }
       return {
         kind: 'request_revision',
         task,
@@ -468,12 +477,15 @@ function SortableTaskCard({
   lockedByDep,
   onSelect,
   onQuickAction,
+  onMoTuanNay,
 }: {
   task: OfficeTaskItem;
   currentColumnId: KanbanColumnId;
   lockedByDep: boolean;
   onSelect: (task: OfficeTaskItem) => void;
   onQuickAction: (intent: KanbanDropIntent) => void;
+  /** Có thì phiếu này là một bài đăng: nút duyệt, trả sửa đổi thành nút mở trang Tuần này. */
+  onMoTuanNay?: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.task_code,
@@ -565,7 +577,17 @@ function SortableTaskCard({
             <Clock className="size-3 text-muted-foreground" />
           )}
 
-          {currentColumnId === 'awaiting_approval' ? (
+          {(currentColumnId === 'awaiting_approval' || currentColumnId === 'peer_reviewed') &&
+          onMoTuanNay ? (
+            <button
+              type="button"
+              data-testid={`kanban-action-tuan-nay-${task.task_code}`}
+              onClick={onMoTuanNay}
+              className="inline-flex h-6 items-center gap-1 rounded-md bg-primary px-2 text-[11px] font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+            >
+              Mở Tuần này
+            </button>
+          ) : currentColumnId === 'awaiting_approval' ? (
             <button
               type="button"
               data-testid={`kanban-action-approve-${task.task_code}`}
@@ -623,6 +645,8 @@ function DroppableKanbanColumn({
   isTargetColumn,
   onSelectTask,
   onQuickAction,
+  phieuTuanNay,
+  onMoTuanNay,
 }: {
   column: KanbanColumnDef;
   allTasks: readonly OfficeTaskItem[];
@@ -630,6 +654,8 @@ function DroppableKanbanColumn({
   isTargetColumn: boolean;
   onSelectTask: (task: OfficeTaskItem) => void;
   onQuickAction: (intent: KanbanDropIntent) => void;
+  phieuTuanNay?: ReadonlySet<string>;
+  onMoTuanNay?: () => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: column.id,
@@ -709,6 +735,7 @@ function DroppableKanbanColumn({
                 lockedByDep={isUpstreamDependencyLocked(task, allTasks)}
                 onSelect={onSelectTask}
                 onQuickAction={onQuickAction}
+                onMoTuanNay={phieuTuanNay?.has(task.task_code) ? onMoTuanNay : undefined}
               />
             ))
           )}
@@ -737,9 +764,18 @@ export interface KanbanBoardProps {
   tasks: readonly OfficeTaskItem[];
   onSelectTask: (task: OfficeTaskItem) => void;
   onGuardedAction?: (intent: KanbanDropIntent) => void;
+  /** Mã các phiếu mà việc duyệt nằm ở trang Tuần này. */
+  phieuTuanNay?: ReadonlySet<string>;
+  onMoTuanNay?: () => void;
 }
 
-export function KanbanBoard({ tasks, onSelectTask, onGuardedAction }: KanbanBoardProps) {
+export function KanbanBoard({
+  tasks,
+  onSelectTask,
+  onGuardedAction,
+  phieuTuanNay,
+  onMoTuanNay,
+}: KanbanBoardProps) {
   const [columns, setColumns] = useState<KanbanColumnDef[]>(() =>
     groupTasksIntoKanbanColumns(tasks),
   );
@@ -805,6 +841,7 @@ export function KanbanBoard({ tasks, onSelectTask, onGuardedAction }: KanbanBoar
       currentDrag.sourceCol,
       targetColId,
       tasks,
+      phieuTuanNay,
     );
     if (intent.kind === 'noop') return;
 
@@ -834,7 +871,13 @@ export function KanbanBoard({ tasks, onSelectTask, onGuardedAction }: KanbanBoar
 
   const activeDropIntent =
     activeDrag && overColId
-      ? classifyKanbanDropIntent(activeDrag.task, activeDrag.sourceCol, overColId, tasks)
+      ? classifyKanbanDropIntent(
+          activeDrag.task,
+          activeDrag.sourceCol,
+          overColId,
+          tasks,
+          phieuTuanNay,
+        )
       : null;
 
   return (
@@ -911,6 +954,8 @@ export function KanbanBoard({ tasks, onSelectTask, onGuardedAction }: KanbanBoar
               isTargetColumn={overColId === col.id}
               onSelectTask={onSelectTask}
               onQuickAction={(intent) => onGuardedAction?.(intent)}
+              phieuTuanNay={phieuTuanNay}
+              onMoTuanNay={onMoTuanNay}
             />
           ))}
         </div>

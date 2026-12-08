@@ -4,6 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { StationDrawerTab } from '../office/diorama/DioramaCanvas.js';
 import { useClientPagination } from '../portal-v2/components/ui/pagination-bar.js';
+import {
+  deXuatCuaBaiDang,
+  duyetOTuanNay,
+  usePhieuCoBai,
+} from '../portal-v2/features/chu/useMotChoDuyet.js';
 import { confirmRoleToggle } from '../portal-v2/features/workforce/roleToggleCopy.js';
 import {
   formatRoleDisplayName,
@@ -714,6 +719,9 @@ export function VnOfficeDrawer({
   const approvedWikiCount = wikiPages.filter((w) => w.approval_status === 'ĐÃ DUYỆT').length;
   const drawerDecisions = useMemo(() => v4State?.decisions ?? [], [v4State?.decisions]);
   const drawerTasks = useMemo(() => v4State?.tasks ?? [], [v4State?.tasks]);
+  // Bài đăng trong tuần chỉ quyết ở trang Tuần này: không duyệt hay chấm tay phiếu của nó ở đây.
+  const phieuBai = usePhieuCoBai();
+  const deXuatBaiDang = deXuatCuaBaiDang(drawerTasks, phieuBai);
   const decisionsPager = useClientPagination(drawerDecisions, 5);
   const tasksPager = useClientPagination(drawerTasks, 8);
   const memPager = useClientPagination(memResults, 6);
@@ -814,7 +822,11 @@ export function VnOfficeDrawer({
                           )}
                         </div>
                       )}
-                      {d.state === 'pending' && (
+                      {d.state === 'pending' && deXuatBaiDang.has(d.id.trim().toUpperCase()) ? (
+                        <p className="vn-muted" style={{ margin: 0 }}>
+                          Bài đăng trong tuần: quyết ở trang Tuần này.
+                        </p>
+                      ) : d.state === 'pending' ? (
                         <div className="vn-btn-row">
                           <button
                             type="button"
@@ -834,7 +846,7 @@ export function VnOfficeDrawer({
                             Bác bỏ
                           </button>
                         </div>
-                      )}
+                      ) : null}
                     </div>
                   );
                 })}
@@ -1232,6 +1244,8 @@ export function VnOfficeDrawer({
                           Xác nhận URL Live &amp; Hoàn tất Ops
                         </button>
                       </div>
+                    ) : duyetOTuanNay(t, phieuBai) ? (
+                      <span className="vn-muted">Bài đăng trong tuần: quyết ở trang Tuần này.</span>
                     ) : (
                       t.status !== 'done' && (
                         <button

@@ -29,9 +29,50 @@ import {
   sendCeoDirective,
   systemKindLabel,
 } from './ceoChatApi.js';
+import { chonGoiY, GOI_Y_CHU, loiChoChuDoc, tinChoChu } from './tinChoChu.js';
 
-export function CeoChatMessage({ item, now }: { item: CeoChatItem; now?: Date }) {
+export function CeoChatMessage({
+  item,
+  now,
+  chiTinNguoi = false,
+}: {
+  item: CeoChatItem;
+  now?: Date;
+  /** Trang chủ shop: ẩn nhật ký máy, chữ to, xưng "em" và "anh/chị". */
+  chiTinNguoi?: boolean;
+}) {
   const time = formatChatTime(item.luc, now);
+  if (chiTinNguoi) {
+    const loi = loiChoChuDoc(item);
+    if (loi === null) return null;
+    const cuaChu = item.nguon === 'chu';
+    return (
+      <div
+        className={cn('flex', cuaChu ? 'justify-end' : 'justify-start')}
+        data-testid={cuaChu ? 'ceo-chat-msg-owner' : 'ceo-chat-msg-ceo'}
+      >
+        <div
+          className={cn(
+            'max-w-[90%] rounded-xl px-3 py-2 text-[17px] text-foreground',
+            cuaChu ? 'bg-primary/10' : 'border bg-background',
+          )}
+        >
+          <p className="text-[16px] text-muted-foreground">
+            <span className="font-semibold text-foreground">{cuaChu ? 'Anh/chị' : 'Em'}</span>
+            {time ? ` · ${time}` : ''}
+          </p>
+          <p className="whitespace-pre-wrap break-words">{loi}</p>
+          {cuaChu ? (
+            <p className="mt-1 text-right text-[16px] text-muted-foreground">
+              {item.da_nhan_luc
+                ? `Em đã nhận lúc ${formatChatTime(item.da_nhan_luc, now)}`
+                : 'Đang chờ em nhận'}
+            </p>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
   if (item.nguon === 'he_thong') {
     return (
       <div className="flex justify-center" data-testid="ceo-chat-msg-system">
@@ -77,16 +118,38 @@ export function CeoChatMessage({ item, now }: { item: CeoChatItem; now?: Date })
   );
 }
 
-export function CeoChatPanel({ onOpenApprovals }: { onOpenApprovals: () => void }) {
+export interface CeoChatPanelProps {
+  onOpenApprovals: () => void;
+  /** Trang chủ shop: chỉ lời người đọc được, gợi ý của chủ shop, nút to. */
+  chiTinNguoi?: boolean;
+  /** Ô nhắn điền sẵn (trang chủ shop). */
+  prefill?: string;
+  /** Mở chọn ảnh khi chủ bấm gợi ý gửi ảnh. */
+  onGuiAnh?: () => void;
+  /** Đang gửi ảnh: khóa gợi ý gửi ảnh để không gửi trùng. */
+  dangGuiAnh?: boolean;
+  /** Kết quả gửi ảnh chọn từ gợi ý, hiện ngay cạnh nút chủ vừa bấm. */
+  thongBaoAnh?: { ok: boolean; chu: string } | null;
+}
+
+export function CeoChatPanel({
+  onOpenApprovals,
+  chiTinNguoi = false,
+  prefill = '',
+  onGuiAnh,
+  dangGuiAnh = false,
+  thongBaoAnh,
+}: CeoChatPanelProps) {
   const [items, setItems] = useState<CeoChatItem[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [online, setOnline] = useState<boolean | null>(null);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(prefill);
   const [sending, setSending] = useState(false);
   const [note, setNote] = useState('');
 
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const itemsRef = useRef<CeoChatItem[]>([]);
   const olderRef = useRef<{ truoc_o: number | null; truoc_r: number | null }>({ truoc_o: null, truoc_r: null });
@@ -176,7 +239,7 @@ export function CeoChatPanel({ onOpenApprovals }: { onOpenApprovals: () => void 
   const send = async (raw: string) => {
     const text = raw.trim();
     if (!text || sending) return;
-    if (text === OPEN_APPROVALS_PRESET) {
+    if (!chiTinNguoi && text === OPEN_APPROVALS_PRESET) {
       onOpenApprovals();
       return;
     }
@@ -190,12 +253,128 @@ export function CeoChatPanel({ onOpenApprovals }: { onOpenApprovals: () => void 
         pinnedRef.current = true;
         await pollNewer();
       } else {
-        setNote(res.data.detail || 'Chưa gửi được, thử lại.');
+        setNote(
+          chiTinNguoi
+            ? 'Chưa gửi được, anh/chị bấm lại giúp em.'
+            : res.data.detail || 'Chưa gửi được, thử lại.',
+        );
       }
     } finally {
       setSending(false);
     }
   };
+
+  // Ô điền sẵn: đặt con trỏ ở cuối để chủ gõ tiếp ngay.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el || !prefill) return;
+    el.focus();
+    el.setSelectionRange(prefill.length, prefill.length);
+  }, [prefill]);
+
+  if (chiTinNguoi) {
+    const hienThi = tinChoChu(items);
+    // Mới có phần điền sẵn, chưa gõ gì thêm thì chưa cho gửi.
+    const chuaGo = !draft.trim() || draft.trim() === prefill.trim();
+    return (
+      <div className="space-y-3 rounded-xl border bg-card p-3" data-testid="ceo-chat-panel">
+        <h2 className="text-lg font-bold">Nhắn cho em</h2>
+        {online === null ? null : (
+          <p className="text-[16px] text-muted-foreground">
+            {online
+              ? 'Em đang trực, anh/chị nhắn là em nhận ngay.'
+              : 'Em đang bận. Tin của anh/chị được giữ lại, em đọc ngay khi rảnh.'}
+          </p>
+        )}
+        <div
+          ref={listRef}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < CEO_CHAT_PIN_PX;
+          }}
+          className="max-h-[50dvh] min-h-40 space-y-2 overflow-y-auto rounded-lg border bg-muted/20 p-2"
+          data-testid="ceo-chat-list"
+        >
+          {hasOlder ? (
+            <button
+              type="button"
+              disabled={loadingOlder}
+              onClick={() => void loadOlder()}
+              className="min-h-12 w-full text-[16px] underline"
+              data-testid="ceo-chat-older"
+            >
+              {loadingOlder ? 'Đang tải…' : 'Xem tin cũ hơn'}
+            </button>
+          ) : null}
+          {loaded && hienThi.length === 0 ? (
+            <p className="py-6 text-center text-[16px] text-muted-foreground">
+              Chưa có tin nào. Anh/chị nhắn cho em ở ô dưới.
+            </p>
+          ) : null}
+          {hienThi.map((item) => (
+            <CeoChatMessage key={item.khoa} item={item} chiTinNguoi />
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {GOI_Y_CHU.map((nhan) => (
+            <button
+              key={nhan}
+              type="button"
+              disabled={sending || (dangGuiAnh && chonGoiY(nhan).loai === 'anh')}
+              onClick={() => {
+                const goiY = chonGoiY(nhan);
+                if (goiY.loai === 'anh') {
+                  onGuiAnh?.();
+                  return;
+                }
+                setDraft(goiY.chu);
+                inputRef.current?.focus();
+              }}
+              className="min-h-12 rounded-full border bg-muted/35 px-4 text-[16px] font-medium"
+            >
+              {nhan}
+            </button>
+          ))}
+        </div>
+        {dangGuiAnh ? (
+          <p role="status" className="font-semibold">
+            Đang gửi ảnh…
+          </p>
+        ) : thongBaoAnh ? (
+          <p
+            role={thongBaoAnh.ok ? 'status' : 'alert'}
+            className={thongBaoAnh.ok ? 'font-semibold' : 'font-semibold text-destructive'}
+          >
+            {thongBaoAnh.chu}
+          </p>
+        ) : null}
+        <textarea
+          ref={inputRef}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          rows={3}
+          aria-label="Lời nhắn cho em"
+          placeholder="Anh/chị nhắn cho em ở đây…"
+          className="w-full rounded-xl border bg-background px-3 py-2 text-[17px]"
+          data-testid="ceo-chat-input"
+        />
+        <button
+          type="button"
+          disabled={sending || chuaGo}
+          onClick={() => void send(draft)}
+          className="min-h-12 w-full rounded-xl bg-primary px-4 font-semibold text-primary-foreground disabled:opacity-50"
+          data-testid="ceo-chat-send"
+        >
+          {sending ? 'Đang gửi…' : 'Gửi cho em'}
+        </button>
+        {note ? (
+          <p role="alert" className="font-semibold text-destructive" data-testid="ceo-chat-note">
+            {note}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <Card className="py-3.5" data-testid="ceo-chat-panel">

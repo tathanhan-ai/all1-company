@@ -19,6 +19,7 @@ import {
   BarChart3,
   BookOpenCheck,
   Boxes,
+  House,
   KanbanSquare,
   LayoutDashboard,
   Network,
@@ -55,6 +56,7 @@ const NAV_SECTIONS: ReadonlyArray<{
   badgeKey?: keyof PortalSidebarProps['badges'];
   badgeDestructive?: boolean;
 }> = [
+  { id: 'chu', title: 'Trang chính', icon: House },
   { id: 'overview', title: 'Tổng quan Điều hành', icon: LayoutDashboard },
   {
     id: 'departments',
