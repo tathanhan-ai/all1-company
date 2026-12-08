@@ -1035,3 +1035,324 @@ def test_complete_ops_handoff_appends_link_to_issue_thread(tmp_path):
         assert cr.get_thread(store.conn, f"issue:{code}")["run_status"] == "idle"
     finally:
         store.conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Đường API /api/v5/chats và /api/v5/lich-tu-chay (server.py) — router dùng FakeSpawner.
+# ---------------------------------------------------------------------------
+import asyncio
+
+from fastapi.testclient import TestClient
+
+from ai_office.webapp import server as web
+
+API_SECRET = "chu-secret-chat-0123456789abcdef"
+API_HDR = {"X-VanPhong-Chu": API_SECRET}
+
+
+def _api_app(tmp_path: Path):
+    return web.create_app(office_root=tmp_path / "ws", enable_neural=False, seed_if_empty=False,
+                          roster_preset="modular_v5", chu_secret=API_SECRET)
+
+
+def _api_router(app, scripts) -> tuple[FakeSpawner, "cr.ChatRouter"]:
+    """Thay router của app bằng router chạy FakeSpawner (không bao giờ gọi `claude` thật)."""
+    fake = FakeSpawner(scripts)
+    router = cr.ChatRouter(
+        db_path=app.state.store.db_path_str,
+        office_root=app.state.office_root,
+        decisions_file=app.state.decisions_file,
+        spawn=fake,
+        env_builder=lambda: {"PATH": ""},
+        claude_bin=lambda env: "claude",
+        emit=lambda **kw: None,
+    )
+    app.state.chat_router = router
+    return fake, router
+
+
+def _api_db(app) -> sqlite3.Connection:
+    c = sqlite3.connect(app.state.store.db_path_str)
+    c.row_factory = sqlite3.Row
+    return c
+
+
+def _api_count(app, table: str) -> int:
+    c = _api_db(app)
+    try:
+        return int(c.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
+    finally:
+        c.close()
+
+
+def test_chat_routes_require_owner_header(tmp_path):
+    app = _api_app(tmp_path)
+    with TestClient(app) as client:
+        fake, router = _api_router(app, {"*": [_ok("sess-api-0001")]})
+        assert client.post("/api/v5/chats/agent:seo/send", json={"content": "Chào em"}).status_code == 403
+        assert client.post("/api/v5/chats/agent:seo/stop").status_code == 403
+        assert fake.calls == []
+        assert _api_count(app, "chat_threads") == 0
+        r = client.post("/api/v5/chats/agent:seo/send", json={"content": "Chào em"}, headers=API_HDR)
+        assert r.status_code == 200, r.text
+        assert router.wait_idle("agent:seo")
+        r2 = client.post("/api/v5/chats/agent:seo/stop", headers=API_HDR)
+        assert r2.status_code == 200, r2.text
+        assert r2.json() == {"ok": True, "stopped": False}
+
+
+def test_send_then_list_and_messages(tmp_path):
+    app = _api_app(tmp_path)
+    with TestClient(app) as client:
+        fake, router = _api_router(app, {"*": [_ok("sess-api-0001", "Dạ đây là dàn ý.")]})
+        r = client.post("/api/v5/chats/agent:seo/send", json={"content": "Viết giúp em dàn ý"},
+                        headers=API_HDR)
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["ok"] is True and isinstance(body["message_id"], int)
+        assert body["lane"] == "cli_stream" and body["run_status"] == "running"
+        assert router.wait_idle("agent:seo")
+        assert fake.cmds_for("seo") and "--no-chrome" in fake.cmds_for("seo")[0]
+
+        lst = client.get("/api/v5/chats").json()
+        assert lst["ok"] is True and lst["desktop_online"] is False
+        th = {t["thread_key"]: t for t in lst["threads"]}["agent:seo"]
+        assert th["has_session"] is True and "claude_session_id" not in th
+        assert th["run_status"] == "idle" and th["unread_count"] == 1
+
+        page = client.get("/api/v5/chats/agent:seo/messages").json()
+        assert page["ok"] is True and page["has_more"] is False and page["issue"] is None
+        assert page["desktop_online"] is False
+        assert page["thread"]["thread_key"] == "agent:seo" and "claude_session_id" not in page["thread"]
+        assert page["thread"]["unread_count"] == 0
+        msgs = page["messages"]
+        assert [m["sender_type"] for m in msgs] == ["owner", "agent"]
+        assert msgs[0]["content"] == "Viết giúp em dàn ý" and msgs[0]["id"] == body["message_id"]
+        assert msgs[1]["content"] == "Dạ đây là dàn ý." and msgs[1]["sender_slug"] == "seo"
+
+        after = client.get(f"/api/v5/chats/agent:seo/messages?after_id={msgs[0]['id']}").json()
+        assert [m["id"] for m in after["messages"]] == [msgs[1]["id"]]
+        lst2 = client.get("/api/v5/chats").json()
+        assert {t["thread_key"]: t for t in lst2["threads"]}["agent:seo"]["unread_count"] == 0
+
+
+def test_send_busy_returns_409(tmp_path):
+    app = _api_app(tmp_path)
+    with TestClient(app) as client:
+        hang = {"lines": [l_init("sess-api-0002"), l_text("Đang làm")], "hang": True}
+        fake, router = _api_router(app, {"*": [hang]})
+        r1 = client.post("/api/v5/chats/agent:seo/send", json={"content": "Lần một"}, headers=API_HDR)
+        assert r1.status_code == 200, r1.text
+        r2 = client.post("/api/v5/chats/agent:seo/send", json={"content": "Lần hai"}, headers=API_HDR)
+        assert r2.status_code == 409
+        assert r2.json()["detail"] == "Luồng này đang chạy; bấm Dừng rồi gửi lại."
+        _wait_started(fake, 1)
+        assert len(fake.calls) == 1
+        r3 = client.post("/api/v5/chats/agent:seo/stop", headers=API_HDR)
+        assert r3.status_code == 200 and r3.json() == {"ok": True, "stopped": True}
+        assert router.wait_idle("agent:seo")
+        assert len(fake.calls) == 1
+        owner = [m for m in client.get("/api/v5/chats/agent:seo/messages").json()["messages"]
+                 if m["sender_type"] == "owner"]
+        assert [m["content"] for m in owner] == ["Lần một"]
+
+
+def test_bad_thread_key_400(tmp_path):
+    app = _api_app(tmp_path)
+    with TestClient(app) as client:
+        fake, _router = _api_router(app, {"*": [_ok("sess-api-0003")]})
+        for path in ("agent:..%2Fx", "agent:", "agent:CEO", "issue:A%20B", "foo:bar"):
+            r = client.get(f"/api/v5/chats/{path}/messages")
+            assert r.status_code == 400, (path, r.status_code)
+        assert client.post("/api/v5/chats/foo:bar/send", json={"content": "x"},
+                           headers=API_HDR).status_code == 400
+        assert client.post("/api/v5/chats/agent:..%2Fx/send", json={"content": "x"},
+                           headers=API_HDR).status_code == 400
+        assert client.post("/api/v5/chats/foo:bar/stop", headers=API_HDR).status_code == 400
+        assert client.get("/api/v5/chats/foo:bar/stream").status_code == 400
+        assert fake.calls == []
+        assert _api_count(app, "chat_threads") == 0
+        assert _api_count(app, "chat_messages") == 0
+
+
+def test_send_rejects_bad_lane_and_too_long_content(tmp_path):
+    app = _api_app(tmp_path)
+    with TestClient(app) as client:
+        fake, router = _api_router(app, {"*": [_ok("sess-api-0004")]})
+        r = client.post("/api/v5/chats/agent:seo/send", json={"content": "x" * 8001}, headers=API_HDR)
+        assert r.status_code == 400 and "8 000" in r.json()["detail"]
+        r = client.post("/api/v5/chats/agent:seo/send", json={"content": "Chào", "lane": "bay"},
+                        headers=API_HDR)
+        assert r.status_code == 400
+        r = client.post("/api/v5/chats/agent:seo/send", json={"content": "   "}, headers=API_HDR)
+        assert r.status_code == 400
+        assert fake.calls == [] and _api_count(app, "chat_messages") == 0
+        r = client.post("/api/v5/chats/agent:seo/send", json={"content": "x" * 8000}, headers=API_HDR)
+        assert r.status_code == 200, r.text
+        assert router.wait_idle("agent:seo")
+
+
+def test_issue_messages_include_issue_meta(tmp_path, monkeypatch):
+    monkeypatch.setenv("AI_OFFICE_DISABLE_HTTP_PUSH", "1")
+    app = _api_app(tmp_path)
+    with TestClient(app) as client:
+        _api_router(app, {"*": [_ok("sess-api-0005")]})
+        app.state.ops.submit_six_line_goal(
+            muc_tieu="Ra 3 video ngắn thử nghiệm",
+            han="3 ngày",
+            ngan_sach_vnd=500_000,
+            rang_buoc="Không hứa thu nhập",
+            xong_khi="Đạt 8/10",
+            can_toi_duyet="Kịch bản cuối",
+            preset_type="core_6_video_chain",
+        )
+        c = _api_db(app)
+        try:
+            code = str(c.execute("SELECT task_code FROM office_tasks ORDER BY rowid LIMIT 1").fetchone()[0])
+        finally:
+            c.close()
+        r = client.get(f"/api/v5/chats/issue:{code}/messages")
+        assert r.status_code == 200, r.text
+        page = r.json()
+        assert page["issue"]["task_code"] == code and "peer_reviews" in page["issue"]
+        assert page["thread"]["thread_key"] == f"issue:{code}" and page["thread"]["task_code"] == code
+        assert page["thread"]["has_session"] is False and page["messages"] == []
+        assert _api_count(app, "chat_threads") == 0
+        ghost = client.get("/api/v5/chats/issue:KHONG-CO/messages").json()
+        assert ghost["issue"] is None and ghost["thread"]["thread_key"] == "issue:KHONG-CO"
+
+
+def test_chat_stream_is_lock_free():
+    assert web._is_lock_free_api_path("GET", "/api/v5/chats/agent:seo/stream") is True
+    assert web._is_lock_free_api_path("GET", "/api/v5/chats/issue:T-01.2/stream") is True
+    assert web._is_lock_free_api_path("POST", "/api/v5/chats/agent:seo/send") is False
+    assert web._is_lock_free_api_path("POST", "/api/v5/chats/agent:seo/stream") is False
+    assert web._is_lock_free_api_path("GET", "/api/v5/chats/agent:seo/messages") is False
+    assert web._is_lock_free_api_path("GET", "/api/v5/chats") is False
+    assert web._is_lock_free_api_path("GET", "/api/v5/chats/agent:../x/stream") is False
+    assert web._is_lock_free_api_path("GET", "/api/v5/truc-ban/su-kien") is True
+    assert "/api/v5/truc-ban/su-kien" in web._LOCK_FREE_API_PATHS
+    assert web._is_lock_free_api_path("GET", "/api/v4/questions/q-0a1b2c3d") is True
+    assert web._is_lock_free_api_path("GET", "/api/v4/questions/q-0a1b2c3d/tep/1") is True
+    assert web._is_lock_free_api_path("POST", "/api/v4/questions/q-0a1b2c3d") is False
+
+
+def test_chat_sse_reads_while_other_connection_writes(tmp_path, conn):
+    db = str(tmp_path / "b.db")
+    mid = cr.add_message(conn, "agent:seo", sender_type="agent", sender_slug="seo", content="Tin đã lưu")
+    writer = sqlite3.connect(db, timeout=0.1, isolation_level=None)
+    writer.execute("BEGIN IMMEDIATE")
+    writer.execute(
+        "INSERT INTO chat_messages (thread_key, sender_type, content, created_at) "
+        "VALUES ('agent:seo', 'agent', 'Chưa commit', 'x')"
+    )
+    calls = {"n": 0}
+
+    async def is_disconnected() -> bool:
+        calls["n"] += 1
+        return calls["n"] > 2
+
+    async def collect() -> list[str]:
+        out: list[str] = []
+        async for chunk in web._chat_sse_events(db, "agent:seo", 0, is_disconnected, tick=0.01):
+            out.append(chunk.decode("utf-8"))
+        return out
+
+    try:
+        chunks = asyncio.run(asyncio.wait_for(collect(), 3))
+    finally:
+        writer.execute("ROLLBACK")
+        writer.close()
+    assert chunks[0] == "retry: 3000\n\n"
+    tin = [c for c in chunks if "event: tin\n" in c]
+    assert len(tin) == 1
+    assert tin[0].startswith(f"id: {mid}\nevent: tin\ndata: ") and tin[0].endswith("\n\n")
+    data = json.loads(tin[0].split("data: ", 1)[1])
+    assert data["id"] == mid and data["content"] == "Tin đã lưu"
+    assert "Chưa commit" not in "".join(chunks)
+    status = [c for c in chunks if c.startswith("event: trang_thai\n")]
+    assert len(status) == 1
+    assert json.loads(status[0].split("data: ", 1)[1]) == {
+        "run_status": "idle", "active_lane": "cli_stream", "unread_count": 1,
+    }
+
+
+def test_chat_sse_resumes_after_start_id_and_reports_status_change(tmp_path, conn):
+    db = str(tmp_path / "b.db")
+    first = cr.add_message(conn, "agent:seo", sender_type="owner", content="Một")
+    second = cr.add_message(conn, "agent:seo", sender_type="agent", sender_slug="seo", content="Hai")
+    ticks = {"n": 0}
+
+    async def is_disconnected() -> bool:
+        ticks["n"] += 1
+        if ticks["n"] == 2:
+            cr.update_thread(conn, "agent:seo", run_status="running")
+        return ticks["n"] > 2
+
+    async def collect() -> list[str]:
+        return [c.decode("utf-8") async for c in
+                web._chat_sse_events(db, "agent:seo", first, is_disconnected, tick=0.01)]
+
+    chunks = asyncio.run(asyncio.wait_for(collect(), 3))
+    tin = [c for c in chunks if "event: tin\n" in c]
+    assert [json.loads(c.split("data: ", 1)[1])["id"] for c in tin] == [second]
+    status = [json.loads(c.split("data: ", 1)[1])["run_status"] for c in chunks
+              if c.startswith("event: trang_thai\n")]
+    assert status == ["idle", "running"]
+
+
+def test_schedule_route_lists_catalog(tmp_path):
+    app = _api_app(tmp_path)
+    with TestClient(app) as client:
+        r = client.get("/api/v5/lich-tu-chay")
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["ok"] is True
+        lich = {row["ma"]: row for row in body["lich"]}
+        assert lich["doi-soat-22h"] == {
+            "ma": "doi-soat-22h", "vai": "so-lieu", "ky_nang": "doi-soat-doanh-thu",
+            "mo_ta": "Đối soát doanh thu tiền thật VietQR/SePay 22:00",
+        }
+        assert "hen-gio" in body["vong_tuan"]
+
+
+def test_emit_chat_choreo_runs_on_app_loop_and_swallows_errors(tmp_path):
+    app = _api_app(tmp_path)
+    emit = app.state.emit_chat_choreo
+
+    def _count() -> int:
+        c = _api_db(app)
+        try:
+            return int(c.execute(
+                "SELECT COUNT(*) FROM choreography_events WHERE event_type LIKE 'chat_%'"
+            ).fetchone()[0])
+        finally:
+            c.close()
+
+    def _wait_count(n: int) -> int:
+        tick = threading.Event()
+        for _ in range(300):
+            if _count() >= n:
+                break
+            tick.wait(0.01)
+        return _count()
+
+    emit(event_type="chat_started", from_slug="seo", bubble_text="Trước khi mở", payload={"thread_key": "agent:seo"})
+    assert _count() == 1  # chưa có vòng lặp: ghi thẳng dưới db_lock
+    with TestClient(app) as client:
+        assert app.state.loop is not None
+        worker = threading.Thread(
+            target=emit,
+            kwargs={"event_type": "chat_done", "from_slug": "seo", "bubble_text": "Xong",
+                    "payload": {"thread_key": "agent:seo"}},
+        )
+        worker.start()
+        worker.join(5)
+        assert not worker.is_alive()
+        assert _wait_count(2) == 2  # chạy trên vòng lặp của máy chủ, dưới khóa API
+        emit(khong_co_tham_so_nay=1)  # lỗi bên trong không được lan ra luồng gọi
+        # Khóa API xếp hàng theo thứ tự: tin sau lỗi ghi được nghĩa là lượt lỗi đã chạy xong và bị nuốt.
+        emit(event_type="chat_error", from_slug="seo", bubble_text="Sau lỗi", payload={"thread_key": "agent:seo"})
+        assert _wait_count(3) == 3
+        assert client.get("/api/v5/chats").status_code == 200
+    assert app.state.loop is None

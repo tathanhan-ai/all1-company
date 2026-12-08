@@ -12,7 +12,7 @@ Connects the live Vanilla HTML/CSS/JS workspace directly to:
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 import datetime as dt
 import json
@@ -42,6 +42,20 @@ from ..channel_outbox import (
     build_ceo_copy_command,
     enqueue_channel_notification,
     ensure_channel_outbox_schema,
+)
+from ..chat_router import (
+    MSG_BUSY as CHAT_MSG_BUSY,
+    ChatBusyError,
+    ChatRouter,
+    ensure_chat_schema,
+    get_thread as get_chat_thread,
+    issue_meta as chat_issue_meta,
+    list_messages as list_chat_messages,
+    list_threads as list_chat_threads,
+    mark_read as mark_chat_read,
+    parse_thread_key,
+    public_thread,
+    virtual_thread,
 )
 from ..company_backup import (
     build_workflow_retrospective,
@@ -290,6 +304,16 @@ class TrucBanInstructionRequest(BaseModel):
 
 class InterviewMessageRequest(BaseModel):
     noi_dung: str = Field(min_length=1, max_length=8000)
+
+
+CHAT_SEND_MAX_CHARS = 8000
+
+
+class ChatSendRequest(BaseModel):
+    # Độ dài kiểm trong đường gửi (400 kèm lời tiếng Việt), không dùng `max_length` (sẽ ra 422).
+    content: str
+    lane: str = "auto"
+    decision_id: str | None = None
 
 
 class ProposalDecisionRequest(BaseModel):
@@ -772,6 +796,22 @@ def _seed_starter_memories_if_empty(store: OfficeMemoryStore) -> None:
 
 
 _LOCK_FREE_API_PATHS = frozenset({"/api/v5/truc-ban/su-kien", "/api/v5/video/tep", "/api/v5/phieu/tep"})
+# GET only. A chat thread's SSE stream stays open for minutes and reads on its own connection.
+_LOCK_FREE_API_PATTERNS: tuple[re.Pattern[str], ...] = (re.compile(r"^/api/v5/chats/[^/]+/stream$"),)
+
+
+def _is_lock_free_api_path(method: str, path: str) -> bool:
+    """API paths served outside the API lock (`_serialize_sqlite_api_requests`)."""
+    if path in _LOCK_FREE_API_PATHS:
+        return True
+    if method != "GET":
+        return False
+    # The AskUserQuestion hook polls its question several times a second; behind the API lock one slow
+    # request made it give up while the web still offered the question (docs/22, 2026-12-07).
+    # A question's attached video streams for minutes: never behind the lock either.
+    if QUESTION_GET_PATH_RE.match(path) or ATTACHMENT_PATH_RE.match(path):
+        return True
+    return any(pattern.match(path) for pattern in _LOCK_FREE_API_PATTERNS)
 
 
 def _sse_snapshot(db_path: str, after_id: int) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -787,6 +827,58 @@ def _sse_snapshot(db_path: str, after_id: int) -> tuple[list[dict[str, Any]], di
         conn.close()
     status.pop("seconds_since_seen", None)
     return replies, status
+
+
+def _chat_sse_snapshot(
+    db_path: str, thread_key: str, after_id: int
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Messages after `after_id` (at most 100) + the thread's run state, on a private connection.
+    Read only (no schema check, no `mark_read`): a writer holding the database never blocks it."""
+    import sqlite3
+
+    conn = sqlite3.connect(db_path, timeout=10.0)
+    conn.row_factory = sqlite3.Row
+    try:
+        page = list_chat_messages(conn, thread_key, after_id=after_id, limit=100)
+        thread = get_chat_thread(conn, thread_key)
+    finally:
+        conn.close()
+    status = {
+        "run_status": (thread or {}).get("run_status") or "idle",
+        "active_lane": (thread or {}).get("active_lane") or "cli_stream",
+        "unread_count": int((thread or {}).get("unread_count") or 0),
+    }
+    return page["messages"], status
+
+
+async def _chat_sse_events(
+    db_path: str,
+    thread_key: str,
+    start_id: int,
+    is_disconnected: Callable[[], Awaitable[bool]],
+    *,
+    tick: float = 1.0,
+) -> AsyncIterator[bytes]:
+    """SSE of one chat thread: `tin` per new message (with `id:` for `Last-Event-ID`), `trang_thai` when the
+    run state changes, `: ping` after 15 idle ticks. Runs outside the API lock (`_LOCK_FREE_API_PATTERNS`)."""
+    last_id = max(0, int(start_id))
+    last_status = ""
+    idle_ticks = 0
+    yield b"retry: 3000\n\n"
+    while not await is_disconnected():
+        messages, status = await asyncio.to_thread(_chat_sse_snapshot, db_path, thread_key, last_id)
+        for item in messages:
+            last_id = int(item["id"])
+            payload = json.dumps(item, ensure_ascii=False)
+            yield f"id: {last_id}\nevent: tin\ndata: {payload}\n\n".encode("utf-8")
+        status_json = json.dumps(status, ensure_ascii=False, sort_keys=True)
+        if status_json != last_status:
+            last_status = status_json
+            yield f"event: trang_thai\ndata: {status_json}\n\n".encode("utf-8")
+        idle_ticks = 0 if messages else idle_ticks + 1
+        if idle_ticks and idle_ticks % 15 == 0:
+            yield b": ping\n\n"
+        await asyncio.sleep(tick)
 
 
 def create_app(
@@ -812,6 +904,7 @@ def create_app(
     ensure_web_interview_schema(store.conn)
     ensure_backup_schema(store.conn)
     ensure_github_sync_schema(store.conn)
+    ensure_chat_schema(store.conn)
     ops_engine = OfficeOperationsEngine(store, roster_preset=roster_preset)
     if effective_seed:
         _seed_starter_memories_if_empty(store)
@@ -862,9 +955,12 @@ def create_app(
 
     @asynccontextmanager
     async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        # Chat worker threads hand their choreography to this loop so it runs under the API lock.
+        _app.state.loop = asyncio.get_running_loop()
         try:
             yield
         finally:
+            _app.state.loop = None
             with db_lock:
                 try:
                     store.close()
@@ -887,6 +983,43 @@ def create_app(
     # Có tệp mã thì mã đọc lại từ tệp (xoay mã có hiệu lực ngay, mã cũ bị từ chối); `chu_secret` chỉ dùng khi không có tệp.
     app.state.chu_secret_file = Path(chu_secret_file) if chu_secret_file else None
     app.state.chu_secret_cache = None
+    app.state.loop = None
+
+    def _emit_chat_choreo(**kw: Any) -> None:
+        """Choreography from a chat worker thread. `emit_choreography` writes on the shared `store.conn`, so it
+        runs under the API lock on the server loop (fire-and-forget: a worker never waits on a slow request,
+        and a request that itself emits cannot deadlock). No loop yet or any more: directly under `db_lock`.
+        Errors are swallowed: choreography must never break a chat turn."""
+
+        async def _under_api_lock() -> None:
+            try:
+                async with api_lock:
+                    await asyncio.to_thread(ops_engine.emit_choreography, **kw)
+            except Exception:  # noqa: BLE001
+                pass
+
+        loop = getattr(app.state, "loop", None)
+        if loop is not None and loop.is_running():
+            coro = _under_api_lock()
+            try:
+                asyncio.run_coroutine_threadsafe(coro, loop)
+                return
+            except RuntimeError:  # the loop closed in between
+                coro.close()
+        try:
+            with db_lock:
+                ops_engine.emit_choreography(**kw)
+        except Exception:  # noqa: BLE001
+            pass
+
+    app.state.emit_chat_choreo = _emit_chat_choreo
+    # Exactly one router per app: its constructor turns threads left `running` by a previous server into `idle`.
+    app.state.chat_router = ChatRouter(
+        db_path=store.db_path_str,
+        office_root=root,
+        decisions_file=decisions_file,
+        emit=_emit_chat_choreo,
+    )
 
     question_watch = QuestionWatch()
     app.state.question_watch = question_watch
@@ -895,13 +1028,7 @@ def create_app(
     app.include_router(chu_router)
 
     def _lock_free(request: Request) -> bool:
-        path = request.url.path
-        if path in _LOCK_FREE_API_PATHS:
-            return True
-        # The AskUserQuestion hook polls its question several times a second; behind the API lock one slow
-        # request made it give up while the web still offered the question (docs/22, 2026-12-07).
-        # A question's attached video streams for minutes: never behind the lock either.
-        return request.method == "GET" and bool(QUESTION_GET_PATH_RE.match(path) or ATTACHMENT_PATH_RE.match(path))
+        return _is_lock_free_api_path(request.method, request.url.path)
 
     @app.middleware("http")
     async def _serialize_sqlite_api_requests(request: Request, call_next: Any) -> Response:
@@ -2456,6 +2583,96 @@ def create_app(
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
+
+    # --- Chat 2 làn theo luồng (docs/30). `GET /api/v5/chats` khai báo trước các đường `{thread_key:path}/…`.
+
+    def _chat_key_or_400(thread_key: str) -> tuple[str, str]:
+        try:
+            return parse_thread_key(thread_key)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    def _desktop_online(conn: Any) -> bool:
+        return bool(bridge_status(conn).get("online"))
+
+    @app.get("/api/v5/chats")
+    def api_v5_chats() -> dict[str, Any]:
+        conn = app.state.store.conn
+        threads = [public_thread(t) for t in list_chat_threads(conn)]
+        return {"ok": True, "threads": threads, "desktop_online": _desktop_online(conn)}
+
+    @app.get("/api/v5/chats/{thread_key:path}/messages")
+    def api_v5_chat_messages(
+        thread_key: str,
+        before_id: int | None = None,
+        after_id: int | None = None,
+        limit: int = 40,
+    ) -> dict[str, Any]:
+        kind, value = _chat_key_or_400(thread_key)
+        conn = app.state.store.conn
+        page = list_chat_messages(conn, thread_key, before_id=before_id, after_id=after_id, limit=limit)
+        thread = get_chat_thread(conn, thread_key)
+        if thread is not None:
+            mark_chat_read(conn, thread_key)
+            thread = get_chat_thread(conn, thread_key) or thread
+        return {
+            "ok": True,
+            "thread": public_thread(thread) if thread is not None else virtual_thread(thread_key),
+            "messages": page["messages"],
+            "has_more": page["has_more"],
+            "issue": chat_issue_meta(conn, value) if kind == "issue" else None,
+            "desktop_online": _desktop_online(conn),
+        }
+
+    @app.post("/api/v5/chats/{thread_key:path}/send", dependencies=[Depends(chi_chu)])
+    def api_v5_chat_send(thread_key: str, req: ChatSendRequest) -> dict[str, Any]:
+        _chat_key_or_400(thread_key)
+        if len(nfc(req.content).strip()) > CHAT_SEND_MAX_CHARS:
+            raise HTTPException(
+                status_code=400,
+                detail="Tin nhắn dài quá 8 000 ký tự; anh/chị chia nhỏ rồi gửi lại.",
+            )
+        try:
+            result = app.state.chat_router.send(
+                thread_key, req.content, lane=req.lane, decision_id=req.decision_id
+            )
+        except ChatBusyError as exc:
+            raise HTTPException(status_code=409, detail=CHAT_MSG_BUSY) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"ok": True, **result}
+
+    @app.post("/api/v5/chats/{thread_key:path}/stop", dependencies=[Depends(chi_chu)])
+    def api_v5_chat_stop(thread_key: str) -> dict[str, Any]:
+        _chat_key_or_400(thread_key)
+        return {"ok": True, "stopped": bool(app.state.chat_router.stop(thread_key))}
+
+    @app.get("/api/v5/chats/{thread_key:path}/stream")
+    async def api_v5_chat_stream(request: Request, thread_key: str, after_id: int = 0) -> StreamingResponse:
+        """SSE of one thread; resumes from `Last-Event-ID` (else `after_id`). Own SQLite connection per tick,
+        exempt from the API lock (`_LOCK_FREE_API_PATTERNS`)."""
+        _chat_key_or_400(thread_key)
+        try:
+            start_id = int(request.headers.get("last-event-id") or after_id or 0)
+        except ValueError:
+            start_id = 0
+        return StreamingResponse(
+            _chat_sse_events(app.state.store.db_path_str, thread_key, start_id, request.is_disconnected),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    @app.get("/api/v5/lich-tu-chay")
+    def api_v5_schedules() -> dict[str, Any]:
+        """Lịch tự chạy (Windows Task Scheduler) và các bước vòng tuần Fanpage, chỉ để xem."""
+        from ai_office import vong_tuan
+        from ai_office.headless_runner import SCHEDULE_CATALOG
+
+        lich = [
+            {"ma": ma, "vai": vai, "ky_nang": ky_nang, "mo_ta": mo_ta}
+            for ma, (vai, ky_nang, mo_ta) in SCHEDULE_CATALOG.items()
+        ]
+        return {"ok": True, "lich": lich, "vong_tuan": list(vong_tuan.BUOC)}
 
     @app.post("/api/v4/orders/create")
     def api_v4_create_order(req: CreateOrderRequest) -> dict[str, Any]:
