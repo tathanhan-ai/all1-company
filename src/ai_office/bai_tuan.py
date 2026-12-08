@@ -35,6 +35,16 @@ def monday_of(d: date) -> date:
     return d - timedelta(days=d.weekday())
 
 
+def tuan_mac_dinh(root: Path, hom_nay: date) -> date:
+    """Thứ Hai của tuần mặc định: tuần này; Chủ nhật thì sang tuần sau nếu lô bài tuần sau đã có."""
+    thu_hai = monday_of(hom_nay)
+    if hom_nay.weekday() == 6:
+        sau = thu_hai + timedelta(days=7)
+        if (Path(root) / _tuan_dir(sau)).is_file():
+            return sau
+    return thu_hai
+
+
 def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 

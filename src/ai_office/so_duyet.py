@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import datetime, timedelta
+from pathlib import Path
 
-from .bai_tuan import VN_TZ
+from .bai_tuan import VN_TZ, BaiDang, _gio_vn, content_hash, load_week, tuan_mac_dinh
 from .text_vn import nfc
 
 HANH_DONG = ("dong_y", "bo", "sua", "hoan_tac")
@@ -188,3 +189,15 @@ def paused(conn: sqlite3.Connection) -> tuple[bool, str]:
         conn.execute("SELECT khoa, gia_tri FROM owner_settings WHERE khoa IN (?, ?)", (_KHOA_TAM_DUNG, _KHOA_LY_DO)).fetchall()
     )
     return rows.get(_KHOA_TAM_DUNG) == "1", str(rows.get(_KHOA_LY_DO, ""))
+
+
+def bai_cho(conn: sqlite3.Connection, root: Path, now: datetime) -> list[BaiDang]:
+    """Bài của tuần mặc định đang chờ chủ đồng ý và chưa đến giờ đăng, xếp theo giờ đăng."""
+    now = _gio(now)
+    out = [
+        b
+        for b in load_week(root, tuan_mac_dinh(root, now.astimezone(VN_TZ).date()))
+        if _gio_vn(b.gio_dang) > now and trang_thai_bai(conn, b.ma_bai, content_hash(root, b)) == "cho"
+    ]
+    out.sort(key=lambda b: _gio_vn(b.gio_dang))
+    return out

@@ -15,7 +15,8 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from .. import rui_ro, so_duyet
-from ..bai_tuan import BaiDang, content_hash, gio_bang_chu, load_week, monday_of
+from ..bai_tuan import BaiDang, content_hash, gio_bang_chu, load_week, monday_of, tuan_mac_dinh
+from ..den_trang_thai import tinh_den
 from ..bridges.decision_writer import list_decisions
 from ..desktop_bridge import enqueue_web_instruction
 
@@ -55,13 +56,7 @@ def _hom_nay() -> date:
 
 
 def _tuan_mac_dinh(root) -> date:
-    hom_nay = _hom_nay()
-    thu_hai = monday_of(hom_nay)
-    if hom_nay.weekday() == 6:
-        sau = thu_hai + timedelta(days=7)
-        if (root / f"campaigns/tuan-{sau.isoformat()}/lo-bai.json").is_file():
-            return sau
-    return thu_hai
+    return tuan_mac_dinh(root, _hom_nay())
 
 
 def _doc_tuan(tuan: str) -> date:
@@ -208,13 +203,7 @@ def tam_dung(req: TamDungRequest, request: Request) -> dict[str, Any]:
 def cho_duyet(request: Request) -> dict[str, Any]:
     root = request.app.state.office_root
     conn = request.app.state.store.conn
-    bay_gio = so_duyet.bay_gio()
-    bai = 0
-    for b in load_week(root, _tuan_mac_dinh(root)):
-        if b.gio_dang <= bay_gio:
-            continue
-        if so_duyet.trang_thai_bai(conn, b.ma_bai, content_hash(root, b)) == "cho":
-            bai += 1
+    bai = len(so_duyet.bai_cho(conn, root, so_duyet.bay_gio()))
     de_xuat = sum(1 for d in list_decisions(request.app.state.decisions_file) if d.get("state") == "pending")
     return {
         "bai": bai,
@@ -222,3 +211,8 @@ def cho_duyet(request: Request) -> dict[str, Any]:
         "cau_hoi": len(request.app.state.ops.list_questions(status="pending")),
         **_tam_dung_json(conn),
     }
+
+
+@router.get("/den")
+def den(request: Request) -> dict[str, Any]:
+    return tinh_den(request.app.state.store.conn, request.app.state.office_root, so_duyet.bay_gio())
