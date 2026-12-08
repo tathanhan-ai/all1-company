@@ -59,11 +59,56 @@ def _validate_slug(slug: str) -> str:
     return clean
 
 
+def _user_environment_value(name: str) -> str:
+    """The user-level Windows environment variable as stored now (HKCU\\Environment), not the process's copy."""
+    if os.name != "nt":
+        return ""
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+            value, _kind = winreg.QueryValueEx(key, name)
+        return str(value or "").strip()
+    except OSError:
+        return ""
+
+
+def _is_stale_appdata_home(home: Path) -> bool:
+    r"""VPS-07, Python side (same rule as `$laChoCu` in deploy/windows-vps/_common.ps1).
+
+    Claude Desktop keeps the environment it started with. Installs before 5.1.2 set `AI_OFFICE_HOME` to
+    `%USERPROFILE%\AppData\Local\ai-office`; after a reinstall moved the home to `~\.ai-office`, the app still hands
+    the old value to hooks and MCP servers, and a folder created there (`secrets\`, 2026-12-07) lands in the app's
+    private LocalCache where tasks and services never see it. The old value is dropped only when it is exactly that
+    folder, no install lives there, and the user's stored variable says something else.
+    """
+    profile = os.environ.get("USERPROFILE", "").strip()
+    if not profile:
+        return False  # a bare environment (hooks, tests) cannot hold the old per-profile default
+    old = Path(profile) / "AppData" / "Local" / "ai-office"
+    if os.path.normcase(str(home)) != os.path.normcase(str(old)):
+        return False
+    if (home / "workspaces.json").is_file() or _venv_python(home).is_file():
+        return False  # a real install from before VPS-07 still lives there
+    stored = _user_environment_value("AI_OFFICE_HOME")
+    return os.path.normcase(stored) != os.path.normcase(str(home))
+
+
+def _env_ai_office_home() -> Path | None:
+    raw = os.environ.get("AI_OFFICE_HOME", "").strip()
+    if not raw:
+        return None
+    home = Path(raw).expanduser()
+    if os.name == "nt" and _is_stale_appdata_home(home):
+        return None
+    return home
+
+
 def resolve_registry_dir() -> Path:
     """Resolve the host-level AI Office registry directory outside any company workspace."""
-    env_home = os.environ.get("AI_OFFICE_HOME", "").strip()
-    if env_home:
-        return Path(env_home).expanduser()
+    env_home = _env_ai_office_home()
+    if env_home is not None:
+        return env_home
     if os.name == "nt":
         # VPS-07: Claude Desktop (MSIX) virtualises AppData for its child processes, so a folder first created
         # under %LOCALAPPDATA% from a Claude chat lands in the app's private LocalCache, where scheduled tasks
@@ -679,9 +724,9 @@ def _real_ai_office_home_candidates() -> list[Path]:
     venv does not exist. `%USERPROFILE%` is not redirected, so it is tried first on Windows.
     """
     out: list[Path] = []
-    env_home = os.environ.get("AI_OFFICE_HOME", "").strip()
-    if env_home:
-        out.append(Path(env_home).expanduser())
+    env_home = _env_ai_office_home()
+    if env_home is not None:
+        out.append(env_home)
     if os.name == "nt":
         profile = os.environ.get("USERPROFILE", "").strip()
         if profile:
@@ -797,7 +842,7 @@ def ensure_truc_ban_settings(workspace_root: Path, engine_root: Path) -> bool:
             changed = True
 
     # Tool hooks added in later engine versions (matched by their `matcher`): add the missing groups only.
-    for event in ("PreToolUse", "PostToolUse"):
+    for event in ("PreToolUse", "PostToolUse", "PermissionRequest", "Elicitation", "Notification"):
         groups = hooks.setdefault(event, [])
         if not isinstance(groups, list):
             continue
@@ -873,6 +918,12 @@ TEAM_SESSION_TOOLS_MATCHER = (
     "mcp__ccd_session_mgmt__get_session|SendMessage"
 )
 TEAM_START_TOOL_MATCHER = "mcp__ccd_session__start_session"
+WRAP_UP_TOOL_MATCHER = "mcp__ccd_turn__wrap_up"
+PERMISSION_REQUEST_MATCHER = "*"
+ELICITATION_MATCHER = "*"
+SHELL_TOOLS_MATCHER = "Bash|PowerShell"
+# Notification types meaning "something waits for the owner inside Claude Desktop" (hooks/cho_chu.py).
+NOTIFICATION_MATCHER = "agent_needs_input|elicitation_dialog|elicitation_url_dialog|permission_prompt"
 
 
 def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str, Any]:
@@ -956,6 +1007,11 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                     "matcher": TEAM_SESSION_TOOLS_MATCHER,
                     "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
                 },
+                # Read-only shell commands inside the company folder run without asking (hooks/cho_chu.py).
+                {
+                    "matcher": SHELL_TOOLS_MATCHER,
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                },
             ],
             "PostToolUse": [
                 {
@@ -966,6 +1022,33 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                     "matcher": TEAM_START_TOOL_MATCHER,
                     "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
                 },
+                # The CEO's end-of-turn box (question + buttons) is copied to the web for the owner.
+                {
+                    "matcher": WRAP_UP_TOOL_MATCHER,
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                },
+            ],
+            # Claude Desktop is about to ask the owner ("Cho phép Claude chạy lệnh…?"): the request goes to the web
+            # and the owner allows or refuses there; no answer in time → the app's own dialog, as before.
+            "PermissionRequest": [
+                {
+                    "matcher": PERMISSION_REQUEST_MATCHER,
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 600}],
+                }
+            ],
+            # An MCP server asks the owner to fill a small form: the form goes to the web.
+            "Elicitation": [
+                {
+                    "matcher": ELICITATION_MATCHER,
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 600}],
+                }
+            ],
+            # Something still waits inside the app (a dialog the web could not take): the web says so.
+            "Notification": [
+                {
+                    "matcher": NOTIFICATION_MATCHER,
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                }
             ],
             "SubagentStart": [
                 {

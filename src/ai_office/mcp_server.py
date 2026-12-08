@@ -200,12 +200,17 @@ MCP_TOOLS_V3: list[dict[str, Any]] = [
         "name": "video_check_env",
         "description": (
             "Kiểm tra môi trường sản xuất video Autovideo (Python, Node.js/Remotion, FFmpeg/ffprobe, "
-            "numpy, OpenCV Haar, faster-whisper, edge-tts, dung lượng ổ đĩa)."
+            "numpy, OpenCV Haar, faster-whisper, edge-tts, dung lượng ổ đĩa). scope='khung-doc' chỉ kiểm đường "
+            "dựng video khung dọc của vai Sản xuất video; trial=true dựng thử 3 giây và đọc thử một câu. "
+            "missing_parts là tên phần của bộ cài VanPhongAI còn thiếu: báo phiếu KẸT THIEU_CONG_CU, "
+            "không đưa lệnh cài cho chủ."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "strict": {"type": "boolean", "default": False},
+                "scope": {"type": "string", "enum": ["day-du", "khung-doc"], "default": "day-du"},
+                "trial": {"type": "boolean", "default": False},
             },
         },
     },
@@ -438,6 +443,8 @@ def dispatch_tool(store: OfficeMemoryStore, name: str, args: dict[str, Any]) -> 
             return video_check_env(
                 engine_root=resolve_engine_root(store.office_root),
                 strict=bool(args.get("strict", False)),
+                scope=str(args.get("scope") or "day-du"),
+                trial=bool(args.get("trial", False)),
             )
         except (FileNotFoundError, ValueError, OSError) as exc:
             return {"ok": False, "error": str(exc)}

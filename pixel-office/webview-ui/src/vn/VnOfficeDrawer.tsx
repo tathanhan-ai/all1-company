@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { StationDrawerTab } from '../office/diorama/DioramaCanvas.js';
 import { useClientPagination } from '../portal-v2/components/ui/pagination-bar.js';
+import { confirmRoleToggle } from '../portal-v2/features/workforce/roleToggleCopy.js';
 import {
   formatRoleDisplayName,
   formatRosterPresetLabel,
@@ -372,6 +373,7 @@ export function VnOfficeDrawer({
   };
 
   const handleToggleRosterRole = async (role: RosterRoleItem) => {
+    if (!confirmRoleToggle(role.display_name || role.slug, !role.active)) return;
     const endpoint = role.active ? '/api/v4/roster/disable' : '/api/v4/roster/enable';
     try {
       const result = await postV5Json<{ ok?: boolean; detail?: string; error?: string }>(endpoint, {

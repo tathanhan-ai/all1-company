@@ -39,8 +39,19 @@ function Get-AiOfficeHome {
         $reg = [string][Environment]::GetEnvironmentVariable('AI_OFFICE_HOME', 'User')
         $laChoCu = $false
         try { $laChoCu = [System.IO.Path]::GetFullPath($h).TrimEnd('\') -ieq [System.IO.Path]::GetFullPath($cu).TrimEnd('\') } catch {}
-        if (-not ($laChoCu -and -not $reg.Trim() -and -not (Test-Path -LiteralPath $h))) {
+        # Chỗ cũ chỉ còn hiệu lực khi thật sự có bản cài ở đó. Trong app, thư mục này có thể "có" chỉ vì một
+        # tiến trình mang biến cũ vừa tạo lại nó (ví dụ secrets\) trong kho ảo hoá: vẫn coi là biến cũ.
+        $coCaiDat = (Test-Path -LiteralPath (Join-Path $h 'workspaces.json') -PathType Leaf) -or
+            (Test-Path -LiteralPath (Join-Path $h 'venv\Scripts\python.exe') -PathType Leaf)
+        if (-not ($laChoCu -and -not $coCaiDat)) {
             return $h
+        }
+        # Biến cũ: biến người dùng trong registry (không bị app giữ bản cũ) là giá trị đúng.
+        $regSach = $reg.Trim()
+        $regLaChoCu = $false
+        if ($regSach) {
+            try { $regLaChoCu = [System.IO.Path]::GetFullPath($regSach).TrimEnd('\') -ieq [System.IO.Path]::GetFullPath($cu).TrimEnd('\') } catch {}
+            if (-not $regLaChoCu) { return $regSach }
         }
     }
     if ((Test-Path -LiteralPath (Join-Path $cu 'workspaces.json') -PathType Leaf) -or

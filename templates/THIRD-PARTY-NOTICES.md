@@ -31,6 +31,8 @@ File này đi kèm mọi bản sao của gói và mọi công ty được dựng
 | [emilkowalski/vaul](https://github.com/emilkowalski/vaul) | MIT | Copyright (c) 2023 Emil Kowalski. Ngăn kéo đáy di động có đa nấc dừng (`snapPoints`) trong `portal-v2` |
 | [redpangilinan/credenza](https://github.com/redpangilinan/credenza) | MIT | Copyright (c) 2024 Red Pangilinan. Thành phần hộp thoại tự thích ứng `<Credenza />` (`Dialog` ↔ `Vaul Drawer`) trong `portal-v2` |
 | [ln-dev7/circle](https://github.com/ln-dev7/circle) | MIT | Copyright (c) 2025 Leonel Ngoya. Mẫu mật độ thẻ dòng gọn kiểu Linear cho khung chứa hẹp trong `portal-v2` |
+| [Be Vietnam Pro](https://github.com/google/fonts/tree/main/ofl/bevietnampro) | SIL OFL 1.1 | Copyright 2021 The Be Vietnam Pro Project Authors. Tệp phông đóng kèm nguyên bản trong `templates/skills/autovideo/phong-chu/` (giấy phép `OFL-BeVietnamPro.txt`), dùng cho chữ trên video |
+| [Noto Sans](https://github.com/google/fonts/tree/main/ofl/notosans) | SIL OFL 1.1 | Copyright 2022 The Noto Project Authors. Tệp phông đóng kèm nguyên bản trong `templates/skills/autovideo/phong-chu/` (giấy phép `OFL-NotoSans.txt`), dùng cho phụ đề video |
 
 ## 2. Skill nào phỏng theo nguồn nào
 

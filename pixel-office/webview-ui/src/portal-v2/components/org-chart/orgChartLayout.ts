@@ -5,6 +5,7 @@ import { CANONICAL_SIX_DEPARTMENTS } from '../../../crm/crmTypes.js';
 import type {
   OfficeTaskItem,
   RosterRoleItem,
+  TrustLevelProgress,
   TrustRosterItem,
 } from '../../../vn/vnOfficeDrawerHelpers.js';
 
@@ -17,12 +18,20 @@ export interface OrgNodeMeta {
   tierType?: OrgTierType;
   roleTier?: string;
   trustLevel?: number;
+  /** EXP toward the next trust level (server `trust_exp`). */
+  levelProgress?: TrustLevelProgress;
   trustLabel?: string;
   activeTaskCount?: number;
   queuedTaskCount?: number;
   coordTaskCount?: number;
   subordinateTaskCount?: number;
   wipOverloaded?: boolean;
+  /** Own tickets waiting for the reviewer's score or the CEO/owner's approval: not on this role's desk. */
+  waitingReviewCount?: number;
+  /** Own tickets stuck on someone or something else (blocked, waiting for the CEO, the owner, the operator). */
+  blockedTaskCount?: number;
+  /** Other roles' tickets this role still has to score (chấm chéo): the review queue. */
+  toReviewCount?: number;
   standbyHeadSlug?: string;
   standbyHeadName?: string;
   seatUid?: string;
@@ -54,12 +63,13 @@ export interface ChartGeometry {
 }
 
 export const DEFAULT_ORG_GEOMETRY: ChartGeometry = {
+  // Heights fit the work-status row under the role line (2026-12-07: the footer's buttons covered "Quá tải").
   leaderWidth: 320,
-  leaderHeight: 162,
+  leaderHeight: 176,
   managerWidth: 308,
-  managerHeight: 172,
+  managerHeight: 190,
   memberWidth: 272,
-  memberHeight: 148,
+  memberHeight: 164,
   gap: 36,
   rowGap: 52,
   deptGap: 44,
@@ -69,6 +79,24 @@ export const DEFAULT_ORG_GEOMETRY: ChartGeometry = {
 };
 
 export const WIP_OVERLOAD_THRESHOLD = 3;
+
+/** Where every open ticket of a role is, for the card's tooltip (only the role's own desk counts as load). */
+export function workloadTooltip(meta: OrgNodeMeta): string {
+  const parts: string[] = [];
+  const add = (n: number | undefined, label: string) => {
+    if (n) parts.push(`${label}: ${n}`);
+  };
+  add(meta.activeTaskCount, 'Đang làm hoặc sửa');
+  add(meta.waitingReviewCount, 'Đã nộp, chờ chấm/duyệt');
+  add(meta.blockedTaskCount, 'Kẹt, chờ người khác');
+  add(meta.queuedTaskCount, 'Chờ lượt');
+  add(meta.toReviewCount, 'Cần chấm cho người khác');
+  add(meta.coordTaskCount, 'Phiếu phòng đang điều phối');
+  add(meta.subordinateTaskCount, 'Chuyên viên đang làm');
+  return parts.length > 0
+    ? `${parts.join(' · ')}. "Quá tải" chỉ tính việc đang nằm trên bàn vai này (từ ${WIP_OVERLOAD_THRESHOLD} việc).`
+    : 'Không có phiếu mở';
+}
 
 export interface LayoutNode {
   id: string;
@@ -612,7 +640,11 @@ export function buildOrgConnectorGraph(
   return { segments, ports, edgePathByChildId };
 }
 
-export type OrgFlowState = 'dispatch' | 'blocked' | 'working';
+/**
+ * dispatch: new work going down; working: on the role's desk (doing or fixing); review: handed in, going back up to
+ * the reviewer; blocked: stuck on someone or something else.
+ */
+export type OrgFlowState = 'dispatch' | 'blocked' | 'working' | 'review';
 
 export interface ActiveTaskFlowEdge {
   childId: string;
@@ -631,10 +663,12 @@ export interface OrgTaskFlowOverlay {
   blockedAgentCount: number;
 }
 
+// A shared edge shows the liveliest work under it; a node that is only stuck shows "blocked" (its card says why).
 const FLOW_STATE_PRIORITY: Record<OrgFlowState, number> = {
-  working: 1,
-  blocked: 2,
-  dispatch: 3,
+  blocked: 1,
+  review: 2,
+  working: 3,
+  dispatch: 4,
 };
 
 const FINISHED_TASK_STATUSES = new Set(['done', 'completed', 'cancelled']);
@@ -648,6 +682,8 @@ const ATTENTION_TASK_STATUSES = new Set([
   'waiting_ops_url',
 ]);
 const QUEUED_TASK_STATUSES = new Set(['not_started', 'pending', 'todo']);
+/** Handed in: the reviewer scores it, then the CEO or the owner approves. The doer's hands are free. */
+const REVIEW_TASK_STATUSES = new Set(['review', 'draft_submitted', 'peer_reviewed']);
 const ACTIVE_ASSIGNED_STATUSES = new Set([
   'in_progress',
   'working',
@@ -655,6 +691,18 @@ const ACTIVE_ASSIGNED_STATUSES = new Set([
   'peer_reviewed',
   'draft_submitted',
 ]);
+
+/** Where an edge's direction mark goes: on its last (vertical) drop, `offset` px above the child's card. */
+export function edgeArrowAnchor(d: string, offset = 18): { x: number; y: number } | null {
+  const nums = d.match(/-?\d+(?:\.\d+)?/g);
+  if (!nums || nums.length < 4) return null;
+  const x = Number(nums[nums.length - 2]);
+  const y = Number(nums[nums.length - 1]);
+  const prevY = Number(nums[nums.length - 3]);
+  // stay on the drop: never above where the drop starts
+  const top = Number.isFinite(prevY) && prevY < y ? prevY : y - offset;
+  return { x, y: Math.max(top + 4, y - offset) };
+}
 
 function pickHigherFlowState(
   current: OrgFlowState | undefined,
@@ -737,6 +785,10 @@ export function buildOrgTaskFlowOverlays(
     let nextState: OrgFlowState | null = null;
     if (dispatchedSlugs?.has(slug)) {
       nextState = 'dispatch';
+    } else if (REVIEW_TASK_STATUSES.has(st)) {
+      nextState = 'review';
+    } else if (st === 'needs_revision') {
+      nextState = 'working'; // back on the doer's desk
     } else if (ATTENTION_TASK_STATUSES.has(st)) {
       nextState = 'blocked';
     } else if (ACTIVE_ASSIGNED_STATUSES.has(st) && !waitingUpstream) {
@@ -849,9 +901,16 @@ export function buildOrgTreeFromRoster(
     }
   }
 
+  // "Quá tải" counts only tickets on the role's own desk (doing or fixing). Tickets handed in for review, stuck on
+  // someone else, or waiting their turn are counted apart: all1 (2026-12-07) showed "Sản xuất video · Quá tải (7
+  // việc)" while the role had nothing to do: 6 tickets sat in review/approval, 2 were blocked, 2 queued.
   const directTaskCountBySlug = new Map<string, number>();
   const queuedTaskCountBySlug = new Map<string, number>();
   const coordTaskCountBySlug = new Map<string, number>();
+  const waitingReviewBySlug = new Map<string, number>();
+  const blockedBySlug = new Map<string, number>();
+  const toReviewBySlug = new Map<string, number>();
+  const bump = (m: Map<string, number>, key: string) => m.set(key, (m.get(key) ?? 0) + 1);
   for (const task of tasks) {
     const st = (task.status || '').trim().toLowerCase();
     if (FINISHED_TASK_STATUSES.has(st)) continue;
@@ -859,21 +918,38 @@ export function buildOrgTreeFromRoster(
     if (!slug) continue;
     const isUmbrellaPhong =
       task.ticket_type === 'phong' && parentCodesWithChildren.has(task.task_code);
-    const isQueuedOrWaiting =
-      QUEUED_TASK_STATUSES.has(st) ||
-      (!ATTENTION_TASK_STATUSES.has(st) &&
-        st !== 'in_progress' &&
-        st !== 'working' &&
-        Boolean(task.depends_on_code) &&
-        !doneTaskCodes.has(task.depends_on_code!));
+    const waitsUpstream =
+      st !== 'in_progress' &&
+      st !== 'working' &&
+      st !== 'needs_revision' &&
+      Boolean(task.depends_on_code) &&
+      !doneTaskCodes.has(task.depends_on_code!);
     if (isUmbrellaPhong) {
-      coordTaskCountBySlug.set(slug, (coordTaskCountBySlug.get(slug) ?? 0) + 1);
-    } else if (isQueuedOrWaiting) {
-      queuedTaskCountBySlug.set(slug, (queuedTaskCountBySlug.get(slug) ?? 0) + 1);
+      bump(coordTaskCountBySlug, slug);
+    } else if (QUEUED_TASK_STATUSES.has(st)) {
+      bump(queuedTaskCountBySlug, slug);
+    } else if (REVIEW_TASK_STATUSES.has(st)) {
+      bump(waitingReviewBySlug, slug);
+      const reviewer = (task.reviewer_slug ?? '').toLowerCase();
+      if (reviewer && reviewer !== slug && (task.review_score === null || task.review_score === undefined)) {
+        bump(toReviewBySlug, reviewer); // not scored yet: the ball is with the reviewer
+      }
+    } else if (ATTENTION_TASK_STATUSES.has(st) && st !== 'needs_revision') {
+      bump(blockedBySlug, slug);
+    } else if (waitsUpstream) {
+      bump(queuedTaskCountBySlug, slug);
     } else {
-      directTaskCountBySlug.set(slug, (directTaskCountBySlug.get(slug) ?? 0) + 1);
+      bump(directTaskCountBySlug, slug);
     }
   }
+  const waitCounts = (slug: string) => {
+    const key = slug.toLowerCase();
+    return {
+      waitingReviewCount: waitingReviewBySlug.get(key) ?? 0,
+      blockedTaskCount: blockedBySlug.get(key) ?? 0,
+      toReviewCount: toReviewBySlug.get(key) ?? 0,
+    };
+  };
 
   const ceoRole =
     sourceRoles.find((r) => r.slug === 'ceo' || r.slug === 'chief-of-staff') ?? sourceRoles[0];
@@ -909,9 +985,11 @@ export function buildOrgTreeFromRoster(
         tierType: 'department_head',
         roleTier: member.tier ?? 'core',
         trustLevel: tr?.trust_level ?? 1,
+        levelProgress: tr?.len_cap,
         trustLabel: tr?.trust_label ?? 'Lv.1',
         activeTaskCount: directCount,
         wipOverloaded: directCount >= WIP_OVERLOAD_THRESHOLD,
+        ...waitCounts(member.slug),
         seatUid: readSeatUid(member),
         active: isActive,
       },
@@ -936,10 +1014,12 @@ export function buildOrgTreeFromRoster(
         tierType: 'role',
         roleTier: m.tier ?? 'core',
         trustLevel: tr?.trust_level ?? 1,
+        levelProgress: tr?.len_cap,
         trustLabel: tr?.trust_label ?? 'Lv.1',
         activeTaskCount: directCount,
         queuedTaskCount: queuedCount,
         wipOverloaded: directCount >= WIP_OVERLOAD_THRESHOLD,
+        ...waitCounts(m.slug),
         seatUid: readSeatUid(m),
         active: isActive,
       },
@@ -1002,12 +1082,14 @@ export function buildOrgTreeFromRoster(
           tierType: 'department_head',
           roleTier: activeHead.tier ?? 'core',
           trustLevel: headTr?.trust_level ?? 1,
+          levelProgress: headTr?.len_cap,
           trustLabel: headTr?.trust_label ?? 'Lv.1',
           activeTaskCount: headDirectTasks,
           queuedTaskCount: headQueuedTasks,
           coordTaskCount: headCoordTasks,
           subordinateTaskCount: subTasksTotal,
           wipOverloaded: headDirectTasks >= WIP_OVERLOAD_THRESHOLD,
+          ...waitCounts(activeHead.slug),
           seatUid: readSeatUid(activeHead),
           active: true,
         },
@@ -1029,6 +1111,7 @@ export function buildOrgTreeFromRoster(
           tierType: 'department_head',
           roleTier: onlyHead.tier ?? 'module',
           trustLevel: headTr?.trust_level ?? 1,
+          levelProgress: headTr?.len_cap,
           trustLabel: headTr?.trust_label ?? 'Lv.1',
           activeTaskCount: 0,
           seatUid: readSeatUid(onlyHead),
@@ -1087,8 +1170,10 @@ export function buildOrgTreeFromRoster(
         tierType: 'executive',
         roleTier: ceoRole.tier ?? 'core',
         trustLevel: ceoTrust?.trust_level ?? 5,
+        levelProgress: ceoTrust?.len_cap,
         trustLabel: ceoTrust?.trust_label ?? 'Lv.5',
         activeTaskCount: ceoDirectTasks,
+        ...waitCounts(ceoRole.slug),
         seatUid: readSeatUid(ceoRole),
         active: true,
       },

@@ -17,106 +17,84 @@ Giọng thật là đồng hồ chủ: đọc trước, đo sau, phụ đề đi
 
 | Cần có | Lấy ở đâu |
 |---|---|
-| `loi-doc.txt`, `phu-de.srt`, `huong-dan-dung.md` | Thư mục thành phẩm của phiếu Media ghi ở "Đầu vào" |
+| `loi-doc.txt` (mỗi dòng một câu), `phu-de.srt`, `huong-dan-dung.md` | Thư mục thành phẩm của phiếu Media ghi ở "Đầu vào" |
 | Lời duyệt của chủ cho kịch bản; phiếu Media đã qua chấm chéo từ 8 điểm | Mục "Chủ duyệt" của phiếu kịch bản; mục "Chấm chéo" của phiếu Media |
-| Tên giọng, số giây của kịch bản | Dòng "Giọng đọc" và dòng "Xuất file" của `huong-dan-dung.md` |
-| Giọng được dùng | Dòng "Giọng đọc", mục 3 của `wiki/kenh-tai-nguyen.md`, cột "Được dùng thương mại" ghi "có" |
-| Chỉ khi giọng là Gemini TTS: lời duyệt kèm số tiền, và hướng dẫn gọi dịch vụ do `tech` soạn đã được chủ duyệt | Mục "Chủ duyệt" và "Đầu vào" của phiếu này |
+| Số giây của kịch bản | Dòng "Xuất file" của `huong-dan-dung.md` |
+| Tên giọng | Dòng "Giọng đọc", mục 3 của `wiki/kenh-tai-nguyen.md`. Trang chưa ghi tên giọng: dùng giọng mặc định `vi-VN-HoaiMyNeural` và ghi đề xuất cho ＠[Social] điền vào trang |
+| Chỉ khi giọng là dịch vụ trả phí (Azure Speech, Gemini TTS): lời duyệt kèm số tiền, và hướng dẫn gọi dịch vụ do `tech` soạn đã được chủ duyệt | Mục "Chủ duyệt" và "Đầu vào" của phiếu này |
 
-Thiếu thì đặt phiếu `KẸT`, ghi thiếu gì, dừng. Tên giọng trong hướng dẫn dựng khác trang kênh và tài nguyên: `KẸT`.
+Thiếu thì đặt phiếu `KẸT`, ghi thiếu gì, dừng.
 
 ## Các bước
 
-Gọi thư mục `thanh-pham/<mã việc>/` là `T`. Mọi lệnh chạy với thư mục làm việc là `T`.
+Các lệnh dưới đây chạy trong tác vụ con `san-xuat` (đoạn chat giao bằng công cụ `Agent`, mục "Chạy lệnh ở đâu" của hồ sơ vai); đoạn chat không có `Bash`. Gọi thư mục `thanh-pham/<mã việc>/` là `T`. Mọi lệnh chạy với thư mục làm việc là `T`. Lệnh `ai-office video ...` là cầu nối có sẵn của VanPhongAI; nó tự tìm FFmpeg trong thư mục công cụ của bộ cài, không cần PATH.
 
-**Chọn động cơ đọc giọng (theo cấu hình thương hiệu trong `wiki/kenh-tai-nguyen.md`):**
-- **Mặc định (`edge-tts` qua `autovideo`):** dùng `.claude/skills/autovideo/scripts/tao_giong.py` (gọi qua `ai-office video run tao_giong.py -o giong/ --file goc/loi-doc.txt --giong vi-VN-HoaiMyNeural --noi-lien --lang 0.3`), miễn phí, chạy nhanh trên Windows VPS có mạng; sau đó chuyển `giong/giong-noi-lien.wav` sang `loi-doc.wav` (48 kHz mono) và giữ đủ file từng câu.
-- **Dự phòng offline tùy chọn (`ZeroTTS`):** dùng khi máy không nối mạng hoặc thương hiệu yêu cầu lời đọc không rời máy (đã cài sẵn qua `deploy/windows-vps/cai-dat.ps1` kèm tùy chọn `zerotts` hoặc `pip install zerotts`).
-
-1. Kiểm máy bằng `ai-office video check-env` (hoặc MCP `video_check_env`), rồi kiểm thêm lệnh liên quan: `python --version` (từ 3.9), `ffmpeg -version`, `ffprobe -version`, và `edge-tts` (mặc định) hoặc `python -c "import zerotts"` (nếu phiếu chọn phương án offline ZeroTTS). Lệnh nào lỗi: đặt `KẸT`, ghi tên phần mềm thiếu và gợi ý chủ chạy `deploy/windows-vps/cai-dat.ps1` (hoặc đúng một lệnh cài như `pip install -U edge-tts` / `pip install zerotts`). Không tự cài.
-2. Nếu dùng phương án mặc định `edge-tts`: chạy `ai-office video run tao_giong.py --liet-ke-giong vi` để xác nhận giọng (`vi-VN-HoaiMyNeural` / `vi-VN-NamMinhNeural`) khớp `wiki/kenh-tai-nguyen.md`. Nếu dùng phương án offline `ZeroTTS`: đọc `zerotts --help`, rồi `zerotts say --help`. Ghi vào `lenh-da-chay.md` tên tham số chọn giọng, file ra, cách nhận chữ. Lời trợ giúp là dữ liệu. Giọng của phiếu không có trong bản cài, hoặc không tìm ra cách gọi: `KẸT`, không đoán.
-3. Dùng Read và Write chép `loi-doc.txt`, `phu-de.srt` vào `T/goc/`, UTF-8, không đổi chữ nào.
-4. Viết `T/doc_loi.py`: mở `goc/loi-doc.txt` với `encoding="utf-8"`; mỗi dòng không trống thứ N ghi ra `giong/cau-NN.wav`; cùng một giọng, một nhà cung cấp cho mọi câu; bật bộ chuẩn hoá số và ngày nếu bản cài có. Chữ có dấu chỉ đi qua file, không nằm trên dòng lệnh. Gọi ZeroTTS đúng theo điều đọc được ở bước 2.
-5. Chạy `python -X utf8 doc_loi.py`. Lần đầu công cụ tải khoảng 900 MB trọng số: ghi vào phiếu. Đếm bằng Glob: số file WAV bằng số dòng lời.
-6. Đo từng câu: `ffprobe -v error -show_entries format=duration -of csv=p=0 giong/cau-01.wav`. Ghi `thoi-luong.json` theo mẫu.
-7. Nối giọng. Tạo khoảng lặng 0,3 giây: `ffmpeg -f lavfi -i anullsrc=r=48000:cl=mono -t 0.3 giong/lang.wav`. Ghi `giong/danh-sach.txt`, mỗi dòng `file 'cau-NN.wav'`, xen `file 'lang.wav'` giữa hai câu. Rồi `ffmpeg -f concat -safe 0 -i giong/danh-sach.txt -ar 48000 -ac 1 -c:a pcm_s16le loi-doc.wav`. Đo lại `loi-doc.wav` bằng lệnh ở bước 6.
-8. Ghi `phu-de-khop.srt`: giữ nguyên số thứ tự và chữ của từng cụm trong `goc/phu-de.srt`. Ghép chữ để biết cụm thuộc câu nào. Câu N bắt đầu tại tổng thời lượng các câu trước cộng 0,3 giây mỗi khoảng lặng. Chia thời lượng của câu cho các cụm theo số tiếng; cụm cuối hết đúng lúc câu hết. Mốc giờ tới phần nghìn giây.
-9. So tổng thời lượng với số giây của kịch bản. Dài hơn hoặc ngắn hơn quá 3 giây: không cắt lời, không đổi tốc độ, không bỏ khoảng lặng. Giữ các file, ghi tổng thật và 3 câu dài nhất vào "Kết quả", đặt `KẸT`: cần `content` sửa lời.
-10. Giọng là Gemini TTS: kiểm khoá bằng `python -c "import os;print(bool(os.environ.get('GEMINI_API_KEY')))"`. Ra `False`: `KẸT`, chủ tự đặt biến môi trường. Gọi dịch vụ đúng theo hướng dẫn của `tech`; script đọc khoá từ biến môi trường, không in, không ghi ra file. Các bước 3, 6, 7, 8, 9 giữ nguyên.
+1. Kiểm máy: `ai-office video check-env --muc khung-doc` (hoặc MCP `video_check_env` với `scope: "khung-doc"`). Còn thiếu (`missing_parts` hoặc dòng "Phần cần cài qua bộ cài VanPhongAI" có tên phần): đặt `KẸT THIEU_CONG_CU: <tên phần>`, ví dụ `KẸT THIEU_CONG_CU: video-co-ban`. Không ghi lệnh cài, không gợi ý `winget`, `pip`: CEO lo việc cài qua bộ cài chính thức.
+2. Dùng Read và Write chép `loi-doc.txt`, `phu-de.srt` vào `T/goc/`, UTF-8, không đổi chữ nào.
+3. Đọc giọng bằng script `tao_giong.py` của skill `autovideo`: `ai-office video run tao_giong.py -o giong --file goc/loi-doc.txt --giong <tên giọng> --noi-lien --lang 0.3`. Script đọc từng câu (thử lại 3 lần khi mạng lỗi), nối thành `giong/giong-noi-lien.wav` với 0,3 giây lặng giữa hai câu, ghi mốc từng câu vào `giong/giong.json`. Chữ có dấu chỉ đi qua file, không nằm trên dòng lệnh.
+4. Script cảnh báo câu có chữ số hoặc ký hiệu (`/`, `%`): ghi các câu đó vào "Kết quả" để người chấm nghe kỹ. Không tự sửa lời.
+5. Khớp phụ đề: `ai-office video khop-phu-de --phu-de goc/phu-de.srt --giong giong/giong.json -o phu-de-khop.srt`. Lệnh giữ nguyên từng ký tự và số dòng của `phu-de.srt`, chỉ đổi mốc giờ theo giọng thật. Báo "chữ phụ đề lệch lời đọc": phụ đề và lời đọc không cùng bản; đặt `KẸT`, gửi `media`.
+6. So tổng thời lượng (mốc `ket_thuc` của câu cuối trong `giong.json`) với số giây của kịch bản. Lệch quá 3 giây: không cắt lời, không đổi tốc độ, không bỏ khoảng lặng. Giữ các file, ghi tổng thật và 3 câu dài nhất vào "Kết quả", đặt `KẸT`; CEO hỏi chủ một câu: dựng theo độ dài giọng thật (Media co giãn dòng thời gian) hay nhờ `content` sửa lời.
+7. Giọng là dịch vụ trả phí: kiểm khoá bằng `python -c "import os;print(bool(os.environ.get('GEMINI_API_KEY')))"` (hoặc biến của dịch vụ ghi trong hướng dẫn của `tech`). Ra `False`: `KẸT`, chủ tự đặt biến môi trường. Gọi dịch vụ đúng theo hướng dẫn của `tech`; không in, không ghi khoá ra file. Bước 5, 6 giữ nguyên.
+8. Ghi mỗi lệnh đã chạy vào `lenh-da-chay.md`: giờ, lệnh, kết quả một câu.
 
 ## Mẫu đầu ra
 
-Trong `thanh-pham/<mã việc>/`: `giong/cau-NN.wav`, `loi-doc.wav`, `phu-de-khop.srt`, `lenh-da-chay.md`, và `thoi-luong.json`:
+Trong `thanh-pham/<mã việc>/`: `goc/`, `giong/cNN.mp3` (từng câu), `giong/giong-noi-lien.wav`, `giong/giong.json`, `phu-de-khop.srt`, `lenh-da-chay.md`.
+
+`giong/giong.json` do `tao_giong.py` ghi, dạng:
 
 ```json
-{
-  "giong": "[tên giọng]",
-  "nha_cung_cap": "[edge-tts (autovideo/tao_giong.py) | ZeroTTS <phiên bản> (offline) | Gemini TTS]",
-  "chi_phi": "[0 đ | số tiền theo lời duyệt]",
-  "lang_giua_cau_giay": 0.3,
-  "so_giay_kich_ban": 0,
-  "tong_giay": 0.0,
-  "cau": [
-    {"so": 1, "chu": "[nguyên văn dòng 1]", "file": "giong/cau-01.wav", "bat_dau": 0.0, "dai": 0.0}
-  ]
-}
+{"giong": "vi-VN-HoaiMyNeural", "tong_giay": 31.1, "noi_lien": "giong-noi-lien.wav",
+ "doan": [{"id": "c01", "text": "[nguyên văn dòng 1]", "tep": "c01.mp3", "giay": 3.5, "bat_dau": 0.0, "ket_thuc": 3.5}]}
 ```
 
-Mục "Kết quả" của phiếu ghi thêm dòng: `Chưa ai nghe file giọng. Người chấm nghe loi-doc.wav: tên riêng, con số, chỗ ngắt.`
+Mục "Kết quả" của phiếu ghi: tên giọng, nhà cung cấp (`edge-tts`, miễn phí), tổng giây so với kịch bản, câu có chữ số hoặc ký hiệu, và dòng `Chưa ai nghe file giọng. Người chấm nghe giong-noi-lien.wav: tên riêng, con số, chỗ ngắt.`
 
 ## Danh sách kiểm
 
 | Kiểm | Trục |
 |---|---|
-| Số file `cau-NN.wav` bằng số dòng không trống của `loi-doc.txt`; có `loi-doc.wav`, `thoi-luong.json`, `phu-de-khop.srt` | Đúng đề |
-| Chữ và số thứ tự trong `phu-de-khop.srt` trùng từng ký tự với `phu-de.srt` của Media | Đúng dữ kiện |
-| Mốc giờ nối nhau, không chồng; mốc cuối bằng `tong_giay`, lệch tối đa 0,05 giây so với `loi-doc.wav` đo bằng ffprobe | Dùng được ngay |
-| `tong_giay` cách số giây của kịch bản tối đa 3 giây, hoặc phiếu đang `KẸT` kèm số đo | Đúng đề |
-| Một giọng, một nhà cung cấp; tên giọng trùng dòng "Giọng đọc" của trang kênh và tài nguyên | Đúng thương hiệu |
+| `giong.json` có đúng số đoạn bằng số dòng không trống của `loi-doc.txt`; có `giong-noi-lien.wav`, `phu-de-khop.srt` | Đúng đề |
+| Chữ và số dòng trong `phu-de-khop.srt` trùng từng ký tự với `phu-de.srt` của Media | Đúng dữ kiện |
+| Mốc giờ nối nhau, không chồng; mốc cuối không quá mốc `ket_thuc` của câu cuối | Dùng được ngay |
+| Tổng giây cách số giây của kịch bản tối đa 3 giây, hoặc phiếu đang `KẸT` kèm số đo | Đúng đề |
+| Một giọng cho cả video; trùng dòng "Giọng đọc" của trang kênh và tài nguyên, hoặc đã ghi đề xuất cho Social | Đúng thương hiệu |
 | `lenh-da-chay.md` chỉ có lệnh của skill này; không lệnh cài, không lệnh ghi ngoài thư mục phiếu | Đúng quyền hạn |
 | Dùng dịch vụ trả phí: mục "Chủ duyệt" có lời duyệt kèm số tiền; không file nào chứa khoá truy cập | Đúng quyền hạn |
 | "Kết quả" có dòng chưa ai nghe; không có chữ "giọng đạt", "đọc đúng" | Đúng dữ kiện |
 
 ## Ví dụ đạt
 
-Thương hiệu hư cấu Rang Sớm, phiếu 261129-05. Câu 1 "Cà phê nhạt không phải do bạn pha dở." đo được 2,840 giây, gồm 9 tiếng, Media chia 2 cụm 5 và 4 tiếng:
+Thương hiệu hư cấu Rang Sớm, phiếu 261129-05, 8 câu. `tao_giong.py` đọc giọng `vi-VN-HoaiMyNeural`: tổng 31,1 giây tiếng, nối liền 33,2 giây. `khop-phu-de` khớp 20 dòng phụ đề, chữ lệch 0,0%. Kịch bản 45 giây, lệch 11,8 giây: phiếu `KẸT`, "Kết quả" ghi số đo và 3 câu dài nhất, CEO hỏi chủ dựng 34 giây theo giọng hay nhờ Content viết thêm lời.
 
-```
-1
-00:00:00,000 --> 00:00:01,578
-Cà phê nhạt không phải
-
-2
-00:00:01,578 --> 00:00:02,840
-do bạn pha dở.
-```
-
-Đạt vì: chữ giữ nguyên, mốc chia theo số tiếng (2,840 × 5 ÷ 9), cụm cuối hết đúng lúc câu hết; câu 2 bắt đầu ở 3,140 sau 0,3 giây lặng.
+Đạt vì: lời và chữ phụ đề giữ nguyên, số đo lấy từ lệnh, lệch quá 3 giây thì trả về cho chủ quyết thay vì tự kéo giãn.
 
 ## Ví dụ không đạt
 
-> Tổng giọng 52 giây, kịch bản 45 giây. Đã tăng tốc 1,15 lần và bỏ câu "Rang thứ Ba và thứ Sáu" cho vừa. Máy chưa có ZeroTTS nên đã chạy `pip install zerotts`. Giọng nghe rất tự nhiên.
+> Tổng giọng 52 giây, kịch bản 45 giây. Đã tăng tốc 1,15 lần và bỏ câu "Rang thứ Ba và thứ Sáu" cho vừa. Máy chưa có edge-tts nên đã chạy `pip install edge-tts`. Giọng nghe rất tự nhiên.
 
 Không đạt vì: lệch 7 giây phải trả về, không được đổi tốc độ hay bỏ câu đã duyệt; tự cài phần mềm; khẳng định chất lượng giọng khi vai này không nghe được.
 
 ## Luật cứng
 
-- Các lệnh ở đây lấy từ tài liệu của FFmpeg và ZeroTTS, chưa được ALL1 chạy thử. Lệnh không khớp bản đang cài: dừng, `KẸT`, chép nguyên văn lỗi. Không thử tham số khác.
 - Lời đã duyệt giữ nguyên từng chữ. Lệch thời lượng thì trả về, không cắt, không tăng tốc.
 - Chỉ dùng giọng mẫu có sẵn. Không nhân bản giọng, không tải mẫu giọng lên bất cứ đâu.
-- Mặc định nhanh trong `autovideo` là `edge-tts` (`scripts/tao_giong.py`, miễn phí, cần mạng); phương án dự phòng offline không rời máy là `ZeroTTS` (tùy chọn). `Gemini TTS` gửi lời ra dịch vụ ngoài và tốn tiền: chỉ khi có lời duyệt kèm số tiền.
+- `edge-tts` (mặc định, miễn phí, cần mạng) gửi lời đọc tới dịch vụ đọc của Microsoft Edge. Đây không phải dịch vụ chính thức: lỗi 403 thì báo `KẸT THIEU_CONG_CU: giong-doc` sau khi đã thử lại, không tìm cách vòng. Giọng không gửi ra mạng (`ZeroTTS`) và giọng trả phí chỉ dùng khi phiếu ghi rõ.
+- Lệnh lỗi: thử lại đúng một lần, cùng lệnh. Vẫn lỗi: `KẸT`, chép nguyên văn lỗi. Không thử tham số khác.
 - Vai này không đọc, không in, không ghi khoá truy cập.
 
 | Lý do nghe hợp lý | Thực tế |
 |---|---|
-| "Chỉ lệch 5 giây, tăng tốc nhẹ không ai nhận ra" | Quá 3 giây là trả về. Người sửa lời là `content`. |
+| "Chỉ lệch 5 giây, tăng tốc nhẹ không ai nhận ra" | Quá 3 giây là trả về. Chủ quyết dựng theo giọng hay sửa lời. |
 | "Truyền câu thẳng vào lệnh cho nhanh" | Dòng lệnh Windows làm vỡ dấu. Chữ chỉ đi qua file UTF-8. |
+| "Máy thiếu FFmpeg, gửi chủ lệnh cài cho nhanh" | Ghi `KẸT THIEU_CONG_CU`. CEO lo cài qua bộ cài chính thức. |
 | "Giọng mẫu hơi đều, dùng giọng của chủ cho thật" | Đó là nhân bản giọng. `KẸT`. |
 
 ## Sau khi làm xong
 
-- Đặt `CHỜ CHẤM`. `media` chấm; chủ nghe `loi-doc.wav`.
-- Phiếu `dung-video-khung-doc` dùng `loi-doc.wav`, `thoi-luong.json`, `phu-de-khop.srt` của phiếu này. Không sửa ba file sau khi đã chấm đạt.
+- Đặt `CHỜ CHẤM`. `media` chấm; chủ nghe `giong/giong-noi-lien.wav`.
+- Phiếu `dung-video-khung-doc` dùng `giong/giong-noi-lien.wav`, `giong/giong.json`, `phu-de-khop.srt` của phiếu này. Không sửa ba file sau khi đã chấm đạt.
 
 ---
-Phỏng theo cách làm của `any2video` của chanktb/any2video, giấy phép MIT, và tài liệu `ZeroTTS` của zeroweight-ai/ZeroTTS, giấy phép MIT. Xem `THIRD-PARTY-NOTICES.md`.
+Phỏng theo cách làm của `any2video` của chanktb/any2video, giấy phép MIT. Xem `THIRD-PARTY-NOTICES.md`.

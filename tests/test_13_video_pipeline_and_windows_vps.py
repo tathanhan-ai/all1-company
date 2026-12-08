@@ -57,7 +57,8 @@ def test_autovideo_and_san_xuat_assets_vendored_cleanly() -> None:
     assert "deploy/windows-vps/cai-dat.ps1" in skill_text
     assert "${CLAUDE_PLUGIN_ROOT}" not in skill_text
 
-    # 2. Required directories and script inventory (21 Python scripts + README.md; mo_chrome.py strictly ABSENT)
+    # 2. Required directories and script inventory (23 Python scripts + README.md; mo_chrome.py strictly ABSENT;
+    #    docs/26 added dung_khung_doc.py and khop_phu_de.py)
     for sub in ("formats", "phong-cach", "references", "tools", "scripts", "remotion-kit", "thu-vien-sfx"):
         assert (av / sub).is_dir(), f"Missing autovideo subdirectory: {sub}/"
 
@@ -71,7 +72,7 @@ def test_autovideo_and_san_xuat_assets_vendored_cleanly() -> None:
         assert (av / "scripts" / script_name).is_file(), f"Missing autovideo script: scripts/{script_name}"
 
     py_scripts = sorted((av / "scripts").glob("*.py"))
-    assert len(py_scripts) == 21, f"Expected 21 Python scripts under autovideo/scripts/, found {len(py_scripts)}"
+    assert len(py_scripts) == 23, f"Expected 23 Python scripts under autovideo/scripts/, found {len(py_scripts)}"
     assert not (av / "scripts" / "mo_chrome.py").exists(), "scripts/mo_chrome.py must remain strictly excluded"
     assert not any(p.name in ("__pycache__", "node_modules") for p in av.rglob("*")), (
         "Vendored autovideo tree must not contain __pycache__ or node_modules"

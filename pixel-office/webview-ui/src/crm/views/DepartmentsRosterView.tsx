@@ -2,6 +2,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { useState } from 'react';
 
+import { confirmRoleToggle } from '../../portal-v2/features/workforce/roleToggleCopy.js';
 import {
   canDisableRosterRole,
   formatModelTierLabel,
@@ -59,6 +60,7 @@ export function DepartmentsRosterView({ ctx }: { ctx: CrmSectionRenderContext })
   }
 
   const toggleRoleActive = async (role: RosterRoleItem) => {
+    if (!confirmRoleToggle(role.display_name || role.slug, !role.active)) return;
     setBusySlug(role.slug);
     if (role.active) {
       await postJson('/api/v4/roster/disable', { slug: role.slug });

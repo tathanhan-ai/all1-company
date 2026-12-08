@@ -586,10 +586,20 @@ def handle_post_tool_use(
     pixel_url: str | None = None,
 ) -> dict[str, Any] | None:
     safe_sid = sanitize_session_id(data.get("session_id"))
+    if data.get("tool_name") == WRAP_UP_TOOL:
+        try:
+            mirror_wrap_up_to_web(data, _infer_project_root(state_dir, project_root))
+        except Exception:  # noqa: BLE001 - the web copy must never break the chat
+            pass
+        return None
     if data.get("tool_name") == TEAM_START_TOOL:
         try:
             record_started_sessions(data, state_dir)
         except OSError:
+            pass
+        try:
+            record_session_opened_flow(data, _infer_project_root(state_dir, project_root))
+        except Exception:  # noqa: BLE001 - the flow log must never break a hook
             pass
         return None
     if data.get("tool_name") not in ("Edit", "Write"):
@@ -914,6 +924,152 @@ def handle_session_start(
     return {"hookSpecificOutput": hook_out}
 
 
+# --- Hộp "bước tiếp" cuối lượt của CEO lên web ---------------------------------------------------------
+# Claude Desktop vẽ hộp hỏi kèm nút ở cuối lượt (`wrap_up`: ask + actions). Hộp đó chỉ nằm trong app, nên chủ phải
+# ra máy chạy Claude Desktop mới bấm được. Với đoạn chat Trực ban, hook chép hộp lên web thành một câu hỏi `cho_web`:
+# chủ bấm trên web thì lựa chọn tới CEO như lệnh web; chủ bấm hay gõ trong Desktop thì thẻ trên web tự đóng.
+WRAP_UP_TOOL = "mcp__ccd_turn__wrap_up"
+WRAP_UP_HEADER = "Bước tiếp"
+WRAP_UP_LATER = "Chưa, để sau"
+
+
+def _web_asker(project_root: Path, data: dict[str, Any]) -> dict[str, str] | None:
+    """Who asks, when the answer can reach them later: the Trực ban CEO (web instruction), or a chat of the
+    company's register with an address (the CEO relays). None: only Claude Desktop can answer this chat."""
+    if _is_duty_session(project_root, data):
+        return {"vai": "ceo", "ten": "CEO", "local_id": ""}
+    try:
+        from ai_office.work_flow import chat_of_session
+
+        chat = chat_of_session(project_root, str(data.get("session_id") or ""))
+    except Exception:  # noqa: BLE001
+        return None
+    if not chat.get("vai") or not chat.get("local_id") or chat["vai"] == "ceo":
+        return None  # an unknown chat, or a CEO chat that is not on duty: nobody would carry the answer
+    return {"vai": chat["vai"], "ten": chat.get("ten") or chat["vai"], "local_id": chat["local_id"]}
+
+
+def wrap_up_question(tool_input: dict[str, Any]) -> dict[str, Any] | None:
+    """The web question for a wrap_up call that leaves the owner a decision, else None."""
+    ask = " ".join(nfc(str(tool_input.get("ask") or "")).split())
+    if not ask:
+        return None
+    labels: list[str] = []
+    for action in tool_input.get("actions") or []:
+        if isinstance(action, dict):
+            label = " ".join(nfc(str(action.get("label") or "")).split())
+            if label and label not in labels:
+                labels.append(label)
+    if not labels:
+        return None
+    if len(labels) < 2:
+        labels.append(WRAP_UP_LATER)
+    recap = " ".join(nfc(str(tool_input.get("recap") or "")).split())
+    return {
+        "question": f"{recap} {ask}".strip(),
+        "header": WRAP_UP_HEADER,
+        "options": [{"label": label} for label in labels[:4]],
+        "multiSelect": False,
+    }
+
+
+def mirror_wrap_up_to_web(data: dict[str, Any], project_root: Path, *, core_url: str | None = None) -> str | None:
+    """PostToolUse of wrap_up: put its question on the web. Returns the question id.
+
+    The Trực ban (CEO) gets the owner's answer as a web instruction. A department or member chat of the company
+    gets it through the CEO, who relays it with SendMessage and clarifies when needed (2026-12-07: the "Sản xuất
+    video" chat asked the owner who would give it a shell, and only Claude Desktop showed the box).
+    """
+    if str(data.get("tool_name") or "") != WRAP_UP_TOOL:
+        return None
+    asker = _web_asker(project_root, data)
+    if asker is None:
+        return None
+    if core_url is None and os.environ.get("AI_OFFICE_DISABLE_HTTP_PUSH") == "1":
+        return None
+    question = wrap_up_question(data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {})
+    if question is None:
+        return None
+    origin = _normalize_loopback_origin(_resolve_core_url(core_url))
+    if not origin:
+        return None
+    session_id = str(data.get("session_id") or "").strip()
+    close_wrap_up_cards(project_root, session_id, core_url=core_url)  # a new box replaces the previous one
+    try:
+        req = urllib.request.Request(
+            f"{origin}/api/v4/questions/enqueue",
+            data=json.dumps(
+                {
+                    "session_id": sanitize_session_id(session_id),
+                    "role_slug": asker["vai"],
+                    "role_title": asker["ten"],
+                    "questions": [question],
+                    **_files_shown(data, project_root),
+                },
+                ensure_ascii=False,
+            ).encode("utf-8"),
+            headers={"Content-Type": "application/json; charset=utf-8"},
+            method="POST",
+        )
+        with _no_proxy_opener().open(req, timeout=QUESTION_HTTP_TIMEOUT) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+    except Exception:  # noqa: BLE001
+        return None
+    question_id = str(((body or {}).get("question") or {}).get("question_id") or "")
+    if not question_id:
+        return None
+    question_url = f"{origin}/api/v4/questions/{urllib.parse.quote(question_id, safe='')}"
+    if _post_question_action(question_url, QUESTION_DEFERRED) != QUESTION_DEFERRED:
+        return None
+    return question_id
+
+
+def close_wrap_up_cards(project_root: Path, session_id: str, *, core_url: str | None = None) -> int:
+    """The owner answered in Claude Desktop (or a newer box came): the web copies of this chat's boxes close.
+
+    Closed through the web API so open pages drop the card at once; straight in the database when the web is down.
+    """
+    sid = sanitize_session_id(session_id)
+    db = project_root / ".memory" / "office_brain.db"
+    if not sid or not db.is_file():
+        return 0
+    marker = f'"header": "{WRAP_UP_HEADER}"'
+    try:
+        import sqlite3
+
+        conn = sqlite3.connect(str(db), timeout=5.0)
+        try:
+            ids = [
+                str(r[0])
+                for r in conn.execute(
+                    "SELECT question_id FROM office_questions WHERE session_id = ? AND status = ? AND questions_json LIKE ?",
+                    (sid, QUESTION_DEFERRED, f"%{marker}%"),
+                ).fetchall()
+            ]
+            origin = (
+                None
+                if core_url is None and os.environ.get("AI_OFFICE_DISABLE_HTTP_PUSH") == "1"
+                else _normalize_loopback_origin(_resolve_core_url(core_url))
+            )
+            closed = 0
+            for qid in ids:
+                url = f"{origin}/api/v4/questions/{urllib.parse.quote(qid, safe='')}" if origin else ""
+                if url and _post_question_action(url, QUESTION_EXPIRED) == QUESTION_EXPIRED:
+                    closed += 1
+                    continue
+                conn.execute(
+                    "UPDATE office_questions SET status = ?, resolved_at = ? WHERE question_id = ? AND status = ?",
+                    (QUESTION_EXPIRED, now_iso(), qid, QUESTION_DEFERRED),
+                )
+                conn.commit()
+                closed += 1
+            return closed
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001 - closing a web copy must never break the chat
+        return 0
+
+
 def handle_user_prompt_submit(
     data: dict[str, Any],
     project_root: Path,
@@ -921,6 +1077,8 @@ def handle_user_prompt_submit(
     *,
     pixel_url: str,
 ) -> dict[str, Any] | None:
+    # A new prompt in a chat (the owner typed, or the CEO relayed an answer): its web boxes are answered.
+    close_wrap_up_cards(project_root, str(data.get("session_id") or ""))
     now_hm = _now_local_hm()
     prompt = nfc(str(data.get("prompt") or "")).strip()
     first_line = prompt.splitlines()[0].strip() if prompt else ""
@@ -1004,29 +1162,25 @@ def handle_ask_user_question_pre_tool(
     saved_role = _get_session_role(state_dir, safe_sid)
     role_slug = (saved_role or {}).get("role_slug", "ceo")
     role_title = (saved_role or {}).get("title", "CEO")
-
-    enqueue_payload = {
-        "session_id": safe_sid,
-        "role_slug": role_slug,
-        "role_title": role_title,
-        "questions": original_questions,
-    }
     try:
-        req = urllib.request.Request(
-            f"{origin}/api/v4/questions/enqueue",
-            data=json.dumps(enqueue_payload, ensure_ascii=False).encode("utf-8"),
-            headers={"Content-Type": "application/json; charset=utf-8"},
-            method="POST",
-        )
-        with _no_proxy_opener().open(req, timeout=0.25) as resp:
-            if not (200 <= int(getattr(resp, "status", 200)) < 300):
-                return None
-            enq_body = json.loads(resp.read().decode("utf-8"))
-    except Exception:  # noqa: BLE001
-        return None
+        from ai_office.work_flow import chat_of_session
 
-    q_obj = enq_body.get("question") if isinstance(enq_body, dict) else None
-    question_id = str((q_obj or {}).get("question_id") or "").strip()
+        chat = chat_of_session(project_root, str(data.get("session_id") or ""))
+        if chat.get("vai"):  # the session register knows which chat asks: its name goes on the web card
+            role_slug, role_title = chat["vai"], chat.get("ten") or chat["vai"]
+    except Exception:  # noqa: BLE001
+        pass
+
+    question_id = _enqueue_web_question(
+        origin,
+        {
+            "session_id": safe_sid,
+            "role_slug": role_slug,
+            "role_title": role_title,
+            "questions": original_questions,
+            **_files_shown(data, project_root),
+        },
+    )
     if not question_id:
         return None
 
@@ -1041,27 +1195,10 @@ def handle_ask_user_question_pre_tool(
         },
     )
 
-    deadline = time.monotonic() + max(0.2, float(max_wait_sec))
-    interval = max(0.02, float(poll_interval_sec))
-    poll_url = f"{origin}/api/v4/questions/{urllib.parse.quote(question_id, safe='')}"
-
-    while time.monotonic() < deadline:
-        try:
-            poll_req = urllib.request.Request(poll_url, method="GET")
-            with _no_proxy_opener().open(poll_req, timeout=0.5) as resp:
-                if not (200 <= int(getattr(resp, "status", 200)) < 300):
-                    return None
-                poll_body = json.loads(resp.read().decode("utf-8"))
-        except Exception:  # noqa: BLE001
-            return None
-
-        current = poll_body.get("question") if isinstance(poll_body, dict) else None
-        if not isinstance(current, dict):
-            return None
-        status = str(current.get("status") or "pending")
-        if status == "pending":
-            time.sleep(interval)
-            continue
+    question_url = f"{origin}/api/v4/questions/{urllib.parse.quote(question_id, safe='')}"
+    outcome, current = _wait_on_web_question(question_url, max_wait_sec=max_wait_sec, poll_interval_sec=poll_interval_sec)
+    if outcome == "final" and current is not None:
+        status = str(current.get("status") or "")
         if status == "answered":
             raw_answers = current.get("answers")
             norm_answers = {
@@ -1080,24 +1217,387 @@ def handle_ask_user_question_pre_tool(
             return _answered_on_web(original_questions, answers, "Chủ doanh nghiệp giao Claude tự quyết trên Trang Quản Trị Web CRM")
         # "delegate_to_claude" ("Trả lời trên Claude"), "skip", "het_han" -> fail open to the native dialog
         return None
+    if outcome != "timeout":
+        return None  # the question is gone, or the web stayed unreachable: Claude Desktop's own box
+
+    asker = _web_asker(project_root, data)
+    if asker is not None:
+        # The CEO is the Trực ban: its Stop hook takes web instructions. A chat of the team gets the answer through
+        # the CEO. Either way the question stays on the web instead of Claude Desktop's own box on the VPS.
+        if _post_question_action(question_url, QUESTION_DEFERRED) == QUESTION_DEFERRED:
+            _append_session_audit(
+                project_root,
+                {"ts": now_iso(), "event": "ask_user_question_deferred", "session_id": safe_sid, "question_id": question_id},
+            )
+            reason = QUESTION_DEFERRED_REASON if asker["vai"] == "ceo" else QUESTION_RELAYED_REASON
+            return {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": "deny",
+                    "permissionDecisionReason": nfc(reason.format(question_id=question_id)),
+                }
+            }
 
     # Stopped waiting: from now on only Claude Desktop's own question box can answer, so take the question off the web.
+    _post_question_action(question_url, QUESTION_EXPIRED)
+    return None
+
+
+# --- Hộp xin quyền của Claude Desktop lên web --------------------------------------------------------------
+# "Cho phép Claude chạy lệnh trong terminal của bạn?" chỉ hiện trong app, nên chủ phải ra máy chạy Claude Desktop
+# mới bấm được (all1, 2026-12-07: `ai-office enable-role san-xuat` sau khi chủ đã duyệt phiếu trên web). Hook
+# `PermissionRequest` chạy đúng lúc app sắp hỏi: đưa câu xin quyền lên web và trả "allow"/"deny" thay chủ. Không ai
+# trả lời kịp thì hook im lặng và app hỏi như cũ. Hook không tự cho phép gì: người bấm vẫn là chủ.
+PERMISSION_HEADER = "Xin quyền"
+PERMISSION_ALLOW = "Cho phép một lần"
+PERMISSION_DENY = "Từ chối"
+PLAN_ALLOW = "Duyệt kế hoạch"
+PLAN_DENY = "Chưa duyệt, sửa lại"
+PLAN_TOOL = "ExitPlanMode"
+# AskUserQuestion's dialog is the question itself; it goes to the web through PreToolUse.
+PERMISSION_SKIP_TOOLS = frozenset({"AskUserQuestion"})
+_SHELL_TOOLS = frozenset({"Bash", "PowerShell"})
+_FILE_TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit", "Read"})
+
+
+def permission_question(tool_name: str, tool_input: dict[str, Any], who: str) -> dict[str, Any]:
+    """The web question for one permission dialog: what will run, word for word, and two answers."""
+    who = who or "Nhân sự AI"
+    if tool_name == PLAN_TOOL:
+        return {
+            "question": nfc(f"{who} trình kế hoạch, xin bắt đầu làm\n{str(tool_input.get('plan') or '').strip()[:3000]}".strip()),
+            "header": PERMISSION_HEADER,
+            "options": [
+                {"label": PLAN_ALLOW, "description": "Bắt đầu làm theo kế hoạch này"},
+                {"label": PLAN_DENY, "description": "Nhân sự AI sửa kế hoạch theo ghi chú của bạn"},
+            ],
+            "multiSelect": False,
+        }
+    if tool_name in _SHELL_TOOLS:
+        detail = str(tool_input.get("command") or "")
+        why = " ".join(str(tool_input.get("description") or "").split())
+        title = f"{who} xin chạy lệnh trên máy" + (f": {why}" if why else "")
+    elif tool_name in _FILE_TOOLS:
+        detail = str(tool_input.get("file_path") or tool_input.get("notebook_path") or "")
+        title = f"{who} xin {'đọc' if tool_name == 'Read' else 'ghi'} tệp"
+    elif tool_name == "WebFetch":
+        detail = str(tool_input.get("url") or "")
+        title = f"{who} xin mở trang web"
+    else:
+        detail = json.dumps(tool_input, ensure_ascii=False)[:600]
+        title = f"{who} xin dùng công cụ {tool_name}"
+    return {
+        "question": nfc(f"{title}\n{detail.strip()[:1500]}".strip()),
+        "header": PERMISSION_HEADER,
+        "options": [
+            {"label": PERMISSION_ALLOW, "description": "Chạy đúng việc này một lần"},
+            {"label": PERMISSION_DENY, "description": "Không chạy; nhân sự AI nhận lời từ chối kèm ghi chú của bạn"},
+        ],
+        "multiSelect": False,
+    }
+
+
+def permission_decision(answer: str, *, plan: bool = False) -> dict[str, Any]:
+    """The hook output for the owner's web answer ("Cho phép một lần" / "Từ chối", maybe with a note)."""
+    text = nfc(str(answer or "")).strip()
+    if text.startswith(PLAN_ALLOW if plan else PERMISSION_ALLOW):
+        return {"behavior": "allow"}
+    refused = PLAN_DENY if plan else PERMISSION_DENY
+    note = text.split("Ghi chú:", 1)[1].strip() if "Ghi chú:" in text else ("" if text.startswith(refused) else text)
+    if plan:
+        message = "Chủ chưa duyệt kế hoạch trên web." + (f" Ghi chú của chủ: {note}" if note else "")
+        return {"behavior": "deny", "message": nfc(message + " Sửa kế hoạch theo ghi chú rồi trình lại.")}
+    message = "Chủ từ chối trên web." + (f" Ghi chú của chủ: {note}" if note else "")
+    return {"behavior": "deny", "message": nfc(message + " Đừng chạy lại việc này; hỏi chủ hoặc làm cách khác.")}
+
+
+def handle_permission_request(
+    data: dict[str, Any],
+    project_root: Path,
+    *,
+    core_url: str | None = None,
+    poll_interval_sec: float = 0.35,
+    max_wait_sec: float = 580.0,
+) -> dict[str, Any] | None:
+    """`PermissionRequest`: ask the owner on the web; None lets Claude Desktop show its own dialog."""
+    tool_name = str(data.get("tool_name") or "")
+    if not tool_name or tool_name in PERMISSION_SKIP_TOOLS:
+        return None
+    if core_url is None and os.environ.get("AI_OFFICE_DISABLE_HTTP_PUSH") == "1":
+        return None
+    origin = _normalize_loopback_origin(_resolve_core_url(core_url))
+    if not origin:
+        return None
+    from ai_office.work_flow import chat_of_session
+
+    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    chat = chat_of_session(project_root, str(data.get("session_id") or ""))
+    who = chat["ten"] or "Nhân sự AI"
+    question = permission_question(tool_name, tool_input, who)
+    question_id = _enqueue_web_question(
+        origin,
+        {
+            "session_id": sanitize_session_id(data.get("session_id")),
+            "role_slug": chat["vai"] or "ceo",
+            "role_title": who,
+            "questions": [question],
+        },
+    )
+    if not question_id:
+        return None
+    question_url = f"{origin}/api/v4/questions/{urllib.parse.quote(question_id, safe='')}"
+    outcome, current = _wait_on_web_question(question_url, max_wait_sec=max_wait_sec, poll_interval_sec=poll_interval_sec)
+    if outcome == "timeout":
+        _post_question_action(question_url, QUESTION_EXPIRED)
+    if outcome != "final" or current is None or str(current.get("status") or "") != "answered":
+        return None  # no answer, or "Duyệt trong Claude Desktop": the app's own dialog
+    answers = current.get("answers") if isinstance(current.get("answers"), dict) else {}
+    answer = answers.get(question["question"]) or next(iter(answers.values()), "")
+    decision = permission_decision(str(answer), plan=tool_name == PLAN_TOOL)
+    if decision["behavior"] == "allow":
+        # Older Claude Code refuses an allow without it, and ExitPlanMode always needs it.
+        decision["updatedInput"] = tool_input
+    _append_session_audit(
+        project_root,
+        {
+            "ts": now_iso(),
+            "event": "permission_answered_on_web",
+            "session_id": sanitize_session_id(data.get("session_id")),
+            "tool": tool_name,
+            "question_id": question_id,
+            "behavior": decision["behavior"],
+        },
+    )
+    return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}}
+
+
+def handle_elicitation(
+    data: dict[str, Any],
+    project_root: Path,
+    *,
+    core_url: str | None = None,
+    poll_interval_sec: float = 0.35,
+    max_wait_sec: float = 580.0,
+) -> dict[str, Any] | None:
+    """`Elicitation` (an MCP server asks for input): a small form goes to the web; anything else stays in the app."""
+    from ai_office.hooks.cho_chu import form_content, form_questions
+    from ai_office.work_flow import chat_of_session
+
+    if str(data.get("mode") or "form") != "form":
+        return None  # browser sign-in: only the owner at the machine can finish it
+    if core_url is None and os.environ.get("AI_OFFICE_DISABLE_HTTP_PUSH") == "1":
+        return None
+    schema = data.get("requested_schema") if isinstance(data.get("requested_schema"), dict) else {}
+    questions = form_questions(str(data.get("mcp_server_name") or "MCP"), str(data.get("message") or ""), schema)
+    origin = _normalize_loopback_origin(_resolve_core_url(core_url))
+    if not questions or not origin:
+        return None
+    chat = chat_of_session(project_root, str(data.get("session_id") or ""))
+    question_id = _enqueue_web_question(
+        origin,
+        {
+            "session_id": sanitize_session_id(data.get("session_id")),
+            "role_slug": chat["vai"] or "ceo",
+            "role_title": chat["ten"] or "Nhân sự AI",
+            "questions": questions,
+        },
+    )
+    if not question_id:
+        return None
+    question_url = f"{origin}/api/v4/questions/{urllib.parse.quote(question_id, safe='')}"
+    outcome, current = _wait_on_web_question(question_url, max_wait_sec=max_wait_sec, poll_interval_sec=poll_interval_sec)
+    if outcome == "timeout":
+        _post_question_action(question_url, QUESTION_EXPIRED)
+    if outcome != "final" or current is None or str(current.get("status") or "") != "answered":
+        return None
+    answers = current.get("answers") if isinstance(current.get("answers"), dict) else {}
+    out = form_content(schema, questions, {nfc(str(k)).strip(): str(v) for k, v in answers.items()})
+    return {"hookSpecificOutput": {"hookEventName": "Elicitation", **out}} if out else None
+
+
+def handle_notification(data: dict[str, Any], project_root: Path) -> None:
+    """`Notification`: something waits for the owner inside Claude Desktop; the web says so (desktop_notices)."""
+    from ai_office.desktop_notices import record_notice
+    from ai_office.hooks.cho_chu import WAITING_NOTIFICATIONS
+
+    kind = str(data.get("notification_type") or "")
+    if kind not in WAITING_NOTIFICATIONS:
+        return
+    session_id = str(data.get("session_id") or "").strip()
+    db = project_root / ".memory" / "office_brain.db"
+    if kind == "permission_prompt" and _has_open_web_question(db, sanitize_session_id(session_id)):
+        return  # the web already shows this request as a card
+    record_notice(db, session_id=session_id, kind=kind, message=str(data.get("message") or ""), title=str(data.get("title") or ""))
+
+
+def _has_open_web_question(db: Path, safe_sid: str) -> bool:
+    if not db.is_file():
+        return False
     try:
-        expire_req = urllib.request.Request(
-            f"{poll_url}/answer",
-            data=json.dumps({"action": QUESTION_EXPIRED}).encode("utf-8"),
+        import sqlite3
+
+        conn = sqlite3.connect(str(db), timeout=5.0)
+        try:
+            row = conn.execute(
+                "SELECT 1 FROM office_questions WHERE session_id = ? AND status IN ('pending', ?) LIMIT 1",
+                (safe_sid, QUESTION_DEFERRED),
+            ).fetchone()
+            return row is not None
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def handle_readonly_shell(data: dict[str, Any], project_root: Path) -> dict[str, Any] | None:
+    """PreToolUse of Bash/PowerShell: a command that surely only reads inside the company folder runs without asking."""
+    from ai_office.hooks.cho_chu import readonly_shell_command
+
+    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    if not readonly_shell_command(str(tool_input.get("command") or ""), project_root, str(data.get("cwd") or "") or None):
+        return None  # anything else: the app asks, and the question goes to the web (PermissionRequest)
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "allow",
+            "permissionDecisionReason": nfc("Lệnh chỉ đọc trong thư mục công ty"),
+        }
+    }
+
+
+def _files_shown(data: dict[str, Any], project_root: Path) -> dict[str, Any]:
+    """Pictures, videos, voice-overs this chat sent the owner (SendUserFile) since the owner's last message: they go
+    on the web card, so the owner sees what the question is about (all1, 2026-12-07: "Anh/chị ưng phong cách này
+    không?" came with 3 pictures in Claude Desktop and none on the web)."""
+    try:
+        from ai_office.question_files import files_shown_this_turn
+
+        shown = files_shown_this_turn(
+            str(data.get("transcript_path") or ""),
+            project_root,
+            current_tool_use_id=str(data.get("tool_use_id") or ""),
+        )
+    except Exception:  # noqa: BLE001
+        return {}
+    return {"tep_kem": shown["tep"], "loi_kem": shown["loi"]} if shown["tep"] else {}
+
+
+def _enqueue_web_question(origin: str, payload: dict[str, Any]) -> str | None:
+    """Put a question on the web; its id, or None when the web is off or refuses it."""
+    if not _core_reachable(origin):
+        return None  # the web is off: Claude Desktop's own box at once
+    try:
+        req = urllib.request.Request(
+            f"{origin}/api/v4/questions/enqueue",
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
             headers={"Content-Type": "application/json; charset=utf-8"},
             method="POST",
         )
-        with _no_proxy_opener().open(expire_req, timeout=0.5):
-            pass
+        # The web is up but may be busy with another request (one API lock): give it time, once.
+        with _no_proxy_opener().open(req, timeout=QUESTION_HTTP_TIMEOUT) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
     except Exception:  # noqa: BLE001
-        pass
-    return None
+        return None
+    q_obj = body.get("question") if isinstance(body, dict) else None
+    return str((q_obj or {}).get("question_id") or "").strip() or None
+
+
+def _wait_on_web_question(
+    question_url: str, *, max_wait_sec: float, poll_interval_sec: float
+) -> tuple[str, dict[str, Any] | None]:
+    """Wait for the owner on the web. ("final", question) once it leaves `pending`/`cho_web`; ("timeout", None)
+    at the deadline; ("gone", None) when it vanished; ("unreachable", None) after errors for too long."""
+    deadline = time.monotonic() + max(0.2, float(max_wait_sec))
+    interval = max(0.02, float(poll_interval_sec))
+    poll_url = f"{question_url}?cho=1"  # tells the web someone still waits for this answer
+    failing_since: float | None = None
+    while time.monotonic() < deadline:
+        try:
+            poll_req = urllib.request.Request(poll_url, method="GET")
+            with _no_proxy_opener().open(poll_req, timeout=QUESTION_HTTP_TIMEOUT) as resp:
+                poll_body = json.loads(resp.read().decode("utf-8"))
+            failing_since = None
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return "gone", None  # company switched, database replaced
+            poll_body = None
+        except Exception:  # noqa: BLE001 - a slow or restarting web is not an answer: keep waiting
+            poll_body = None
+        if poll_body is None:
+            # One slow answer used to drop the owner's web answer on the floor (docs/22, 2026-12-07).
+            failing_since = failing_since or time.monotonic()
+            if time.monotonic() - failing_since > QUESTION_GIVE_UP_AFTER_ERRORS_S:
+                return "unreachable", None
+            time.sleep(min(2.0, interval * 4))
+            continue
+        current = poll_body.get("question") if isinstance(poll_body, dict) else None
+        if not isinstance(current, dict):
+            return "gone", None
+        if str(current.get("status") or "pending") in ("pending", QUESTION_DEFERRED):
+            time.sleep(interval)
+            continue
+        return "final", current
+    return "timeout", None
+
+
+def _core_reachable(origin: str, timeout: float = 0.3) -> bool:
+    """A quick TCP connect: an offline web fails fast (Windows takes ~2 s to refuse a closed port), while a
+    busy one still accepts the connection at once and gets the patient timeout of the real request."""
+    import socket
+
+    parsed = urllib.parse.urlsplit(origin)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _post_question_action(question_url: str, action: str) -> str | None:
+    """Best effort: set a question's state on the web; returns the state the web now holds."""
+    try:
+        req = urllib.request.Request(
+            f"{question_url}/answer",
+            data=json.dumps({"action": action}).encode("utf-8"),
+            headers={"Content-Type": "application/json; charset=utf-8"},
+            method="POST",
+        )
+        with _no_proxy_opener().open(req, timeout=QUESTION_HTTP_TIMEOUT) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+        return str(((body or {}).get("question") or {}).get("status") or "") or None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _is_duty_session(project_root: Path, data: dict[str, Any]) -> bool:
+    """This chat is the company's Trực ban (CEO on duty, not paused)."""
+    try:
+        from ai_office.desktop_bridge import read_truc_ban_state
+
+        state = read_truc_ban_state(project_root)
+    except Exception:  # noqa: BLE001
+        return False
+    sid = str(data.get("session_id") or "").strip()
+    return bool(sid) and state.get("session_id") == sid and not state.get("paused")
 
 
 QUESTION_DECIDE_YOURSELF = "claude_tu_quyet"
 QUESTION_EXPIRED = "het_han"
+QUESTION_DEFERRED = "cho_web"
+QUESTION_HTTP_TIMEOUT = 3.0
+QUESTION_GIVE_UP_AFTER_ERRORS_S = 45.0
+QUESTION_DEFERRED_REASON = (
+    "Chủ chưa trả lời câu hỏi này trên web. Câu hỏi vẫn nằm trên web (mã {question_id}); chủ trả lời lúc nào thì "
+    "câu trả lời tới đoạn chat này như một lệnh mới từ web. Đừng tự quyết thay chủ và đừng hỏi lại bằng "
+    "AskUserQuestion: làm tiếp phần việc không phụ thuộc câu này, hoặc dừng lượt để chờ."
+)
+QUESTION_RELAYED_REASON = (
+    "Chủ chưa trả lời câu hỏi này trên web. Câu hỏi vẫn nằm trên web (mã {question_id}); chủ trả lời lúc nào thì CEO "
+    "nhắn câu trả lời tới đoạn chat này. Đừng tự quyết thay chủ và đừng hỏi lại bằng AskUserQuestion: làm tiếp phần "
+    "việc không phụ thuộc câu này, hoặc dừng lượt để chờ."
+)
 DECIDE_YOURSELF_ANSWER = nfc(
     "Chủ giao bạn tự quyết câu này. Chọn phương án tốt nhất theo luật công ty và dữ liệu đã có; việc thuộc "
     "Làn Đỏ thì không tự duyệt mà giữ nguyên hiện trạng. Ghi lý do vào quyet-dinh/, rồi báo phương án đã chọn "
@@ -1267,6 +1767,71 @@ def record_started_sessions(data: dict[str, Any], state_dir: Path) -> None:
     os.replace(tmp, state_dir / STARTED_SESSIONS_FILE)
 
 
+def record_team_message_flow(data: dict[str, Any], project_root: Path) -> None:
+    """Sơ đồ luồng việc: một đoạn chat của đội nhắn đoạn chat khác của đội (đã được hook cho phép)."""
+    from ai_office.work_flow import db_path_for, record_flow_event
+
+    tool_name = str(data.get("tool_name") or "")
+    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    if tool_name == TEAM_SEND_TOOL:
+        target = str(tool_input.get("to") or "").strip()
+    elif tool_name == "mcp__ccd_session_mgmt__send_message":
+        target = str(tool_input.get("session_id") or "").strip()
+    else:
+        return
+    if not target.startswith("local_"):
+        return
+    message = str(tool_input.get("message") or tool_input.get("text") or "")
+    record_flow_event(
+        db_path_for(project_root),
+        loai="nhan_tin",
+        tu_phien=str(data.get("session_id") or "").strip(),
+        den_phien=target,
+        ma_phieu=_extract_ticket_code(message) or "",
+        noi_dung=message,
+    )
+
+
+def record_session_opened_flow(data: dict[str, Any], project_root: Path) -> None:
+    """Sơ đồ luồng việc: một đoạn chat vừa mở đoạn chat mới (PostToolUse của start_session)."""
+    from ai_office.work_flow import _chat_key, chat_roles, db_path_for, record_flow_event
+
+    if str(data.get("tool_name") or "") != TEAM_START_TOOL:
+        return
+    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    title = nfc(str(tool_input.get("title") or "")).strip()
+    found = _LOCAL_ID_RE.findall(json.dumps(data.get("tool_response"), ensure_ascii=False))
+    if not title or not found:
+        return
+    record_flow_event(
+        db_path_for(project_root),
+        loai="mo_phien",
+        tu_phien=str(data.get("session_id") or "").strip(),
+        den_phien=found[0],
+        den_vai=chat_roles(project_root).get(_chat_key(title), ""),
+        noi_dung=title,
+    )
+
+
+def record_subagent_flow(
+    data: dict[str, Any], project_root: Path, *, loai: str, role: str, ma_phieu: str = "", noi_dung: str = ""
+) -> None:
+    """Sơ đồ luồng việc: một đoạn chat giao tác vụ cho vai của đội, hoặc tác vụ đó làm xong.
+
+    Chỉ ghi tác vụ mang vai có trong `ops/bots.md`; tác vụ chung (Explore, general-purpose…) không phải bàn giao.
+    """
+    try:
+        from ai_office.work_flow import company_roles, db_path_for, record_flow_event
+
+        if not role or role not in company_roles(project_root):
+            return
+        session = str(data.get("session_id") or "").strip()
+        ends = {"den_phien": session, "tu_vai": role} if loai == "xong_tac_vu" else {"tu_phien": session, "den_vai": role}
+        record_flow_event(db_path_for(project_root), loai=loai, ma_phieu=ma_phieu, noi_dung=noi_dung, **ends)
+    except Exception:  # noqa: BLE001 - the flow log must never break a hook
+        pass
+
+
 def handle_pre_tool_use(
     data: dict[str, Any],
     project_root: Path,
@@ -1285,7 +1850,18 @@ def handle_pre_tool_use(
         )
     if tool_name in TEAM_SESSION_TOOLS:
         try:
-            return handle_team_session_tool(data, project_root, state_dir)
+            decision = handle_team_session_tool(data, project_root, state_dir)
+        except Exception:  # noqa: BLE001 - a broken check must fall back to the app's own prompt
+            return None
+        if decision is not None:
+            try:
+                record_team_message_flow(data, project_root)
+            except Exception:  # noqa: BLE001 - the flow log must never change the decision
+                pass
+        return decision
+    if tool_name in ("Bash", "PowerShell"):
+        try:
+            return handle_readonly_shell(data, project_root)
         except Exception:  # noqa: BLE001 - a broken check must fall back to the app's own prompt
             return None
     if tool_name not in ("Agent", "Task"):
@@ -1330,6 +1906,14 @@ def handle_pre_tool_use(
             "cross_role_warning": cross_role_warning,
             "model": str(data.get("model") or ""),
         },
+    )
+    record_subagent_flow(
+        data,
+        project_root,
+        loai="giao_tac_vu",
+        role=target_role,
+        ma_phieu=ma_phieu or "",
+        noi_dung=str(tool_input.get("description") or tool_input.get("prompt") or ""),
     )
 
     bubble = f"Giao phiếu {ma_phieu}" if ma_phieu else f"Bàn giao -> {target_role or 'agent'}"
@@ -1439,6 +2023,8 @@ def handle_subagent_stop(
             "model": str(data.get("model") or ""),
         },
     )
+    if raw_role:
+        record_subagent_flow(data, project_root, loai="xong_tac_vu", role=role_slug)
     _push_choreography(
         pixel_url,
         _build_choreography_event(
@@ -1467,6 +2053,16 @@ def process_hook_event(
     resolved_pixel_url = _resolve_pixel_url(pixel_url)
     ev = str(data.get("hook_event_name") or "")
 
+    if ev not in ("Notification", "PermissionRequest", "Elicitation"):
+        # The chat moved on, so whatever it waited for in Claude Desktop was answered: drop the web notice.
+        from ai_office.desktop_notices import clear_notice
+
+        clear_notice(root / ".memory" / "office_brain.db", str(data.get("session_id") or ""))
+    if ev == "Notification":
+        handle_notification(data, root)
+        return None
+    if ev == "Elicitation":
+        return handle_elicitation(data, root, core_url=core_url)
     if ev == "SessionStart":
         return handle_session_start(data, root, state_dir)
     if ev == "UserPromptSubmit":
@@ -1479,6 +2075,8 @@ def process_hook_event(
             pixel_url=resolved_pixel_url,
             core_url=core_url,
         )
+    if ev == "PermissionRequest":
+        return handle_permission_request(data, root, core_url=core_url)
     if ev == "PostToolUse":
         return handle_post_tool_use(
             data,

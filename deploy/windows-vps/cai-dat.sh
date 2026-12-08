@@ -10,7 +10,8 @@
 # Dùng:
 #   bash cai-dat.sh kiem                chỉ kiểm tra (100% chỉ đọc, mã thoát 0)
 #   bash cai-dat.sh 0|1|2|3|4           cài theo mức
-#   bash cai-dat.sh phan node ffmpeg python python-day-du vanphong-core pixel-office git zerotts
+#   bash cai-dat.sh phan node ffmpeg python python-day-du vanphong-core pixel-office git zerotts giong-doc video-co-ban
+#   (mức 1 cài kèm ffmpeg + giong-doc để dựng video; đặt AI_OFFICE_KHONG_VIDEO=1 để bỏ, docs/26)
 #   bash cai-dat.sh dang-ky-plugin      đăng ký Plugin nội bộ vanphong-ai (.claude-plugin/)
 #   bash cai-dat.sh go                  gỡ công cụ portable đã cài (giữ nguyên workspaces.json & secrets/)
 # Biến môi trường: AI_OFFICE_HOME, AI_OFFICE_DANG_KY_PLUGIN=1, ALL1_KHONG_SUA_PATH=1, ALL1_TAI_MOI=1.
@@ -26,7 +27,10 @@ ENGINE_VENV_PY="$ENGINE_ROOT/.venv/bin/python"
 TAI="$AI_OFFICE_HOME/tai-ve"
 OS="$(uname -s)"
 ARCH="$(uname -m)"
-GOI_PY=(numpy "opencv-python-headless==4.10.0.84" faster-whisper edge-tts)
+# edge-tts không phải API chính thức, Microsoft đổi cơ chế theo đợt (lỗi 403): ghim bản đã thử (docs/26).
+PHIEN_BAN_EDGE_TTS="7.4.2"
+GOI_GIONG_DOC=("edge-tts==$PHIEN_BAN_EDGE_TTS")
+GOI_PY=(numpy "opencv-python-headless==4.10.0.84" faster-whisper "${GOI_GIONG_DOC[@]}")
 # resemblyzer cài riêng với --no-deps: webrtcvad cần trình biên dịch C; webrtcvad-wheels là bản dựng sẵn.
 GOI_PY_DAY_DU=(pillow scipy playwright rembg yt-dlp librosa webrtcvad-wheels)
 LOI=0
@@ -155,13 +159,14 @@ trang_thai() { # phần -> 0 nếu đã có
   py="$(python_chon)"
   case "$1" in
     node) co_lenh node && [ "$(node -v | sed 's/^v//; s/[.].*//')" -ge 20 ] ;;
-    ffmpeg) co_lenh ffmpeg && co_lenh ffprobe ;;
+    ffmpeg) { co_lenh ffmpeg && co_lenh ffprobe; } || { [ -x "$TOOLS/ffmpeg/bin/ffmpeg" ] && [ -x "$TOOLS/ffmpeg/bin/ffprobe" ]; } ;;
     python) nhap_duoc "$py" 'import numpy, cv2, faster_whisper, edge_tts' ;;
     python-day-du) nhap_duoc "$py" 'import PIL, scipy, playwright, rembg, yt_dlp, resemblyzer, torch' ;;
     vanphong-core) vanphong_core_dung_thu_muc "$py" ;;
     pixel-office) [ -f "$ENGINE_ROOT/pixel-office/dist/cli.js" ] && [ -f "$ENGINE_ROOT/pixel-office/dist/webview/index.html" ] && [ -d "$ENGINE_ROOT/pixel-office/node_modules/fastify" ] ;;
     git) co_lenh git && co_lenh gh ;;
     zerotts) nhap_duoc "$py" 'import zerotts' ;;
+    giong-doc) nhap_duoc "$py" 'import edge_tts' ;;
     *) return 1 ;;
   esac
 }
@@ -176,7 +181,7 @@ in_trang_thai() {
   echo "Homebrew: $(co_lenh brew && echo có || echo không) | ổ đĩa trống: $(df -h "$HOME" | awk 'NR==2{print $4}')"
   echo
   local p
-  for p in node ffmpeg vanphong-core pixel-office python python-day-du git zerotts; do
+  for p in node ffmpeg vanphong-core pixel-office python python-day-du git giong-doc zerotts; do
     if trang_thai "$p"; then
       printf '  [ OK ]  %s\n' "$p"
     else
@@ -464,6 +469,11 @@ cai_phan() {
       ghi "Cài zerotts (khoảng 900 MB giọng đọc tải ở lần đọc đầu)"
       uv_chay pip install --python "$py" zerotts
       ;;
+    giong-doc)
+      py="$(python_moi_truong)" || return 1
+      ghi "Cài giọng đọc edge-tts $PHIEN_BAN_EDGE_TTS vào $py (lời đọc gửi tới dịch vụ đọc của Microsoft Edge, cần mạng)"
+      uv_chay pip install --python "$py" "${GOI_GIONG_DOC[@]}"
+      ;;
     *) echo "Không biết phần '$1'"; return 1 ;;
   esac
 }
@@ -490,11 +500,16 @@ case "$LENH" in
   dang-ky-plugin) dang_ky_plugin; exit $? ;;
   go) go_cong_cu; exit 0 ;;
   0) PHAN=(vanphong-core pixel-office) ;;
-  1) PHAN=(node vanphong-core pixel-office) ;;
+  1) PHAN=(node vanphong-core pixel-office)
+     if [ "${AI_OFFICE_KHONG_VIDEO:-0}" != 1 ]; then PHAN+=(ffmpeg giong-doc); fi ;;
   2) PHAN=(ffmpeg python vanphong-core) ;;
   3) PHAN=(ffmpeg python python-day-du node vanphong-core pixel-office) ;;
   4) PHAN=(ffmpeg python python-day-du node git vanphong-core pixel-office) ;;
-  phan) PHAN=("$@") ;;
+  phan)
+    PHAN=()
+    for p in "$@"; do
+      if [ "$p" = video-co-ban ]; then PHAN+=(ffmpeg giong-doc); else PHAN+=("$p"); fi
+    done ;;
   *) echo "Dùng: bash cai-dat.sh kiem|0|1|2|3|4|phan <tên...>|dang-ky-plugin|go"; exit 2 ;;
 esac
 

@@ -185,6 +185,38 @@ def test_existing_appdata_install_keeps_its_home(tmp_path: Path, monkeypatch: py
     assert wm.resolve_registry_dir() == legacy
 
 
+@pytest.mark.skipif(os.name != "nt", reason="MSIX virtualisation is Windows-only")
+@pytest.mark.parametrize("case", ["stale", "stored_same", "real_install", "elsewhere"])
+def test_python_drops_the_stale_appdata_home_claude_desktop_still_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    """2026-12-07: hooks and MCP servers started by Claude Desktop still had AI_OFFICE_HOME=...\\AppData\\Local\\ai-office
+    from before 5.1.2, and `secrets\\` was created there, inside the app's private LocalCache."""
+    profile = tmp_path / "profile"
+    old = profile / "AppData" / "Local" / "ai-office"
+    (old / "secrets").mkdir(parents=True)  # what the app's virtual view already holds
+    monkeypatch.setenv("USERPROFILE", str(profile))
+    monkeypatch.setenv("LOCALAPPDATA", str(profile / "AppData" / "Local"))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: profile))
+    monkeypatch.setenv("AI_OFFICE_HOME", str(old))
+    stored = str(profile / ".ai-office")
+    if case == "stored_same":
+        stored = str(old)  # the owner really chose that folder
+    if case == "real_install":
+        (old / "workspaces.json").write_text("{}", encoding="utf-8")
+    if case == "elsewhere":
+        monkeypatch.setenv("AI_OFFICE_HOME", str(tmp_path / "chosen"))
+    monkeypatch.setattr(wm, "_user_environment_value", lambda name: stored)
+    expected = {
+        "stale": profile / ".ai-office",
+        "stored_same": old,
+        "real_install": old,
+        "elsewhere": tmp_path / "chosen",
+    }[case]
+    assert wm.resolve_registry_dir() == expected
+    assert wm.get_company_secret_env_path("all1").parent == expected / "secrets"
+
+
 @pytest.mark.skipif(os.name != "nt", reason="PowerShell scripts are Windows-only")
 @pytest.mark.parametrize("legacy", [False, True])
 def test_powershell_home_matches_python(tmp_path: Path, legacy: bool) -> None:

@@ -206,25 +206,147 @@ def _read_optional_json(path: Path) -> Any:
         return None
 
 
+CHECK_ENV_SCOPES: frozenset[str] = frozenset({"day-du", "khung-doc"})
+
+
 def video_check_env(
     engine_root: Path | str | None = None,
     *,
     strict: bool = False,
+    scope: str = "day-du",
+    trial: bool = False,
 ) -> dict[str, Any]:
-    """Run `kiem_moi_truong.py` to inspect Python, Node/Remotion, FFmpeg, OpenCV, Whisper & edge-tts."""
+    """Run `kiem_moi_truong.py` to inspect Python, Node/Remotion, FFmpeg, OpenCV, Whisper & edge-tts.
+
+    `scope="khung-doc"` checks only the vertical-video path of the `san-xuat` role (docs/26); `trial=True` also
+    renders a 3-second sample and synthesises one sentence. `missing_parts` lists installer parts (cai-dat.ps1 -Phan)
+    still missing, so the team reports `KẸT THIEU_CONG_CU` instead of handing install commands to the owner.
+    """
+    if scope not in CHECK_ENV_SCOPES:
+        raise ValueError(f"Invalid scope {scope!r}; expected one of {sorted(CHECK_ENV_SCOPES)}.")
     eng = Path(engine_root).expanduser().resolve() if engine_root is not None else ENGINE_ROOT
     with tempfile.TemporaryDirectory(prefix="ai_office_venv_") as tmp_dir:
         json_out = Path(tmp_dir) / "env.json"
         extra_args = ["--json", str(json_out)]
         if strict:
             extra_args.append("--nghiem")
-        res = run_autovideo_script("kiem_moi_truong.py", extra_args, engine_root=eng)
+        if scope != "day-du":
+            extra_args += ["--muc", scope]
+        if trial:
+            extra_args.append("--thu")
+        res = run_autovideo_script(
+            "kiem_moi_truong.py", extra_args, engine_root=eng, timeout_sec=600 if trial else 120
+        )
         report = _read_optional_json(json_out)
+    missing = report.get("phan_thieu") if isinstance(report, dict) else None
     return {
         **res,
         "strict": bool(strict),
+        "scope": scope,
+        "trial": bool(trial),
+        "missing_parts": list(missing or []),
         "report": report,
     }
+
+
+def _existing_file(raw: Path | str, label: str, suffixes: tuple[str, ...]) -> Path:
+    p = Path(raw).expanduser().resolve()
+    if not p.is_file():
+        raise FileNotFoundError(f"{label} not found: {p}")
+    if p.suffix.lower() not in suffixes:
+        raise ValueError(f"{label} must be one of {', '.join(suffixes)}: {p}")
+    return p
+
+
+def video_build_vertical(
+    guide_json: Path | str,
+    out_dir: Path | str | None = None,
+    *,
+    draft: bool = False,
+    upload_copy: bool = False,
+    frames: int = 0,
+    validate_only: bool = False,
+    engine_root: Path | str | None = None,
+    timeout_sec: int = 1800,
+) -> dict[str, Any]:
+    """Run `dung_khung_doc.py`: one FFmpeg render of a vertical video from `huong-dan-dung.json` (docs/26).
+
+    Outputs land in `out_dir` (default: the JSON's folder): final.mp4 or nhap.mp4, ban-dang.mp4 (<= 9.5 MB) with
+    `upload_copy`, khung/khung-NN.png with `frames`, and lenh-dung.txt (the exact FFmpeg command).
+    """
+    guide = _existing_file(guide_json, "Video guide JSON", (".json",))
+    if isinstance(frames, bool) or not isinstance(frames, int) or not 0 <= frames <= 12:
+        raise ValueError(f"Invalid frames {frames!r}; expected integer 0..12.")
+    eng = Path(engine_root).expanduser().resolve() if engine_root is not None else ENGINE_ROOT
+    with tempfile.TemporaryDirectory(prefix="ai_office_vbuild_") as tmp_dir:
+        json_out = Path(tmp_dir) / "build.json"
+        args: list[str] = [str(guide), "--json", str(json_out)]
+        if validate_only:
+            args.append("--kiem")
+        else:
+            out = Path(out_dir).expanduser().resolve() if out_dir is not None else guide.parent
+            args += ["-o", str(out)]
+            if draft:
+                args.append("--nhap")
+            if upload_copy:
+                args.append("--ban-dang")
+            if frames:
+                args += ["--trich-khung", str(frames)]
+        res = run_autovideo_script(
+            "dung_khung_doc.py", args, cwd=guide.parent, engine_root=eng, timeout_sec=timeout_sec
+        )
+        report = _read_optional_json(json_out)
+    return {**res, "guide": nfc(str(guide)), "report": report}
+
+
+def video_upload_copy(
+    mp4_path: Path | str,
+    out_dir: Path | str | None = None,
+    *,
+    frames: int = 0,
+    engine_root: Path | str | None = None,
+    timeout_sec: int = 1800,
+) -> dict[str, Any]:
+    """Run `dung_khung_doc.py --tu-mp4`: ban-dang.mp4 (<= 9.5 MB, two-pass) from a finished MP4 (e.g. a Lemo-Opuscar film)."""
+    src = _existing_file(mp4_path, "Video", (".mp4", ".mov", ".mkv", ".webm"))
+    if isinstance(frames, bool) or not isinstance(frames, int) or not 0 <= frames <= 12:
+        raise ValueError(f"Invalid frames {frames!r}; expected integer 0..12.")
+    eng = Path(engine_root).expanduser().resolve() if engine_root is not None else ENGINE_ROOT
+    out = Path(out_dir).expanduser().resolve() if out_dir is not None else src.parent
+    with tempfile.TemporaryDirectory(prefix="ai_office_vupload_") as tmp_dir:
+        json_out = Path(tmp_dir) / "upload.json"
+        args: list[str] = ["--tu-mp4", str(src), "-o", str(out), "--json", str(json_out)]
+        if frames:
+            args += ["--trich-khung", str(frames)]
+        res = run_autovideo_script("dung_khung_doc.py", args, cwd=src.parent, engine_root=eng, timeout_sec=timeout_sec)
+        report = _read_optional_json(json_out)
+    return {**res, "video": nfc(str(src)), "report": report}
+
+
+def video_match_subtitles(
+    subtitles_srt: Path | str,
+    voice_json: Path | str,
+    out_srt: Path | str,
+    *,
+    max_drift: float = 0.03,
+    engine_root: Path | str | None = None,
+) -> dict[str, Any]:
+    """Run `khop_phu_de.py`: keep every character of the approved SRT, retime it to the real voice (giong.json)."""
+    srt = _existing_file(subtitles_srt, "Subtitle file", (".srt",))
+    voice = _existing_file(voice_json, "Voice timing JSON", (".json",))
+    out = Path(out_srt).expanduser().resolve()
+    if out.suffix.lower() != ".srt":
+        raise ValueError(f"Output subtitle file must end with .srt: {out}")
+    if isinstance(max_drift, bool) or not isinstance(max_drift, (int, float)) or not 0 < float(max_drift) <= 0.5:
+        raise ValueError(f"Invalid max_drift {max_drift!r}; expected 0 < value <= 0.5.")
+    eng = Path(engine_root).expanduser().resolve() if engine_root is not None else ENGINE_ROOT
+    res = run_autovideo_script(
+        "khop_phu_de.py",
+        ["--phu-de", str(srt), "--giong", str(voice), "-o", str(out), "--lech-toi-da", str(float(max_drift))],
+        cwd=srt.parent,
+        engine_root=eng,
+    )
+    return {**res, "out_srt": nfc(str(out))}
 
 
 def video_lint_prompt(

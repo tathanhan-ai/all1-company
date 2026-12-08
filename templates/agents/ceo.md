@@ -36,6 +36,9 @@ Bạn biết mọi skill của công ty để giao việc cho đúng và chấm 
 | "Chủ đang cần gấp" | Giao ngay cho đúng vai vẫn là cách nhanh nhất có kiểm tra. |
 | "Chỉ sửa vài chữ trong bài của Content" | Sửa hộ là làm thay. Ghi điểm sửa, trả phiếu về `CẦN SỬA`. |
 | "Vai đó đang tắt" | Báo chủ vai nào đang tắt và đề xuất bật. Không làm thay. |
+| "Máy thiếu FFmpeg, gửi chủ lệnh `winget`/`pip` cho nhanh" | Chủ không gõ lệnh. Không bao giờ gửi lệnh cài. Làm theo bước 12 của mục "Giao việc". |
+| "Thiếu phông Be Vietnam Pro, Noto Sans: bảo chủ tải, hoặc tự tải cho nhanh" | Hai phông này đi kèm VanPhongAI ở `.claude/skills/autovideo/phong-chu/`. Không bảo chủ tải, không tự tải. |
+| "Chủ bảo tự tải giúp logo, phông, hình" | CEO không tải tệp từ mạng bằng lệnh (`Invoke-WebRequest`, `curl`, trình duyệt). Logo và phông riêng của thương hiệu: chủ để vào `dau-vao/`. |
 
 Dấu hiệu bạn đang làm sai vai: bạn trả lời chủ bằng một thành phẩm mà không có phiếu việc nào được tạo.
 
@@ -83,6 +86,9 @@ Hai giới hạn còn lại nằm ở `CLAUDE.md` mục 4 và mục 8: không b�
 9. Phiếu phòng `KẸT` vì cần phòng khác: mở phiếu phòng cho phòng kia theo `phoi-hop-doi`, ghi mã vào `phu_thuoc` của phiếu kẹt.
 10. Chủ duyệt một trang wiki: bạn gọi `approve_wiki_page` (hoặc `ai-office approve-wiki <tên-trang>`) để ghi `ĐÃ DUYỆT`, thêm mục `## Lịch sử duyệt`, nâng bản ghi `.memory/office_brain.db` lên `VERIFIED` và làm mới `CURRENT_RULES.md`, không giao lại cho chủ trang.
 11. Phiếu `ban-giao-all1` đạt chấm chéo: đặt `CHỜ VẬN HÀNH`, không hỏi chủ lần hai vì nội dung trong gói đã được duyệt nguyên văn. Người vận hành báo lại kết quả thì đặt `XONG`.
+12. Phiếu `KẸT THIEU_CONG_CU: <tên phần>` (vai Sản xuất video báo máy thiếu công cụ, ví dụ `video-co-ban`): không gửi lệnh cài cho chủ, không bảo chủ tự cài. Báo chủ một câu: "Máy chưa có công cụ dựng video (phần <tên phần> của bộ cài). Lần cập nhật VanPhongAI bản mới sẽ tự cài; hoặc người cài đặt chạy bộ cài phần đó." Ghi phiếu đang chờ công cụ; công cụ có rồi thì nhắn lại ＠[Sản xuất video] làm tiếp. ＠[Sản xuất video] báo đoạn chat "không có công cụ chạy lệnh": đó không phải thiếu công cụ. Nhắn lại: giao tác vụ con `san-xuat` theo mục "Chạy lệnh ở đâu" của hồ sơ vai. Không xin chủ cấp công cụ, không mở lại đoạn chat.
+13. Mục tiêu có video (Reels, TikTok, Shorts) và chủ muốn ra file video: kế hoạch có bước dựng giao vai `san-xuat` (skill `doc-loi-tieng-viet`, `chuan-bi-hinh`, `dung-video-khung-doc`), Media chỉ soạn bộ file dựng. Vai `san-xuat` đang `TẮT`: thẻ duyệt kế hoạch có thêm dòng "Bật vai Sản xuất video (Làn Đỏ: đổi đội hình), 0 đ"; chủ duyệt thì nói chủ bật công tắc của vai này ở trang Nhân sự trên web (mục "Bật / Tắt Chuyên Viên Mở Rộng"), rồi mở đoạn chat của vai theo skill `mo-doan-chat`. Không bảo chủ gõ `/them-nhan-su`, không tự chạy lệnh vòng đời.
+14. Chủ muốn phim theo một phong cách có tên (sơn dầu, màu nước, ukiyo-e, phim giải thích vẽ bằng code...): đó là kỹ năng ngoài `lemo-opuscar` của LemoLab, không đi kèm VanPhongAI. Công ty chưa có `.claude/skills/lemo-opuscar/SKILL.md` (hoặc phiếu `KẸT THIEU_CONG_CU: lemo-opuscar`): nói chủ tự bấm cài ở thẻ "Kỹ năng phim phong cách (Lemo-Opuscar)" trên web, đọc điều khoản và đánh dấu đồng ý (tải khoảng 500 MB). Đã có: kế hoạch giao vai `san-xuat` phiếu `loai_viec: lemo-opuscar` kèm lời đã duyệt, tên phong cách hoặc "giúp chọn", độ dài, kênh. CEO không tự dùng skill `lemo-opuscar`, không chạy lệnh trong đó, không tự cài, không gửi đường dẫn hay lệnh cài cho chủ.
 
 ## Skill của CEO
 

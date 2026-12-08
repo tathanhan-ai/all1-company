@@ -65,13 +65,17 @@ from .paperclip_validator import validate_paperclip_package
 from .pixel_sync import CLI_ROSTER_SYNC_TIMEOUT, push_roster_sync
 from .safety_audit import run_workspace_safety_audit
 from .text_vn import nfc
+from . import lemo_opuscar
 from . import video_pipeline
 from .video_pipeline import (
     init_remotion_project,
     run_autovideo_script,
+    video_build_vertical,
     video_check_env,
     video_lint_prompt,
+    video_match_subtitles,
     video_qa_delivery,
+    video_upload_copy,
 )
 from .tunnel import (
     ensure_standalone_token,
@@ -419,9 +423,28 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("render-assets", help="Render ấn phẩm thương hiệu 1080x1350 bằng Playwright + Be Vietnam Pro")
 
+    p_kn = sub.add_parser(
+        "ky-nang",
+        help="Kỹ năng ngoài cài theo từng công ty khi chủ đồng ý (lemo-opuscar: phim phong cách, docs/26)",
+    )
+    kn_sub = p_kn.add_subparsers(dest="kn_name", required=True)
+    p_kn_lemo = kn_sub.add_parser("lemo-opuscar", help="Bộ phong cách phim của LemoLab (không thuộc VanPhongAI)")
+    lemo_sub = p_kn_lemo.add_subparsers(dest="lemo_cmd", required=True)
+    p_lemo_st = lemo_sub.add_parser("trang-thai", help="Đã cài cho công ty này chưa, công cụ máy, điều khoản")
+    p_lemo_st.add_argument("--workspace", dest="kn_workspace", type=Path, default=None)
+    p_lemo_in = lemo_sub.add_parser(
+        "cai",
+        help="Cài cho công ty này (cần --dong-y của chủ). Nên bấm nút trên web: chạy lệnh này từ đoạn chat của "
+        "Claude Desktop thì trình duyệt không đầu rơi vào kho ảo hoá của app.",
+    )
+    p_lemo_in.add_argument("--dong-y", dest="dong_y", action="store_true", help="Chủ đã đọc và đồng ý điều khoản của LemoLab")
+    p_lemo_in.add_argument("--nguoi", default="", help="Tên người đồng ý (ghi vào quyet-dinh/)")
+    p_lemo_in.add_argument("--khong-goi", dest="no_deps", action="store_true", help="Chỉ tải thư viện và chép skill, không cài gói")
+    p_lemo_in.add_argument("--workspace", dest="kn_workspace", type=Path, default=None)
+
     p_vid = sub.add_parser(
         "video",
-        help="Cầu nối dây chuyền Autovideo (check-env, lint-prompt, qa-delivery, init-remotion, run)",
+        help="Cầu nối dây chuyền Autovideo (check-env, lint-prompt, qa-delivery, dung-khung-doc, ban-dang, khop-phu-de, init-remotion, run)",
     )
     p_vid.add_argument("--workspace", dest="video_group_workspace", type=Path, default=None)
     vid_sub = p_vid.add_subparsers(dest="video_cmd", required=True)
@@ -431,7 +454,45 @@ def main(argv: list[str] | None = None) -> int:
         help="Kiểm tra môi trường Autovideo (Python, Node, FFmpeg, OpenCV, Whisper, edge-tts)",
     )
     p_vid_env.add_argument("--strict", action="store_true", help="Trả mã lỗi nếu thiếu công cụ bắt buộc")
+    p_vid_env.add_argument(
+        "--muc",
+        choices=["day-du", "khung-doc"],
+        default="day-du",
+        help="Phạm vi kiểm: day-du (mọi script) hoặc khung-doc (đường dựng của vai Sản xuất video, docs/26)",
+    )
+    p_vid_env.add_argument("--thu", action="store_true", help="Dựng thử 3 giây và đọc thử một câu (cần mạng)")
     p_vid_env.add_argument("--workspace", dest="video_workspace", type=Path, default=None)
+
+    p_vid_build = vid_sub.add_parser(
+        "dung-khung-doc",
+        help="Dựng video khung dọc bằng một lệnh FFmpeg từ huong-dan-dung.json (dung_khung_doc.py, docs/26)",
+    )
+    p_vid_build.add_argument("guide_json", type=Path)
+    p_vid_build.add_argument("-o", "--out", dest="out_dir", type=Path, default=None)
+    p_vid_build.add_argument("--nhap", action="store_true", help="Bản xem nhanh 540x960 (nhap.mp4)")
+    p_vid_build.add_argument("--ban-dang", action="store_true", help="Thêm ban-dang.mp4 <= 9,5 MB để tải lên trình duyệt")
+    p_vid_build.add_argument("--trich-khung", type=int, default=0, help="Trích N khung PNG để kiểm dấu, bố cục")
+    p_vid_build.add_argument("--kiem", action="store_true", help="Chỉ kiểm tệp JSON và tệp đầu vào, không dựng")
+    p_vid_build.add_argument("--workspace", dest="video_workspace", type=Path, default=None)
+
+    p_vid_sub = vid_sub.add_parser(
+        "khop-phu-de",
+        help="Khớp mốc phụ đề theo giọng đọc thật, giữ nguyên chữ (khop_phu_de.py)",
+    )
+    p_vid_sub.add_argument("--phu-de", dest="subtitles_srt", type=Path, required=True)
+    p_vid_sub.add_argument("--giong", dest="voice_json", type=Path, required=True)
+    p_vid_sub.add_argument("-o", "--out", dest="out_srt", type=Path, required=True)
+    p_vid_sub.add_argument("--lech-toi-da", dest="max_drift", type=float, default=0.03)
+    p_vid_sub.add_argument("--workspace", dest="video_workspace", type=Path, default=None)
+
+    p_vid_up = vid_sub.add_parser(
+        "ban-dang",
+        help="Làm ban-dang.mp4 <= 9,5 MB (nén hai lượt) từ một MP4 đã dựng, ví dụ phim Lemo-Opuscar (docs/26)",
+    )
+    p_vid_up.add_argument("mp4_path", type=Path)
+    p_vid_up.add_argument("-o", "--out", dest="out_dir", type=Path, default=None)
+    p_vid_up.add_argument("--trich-khung", type=int, default=0, help="Trích N khung PNG để kiểm dấu, bố cục")
+    p_vid_up.add_argument("--workspace", dest="video_workspace", type=Path, default=None)
 
     p_vid_lint = vid_sub.add_parser("lint-prompt", help="Rà prompt ảnh Autovideo qua kiem_prompt_anh.py")
     p_vid_lint.add_argument("prompt_file", type=Path)
@@ -871,6 +932,30 @@ def main(argv: list[str] | None = None) -> int:
         proc = subprocess.run([sys.executable, str(script)], cwd=str(root), check=False)
         return proc.returncode
 
+    if args.cmd == "ky-nang":
+        ws_root = _resolve_root(getattr(args, "kn_workspace", None) or args.workspace)
+        if args.lemo_cmd == "trang-thai":
+            res = lemo_opuscar.status(ws_root)
+            _emit_json(res)
+            return 0
+        if not args.dong_y:
+            _emit_json({"ok": False, "error": "Cần chủ đồng ý điều khoản của LemoLab: thêm --dong-y.",
+                        "dieu_khoan": lemo_opuscar.DIEU_KHOAN})
+            return 2
+        try:
+            res = lemo_opuscar.install(
+                ws_root,
+                dong_y=True,
+                nguoi=args.nguoi,
+                deps=not args.no_deps,
+                on_step=lambda name: print(f"== {name}", file=sys.stderr, flush=True),
+            )
+        except (FileNotFoundError, PermissionError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
+            _emit_json({"ok": False, "error": str(exc)})
+            return 1
+        _emit_json(res)
+        return 0 if res.get("ok") else 1
+
     if args.cmd == "video":
         explicit_ws = (
             getattr(args, "video_workspace", None)
@@ -881,7 +966,37 @@ def main(argv: list[str] | None = None) -> int:
         eng_root = video_pipeline.resolve_engine_root(ws_root)
         try:
             if args.video_cmd == "check-env":
-                res = video_check_env(engine_root=eng_root, strict=bool(args.strict))
+                res = video_check_env(
+                    engine_root=eng_root,
+                    strict=bool(args.strict),
+                    scope=args.muc,
+                    trial=bool(args.thu),
+                )
+            elif args.video_cmd == "dung-khung-doc":
+                res = video_build_vertical(
+                    args.guide_json,
+                    args.out_dir,
+                    draft=bool(args.nhap),
+                    upload_copy=bool(args.ban_dang),
+                    frames=int(args.trich_khung),
+                    validate_only=bool(args.kiem),
+                    engine_root=eng_root,
+                )
+            elif args.video_cmd == "ban-dang":
+                res = video_upload_copy(
+                    args.mp4_path,
+                    args.out_dir,
+                    frames=int(args.trich_khung),
+                    engine_root=eng_root,
+                )
+            elif args.video_cmd == "khop-phu-de":
+                res = video_match_subtitles(
+                    args.subtitles_srt,
+                    args.voice_json,
+                    args.out_srt,
+                    max_drift=float(args.max_drift),
+                    engine_root=eng_root,
+                )
             elif args.video_cmd == "lint-prompt":
                 res = video_lint_prompt(
                     args.prompt_file,

@@ -62,12 +62,62 @@ CACH_CAI = {
     "faster_whisper": "pip install faster-whisper",
 }
 
+# ----------------------------------------------------------------------------
+# Chạy trong VanPhongAI: công cụ do bộ cài đặt, không cài lẻ (docs/26)
+# ----------------------------------------------------------------------------
+
+
+def cac_thu_muc_ai_office():
+    """Các thư mục công cụ có thể có của VanPhongAI, theo thứ tự ưu tiên (chỉ thư mục đang tồn tại).
+
+    Biến AI_OFFICE_HOME của tiến trình có thể đã cũ (Claude Desktop giữ giá trị lúc mở app), nên vẫn xét
+    thêm %USERPROFILE%\\.ai-office là chỗ mặc định của bộ cài.
+    """
+    ung_vien = []
+    for raw in (os.environ.get("AI_OFFICE_HOME", ""), os.path.join(os.environ.get("USERPROFILE", "") or os.path.expanduser("~"), ".ai-office")):
+        raw = (raw or "").strip()
+        if raw and raw not in ung_vien and Path(raw).is_dir():
+            ung_vien.append(raw)
+    return [Path(x) for x in ung_vien]
+
+
+def trong_van_phong_ai():
+    """Đang chạy trong một máy cài VanPhongAI (có biến của bộ cài hoặc thư mục công cụ)."""
+    if os.environ.get("AI_OFFICE_ENGINE_ROOT") or os.environ.get("AI_OFFICE_ROOT"):
+        return True
+    return any((h / ".ai-office-cai-dat").is_file() or (h / "tools").is_dir() for h in cac_thu_muc_ai_office())
+
+
+def cach_cai_van_phong(phan):
+    """Lời hướng dẫn cài trong VanPhongAI: chỉ qua bộ cài chính thức, theo tên phần của bộ cài."""
+    return ("bộ cài VanPhongAI, phần '%s' (cai-dat.ps1 -Phan %s; lần cập nhật bản mới tự cài phần video). "
+            "Không cài lẻ bằng winget hay pip. Nhân sự AI: đặt phiếu KẸT THIEU_CONG_CU: %s" % (phan, phan, phan))
+
+
+def them_ffmpeg_cua_bo_cai_vao_path():
+    """FFmpeg do bộ cài đặt ở <AI_OFFICE_HOME>/tools/ffmpeg/bin. Tiến trình mở trước lúc cài (Claude Desktop
+    và mọi lệnh con) chưa thấy PATH mới: thêm thư mục đó vào PATH của tiến trình này. Trả thư mục đã thêm."""
+    if shutil.which("ffmpeg") and shutil.which("ffprobe"):
+        return None
+    duoi = ".exe" if os.name == "nt" else ""
+    for h in cac_thu_muc_ai_office():
+        bin_dir = h / "tools" / "ffmpeg" / "bin"
+        if (bin_dir / ("ffmpeg" + duoi)).is_file() and (bin_dir / ("ffprobe" + duoi)).is_file():
+            os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
+            return bin_dir
+    return None
+
+
+them_ffmpeg_cua_bo_cai_vao_path()
+
 
 def yeu_cau(ten_hien_thi, module, dung_cho=""):
     """Dừng với hướng dẫn cài nếu thư viện tùy chọn chưa nhập được (module là None)."""
     if module is None:
         goi = {"numpy": "numpy", "opencv": "cv2", "cv2": "cv2", "faster-whisper": "faster_whisper"}.get(ten_hien_thi, ten_hien_thi)
         cach = CACH_CAI.get(goi, "pip install " + ten_hien_thi)
+        if trong_van_phong_ai():
+            cach = cach_cai_van_phong("giong-doc" if goi == "edge_tts" else "python")
         loi("Thiếu thư viện Python '%s'%s.\n  Cài bằng:  %s\n  Kiểm cả máy một lượt:  python kiem_moi_truong.py"
             % (ten_hien_thi, (" (cần cho " + dung_cho + ")") if dung_cho else "", cach))
 
@@ -81,6 +131,8 @@ def nhap_tuy_chon(ten):
 
 
 def goi_y_cai_ffmpeg():
+    if trong_van_phong_ai():
+        return cach_cai_van_phong("video-co-ban")
     he = platform.system()
     if he == "Windows":
         return "winget install Gyan.FFmpeg   (hoặc tải từ ffmpeg.org rồi thêm thư mục bin vào PATH)"

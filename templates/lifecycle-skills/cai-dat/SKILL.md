@@ -35,10 +35,11 @@ Người dùng nói rõ việc họ định làm thì chọn mức tương ứng
 | Mức | Dùng cho | Script cài phần | Tải khoảng |
 |---|---|---|---|
 | 0 | Lõi VanPhongAI + dựng sẵn giao diện văn phòng (tự cài Node.js LTS nếu máy chưa có `npm`) | `vanphong-core`, `pixel-office` (+ tự cài `node` nếu thiếu) | 150 MB |
-| 1 | Cài nhanh chuẩn 1-click (`CAI-DAT-NHANH.cmd`) + Văn phòng trực quan 2D/3D (`van-phong`) | `node`, `vanphong-core`, `pixel-office` | 200 MB |
+| 1 | Cài nhanh chuẩn 1-click (`CAI-DAT-NHANH.cmd`) + Văn phòng trực quan 2D/3D (`van-phong`) + dựng video khung dọc (vai `san-xuat`) | `node`, `vanphong-core`, `pixel-office`, `ffmpeg`, `giong-doc` (bỏ hai phần sau bằng `-KhongVideo`) | 400 MB |
 | 2 | Video cơ bản: phân tích mẫu, kiểm clip, chép lời, giọng đọc; nén video khi đăng | `ffmpeg`, `python`, `vanphong-core` | 450 MB |
 | 3 | Video đầy đủ (`autovideo` mọi bước) + Văn phòng 2D/3D | `ffmpeg`, `python`, `python-day-du`, `node`, `vanphong-core`, `pixel-office` | 1,2 GB |
 | 4 | Đầy đủ VPS 24/7 (Mức 3 cộng cập nhật qua Git & GitHub CLI) | như mức 3, cộng `git` | 1,3 GB |
+| Thêm | Dựng video khung dọc trên máy đã cài trước (FFmpeg + giọng edge-tts) | `-Phan video-co-ban` (Windows) hoặc `phan video-co-ban` (macOS/Linux) | khoảng 200 MB |
 | Thêm | Vai `san-xuat` cần đọc giọng ZeroTTS | `-Phan zerotts` (Windows) hoặc `phan zerotts` (macOS/Linux), cộng `node` | thêm khoảng 900 MB khi chạy lần đầu |
 
 Dung lượng là ước lượng, gồm cả tệp tải tạm. Lần đầu chạy, `faster-whisper`, `rembg` và `multilingual-e5-small` còn tự tải mô hình (0,5 đến 1,6 GB).

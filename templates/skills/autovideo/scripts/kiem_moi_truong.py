@@ -5,10 +5,18 @@ Kiểm: Python, Node.js (chỉ cần khi dựng bằng Remotion), ffmpeg + ffpro
 mà các script dùng), numpy, opencv-python-headless (dò mặt Haar), faster-whisper (mốc từng từ).
 Nên chạy đầu tiên trên máy mới, hoặc khi script khác báo "thiếu thư viện".
 
+Mức kiểm (--muc):
+    day-du     (mặc định) toàn bộ script Autovideo.
+    khung-doc  chỉ đường dựng video khung dọc của vai Sản xuất video (docs/26): ffmpeg + ffprobe có libass,
+               zoompan, xfade, loudnorm; edge-tts; phông đóng kèm. Thêm --thu để dựng thử 3 giây và đọc thử một câu.
+Trong VanPhongAI, cách cài phần thiếu luôn là bộ cài chính thức (phần video-co-ban, giong-doc, python...), không
+winget hay pip lẻ; JSON có "phan_thieu" là tên phần của bộ cài.
+
 Ví dụ:
     python kiem_moi_truong.py
     python kiem_moi_truong.py --json ket-qua.json
     python kiem_moi_truong.py --nghiem        # mã thoát 3 nếu còn thiếu thứ BẮT BUỘC
+    python kiem_moi_truong.py --muc khung-doc --thu --nghiem
 
 Mã thoát: 0 = chạy xong; 3 = (chỉ khi có --nghiem) còn thiếu thứ bắt buộc.
 """
@@ -18,7 +26,9 @@ import os
 import platform
 import re
 import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True      # không để __pycache__ cạnh script
@@ -29,6 +39,29 @@ LOC_CAN = ["loudnorm", "ebur128", "blackdetect", "freezedetect", "silencedetect"
            "colorchannelmixer", "tpad", "overlay", "tile", "scale", "fps", "afade", "amix", "apad", "atempo", "aresample"]
 MA_HOA_CAN = ["libx264", "aac"]
 MA_HOA_TUY = ["libvpx-vp9"]
+LOC_KHUNG_DOC = ["ass", "subtitles", "zoompan", "xfade", "loudnorm", "overlay", "scale", "crop", "fade", "eq", "apad", "aresample", "amix"]
+THU_MUC_PHONG = Path(__file__).resolve().parent.parent / "phong-chu"
+
+# Tên mục kiểm -> phần của bộ cài VanPhongAI (cai-dat.ps1 -Phan ...).
+PHAN_BO_CAI = {
+    "Python >= 3.8": "vanphong-core",
+    "Node.js >= 18": "node",
+    "ffmpeg": "video-co-ban",
+    "ffprobe": "video-co-ban",
+    "ffmpeg: bộ lọc + libx264/aac": "video-co-ban",
+    "ffmpeg: bộ lọc dựng khung dọc": "video-co-ban",
+    "ffmpeg: libvpx-vp9 (đọc webm có alpha)": "video-co-ban",
+    "ffmpeg: bộ lọc rubberband": "video-co-ban",
+    "edge-tts (giọng đọc miễn phí)": "giong-doc",
+    "numpy": "python",
+    "opencv-python-headless": "python",
+    "faster-whisper": "python",
+    "Pillow": "python-day-du",
+    "Playwright (python)": "python-day-du",
+    "rembg": "python-day-du",
+    "yt-dlp": "python-day-du",
+    "resemblyzer (+torch)": "python-day-du",
+}
 
 
 def phien_ban_dong(lenh):
@@ -61,7 +94,7 @@ def kiem_node():
             "chi_tiet": "node %s, %s" % (ver, npx), "cach_cai": goi_y + "  (cần bản 18 trở lên; tra lại yêu cầu của Remotion trước khi cài)"}
 
 
-def kiem_ffmpeg():
+def kiem_ffmpeg(muc="day-du"):
     kq = []
     cai = C.goi_y_cai_ffmpeg()
     for ten in ("ffmpeg", "ffprobe"):
@@ -78,11 +111,13 @@ def kiem_ffmpeg():
 
         def co(ds, ten):
             return re.search(r"\s%s\s" % re.escape(ten), ds) is not None
-        thieu_loc = [t for t in LOC_CAN if not co(bo_loc, t)]
+        loc_can = LOC_KHUNG_DOC if muc == "khung-doc" else LOC_CAN
+        thieu_loc = [t for t in loc_can if not co(bo_loc, t)]
         thieu_mh = [t for t in MA_HOA_CAN if not co(ma_hoa, t)]
         ok = not thieu_loc and not thieu_mh
         ct = "đủ bộ lọc/bộ mã hóa cần dùng" if ok else "THIẾU: " + ", ".join(thieu_loc + thieu_mh)
-        kq.append({"ten": "ffmpeg: bộ lọc + libx264/aac", "can_cho": "dựng, chuẩn âm, kiểm bản giao", "bat_buoc": True, "ok": ok, "chi_tiet": ct,
+        ten_loc = "ffmpeg: bộ lọc dựng khung dọc" if muc == "khung-doc" else "ffmpeg: bộ lọc + libx264/aac"
+        kq.append({"ten": ten_loc, "can_cho": "dựng, chuẩn âm, kiểm bản giao", "bat_buoc": True, "ok": ok, "chi_tiet": ct,
                    "cach_cai": "cài bản ffmpeg 'full' (Windows: winget install Gyan.FFmpeg; Mac: brew install ffmpeg)"})
         thieu_tuy = [t for t in MA_HOA_TUY if not co(ma_hoa, t)]
         kq.append({"ten": "ffmpeg: libvpx-vp9 (đọc webm có alpha)", "can_cho": "kiem_chu_mat.py / ghep_cuoi.py khi lớp chữ là .webm", "bat_buoc": False,
@@ -144,6 +179,14 @@ def kiem_whisper():
     return {"ten": ten, "can_cho": can, "bat_buoc": False, "ok": True, "chi_tiet": ct, "cach_cai": ""}
 
 
+def kiem_phong():
+    tep = sorted(x.name for x in THU_MUC_PHONG.glob("*.ttf")) if THU_MUC_PHONG.is_dir() else []
+    ok = any(n.startswith("BeVietnamPro") for n in tep)
+    return {"ten": "Phông đóng kèm đủ dấu tiếng Việt", "can_cho": "dung_khung_doc.py (chữ, phụ đề trên video)", "bat_buoc": True, "ok": ok,
+            "chi_tiet": ", ".join(tep) if tep else "không thấy thư mục %s" % THU_MUC_PHONG,
+            "cach_cai": "thư mục phong-chu/ đi kèm skill autovideo: cập nhật bản mới hoặc chép lại skill"}
+
+
 def kiem_edge_tts():
     ten = "edge-tts (giọng đọc miễn phí)"
     can = "tao_giong.py, remotion-kit/kit/scripts/gen_voice.py (clip câm + lồng tiếng, video giải thích)"
@@ -152,8 +195,9 @@ def kiem_edge_tts():
         ver = md.version("edge-tts")
     except Exception:
         return {"ten": ten, "can_cho": can, "bat_buoc": False, "ok": False, "chi_tiet": "chưa cài", "cach_cai": "pip install -U edge-tts"}
+    nang = "cài lại phần giong-doc của bộ cài VanPhongAI" if C.trong_van_phong_ai() else "pip install -U edge-tts"
     return {"ten": ten, "can_cho": can, "bat_buoc": False, "ok": True,
-            "chi_tiet": "edge-tts %s (cần mạng khi dùng; nếu gặp lỗi 403 thì nâng cấp: pip install -U edge-tts)" % ver, "cach_cai": ""}
+            "chi_tiet": "edge-tts %s (cần mạng khi dùng; lỗi 403: kiểm giờ máy, thử lại, rồi %s)" % (ver, nang), "cach_cai": ""}
 
 
 def kiem_gemini():
@@ -194,6 +238,47 @@ def kiem_tuy_chon():
     return kq
 
 
+def _chay_script(ten, tham_so, thoi_gian=300):
+    lenh = [sys.executable, "-B", str(Path(__file__).with_name(ten))] + [str(x) for x in tham_so]
+    try:
+        r = subprocess.run(lenh, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=thoi_gian)
+    except subprocess.TimeoutExpired:
+        return 124, "quá %d giây" % thoi_gian
+    dong = [x for x in ((r.stdout or "") + "\n" + (r.stderr or "")).splitlines() if x.strip()]
+    return r.returncode, (dong[-1] if dong else "")
+
+
+def kiem_thu():
+    """Dựng thử 3 giây có chữ tiếng Việt và đọc thử một câu (cần mạng). Ghi tệp vào thư mục tạm của hệ thống."""
+    tam = Path(tempfile.mkdtemp(prefix="vanphongai-kiem-dung-"))
+    kq = []
+    ma, dong = _chay_script("dung_khung_doc.py", ["--tu-kiem", tam / "dung"])
+    khung = tam / "dung" / "khung" / "khung-01.png"
+    kq.append({"ten": "Dựng thử 3 giây 1080 × 1920", "can_cho": "dung_khung_doc.py", "bat_buoc": True, "ok": ma == 0,
+               "chi_tiet": (dong[:160] + ("; xem dấu tiếng Việt ở %s" % khung if khung.is_file() else "")),
+               "cach_cai": "đọc dòng lỗi; thiếu ffmpeg hoặc phông thì xem các dòng trên"})
+    if C.nhap_tuy_chon("edge_tts") is None:
+        return kq
+    ma, dong = _chay_script("tao_giong.py", ["-o", tam / "giong", "--text", "Xin chào, đây là giọng đọc thử."], thoi_gian=120)
+    kq.append({"ten": "Đọc thử giọng edge-tts", "can_cho": "tao_giong.py (cần mạng)", "bat_buoc": True, "ok": ma == 0, "chi_tiet": dong[:160],
+               "cach_cai": "lỗi 403: kiểm giờ máy rồi thử lại; vẫn lỗi thì cài lại phần giong-doc (bản mới)"})
+    return kq
+
+
+def ap_cach_cai_van_phong(ds):
+    """Trong VanPhongAI: mọi cách cài trỏ về phần của bộ cài chính thức. Trả danh sách phần còn thiếu."""
+    phan_thieu = []
+    for x in ds:
+        phan = PHAN_BO_CAI.get(x["ten"])
+        if not phan:
+            continue
+        if not x["ok"]:
+            x["cach_cai"] = C.cach_cai_van_phong(phan)
+            if x["bat_buoc"] and phan not in phan_thieu:
+                phan_thieu.append(phan)
+    return phan_thieu
+
+
 def kiem_dia():
     try:
         trong = shutil.disk_usage(os.getcwd()).free / 1e9
@@ -207,12 +292,23 @@ def main():
     ap = C.tao_parser(__doc__)
     ap.add_argument("--json", metavar="TEP.json", help="ghi thêm kết quả ra tệp JSON")
     ap.add_argument("--nghiem", action="store_true", help="mã thoát 3 nếu còn thiếu thứ bắt buộc (dùng trong script tự động)")
+    ap.add_argument("--muc", choices=["day-du", "khung-doc"], default="day-du", help="phạm vi kiểm (mặc định day-du)")
+    ap.add_argument("--thu", action="store_true", help="dựng thử 3 giây và đọc thử một câu (cần mạng)")
     a = ap.parse_args()
 
-    ds = [kiem_python(), kiem_node()] + kiem_ffmpeg() + [kiem_numpy(), kiem_opencv(), kiem_whisper(), kiem_edge_tts(), kiem_gemini()] + kiem_tuy_chon()
+    if a.muc == "khung-doc":
+        tts = kiem_edge_tts()
+        tts["bat_buoc"] = True
+        ds = [kiem_python()] + kiem_ffmpeg("khung-doc") + [kiem_numpy(), tts, kiem_phong()]
+    else:
+        ds = [kiem_python(), kiem_node()] + kiem_ffmpeg() + [kiem_numpy(), kiem_opencv(), kiem_whisper(), kiem_edge_tts(), kiem_gemini()] + kiem_tuy_chon()
+    if a.thu and not [x for x in ds if x["bat_buoc"] and not x["ok"]]:
+        ds += kiem_thu()
     d = kiem_dia()
     if d:
         ds.append(d)
+    van_phong = C.trong_van_phong_ai()
+    phan_thieu = ap_cach_cai_van_phong(ds) if van_phong else []
 
     C.in_("=" * 74)
     C.in_("KIỂM TRA MÔI TRƯỜNG AUTOVIDEO  (%s, Python %s)" % (platform.platform(), platform.python_version()))
@@ -234,14 +330,20 @@ def main():
             C.in_("KẾT LUẬN: còn THIẾU thứ bắt buộc: " + ", ".join(x["ten"] for x in thieu_bb))
         if thieu_tc:
             C.in_("Chưa có (tùy chọn, chỉ cần khi dùng script liên quan): " + ", ".join(x["ten"] for x in thieu_tc))
-        pip = []
-        for x in thieu_bb + thieu_tc:
-            if x["cach_cai"].startswith("pip install"):
-                pip.append(x["cach_cai"].split("   (")[0].replace("pip install ", ""))
-        if pip:
-            C.in_("Cài một lượt các gói Python thiếu:  python -m pip install " + " ".join(pip))
+        if van_phong:
+            if phan_thieu:
+                C.in_("Phần cần cài qua bộ cài VanPhongAI: %s. Nhân sự AI: đặt phiếu KẸT THIEU_CONG_CU: %s; không đưa lệnh cài cho chủ."
+                      % (", ".join(phan_thieu), ", ".join(phan_thieu)))
+        else:
+            pip = []
+            for x in thieu_bb + thieu_tc:
+                if x["cach_cai"].startswith("pip install"):
+                    pip.append(x["cach_cai"].split("   (")[0].replace("pip install ", ""))
+            if pip:
+                C.in_("Cài một lượt các gói Python thiếu:  python -m pip install " + " ".join(pip))
     if a.json:
-        C.ghi_json(a.json, {"may": platform.platform(), "python": platform.python_version(), "muc": ds, "thieu_bat_buoc": [x["ten"] for x in thieu_bb]})
+        C.ghi_json(a.json, {"may": platform.platform(), "python": platform.python_version(), "pham_vi": a.muc, "muc": ds,
+                            "thieu_bat_buoc": [x["ten"] for x in thieu_bb], "van_phong_ai": van_phong, "phan_thieu": phan_thieu})
         C.in_("Đã ghi " + a.json)
     C.thoat_theo(not thieu_bb, a.nghiem)
 

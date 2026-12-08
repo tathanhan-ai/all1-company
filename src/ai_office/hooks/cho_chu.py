@@ -1,0 +1,192 @@
+"""Những chỗ Claude Desktop dừng lại chờ chủ, và cách đưa từng chỗ lên web (`ai_office.hooks.cho_chu`).
+
+Bản đồ đầy đủ ở docs/25-ban-do-cho-chu.md. Module này chỉ có hàm thuần (không gọi mạng): `office_hook` dùng chúng.
+
+* Lệnh chỉ đọc trong thư mục công ty (`Get-ChildItem`, `ls`, `cat`…): cho phép sẵn ở `PreToolUse`, vì công cụ `Read`
+  của Claude vốn đã đọc được các tệp đó. Lệnh nào không chắc chỉ đọc thì để app hỏi (và câu hỏi lên web).
+* Biểu mẫu của máy chủ MCP (`Elicitation`, dạng form): mỗi ô thành một câu hỏi trên web.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shlex
+from pathlib import Path
+from typing import Any
+
+from ai_office.text_vn import nfc
+
+# --- Lệnh chỉ đọc --------------------------------------------------------------------------------------------
+
+READONLY_POWERSHELL = frozenset(
+    {
+        "get-childitem", "gci", "ls", "dir", "get-content", "gc", "cat", "type", "get-item", "gi", "test-path",
+        "select-string", "sls", "measure-object", "measure", "get-location", "pwd", "gl", "resolve-path", "rvpa",
+        "get-filehash", "get-itemproperty", "gp", "select-object", "select", "sort-object", "sort", "format-table",
+        "ft", "format-list", "fl", "format-wide", "fw", "out-string", "split-path", "join-path", "get-unique",
+        "convertfrom-json", "get-date",
+    }
+)
+READONLY_POSIX = frozenset(
+    {"ls", "cat", "head", "tail", "wc", "grep", "rg", "pwd", "stat", "file", "du", "tree", "sort", "uniq", "jq", "date",
+     "find", "dir", "type"}
+)
+# Anything that chains, redirects, substitutes or reaches outside the file system is never "read only" here.
+_FORBIDDEN = re.compile(r"[;&><`{}\n\r]|\$|@\(|\|\|")
+_FIND_WRITES = re.compile(r"(?i)-(exec|execdir|ok|okdir|delete|fprint|fprint0|fprintf|fls)\b")
+_PROVIDER = re.compile(r"(?i)^[a-z]{2,}:")  # env:, hklm:, cert:, variable:… (a drive letter is one letter)
+
+
+def _tokens(segment: str) -> list[str] | None:
+    try:
+        parts = shlex.split(segment, posix=False)
+    except ValueError:
+        return None
+    return [p[1:-1] if len(p) >= 2 and p[0] == p[-1] and p[0] in "'\"" else p for p in parts]
+
+
+def _looks_like_path(token: str) -> bool:
+    return bool(re.match(r"^[A-Za-z]:[\\/]", token)) or token.startswith((".", "~", "/", "\\")) or "\\" in token or "/" in token
+
+
+def _inside(token: str, root: Path, cwd: Path) -> bool:
+    raw = os.path.expanduser(token.replace("*", "x").replace("?", "x"))
+    try:
+        target = (Path(raw) if Path(raw).is_absolute() else cwd / raw).resolve()
+        root_r = root.resolve()
+    except (OSError, ValueError):
+        return False
+    return target == root_r or root_r in target.parents
+
+
+def readonly_shell_command(command: str, project_root: Path, cwd: str | None = None) -> bool:
+    """True only for a command that surely just reads inside the company folder."""
+    text = nfc(str(command or "")).strip()
+    if not text or len(text) > 600 or _FORBIDDEN.search(text):
+        return False
+    root = Path(project_root)
+    here = Path(cwd) if cwd else root
+    for segment in text.split("|"):
+        toks = _tokens(segment.strip())
+        if not toks:
+            return False
+        name = toks[0].lower()
+        if name.endswith(".exe"):
+            name = name[:-4]
+        if name not in READONLY_POWERSHELL and name not in READONLY_POSIX:
+            return False
+        if name == "find" and _FIND_WRITES.search(segment):
+            return False
+        for tok in toks[1:]:
+            if not tok or tok.startswith("-"):
+                continue
+            if _PROVIDER.match(tok):
+                return False
+            if _looks_like_path(tok) and not _inside(tok, root, here):
+                return False
+    return _inside(str(here), root, root)
+
+
+# --- Biểu mẫu của máy chủ MCP (Elicitation, dạng form) -------------------------------------------------------
+
+FORM_HEADER = "Biểu mẫu"
+FORM_SEND = "Gửi thông tin"
+FORM_DECLINE = "Từ chối"
+FORM_TYPE_IN = "Điền ở ô ghi chú"
+FORM_EMPTY = "Bỏ trống"
+FORM_YES, FORM_NO = "Có", "Không"
+MAX_FORM_FIELDS = 3  # a web question batch holds 4 questions: the decision plus 3 fields
+
+
+def _field_choices(spec: dict[str, Any]) -> list[tuple[str, Any]] | None:
+    """(label, value) choices for one form field, or None when it cannot be answered on the web."""
+    kind = str(spec.get("type") or "")
+    enum = spec.get("enum")
+    if isinstance(enum, list) and 2 <= len(enum) <= 4 and all(isinstance(v, (str, int, float)) for v in enum):
+        names = spec.get("enumNames") if isinstance(spec.get("enumNames"), list) else None
+        labels = [str(names[i]) if names and i < len(names) else str(v) for i, v in enumerate(enum)]
+        return list(zip(labels, enum))
+    if kind == "boolean":
+        return [(FORM_YES, True), (FORM_NO, False)]
+    if kind in ("string", "number", "integer") and not enum:
+        return [(FORM_TYPE_IN, None), (FORM_EMPTY, None)]
+    return None
+
+
+def form_questions(server: str, message: str, schema: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """Web questions for a form-mode elicitation, or None when the form is too large or too complex."""
+    props = schema.get("properties") if isinstance(schema, dict) else None
+    if not isinstance(props, dict) or not props or len(props) > MAX_FORM_FIELDS:
+        return None
+    questions = [
+        {
+            "question": nfc(f"Máy chủ {server} xin thông tin: {' '.join(str(message or '').split())}"),
+            "header": FORM_HEADER,
+            "options": [{"label": FORM_SEND, "description": "Gửi các ô dưới đây"}, {"label": FORM_DECLINE}],
+            "multiSelect": False,
+        }
+    ]
+    required = set(schema.get("required") or [])
+    for name, spec in props.items():
+        if not isinstance(spec, dict):
+            return None
+        choices = _field_choices(spec)
+        if choices is None:
+            return None
+        title = str(spec.get("title") or name)
+        hint = " ".join(str(spec.get("description") or "").split())
+        questions.append(
+            {
+                "question": nfc(f"{title}{' (bắt buộc)' if name in required else ''}{': ' + hint if hint else ''}"),
+                "header": str(name)[:24],
+                "options": [{"label": label} for label, _ in choices],
+                "multiSelect": False,
+            }
+        )
+    return questions
+
+
+def _note(answer: str) -> str:
+    return answer.split("Ghi chú:", 1)[1].strip() if "Ghi chú:" in answer else ""
+
+
+def form_content(
+    schema: dict[str, Any], questions: list[dict[str, Any]], answers: dict[str, str]
+) -> dict[str, Any] | None:
+    """The hook output (`action` + `content`) for the owner's web answers, or None to leave it to the dialog."""
+    head = nfc(str(answers.get(questions[0]["question"]) or "")).strip()
+    if head.startswith(FORM_DECLINE):
+        return {"action": "decline"}
+    if not head.startswith(FORM_SEND):
+        return None
+    props = schema.get("properties") or {}
+    required = set(schema.get("required") or [])
+    content: dict[str, Any] = {}
+    for (name, spec), q in zip(props.items(), questions[1:]):
+        answer = nfc(str(answers.get(q["question"]) or "")).strip()
+        choices = _field_choices(spec) or []
+        picked = next((value for label, value in choices if answer.startswith(label) and value is not None), None)
+        if picked is not None:
+            content[name] = picked
+            continue
+        typed = _note(answer) or ("" if answer.startswith((FORM_TYPE_IN, FORM_EMPTY)) else answer)
+        if not typed:
+            if name in required:
+                return None  # a required field left empty: the dialog asks again
+            continue
+        kind = str(spec.get("type") or "string")
+        try:
+            content[name] = int(typed) if kind == "integer" else float(typed) if kind == "number" else typed
+        except ValueError:
+            return None
+    return {"action": "accept", "content": content}
+
+
+# --- Thông báo "đang chờ chủ ở máy" (Notification) -----------------------------------------------------------
+
+# Notification types meaning: something waits for the owner inside Claude Desktop right now.
+WAITING_NOTIFICATIONS = frozenset(
+    {"permission_prompt", "elicitation_dialog", "elicitation_url_dialog", "agent_needs_input"}
+)
+NOTIFICATION_MATCHER = "|".join(sorted(WAITING_NOTIFICATIONS))

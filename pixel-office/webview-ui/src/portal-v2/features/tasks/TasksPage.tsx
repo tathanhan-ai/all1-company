@@ -43,6 +43,8 @@ import {
 import { useState } from 'react';
 
 import type { OfficeTaskItem } from '../../../vn/vnOfficeDrawerHelpers.js';
+import { useTaskFiles } from './taskFilesApi.js';
+import { TaskFilesPanel } from './TaskFilesPanel.js';
 
 const QUICK_REVISION_CHIPS = [
   'Bổ sung dẫn chứng & số liệu thật từ sổ giá công ty',
@@ -389,6 +391,8 @@ export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
   const selectedHasDraft = Boolean(
     selectedTask?.draft_output && selectedTask.draft_output.trim().length > 0,
   );
+  // What the ticket produced (files + the ticket's own text): the team writes results into files, not the draft box.
+  const selectedFiles = useTaskFiles(selectedTask?.task_code);
   const selectedIsOverride =
     gateFocus === 'ceo_override' ||
     (selectedTask &&
@@ -788,12 +792,21 @@ export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
                     <div className="max-h-36 overflow-y-auto rounded bg-muted/40 p-2.5 text-xs leading-relaxed whitespace-pre-wrap text-foreground">
                       {selectedTask.draft_output}
                     </div>
+                  ) : selectedFiles?.noi_dung ? (
+                    <div
+                      className="max-h-64 overflow-y-auto rounded bg-muted/40 p-2.5 text-xs leading-relaxed whitespace-pre-wrap text-foreground"
+                      data-testid="task-ticket-text"
+                    >
+                      {selectedFiles.noi_dung}
+                    </div>
                   ) : (
                     <div className="rounded border border-dashed p-2.5 text-muted-foreground">
                       Nhân sự AI đang thực hiện và chưa nộp bản nháp lên phiếu này.
                     </div>
                   )}
                 </div>
+
+                <TaskFilesPanel files={selectedFiles} />
 
                 {/* Gate A: CEO Verdict (Approve or Special Override) */}
                 {selectedTask.status !== 'done' &&

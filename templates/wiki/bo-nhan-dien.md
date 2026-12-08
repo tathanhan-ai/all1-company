@@ -57,6 +57,7 @@ Tối đa 3 màu.
 ## File nguồn
 
 - chưa có dữ liệu
+- Phông đi kèm VanPhongAI (không cần tải): Be Vietnam Pro, Noto Sans, ở `.claude/skills/autovideo/phong-chu/`
 
 ## Lịch sử duyệt
 

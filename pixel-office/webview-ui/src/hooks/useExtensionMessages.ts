@@ -120,6 +120,22 @@ export interface VnPendingQuestionBatch {
   answers?: Record<string, string>;
   status: string;
   created_at?: string;
+  /** Someone still waits for this answer (the hook polls, or the CEO gets it as a web instruction). */
+  nghe?: boolean;
+  /** `hook`: answered straight into the waiting question; `truc_ban`: delivered to the CEO as a new instruction. */
+  cach_nhan?: 'hook' | 'truc_ban';
+  /** Files the asker sent the owner in Claude Desktop just before asking (pictures to approve, a video, a voice). */
+  tep_kem?: VnQuestionFile[];
+  /** The caption those files were sent with. */
+  loi_kem?: string;
+}
+
+export interface VnQuestionFile {
+  ten: string;
+  loai: 'hinh' | 'video' | 'am_thanh' | 'pdf' | 'khac' | string;
+  duong_dan?: string;
+  /** Absent for a file the web cannot show (only its name is listed). */
+  url?: string;
 }
 
 function isAgentVisualProfile(value: unknown): value is AgentVisualProfile {

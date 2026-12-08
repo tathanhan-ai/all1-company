@@ -94,8 +94,20 @@ from ..memory_store import OfficeMemoryStore
 from ..office_ops import (
     INBOX_OBJECTION_PLAYBOOK,
     NINE_ELITE_STAFF,
+    QUESTION_DEFERRED,
+    QUESTION_EXPIRED,
     OfficeOperationsEngine,
     run_three_team_acceptance_tests,
+)
+from ..question_files import ATTACHMENT_PATH_RE
+from .lemo_opuscar_routes import router as lemo_opuscar_router
+from ..question_watch import (
+    QUESTION_GET_PATH_RE,
+    QuestionWatch,
+    deferred_answer_instruction,
+    read_question,
+    stale_question_ids,
+    with_listening,
 )
 from ..pixel_sync import (
     DEFAULT_PIXEL_ROSTER_SYNC_URL,
@@ -430,6 +442,9 @@ class QuestionEnqueueRequest(BaseModel):
     role_slug: str = "ceo"
     role_title: str = "CEO"
     questions: list[dict[str, Any]]
+    # Files the asker showed the owner in this turn (SendUserFile): paths, checked again against the company folder.
+    tep_kem: list[Any] = Field(default_factory=list)
+    loi_kem: str = ""
 
 
 class QuestionAnswerRequest(BaseModel):
@@ -754,7 +769,7 @@ def _seed_starter_memories_if_empty(store: OfficeMemoryStore) -> None:
     )
 
 
-_LOCK_FREE_API_PATHS = frozenset({"/api/v5/truc-ban/su-kien"})
+_LOCK_FREE_API_PATHS = frozenset({"/api/v5/truc-ban/su-kien", "/api/v5/video/tep", "/api/v5/phieu/tep"})
 
 
 def _sse_snapshot(db_path: str, after_id: int) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -864,9 +879,23 @@ def create_app(
     app.state.decisions_file = decisions_file
     app.state.db_lock = db_lock
 
+    question_watch = QuestionWatch()
+    app.state.question_watch = question_watch
+    # Nút cài kỹ năng phim phong cách Lemo-Opuscar theo từng công ty (docs/26 mục 12): chỉ cài khi chủ bấm Đồng ý.
+    app.include_router(lemo_opuscar_router)
+
+    def _lock_free(request: Request) -> bool:
+        path = request.url.path
+        if path in _LOCK_FREE_API_PATHS:
+            return True
+        # The AskUserQuestion hook polls its question several times a second; behind the API lock one slow
+        # request made it give up while the web still offered the question (docs/22, 2026-12-07).
+        # A question's attached video streams for minutes: never behind the lock either.
+        return request.method == "GET" and bool(QUESTION_GET_PATH_RE.match(path) or ATTACHMENT_PATH_RE.match(path))
+
     @app.middleware("http")
     async def _serialize_sqlite_api_requests(request: Request, call_next: Any) -> Response:
-        if request.url.path.startswith("/api/") and request.url.path not in _LOCK_FREE_API_PATHS:
+        if request.url.path.startswith("/api/") and not _lock_free(request):
             async with api_lock:
                 return await call_next(request)
         return await call_next(request)
@@ -1275,7 +1304,7 @@ def create_app(
     @app.get("/api/v4/state")
     def api_v4_state(since_choreo_id: int = 0) -> dict[str, Any]:
         decisions = list_decisions(decisions_file)
-        pending_questions = ops_engine.list_questions(status="pending")
+        pending_questions = _open_questions()
         return {
             "ok": True,
             "staff": list(NINE_ELITE_STAFF),
@@ -1675,12 +1704,15 @@ def create_app(
 
     @app.post("/api/v4/questions/enqueue")
     def api_v4_questions_enqueue(req: QuestionEnqueueRequest) -> dict[str, Any]:
+        from ai_office.question_files import clean_attachments
+
         try:
             q = ops_engine.enqueue_question(
                 session_id=req.session_id,
                 role_slug=req.role_slug,
                 role_title=req.role_title,
                 questions=req.questions,
+                attachments=clean_attachments(app.state.office_root, req.tep_kem, req.loi_kem),
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1695,19 +1727,58 @@ def create_app(
         _push_question_sync("pending", q)
         return {"ok": True, "question": q}
 
+    def _open_questions() -> list[dict[str, Any]]:
+        """Questions the owner can still answer. A pending one whose hook went quiet is taken off the web:
+        only Claude Desktop's own box can answer it now, so an answer here would be lost."""
+        questions = ops_engine.list_open_questions()
+        stale = set(stale_question_ids(questions, question_watch))
+        for qid in stale:
+            try:
+                _push_question_sync("resolved", ops_engine.resolve_question(qid, action=QUESTION_EXPIRED))
+            except (KeyError, ValueError):
+                pass
+        return with_listening([q for q in questions if q["question_id"] not in stale], question_watch)
+
     @app.get("/api/v4/questions/pending")
     def api_v4_questions_pending() -> dict[str, Any]:
-        return {"ok": True, "questions": ops_engine.list_questions(status="pending")}
+        return {"ok": True, "questions": _open_questions()}
 
     @app.get("/api/v4/questions/{question_id}")
-    def api_v4_question_get(question_id: str) -> dict[str, Any]:
-        q = ops_engine.get_question(question_id)
+    def api_v4_question_get(question_id: str, cho: int = 0) -> dict[str, Any]:
+        """Runs outside the API lock on its own connection (`_lock_free`). `cho=1`: the hook is still waiting."""
+        db_path = app.state.store.db_path_str
+        if db_path == ":memory:":  # tests: a private connection would open another, empty database
+            with db_lock:
+                q = ops_engine.get_question(question_id)
+        else:
+            q = read_question(db_path, question_id)
         if q is None:
             raise HTTPException(status_code=404, detail=f"Question not found: {question_id}")
+        if cho:
+            question_watch.touch(q["question_id"])
         return {"ok": True, "question": q}
+
+    @app.get("/api/v4/questions/{question_id}/tep/{index}")
+    def api_v4_question_file(question_id: str, index: int) -> FileResponse:
+        """One file the asker showed the owner with this question (a picture to approve, a video, a voice-over).
+        Only files attached to the question, inside the company folder. Runs outside the API lock (`_lock_free`)."""
+        from ai_office.question_files import attachment_path
+
+        db_path = app.state.store.db_path_str
+        if db_path == ":memory:":
+            with db_lock:
+                q = ops_engine.get_question(question_id)
+        else:
+            q = read_question(db_path, question_id)
+        found = attachment_path(app.state.office_root, {"tep": (q or {}).get("tep_kem") or []}, index)
+        if found is None:
+            raise HTTPException(status_code=404, detail="Không có tệp này")
+        path, media_type = found
+        return FileResponse(path, media_type=media_type, filename=path.name, content_disposition_type="inline")
 
     @app.post("/api/v4/questions/{question_id}/answer")
     def api_v4_question_answer(question_id: str, req: QuestionAnswerRequest) -> dict[str, Any]:
+        before = ops_engine.get_question(question_id)
         try:
             q = ops_engine.resolve_question(
                 question_id,
@@ -1718,8 +1789,31 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        _push_question_sync("resolved", q)
-        return {"ok": True, "question": q}
+        delivered: int | None = None
+        if (
+            before is not None
+            and before["status"] == QUESTION_DEFERRED
+            and q["status"] not in (QUESTION_DEFERRED, QUESTION_EXPIRED)
+        ):
+            # The asker stopped waiting in the hook: the answer travels as a web instruction to the Trực ban, who
+            # relays it when another chat of the team asked. (`het_han` here means the owner answered in Claude
+            # Desktop itself: nothing to deliver.)
+            relay = None
+            if str(before.get("role_slug") or "ceo") != "ceo":
+                from ai_office.work_flow import chat_of_session
+
+                chat = chat_of_session(app.state.office_root, str(before.get("session_id") or ""))
+                if chat.get("local_id"):
+                    relay = {"ten": chat.get("ten") or str(before.get("role_title") or ""), "local_id": chat["local_id"]}
+            delivered = enqueue_web_instruction(
+                app.state.store.conn,
+                deferred_answer_instruction(before, req.action, req.answers, relay=relay),
+                kind="chi_dao",
+                meta={"question_id": q["question_id"]},
+            )
+        # A question that moved to `cho_web` stays open on the web: push it as pending, not resolved.
+        _push_question_sync("pending" if q["status"] == QUESTION_DEFERRED else "resolved", q)
+        return {"ok": True, "question": q, "inbox_id": delivered}
 
     @app.post("/api/v4/onboarding/brand-survey")
     def api_v4_onboarding_brand_survey(req: BrandSurveySubmitRequest) -> dict[str, Any]:
@@ -2216,6 +2310,71 @@ def create_app(
             cur.conn, truoc_o=truoc_o, truoc_r=truoc_r, sau_o=sau_o, sau_r=sau_r, limit=gioi_han
         )
         return {"ok": True, **page, "truc_ban": bridge_status(cur.conn)}
+
+    @app.get("/api/v5/luong-viec")
+    def api_v5_work_flow(sau: int = 0, gioi_han: int = 40) -> dict[str, Any]:
+        """Luồng việc của đội trên Claude Desktop cho sơ đồ tổ chức: ai giao, nhắn, báo ai, ai đang làm."""
+        from ai_office.work_flow import flow_feed
+
+        cur = app.state.store
+        return {"ok": True, **flow_feed(cur.conn, app.state.office_root, sau=max(0, sau), limit=gioi_han)}
+
+    @app.get("/api/v5/video")
+    def api_v5_videos() -> dict[str, Any]:
+        """Videos the team rendered (thanh-pham/, ban-giao/, campaigns/), newest first, each playable on the web."""
+        from ai_office.video_gallery import list_videos
+
+        return {"ok": True, "video": list_videos(app.state.office_root)}
+
+    @app.get("/api/v5/video/tep")
+    def api_v5_video_file(duong: str) -> FileResponse:
+        """Streams one video (range requests, so the player can seek). Runs outside the API lock: a long
+        download must never hold up the hooks waiting for the owner."""
+        from ai_office.video_gallery import resolve_video
+
+        found = resolve_video(app.state.office_root, duong)
+        if found is None:
+            raise HTTPException(status_code=404, detail="Không có video này")
+        path, media_type = found
+        return FileResponse(path, media_type=media_type, filename=path.name, content_disposition_type="inline")
+
+    @app.get("/api/v5/phieu/{task_code}/tep")
+    def api_v5_task_files(task_code: str) -> dict[str, Any]:
+        """What a ticket produced: files its "## Kết quả" names and its folder `thanh-pham/<mã>/`, plus its text."""
+        from ai_office.task_files import list_task_files
+
+        return {"ok": True, **list_task_files(app.state.office_root, task_code)}
+
+    @app.get("/api/v5/phieu/tep")
+    def api_v5_task_file(duong: str) -> FileResponse:
+        """One output file (picture, video, voice, PDF, text) inside thanh-pham/, ban-giao/, campaigns/, de-xuat/.
+        Runs outside the API lock, like the video player."""
+        from ai_office.task_files import resolve_output_file
+
+        found = resolve_output_file(app.state.office_root, duong)
+        if found is None:
+            raise HTTPException(status_code=404, detail="Không có tệp này")
+        path, media_type = found
+        if media_type == "text/plain":
+            media_type = "text/plain; charset=utf-8"
+        return FileResponse(
+            path,
+            media_type=media_type,
+            filename=path.name,
+            content_disposition_type="inline",
+            headers={"X-Content-Type-Options": "nosniff"},
+        )
+
+    @app.get("/api/v5/cho-chu")
+    def api_v5_waiting_in_desktop() -> dict[str, Any]:
+        """What still waits for the owner inside Claude Desktop (a dialog the web could not take)."""
+        from ai_office.desktop_notices import list_notices
+        from ai_office.desktop_watchdog import session_link
+
+        items = list_notices(app.state.store.conn, app.state.office_root)
+        for item in items:
+            item["link"] = session_link(item["local_id"]) if item["local_id"] else ""
+        return {"ok": True, "cho": items}
 
     @app.get("/api/v5/truc-ban/tra-loi")
     def api_v5_truc_ban_replies(after_id: int = 0, limit: int = 100) -> dict[str, Any]:

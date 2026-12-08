@@ -104,6 +104,7 @@ body[data-vn-v2='true'] [data-slot='tooltip-content'] {
   --org-flow-dispatch: oklch(0.54 0.2 252);
   --org-flow-working: oklch(0.52 0.16 162);
   --org-flow-blocked: oklch(0.64 0.17 65);
+  --org-flow-review: oklch(0.55 0.2 300);
   --org-card-exec: oklch(0.975 0.012 264);
   --org-card-head: oklch(0.982 0.008 256);
   --org-card-acting: oklch(0.985 0.018 80);
@@ -179,6 +180,7 @@ body[data-vn-v2='true'][data-vn-v2-theme='dark'] [data-slot='tooltip-content'] {
   --org-flow-dispatch: oklch(0.76 0.16 218);
   --org-flow-working: oklch(0.72 0.17 162);
   --org-flow-blocked: oklch(0.78 0.17 70);
+  --org-flow-review: oklch(0.74 0.15 300);
   --org-card-exec: oklch(0.21 0.045 264);
   --org-card-head: oklch(0.198 0.036 262);
   --org-card-acting: oklch(0.205 0.038 72);
@@ -266,10 +268,69 @@ body[data-vn-v2='true'] [data-slot='tooltip-content'] * {
   animation: vn-org-card-arrival 1.4s ease-out 3;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .vn-org-flow-working,
-  .vn-org-flow-dispatch,
-  .vn-org-card-dispatched {
-    animation: none !important;
+/* Live work flow (useWorkFlow): a chat that is working glows; the chip on a card that just received a step */
+@keyframes vn-org-card-live {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 oklch(0.62 0.16 162 / 0.45);
   }
+  50% {
+    box-shadow: 0 0 0 5px oklch(0.62 0.16 162 / 0.12);
+  }
+}
+
+@keyframes vn-org-live-dot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.7);
+  }
+}
+
+@keyframes vn-org-flow-chip {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  10% {
+    opacity: 1;
+    transform: none;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.vn-org-card-live {
+  animation: vn-org-card-live 2.2s ease-in-out infinite;
+}
+
+.vn-org-live-dot {
+  animation: vn-org-live-dot 1.2s ease-in-out infinite;
+}
+
+.vn-org-flow-chip {
+  animation: vn-org-flow-chip 2.6s ease-out forwards;
+}
+
+/* Motion follows the chart's own setting (OrgChartCanvas `data-org-motion`), which starts from the system's
+   prefers-reduced-motion. Windows Server reports reduced motion by default, so the owner can turn it on. */
+[data-org-motion='off'] .vn-org-flow-working,
+[data-org-motion='off'] .vn-org-flow-dispatch,
+[data-org-motion='off'] .vn-org-card-dispatched,
+[data-org-motion='off'] .vn-org-card-live,
+[data-org-motion='off'] .vn-org-live-dot {
+  animation: none !important;
+}
+
+[data-org-motion='off'] .vn-org-flow-chip {
+  animation: none !important;
+  opacity: 1;
 }

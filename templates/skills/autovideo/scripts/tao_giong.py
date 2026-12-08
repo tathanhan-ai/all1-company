@@ -101,10 +101,13 @@ async def tao_tat_ca(ds, giong, rate, pitch, thu_muc):
                 raise RuntimeError("tệp ra rỗng")
             except Exception as e:  # lỗi mạng/dịch vụ: thử lại
                 if lan == 3:
+                    nang = (C.cach_cai_van_phong("giong-doc") if C.trong_van_phong_ai()
+                            else "nâng cấp:  pip install -U edge-tts")
                     C.loi("edge-tts không tạo được đoạn '%s' sau 3 lần (%s).\n"
-                          "  Nếu lỗi là 403: dịch vụ đổi cách xác thực, bản edge-tts cũ không còn chạy -> nâng cấp:  pip install -U edge-tts\n"
+                          "  Nếu lỗi là 403: kiểm giờ của máy (mã xác thực tính theo giờ) rồi thử lại; vẫn lỗi là dịch vụ đổi cách xác thực,"
+                          " bản edge-tts cũ không còn chạy -> %s\n"
                           "  Nếu không phải 403: kiểm mạng; hoặc dùng giọng/dịch vụ khác (người thật thu, dịch vụ giọng trả phí)."
-                          % (d["id"], str(e)[:120]))
+                          % (d["id"], str(e)[:120], nang))
                 C.canh_bao("Đoạn '%s' lỗi lần %d (%s), thử lại." % (d["id"], lan, str(e)[:80]))
                 await asyncio.sleep(1.5 * lan)
         d["tep"] = ra.name

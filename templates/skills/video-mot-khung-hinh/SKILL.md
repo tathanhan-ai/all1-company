@@ -31,6 +31,7 @@ Thiếu kịch bản, lời duyệt, trang bộ nhận diện đã duyệt hoặ
 3. Ghi `prompt-hinh.md` với 3 đến 5 hình: mỗi nhịp của phần thân một hình; câu mở đầu và phần kết dùng chung hình của nhịp liền kề hoặc có hình riêng. Các khoảng giây nối nhau kín từ giây 0 tới giây cuối.
 4. Tìm nguồn cho từng hình bằng Glob trong thư mục ghi ở dòng "Ảnh và video gốc". Có file khớp cột "Hình ảnh": ghi đường dẫn. Không có: viết câu lệnh tạo hình gồm vật chính, bối cảnh, góc nhìn, ánh sáng, màu theo mục 2 và phong cách theo mục 6 của bộ nhận diện, kết thúc bằng "Không có người, không có chữ, không có logo."
 5. Ghi `huong-dan-dung.md` theo mẫu. Tiêu đề chép nguyên văn "Chữ trên màn hình" của dòng 0–3 giây. Chữ trên màn hình của các dòng sau không dựng, vì khung chỉ có một vùng tiêu đề.
+5b. Ghi thêm `huong-dan-dung.json`: đúng các bảng của `huong-dan-dung.md` viết cho máy đọc, để vai Sản xuất video dựng bằng một lệnh (`ai-office video dung-khung-doc`). Mẫu và tên khoá ở skill `dung-video-khung-doc` (thư mục `.claude/skills/dung-video-khung-doc/` khi vai đã bật; khuôn gốc trong `templates/modules/san-xuat/skills/` của Engine). Mỗi dòng "Dòng thời gian" là một cảnh có `tu`, `den`, `hinh` (đường dẫn sẽ có ở phiếu `chuan-bi-hinh`, dạng `hinh/hinh-N.png`) hoặc `nen` (mã màu), `phong_to`, `do_sang`, `chuyen`, `giay_chuyen`; nhãn chữ trượt vào là `chu_phu`; logo hiện ở giây nào là `logo.tu`. Không thêm điều gì không có trong bản md.
 6. Đối chiếu: ghép các dòng của `loi-doc.txt`, và ghép chữ trong `phu-de.srt`, đều phải ra đúng cột "Lời đọc". Lệch thì sửa file của mình.
 7. Thấy câu khó đọc, tiêu đề dài quá 50 ký tự, hoặc hình không có nguồn: ghi đề xuất cho Content vào mục "Kết quả" của phiếu.
 
@@ -100,7 +101,7 @@ Kích thước mỗi hình: [theo dòng "Hình minh hoạ", mục 4 của bộ n
 
 | Kiểm | Trục |
 |---|---|
-| Đủ 4 file đúng tên trong thư mục thành phẩm | Đúng đề |
+| Đủ 4 file đúng tên trong thư mục thành phẩm, cộng `huong-dan-dung.json` cùng nội dung với bản md | Đúng đề |
 | Ghép `loi-doc.txt`, và ghép chữ trong `phu-de.srt`, đều ra đúng từng chữ cột "Lời đọc" | Đúng dữ kiện |
 | Không dòng lời đọc nào quá 15 tiếng; mỗi cụm phụ đề 3 đến 5 tiếng, đủ dấu | Dùng được ngay |
 | Mốc giờ phụ đề nối nhau, không chồng, hết ở giây cuối của kịch bản; file `.srt` không có ghi chú | Dùng được ngay |
@@ -134,7 +135,8 @@ Không đạt vì: Media không tạo được video, báo "đã dựng" là sai
 
 ## Sau khi làm xong
 
-- Không lập gói trong phiếu này. Gói cho người thao tác lập ở phiếu sau theo skill `ban-giao-all1`, khi phiếu này đã qua chấm chéo.
+- Vai `san-xuat` (Sản xuất video) đang `BẬT` trong `ops/bots.md`: không lập gói cho người thao tác. Phiếu này qua chấm chéo thì CEO giao ＠[Sản xuất video] ba phiếu `doc-loi-tieng-viet`, `chuan-bi-hinh`, `dung-video-khung-doc` với thư mục này làm đầu vào.
+- Vai `san-xuat` đang `TẮT`: không lập gói trong phiếu này. Gói cho người thao tác lập ở phiếu sau theo skill `ban-giao-all1`, khi phiếu này đã qua chấm chéo. Ghi vào "Kết quả" một dòng đề xuất CEO: bật vai Sản xuất video để đội tự dựng.
 - Người thao tác báo file kết quả: ghi theo bước 6 của skill `ban-giao-all1`. Không sửa 4 file sau khi đã bàn giao.
 
 ---

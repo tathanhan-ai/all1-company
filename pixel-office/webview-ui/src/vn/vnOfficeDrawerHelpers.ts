@@ -21,6 +21,25 @@ export interface TrustRosterItem {
   skills?: Array<string | SkillTrustChipItem>;
   skill_levels?: Record<string, number>;
   skills_in_training_count?: number;
+  /** EXP toward the next trust level (server `trust_exp.level_progress`). */
+  len_cap?: TrustLevelProgress;
+}
+
+export interface TrustLevelProgress {
+  cap: number;
+  /** Next level; null at the top. */
+  toi: number | null;
+  exp: number;
+  chuoi_dat: number;
+  ngay_sach: number;
+  /** Share of the bar, 0..1 (the furthest-behind condition). */
+  ty_le: number;
+  du_dieu_kien: boolean;
+  /** The next level needs the owner's click (Lv.4, Lv.5). */
+  chu_duyet: boolean;
+  dieu_kien: string;
+  /** Short label, e.g. "2/3 EXP" or "6/6 EXP · liền 2/3". */
+  nhan: string;
 }
 
 export interface OfficeTaskItem {

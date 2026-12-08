@@ -18,6 +18,7 @@ import {
   switchWorkspaceApi,
 } from '@v2/api/portalApi.js';
 import { DecisionResolverCard } from '@v2/components/decisions/DecisionResolverCard.js';
+import { DesktopWaitBanner } from '@v2/components/decisions/DesktopWaitBanner.js';
 import type { WorkspaceSummaryItem } from '@v2/components/layout/CompanySwitcher.js';
 import { CreateCompanyModal } from '@v2/components/layout/CreateCompanyModal.js';
 import { MobileBottomNav } from '@v2/components/layout/MobileBottomNav.js';
@@ -579,6 +580,7 @@ export function PortalV2App({
           >
             <div className="mx-auto w-full max-w-380">
               <TeamOpenBanner />
+              <DesktopWaitBanner />
               {ceoCommandNotice ? (
                 <div
                   className="mb-3.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/8 px-4 py-2.5 text-sm"
@@ -680,7 +682,7 @@ export function PortalV2App({
           if (!open) setQuestionModalMinimized(true);
         }}
       >
-        <CredenzaContent className="p-0 sm:max-w-xl" showCloseButton={false}>
+        <CredenzaContent className="overflow-y-auto p-0 sm:max-w-xl" showCloseButton={false}>
           <CredenzaHeader className="sr-only">
             <CredenzaTitle>Câu hỏi từ Nhân sự AI trên Claude Cowork</CredenzaTitle>
             <CredenzaDescription>
@@ -689,12 +691,15 @@ export function PortalV2App({
           </CredenzaHeader>
           {activeHeadQuestion ? (
             <DecisionResolverCard
+              key={activeHeadQuestion.question_id}
+              className="max-h-[84dvh] rounded-none border-0 sm:rounded-xl"
               batch={activeHeadQuestion}
               busy={submittingQuestion}
               onSubmit={(qid, ans) => void handleAnswerQuestion(qid, 'answer', ans)}
               onDelegateToClaude={(qid) =>
                 void handleAnswerQuestion(qid, 'claude_tu_quyet', {})
               }
+              onAnswerInDesktop={(qid) => void handleAnswerQuestion(qid, 'delegate_to_claude', {})}
               onMinimize={() => setQuestionModalMinimized(true)}
             />
           ) : null}

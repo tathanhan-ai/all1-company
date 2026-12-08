@@ -14,6 +14,8 @@
     5. Bật lại dịch vụ (nếu trước đó đang chạy) và các task. Lỗi ở bước 3–5: tự quay về bản cũ.
     6. Chạy upgrade-company --apply cho từng công ty. Lệnh này tự sao lưu vào
        luu-tru/truoc-nang-cap-<ngày>/ và không ghi đè file chủ đã sửa.
+    7. Máy chưa có công cụ dựng video (FFmpeg, giọng đọc edge-tts) thì cài bổ sung bằng
+       cai-dat.ps1 -Phan video-co-ban của bản mới (docs/26). Bỏ bằng -KhongVideo. Lỗi chỉ cảnh báo.
   Script tự chép mình ra <thư mục cài>-cap-nhat\chay\ trước khi làm, vì thư mục cài sẽ bị dời đi.
   Không đụng bí mật, không đụng thư mục có .git (thư mục code của người phát triển).
 
@@ -35,7 +37,8 @@ param(
     [switch]$BoQuaDichVu,
     [int]$GiuBanCu = 2,
     [switch]$DaChuyenCho,
-    [switch]$ThuLoiSauKhiDoi
+    [switch]$ThuLoiSauKhiDoi,
+    [switch]$KhongVideo
 )
 
 $ErrorActionPreference = 'Stop'
@@ -86,6 +89,27 @@ function Get-ThuVienNode([string]$PackageJson) {
     $deps = Get-SafeProp -Obj $j -Name 'dependencies' -Default $null
     if ($null -eq $deps) { return '' }
     return (($deps.PSObject.Properties | Sort-Object Name | ForEach-Object { '{0}={1}' -f $_.Name, $_.Value }) -join ';')
+}
+
+# Công cụ dựng video (docs/26): FFmpeg + ffprobe trong tools\ffmpeg\bin hoặc trên PATH, edge-tts trong venv.
+function Get-ThieuCongCuVideo([string]$HomeDir) {
+    $thieu = @()
+    $bin = Join-Path (Join-Path (Join-Path $HomeDir 'tools') 'ffmpeg') 'bin'
+    foreach ($ten in @('ffmpeg', 'ffprobe')) {
+        $co = (Test-Path -LiteralPath (Join-Path $bin "$ten.exe") -PathType Leaf) -or
+            [bool](Get-Command $ten -ErrorAction SilentlyContinue)
+        if (-not $co -and -not ($thieu -contains 'ffmpeg')) { $thieu += 'ffmpeg' }
+    }
+    $venvPy = Join-Path (Join-Path (Join-Path $HomeDir 'venv') 'Scripts') 'python.exe'
+    $coTts = $false
+    if (Test-Path -LiteralPath $venvPy -PathType Leaf) {
+        $prev = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try { $null = & $venvPy -c 'import edge_tts' 2>$null; $coTts = ($LASTEXITCODE -eq 0) } catch {}
+        $ErrorActionPreference = $prev
+    }
+    if (-not $coTts) { $thieu += 'giong-doc' }
+    return , $thieu
 }
 
 function Get-HashFile([string]$Path) {
@@ -248,6 +272,8 @@ if ($DryRun) {
     Write-CapNhat ("  Bản mới         : {0} (sha256 khớp)" -f $newVer)
     Write-CapNhat ("  Bản cũ sẽ cất ở : {0}\{1}-<giờ>" -f $backupRoot, $oldVer)
     Write-CapNhat ("  Thư viện Python : {0}" -f $(if ($pyDepsChanged) { 'pyproject.toml đổi, sẽ cài lại' } else { 'không đổi' }))
+    $thieuVideo = Get-ThieuCongCuVideo $AiOfficeHome
+    Write-CapNhat ("  Công cụ video   : {0}" -f $(if ($KhongVideo) { 'bỏ qua (-KhongVideo)' } elseif ($thieuVideo.Count) { 'sẽ cài bổ sung (thiếu ' + ($thieuVideo -join ', ') + ')' } else { 'đã có' }))
     $taskNames = @(Get-ScheduledTask -TaskName 'AI-Office-*' -ErrorAction SilentlyContinue | ForEach-Object { $_.TaskName })
     Write-CapNhat ("  Task tạm tắt    : {0}" -f $(if ($BoQuaDichVu) { 'bỏ qua (-BoQuaDichVu)' } elseif ($taskNames.Count) { $taskNames -join ', ' } else { 'không có' }))
     Write-CapNhat ("  Công ty nâng cấp: {0}" -f $(if ($companyList.Count) { ($companyList | ForEach-Object { $_.Slug }) -join ', ' } else { 'không có' }))
@@ -268,6 +294,7 @@ if (-not $DaChuyenCho) {
     if ($ChoPhepHaBan) { $fwd += '-ChoPhepHaBan' }
     if ($BoQuaDichVu) { $fwd += '-BoQuaDichVu' }
     if ($ThuLoiSauKhiDoi) { $fwd += '-ThuLoiSauKhiDoi' }
+    if ($KhongVideo) { $fwd += '-KhongVideo' }
     Set-Location -LiteralPath $runDir
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
@@ -507,6 +534,34 @@ if ($companyList.Count -gt 0) {
         }
     } finally {
         $env:PYTHONPATH = $prevPyPath
+    }
+}
+
+# ---------------------------------------------------------------------------
+# 5b. Công cụ dựng video (docs/26). Máy cài trước khi bộ cài có video-co-ban (như all1) thì thiếu FFmpeg,
+#     edge-tts: cài bổ sung bằng bộ cài của bản mới, cùng lần cập nhật chủ đã đồng ý. Lỗi chỉ cảnh báo.
+# ---------------------------------------------------------------------------
+if (-not $KhongVideo) {
+    $thieuVideo = Get-ThieuCongCuVideo $AiOfficeHome
+    $caiDatMoi = Join-Path (Join-Path (Join-Path $ThuMucCai 'deploy') 'windows-vps') 'cai-dat.ps1'
+    if ($thieuVideo.Count -eq 0) {
+        Write-CapNhat 'Công cụ dựng video: đã có.'
+    } elseif (-not (Test-Path -LiteralPath $caiDatMoi -PathType Leaf) -or
+        -not (Select-String -LiteralPath $caiDatMoi -Pattern 'video-co-ban' -SimpleMatch -Quiet)) {
+        Write-CapNhat ('Công cụ dựng video: thiếu ' + ($thieuVideo -join ', ') + '; bản mới không có bộ cài phần video, bỏ qua.')
+    } else {
+        Write-CapNhat ('Công cụ dựng video: thiếu ' + ($thieuVideo -join ', ') + ', cài bổ sung (cần mạng, vài phút).')
+        $prev = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $caiDatMoi -Phan 'video-co-ban' -ThuMuc $AiOfficeHome -EngineRoot $ThuMucCai 2>&1 |
+            ForEach-Object { Write-CapNhat ('  ' + "$_") }
+        $rcVideo = $LASTEXITCODE
+        $ErrorActionPreference = $prev
+        if ($rcVideo -ne 0) {
+            $note = ("Công cụ dựng video chưa cài xong (mã {0}). Bản mới vẫn chạy; xem {1}." -f $rcVideo, $script:LogPath)
+            $companyNotes += $note
+            Write-CapNhat ('Cảnh báo: ' + $note)
+        }
     }
 }
 

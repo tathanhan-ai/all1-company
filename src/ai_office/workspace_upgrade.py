@@ -16,7 +16,9 @@ Hard safety invariants:
   `company.json`, `ops/so-phien.md`, `ops/DECISIONS.md`, or external secrets.
 - Ignores ONLY the top-level YAML frontmatter `model:` line on `.claude/agents/*.md`
   during 3-way hashing, and preserves the company's existing `model:` value verbatim
-  when applying an upgrade to an agent profile.
+  when applying an upgrade to an agent profile. Exception: roles in
+  `roster_catalog.FIXED_MODEL_ROLES` (e.g. `san-xuat` -> opus) get the Engine's fixed model,
+  even when the rest of the profile is identical or custom-modified (only the `model:` line changes).
 - Always creates a non-clobbering backup in `luu-tru/truoc-nang-cap-<YYMMDD>/`.
 - Never fabricates baselines for skipped `custom_modified` or `unknown` files.
 """
@@ -32,7 +34,7 @@ import shutil
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from .roster_catalog import CANONICAL_ROLE_BY_SLUG, CORE_ROLE_SLUGS, resolve_canonical_slug
+from .roster_catalog import CANONICAL_ROLE_BY_SLUG, CORE_ROLE_SLUGS, FIXED_MODEL_ROLES, resolve_canonical_slug
 from .text_vn import nfc
 from .version import read_engine_version
 from .workspace_manager import _SLUG_RE, _TEXT_TEMPLATE_SUFFIXES
@@ -224,6 +226,21 @@ def _splice_frontmatter_model(template_text: str, raw_model_value: str) -> str:
     if not replaced:
         lines.insert(end_idx, f"model: {raw_model_value}")
     return "\n".join(lines)
+
+
+def _apply_fixed_model(ws_file: Path, fixed_model: Any) -> bool:
+    """Rewrite only the `model:` line of an existing agent profile to the Engine's fixed model. True if changed."""
+    if not fixed_model or not ws_file.is_file():
+        return False
+    text = _read_normalized_text(ws_file)
+    _, current = _extract_frontmatter_model(text)
+    if current == str(fixed_model):
+        return False
+    out = _splice_frontmatter_model(text, str(fixed_model))
+    if out == text:
+        return False
+    _write_text_nfc(ws_file, out)
+    return True
 
 
 def _hash_file(path: Path, *, is_agent: bool) -> str:
@@ -598,6 +615,7 @@ def plan_company_upgrade(workspace_path: Path, engine_root: Path) -> dict[str, A
         "custom_modified": 0,
         "unknown": 0,
     }
+    fixed_model_changes: dict[str, dict[str, str | None]] = {}
     items: list[dict[str, Any]] = []
 
     for rel_path, tpl_src, is_agent in managed:
@@ -624,6 +642,10 @@ def plan_company_upgrade(workspace_path: Path, engine_root: Path) -> dict[str, A
                 else:
                     category = "custom_modified"
 
+        fixed_model = FIXED_MODEL_ROLES.get(PurePosixPath(rel_path).stem) if is_agent else None
+        if fixed_model and ws_file.is_file() and preserved_model != fixed_model:
+            fixed_model_changes[PurePosixPath(rel_path).stem] = {"from": preserved_model, "to": fixed_model}
+
         counts[category] += 1
         items.append(
             {
@@ -631,7 +653,8 @@ def plan_company_upgrade(workspace_path: Path, engine_root: Path) -> dict[str, A
                 "template_rel_path": tpl_src.resolve().relative_to(templates_root).as_posix(),
                 "category": category,
                 "is_agent": is_agent,
-                "preserved_model": preserved_model,
+                "preserved_model": None if fixed_model else preserved_model,
+                "fixed_model": fixed_model,
                 "has_baseline": base_file.is_file(),
             }
         )
@@ -643,6 +666,7 @@ def plan_company_upgrade(workspace_path: Path, engine_root: Path) -> dict[str, A
         "baseline_present": baseline_present,
         "counts": counts,
         "items": items,
+        "fixed_model_changes": fixed_model_changes,
     }
 
 
@@ -667,6 +691,7 @@ def apply_company_upgrade(
     applied: list[str] = []
     skipped: list[str] = []
     preserved_models: dict[str, str] = {}
+    fixed_models: dict[str, str] = {}
 
     for item in plan["items"]:
         rel_path = str(item["rel_path"])
@@ -686,7 +711,11 @@ def apply_company_upgrade(
             if _is_text_file(tpl_src):
                 tpl_text = _read_normalized_text(tpl_src)
                 out_text = tpl_text
-                if is_agent and ws_file.is_file():
+                fixed_model = FIXED_MODEL_ROLES.get(ws_file.stem) if is_agent else None
+                if fixed_model:
+                    out_text = _splice_frontmatter_model(tpl_text, fixed_model)
+                    fixed_models[ws_file.stem] = fixed_model
+                elif is_agent and ws_file.is_file():
                     raw_model, clean_model = _extract_frontmatter_model(_read_normalized_text(ws_file))
                     if raw_model and clean_model:
                         out_text = _splice_frontmatter_model(tpl_text, raw_model)
@@ -702,6 +731,9 @@ def apply_company_upgrade(
         elif category == "identical":
             if is_agent and item.get("preserved_model") and ws_file.is_file():
                 preserved_models[ws_file.stem] = str(item["preserved_model"])
+            if _apply_fixed_model(ws_file, item.get("fixed_model")):
+                fixed_models[ws_file.stem] = str(item["fixed_model"])
+                applied.append(rel_path)
             # Backfill baseline only when baseline dir already exists AND normalized content is verified identical
             if had_baseline_dir and not base_file.is_file() and ws_file.is_file():
                 if _hash_file(ws_file, is_agent=is_agent) == _hash_file(tpl_src, is_agent=is_agent):
@@ -710,7 +742,10 @@ def apply_company_upgrade(
         else:
             if is_agent and item.get("preserved_model") and ws_file.is_file():
                 preserved_models[ws_file.stem] = str(item["preserved_model"])
-            # custom_modified / unknown not explicitly approved -> never overwrite, never fabricate baseline
+            # custom_modified / unknown not explicitly approved -> never overwrite, never fabricate baseline.
+            # A role with a fixed Engine model still gets its `model:` line (and nothing else) rewritten.
+            if _apply_fixed_model(ws_file, item.get("fixed_model")):
+                fixed_models[ws_file.stem] = str(item["fixed_model"])
             skipped.append(rel_path)
 
     # settings.json is never overwritten by templates (protected), but hooks of a newer engine are merged in.
@@ -740,5 +775,6 @@ def apply_company_upgrade(
         "skipped": skipped,
         "settings_merged": settings_merged,
         "preserved_models": preserved_models,
+        "fixed_models": fixed_models,
         "counts": plan["counts"],
     }

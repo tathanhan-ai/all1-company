@@ -61,6 +61,7 @@ from .roster_catalog import (
 )
 from .bots_tables import sync_bots_tables
 from .text_vn import fold_vn, nfc
+from .trust_exp import automatic_level, experience_by_role, role_progress
 
 VALID_ROSTER_PRESETS: frozenset[str] = frozenset({"legacy_9_elite", "modular_v5"})
 VALID_TICKET_TYPES: frozenset[str] = frozenset({"phong", "con", "le"})
@@ -77,8 +78,11 @@ ONBOARDING_STATUS_LABELS: dict[str, str] = {
 # - het_han: the hook stopped waiting (set by the hook, only while still pending).
 QUESTION_DECIDE_YOURSELF = "claude_tu_quyet"
 QUESTION_EXPIRED = "het_han"
+# The CEO (Trực ban) stopped waiting in the hook: the question stays on the web and its answer is delivered later
+# as a web instruction (`question_watch.deferred_answer_instruction`).
+QUESTION_DEFERRED = "cho_web"
 QUESTION_ACTIONS: frozenset[str] = frozenset(
-    {"answer", "delegate_to_claude", QUESTION_DECIDE_YOURSELF, "skip", QUESTION_EXPIRED}
+    {"answer", "delegate_to_claude", QUESTION_DECIDE_YOURSELF, "skip", QUESTION_EXPIRED, QUESTION_DEFERRED}
 )
 MODEL_TIER_LADDER: tuple[str, ...] = ("haiku", "sonnet", "opus")
 DEFAULT_ONBOARDING_STEPS: tuple[tuple[int, str, str], ...] = (
@@ -683,6 +687,11 @@ class OfficeOperationsEngine:
         for col_name, col_ddl in _OFFICE_TASKS_MIGRATION_COLUMNS:
             if col_name not in existing_task_cols:
                 self.conn.execute(f"ALTER TABLE office_tasks ADD COLUMN {col_name} {col_ddl}")
+        existing_question_cols = {
+            str(r[1]) for r in self.conn.execute("PRAGMA table_info(office_questions)").fetchall()
+        }
+        if "attachments_json" not in existing_question_cols:  # files the asker showed the owner (question_files)
+            self.conn.execute("ALTER TABLE office_questions ADD COLUMN attachments_json TEXT")
         existing_skill_cols = {
             str(r[1]) for r in self.conn.execute("PRAGMA table_info(skill_trust_levels)").fetchall()
         }
@@ -1557,6 +1566,7 @@ class OfficeOperationsEngine:
             skill_levels_by_agent.setdefault(agent_key, {})[str(s_row["skill_name"])] = int(
                 s_row["trust_level"]
             )
+        experience = experience_by_role(self.conn)
         out: list[dict[str, Any]] = []
         for r in rows:
             slug = str(r["agent_slug"])
@@ -1566,6 +1576,7 @@ class OfficeOperationsEngine:
             out.append(
                 {
                     **dict(r),
+                    "len_cap": role_progress(r, experience),
                     "trust_label": TRUST_LEVEL_LABELS.get(lvl, f"Lv.{lvl}"),
                     "model": roster_meta.get("model") or (meta["model"] if meta else "sonnet"),
                     "peer_reviewer": meta["peer_reviewer"] if meta else roster_meta.get("reviewer_slug", "leader"),
@@ -3958,7 +3969,47 @@ class OfficeOperationsEngine:
                 synced += 1
         if synced > 0:
             self.conn.commit()
+            self.apply_experience_level_ups()
         return synced
+
+    def apply_experience_level_ups(self) -> list[dict[str, Any]]:
+        """Roles that earned Lv.2/Lv.3 from graded tickets go up on their own; Lv.4/5 are only marked eligible
+        for the owner to decide (`trust_exp`). Never lowers a level."""
+        experience = experience_by_role(self.conn)
+        changes: list[dict[str, Any]] = []
+        now = now_iso()
+        for row in self.conn.execute("SELECT * FROM trust_ladder").fetchall():
+            slug = str(row["agent_slug"])
+            progress = role_progress(row, experience)
+            old_level = int(row["trust_level"])
+            new_level = automatic_level(
+                old_level, exp=progress["exp"], chuoi=progress["chuoi_dat"], ngay=progress["ngay_sach"]
+            )
+            if new_level > old_level:
+                self.conn.execute(
+                    "UPDATE trust_ladder SET trust_level = ?, eligible_promotion_to = NULL, updated_at = ? WHERE agent_slug = ?",
+                    (new_level, now, slug),
+                )
+                changes.append({"agent_slug": slug, "old_level": old_level, "new_level": new_level})
+                progress = role_progress({**dict(row), "trust_level": new_level}, experience)
+            wanted = progress["toi"] if progress["du_dieu_kien"] and progress["chu_duyet"] else None
+            if wanted is not None and row["eligible_promotion_to"] != wanted:
+                self.conn.execute(
+                    "UPDATE trust_ladder SET eligible_promotion_to = ?, updated_at = ? WHERE agent_slug = ?",
+                    (wanted, now, slug),
+                )
+        self.conn.commit()
+        if changes:
+            self._sync_trust_markdown()
+            for ch in changes:
+                self.emit_choreography(
+                    event_type="trust_promoted",
+                    from_slug="ceo",
+                    to_slug=ch["agent_slug"],
+                    bubble_text=f"{self._role_short_name(ch['agent_slug'])} lên Lv.{ch['new_level']} nhờ phiếu đạt chuẩn!",
+                    badge_tone="success",
+                )
+        return changes
 
     def list_tasks(
         self,
@@ -5102,10 +5153,16 @@ class OfficeOperationsEngine:
 
     @staticmethod
     def _row_to_question_dict(row: Any) -> dict[str, Any]:
+        from ai_office.question_files import attachments_for_web
+
         raw_answers = row["answers_json"]
         answers: dict[str, str] = json.loads(raw_answers) if raw_answers else {}
+        question_id = str(row["question_id"])
+        files, caption = attachments_for_web(
+            question_id, row["attachments_json"] if "attachments_json" in row.keys() else None
+        )
         return {
-            "question_id": str(row["question_id"]),
+            "question_id": question_id,
             "session_id": str(row["session_id"]),
             "role_slug": str(row["role_slug"]),
             "role_title": str(row["role_title"]),
@@ -5114,6 +5171,8 @@ class OfficeOperationsEngine:
             "status": str(row["status"]),
             "created_at": str(row["created_at"]),
             "resolved_at": str(row["resolved_at"]) if row["resolved_at"] else None,
+            "tep_kem": files,
+            "loi_kem": caption,
         }
 
     def enqueue_question(
@@ -5123,19 +5182,24 @@ class OfficeOperationsEngine:
         role_slug: str,
         role_title: str,
         questions: list[dict[str, Any]],
+        attachments: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        """`attachments`: files the asker showed the owner, already checked by `question_files.clean_attachments`."""
         clean_sid = nfc(str(session_id or "default")).strip() or "default"
         clean_slug = resolve_canonical_slug(nfc(str(role_slug or "ceo")).strip() or "ceo")
         clean_title = nfc(str(role_title or "CEO")).strip() or "CEO"
         clean_questions = self._normalize_question_items(questions)
         qid = f"q-{uuid.uuid4().hex[:12]}"
         now = now_iso()
+        files_json = (
+            json.dumps(attachments, ensure_ascii=False) if attachments and attachments.get("tep") else None
+        )
         self.conn.execute(
             """
             INSERT INTO office_questions (
                 question_id, session_id, role_slug, role_title,
-                questions_json, answers_json, status, created_at, resolved_at
-            ) VALUES (?, ?, ?, ?, ?, NULL, 'pending', ?, NULL)
+                questions_json, answers_json, status, created_at, resolved_at, attachments_json
+            ) VALUES (?, ?, ?, ?, ?, NULL, 'pending', ?, NULL, ?)
             """,
             (
                 qid,
@@ -5144,6 +5208,7 @@ class OfficeOperationsEngine:
                 clean_title,
                 json.dumps(clean_questions, ensure_ascii=False),
                 now,
+                files_json,
             ),
         )
         self.conn.commit()
@@ -5163,6 +5228,15 @@ class OfficeOperationsEngine:
             rows = self.conn.execute(
                 "SELECT * FROM office_questions ORDER BY created_at DESC LIMIT 50"
             ).fetchall()
+        return [self._row_to_question_dict(r) for r in rows]
+
+    def list_open_questions(self) -> list[dict[str, Any]]:
+        """Questions the owner can still answer on the web: the hook waits (`pending`), or the CEO will get
+        the answer as a web instruction (`cho_web`)."""
+        rows = self.conn.execute(
+            "SELECT * FROM office_questions WHERE status IN ('pending', ?) ORDER BY created_at ASC",
+            (QUESTION_DEFERRED,),
+        ).fetchall()
         return [self._row_to_question_dict(r) for r in rows]
 
     def get_question(self, question_id: str) -> dict[str, Any] | None:
@@ -5192,8 +5266,11 @@ class OfficeOperationsEngine:
         clean_action = nfc(str(action or "")).strip().lower()
         if clean_action not in QUESTION_ACTIONS:
             raise ValueError(f"Unsupported question action: {action!r}")
-        if clean_action == QUESTION_EXPIRED and str(row["status"]) != "pending":
+        current_status = str(row["status"])
+        if clean_action == QUESTION_DEFERRED and current_status != "pending":
             # The hook gave up waiting, but an answer may have landed a moment earlier: keep it.
+            return self._row_to_question_dict(row)
+        if clean_action == QUESTION_EXPIRED and current_status not in ("pending", QUESTION_DEFERRED):
             return self._row_to_question_dict(row)
 
         now = now_iso()

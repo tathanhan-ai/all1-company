@@ -19,14 +19,19 @@ import {
   Play,
   Plus,
   ShieldCheck,
+  Zap,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type {
   OfficeTaskItem,
   RosterRoleItem,
+  TrustLevelProgress,
   TrustRosterItem,
 } from '../../../vn/vnOfficeDrawerHelpers.js';
+import { FlowEdge, FlowLegend } from './FlowEdges.js';
+import { FlowChip, FlowPacket } from './FlowPackets.js';
+import { FLOW_COLOR_VAR } from './flowStyle.js';
 import {
   buildOrgConnectorGraph,
   buildOrgTaskFlowOverlays,
@@ -35,17 +40,83 @@ import {
   flattenLayout,
   layoutOrganization,
   type OrgFlowState,
+  workloadTooltip,
 } from './orgChartLayout.js';
 import { OrgOutlineTree } from './OrgOutlineTree.js';
+import type { WorkFlowState } from './useWorkFlow.js';
+import {
+  type FlowChartIndex,
+  type FlowNodeBox,
+  isBusy as isChatWorking,
+  type ResolvedFlowLaunch,
+  resolveFlowLaunch,
+} from './workFlowApi.js';
+import { WorkFlowFeed } from './WorkFlowFeed.js';
+
+/** Width the open work-flow panel takes on the right (w-80 + its margin), and the narrowest canvas that keeps it. */
+const FEED_RESERVE_PX = 336;
+const FEED_MIN_CANVAS_PX = 900;
 
 function resolveFlowColorVar(state: OrgFlowState | undefined): string | null {
-  if (state === 'dispatch') return 'var(--org-flow-dispatch)';
-  if (state === 'blocked') return 'var(--org-flow-blocked)';
-  if (state === 'working') return 'var(--org-flow-working)';
-  return null;
+  return state ? FLOW_COLOR_VAR[state] : null;
 }
 
 export type OrgChartDisplayMode = 'outline' | 'canvas';
+
+export type OrgMotionPref = 'auto' | 'on' | 'off';
+const ORG_MOTION_KEY = 'vn_org_flow_motion';
+
+export function readOrgMotionPref(): OrgMotionPref {
+  try {
+    const v = typeof window !== 'undefined' ? window.localStorage?.getItem(ORG_MOTION_KEY) : null;
+    return v === 'on' || v === 'off' ? v : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+function saveOrgMotionPref(pref: OrgMotionPref): void {
+  try {
+    window.localStorage?.setItem(ORG_MOTION_KEY, pref);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/** "2/3" after the level badge: the main count toward the next level (EXP, run of passes, or clean days). */
+export function levelBadgeHint(p: TrustLevelProgress | undefined): string {
+  if (!p || p.toi === null) return '';
+  const first = p.nhan.split(' · ')[0] ?? '';
+  const m = first.match(/(\d+)\/(\d+)/);
+  return m ? `${m[1]}/${m[2]}` : '';
+}
+
+export function levelWaitsForOwner(p: TrustLevelProgress | undefined): boolean {
+  return Boolean(p && p.du_dieu_kien && p.chu_duyet);
+}
+
+export function levelTooltip(p: TrustLevelProgress | undefined): string | undefined {
+  if (!p) return undefined;
+  if (p.toi === null) return `Lv.${p.cap} là cấp cao nhất · ${p.exp} EXP`;
+  const head = `EXP lên Lv.${p.toi}: ${p.nhan}`;
+  const need = `Điều kiện: ${p.dieu_kien}.`;
+  const state = p.du_dieu_kien
+    ? p.chu_duyet
+      ? 'Đã đủ điều kiện, chờ chủ duyệt lên cấp.'
+      : 'Đã đủ điều kiện, tự lên cấp ở lần đồng bộ tới.'
+    : '1 EXP = 1 phiếu được chấm chéo từ 8/10.';
+  return `${head}\n${need}\n${state}`;
+}
+
+/**
+ * Motion is off only when the owner turned it off on this chart. The flow IS the information here, and Windows
+ * Server (the VPS) reports "reduce motion" by default, so honouring it left the owner with a frozen chart
+ * (2026-12-07: "chưa trực quan"). The dots drift slowly and nothing flashes; the toggle turns them off.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- kept so callers still say what the system asked
+export function resolveOrgMotionOff(pref: OrgMotionPref, _systemReduced: boolean): boolean {
+  return pref === 'off';
+}
 
 export function resolveDefaultOrgChartViewMode(
   containerWidth: number,
@@ -74,6 +145,8 @@ export interface OrgChartCanvasProps {
   forceViewMode?: OrgChartDisplayMode;
   dispatchedSlugs?: ReadonlySet<string> | null;
   dispatchPulseSeq?: number;
+  /** The team's live work flow on Claude Desktop (`useWorkFlow`): steps between chats, who is working. */
+  liveFlow?: WorkFlowState | null;
   onJumpToDesk?: (roleSlug: string, seatUid?: string) => void;
   onSelectRole?: (roleSlug: string) => void;
   onToggleRole?: (roleSlug: string, nextActive: boolean) => void;
@@ -88,10 +161,14 @@ export function OrgChartCanvas({
   forceViewMode,
   dispatchedSlugs = null,
   dispatchPulseSeq = 0,
+  liveFlow = null,
   onJumpToDesk,
   onSelectRole,
   onToggleRole,
 }: OrgChartCanvasProps) {
+  const [feedOpen, setFeedOpen] = useState(
+    () => typeof window === 'undefined' || window.innerWidth >= 1100,
+  );
   const outerRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [viewport, setViewport] = useState(() => ({
@@ -115,6 +192,10 @@ export function OrgChartCanvas({
       ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
       : false,
   );
+  // Windows Server (the VPS) ships with "Show animations" off, which browsers report as reduced motion:
+  // the flow then never moves. The owner can turn motion on for this chart; the choice is remembered.
+  const [motionPref, setMotionPref] = useState<OrgMotionPref>(readOrgMotionPref);
+  const motionOff = resolveOrgMotionOff(motionPref, prefersReducedMotion);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -184,9 +265,17 @@ export function OrgChartCanvas({
     [roster, trustRoster, tasks, showStandby],
   );
 
+  // The open "Dòng chảy công việc" panel sits on the right: the chart fits and centres in the rest.
+  const feedReserve =
+    liveFlow && feedOpen && viewport.width >= FEED_MIN_CANVAS_PX ? FEED_RESERVE_PX : 0;
+  const chartViewport = useMemo(
+    () => ({ width: Math.max(320, viewport.width - feedReserve), height: viewport.height }),
+    [feedReserve, viewport.height, viewport.width],
+  );
+
   const layout = useMemo(
-    () => layoutOrganization(orgTree, viewport, DEFAULT_ORG_GEOMETRY),
-    [orgTree, viewport],
+    () => layoutOrganization(orgTree, chartViewport, DEFAULT_ORG_GEOMETRY),
+    [orgTree, chartViewport],
   );
 
   const allNodes = useMemo(() => flattenLayout(layout.roots), [layout.roots]);
@@ -236,6 +325,45 @@ export function OrgChartCanvas({
     return map;
   }, [allNodes]);
 
+  const flowIndex = useMemo<FlowChartIndex>(() => {
+    const idBySlug = new Map<string, string>();
+    const boxes = new Map<string, FlowNodeBox>();
+    const knownIds = new Set<string>();
+    for (const n of allNodes) {
+      knownIds.add(n.id);
+      boxes.set(n.id, { id: n.id, x: n.x, y: n.y, width: n.width, height: n.height, name: n.name });
+      if (n.meta.tierType !== 'acting_department' && n.meta.slug) {
+        idBySlug.set(n.meta.slug.toLowerCase(), n.id);
+      }
+    }
+    return {
+      idBySlug,
+      parentOf: parentIdByChildId,
+      knownIds,
+      boxes,
+      edgePathByChildId: connectorGraph.edgePathByChildId,
+    };
+  }, [allNodes, connectorGraph, parentIdByChildId]);
+
+  const liveLaunches = liveFlow?.launches;
+  const resolvedLaunches = useMemo(
+    () =>
+      (liveLaunches ?? [])
+        .map((l) => resolveFlowLaunch(l, flowIndex))
+        .filter((l): l is ResolvedFlowLaunch => l !== null),
+    [flowIndex, liveLaunches],
+  );
+
+  const liveStates = liveFlow?.states;
+  const liveBusyCount = useMemo(
+    () =>
+      Object.entries(liveStates ?? {}).filter(
+        ([slug, s]) => isChatWorking(s) && flowIndex.idBySlug.has(slug.toLowerCase()),
+      ).length,
+    [flowIndex, liveStates],
+  );
+  const hasLiveSteps = (liveFlow?.events.length ?? 0) > 0;
+
   const activeLineage = useMemo(() => {
     const ancestorOverlayPaths: string[] = [];
     const highlightedPortIds = new Set<string>();
@@ -272,17 +400,17 @@ export function OrgChartCanvas({
   }, [connectorGraph, hoveredNodeId, parentIdByChildId]);
 
   const computeCenteredCamera = useCallback(() => {
-    const isPhoneWidth = viewport.width < 640;
+    const isPhoneWidth = chartViewport.width < 640;
     const fitZ = isPhoneWidth ? Math.max(layout.fitZoom, 0.72) : layout.fitZoom;
     const scaledW = layout.width * fitZ;
     const centeredX = isPhoneWidth
-      ? Math.round((viewport.width - scaledW) / 2)
-      : Math.max(12, Math.round((viewport.width - scaledW) / 2));
+      ? Math.round((chartViewport.width - scaledW) / 2)
+      : Math.max(12, Math.round((chartViewport.width - scaledW) / 2));
     return {
       zoom: fitZ,
       pan: { x: centeredX, y: 12 },
     };
-  }, [layout.fitZoom, layout.width, viewport.width]);
+  }, [chartViewport.width, layout.fitZoom, layout.width]);
 
   const activeCamera = userCamera ?? computeCenteredCamera();
   const zoom = activeCamera.zoom;
@@ -308,6 +436,7 @@ export function OrgChartCanvas({
       ref={outerRef}
       className="flex flex-col overflow-hidden rounded-xl border bg-muted/20 select-none"
       data-testid="v2-org-chart-canvas"
+      data-org-motion={motionOff ? 'off' : 'on'}
     >
       {/* Unified Single-Row Top Bar: Mode Switcher + Standby Toggle + Flow Legend + Zoom/MiniMap */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-card/95 px-3 py-1.5">
@@ -357,11 +486,24 @@ export function OrgChartCanvas({
           ) : null}
 
           {displayMode === 'canvas' &&
-          (taskFlow.activeAgentCount > 0 || taskFlow.blockedAgentCount > 0) ? (
+          (taskFlow.activeAgentCount > 0 || taskFlow.blockedAgentCount > 0 || liveBusyCount > 0) ? (
             <div
               className="hidden items-center gap-2 rounded-md border bg-muted/40 px-2 py-0.5 text-[11px] md:inline-flex"
               data-testid="org-task-flow-legend"
             >
+              {liveBusyCount > 0 ? (
+                <span
+                  className="inline-flex items-center gap-1.5 text-foreground"
+                  data-testid="org-live-busy-legend"
+                >
+                  <span
+                    className="vn-org-live-dot size-2 rounded-full"
+                    style={{ backgroundColor: 'var(--org-flow-working)' }}
+                    aria-hidden="true"
+                  />
+                  Đoạn chat đang làm ({liveBusyCount})
+                </span>
+              ) : null}
               {taskFlow.activeAgentCount > 0 ? (
                 <span className="inline-flex items-center gap-1.5 text-foreground">
                   <span
@@ -369,7 +511,7 @@ export function OrgChartCanvas({
                     style={{ backgroundColor: 'var(--org-flow-working)' }}
                     aria-hidden="true"
                   />
-                  Đang nhận việc ({taskFlow.activeAgentCount})
+                  Có phiếu đang làm ({taskFlow.activeAgentCount})
                 </span>
               ) : null}
               {taskFlow.blockedAgentCount > 0 ? (
@@ -388,19 +530,25 @@ export function OrgChartCanvas({
 
         {displayMode === 'canvas' ? (
           <div className="flex items-center gap-1.5">
-            {hasAnyActiveTask ? (
+            {hasAnyActiveTask || hasLiveSteps ? (
               <Button
                 type="button"
-                variant={effectiveDispatchedSlugs ? 'default' : 'outline'}
+                variant={effectiveDispatchedSlugs || resolvedLaunches.length > 0 ? 'default' : 'outline'}
                 size="sm"
                 className="h-7 gap-1 px-2.5 text-xs"
                 data-testid="org-replay-task-flow-btn"
-                title="Mô phỏng lại đường truyền giao việc từ 01. CEO xuống các Trưởng phòng & Chuyên viên đang nhận nhiệm vụ"
-                onClick={triggerReplayBurst}
+                title={
+                  hasLiveSteps
+                    ? 'Chạy lại trên sơ đồ các bước giao, nhắn, báo gần nhất giữa các đoạn chat'
+                    : 'Mô phỏng lại đường truyền giao việc từ 01. CEO xuống các Trưởng phòng & Chuyên viên đang nhận nhiệm vụ'
+                }
+                onClick={() => (hasLiveSteps ? liveFlow?.replay() : triggerReplayBurst())}
               >
                 <Play className="size-3 fill-current" aria-hidden="true" />
                 <span className="hidden sm:inline">
-                  {effectiveDispatchedSlugs ? 'Đang truyền việc...' : 'Phát luồng việc'}
+                  {effectiveDispatchedSlugs || resolvedLaunches.length > 0
+                    ? 'Đang truyền việc...'
+                    : 'Phát luồng việc'}
                 </span>
               </Button>
             ) : null}
@@ -460,9 +608,37 @@ export function OrgChartCanvas({
             >
               <MapIcon className="size-3.5" aria-hidden="true" />
             </Button>
+
+            <Button
+              type="button"
+              variant={motionOff ? 'outline' : 'secondary'}
+              size="sm"
+              className={cn('h-7 gap-1 px-2 text-xs', motionOff && 'border-primary/50 text-primary')}
+              data-testid="org-flow-motion-toggle"
+              aria-pressed={!motionOff}
+              title={
+                motionOff
+                  ? 'Bật chuyển động: các chấm chạy theo dòng việc'
+                  : prefersReducedMotion
+                    ? 'Windows đang tắt hiệu ứng chuyển động, sơ đồ này vẫn cho dòng việc chạy. Bấm để tắt (đường vẫn có màu và mũi tên).'
+                    : 'Tắt chuyển động: đường vẫn có màu và mũi tên chỉ chiều'
+              }
+              onClick={() => {
+                const next: OrgMotionPref = motionOff ? 'on' : 'off';
+                setMotionPref(next);
+                saveOrgMotionPref(next);
+              }}
+            >
+              <Zap className={cn('size-3.5', !motionOff && 'fill-current')} aria-hidden="true" />
+              {motionOff ? <span>Bật chuyển động</span> : null}
+            </Button>
           </div>
         ) : null}
       </div>
+
+      {displayMode === 'canvas' ? (
+        <FlowLegend className="mx-2.5 mb-1 w-fit border-dashed bg-transparent py-1 shadow-none backdrop-blur-none" />
+      ) : null}
 
       {displayMode === 'outline' ? (
         <OrgOutlineTree
@@ -478,10 +654,14 @@ export function OrgChartCanvas({
       ) : (
         <div
           ref={containerRef}
-          className="relative h-[calc(100dvh-12.75rem)] min-h-88 w-full touch-none overflow-hidden"
+          className="relative h-[calc(100dvh-14.5rem)] min-h-88 w-full touch-none overflow-hidden"
           onDoubleClick={() => setUserCamera(null)}
           onPointerDown={(e) => {
-            if ((e.target as HTMLElement).closest('button, [role="switch"], label')) return;
+            if (
+              (e.target as HTMLElement).closest('button, [role="switch"], label, [data-org-overlay]')
+            ) {
+              return;
+            }
             activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
             if (activePointersRef.current.size === 2) {
               const pts = [...activePointersRef.current.values()];
@@ -558,7 +738,7 @@ export function OrgChartCanvas({
                     d={seg.d}
                     fill="none"
                     stroke={isDirectSubBus ? 'var(--org-line-active)' : 'var(--org-line)'}
-                    strokeWidth={isDirectSubBus ? 2.5 : 2}
+                    strokeWidth={isDirectSubBus ? 2.2 : 1.6}
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     className="transition-colors duration-150"
@@ -566,115 +746,14 @@ export function OrgChartCanvas({
                 );
               })}
 
-              {/* Event-Driven Task Flow Overlays: Dispatch Burst / Active Working / Blocked */}
-              {taskFlow.edges.map((edge) => {
-                const flowColor = resolveFlowColorVar(edge.state) ?? 'var(--org-flow-working)';
-                if (edge.state === 'blocked') {
-                  return (
-                    <path
-                      key={`flow-blocked-${edge.childId}`}
-                      data-testid={`org-flow-edge-${edge.childId}`}
-                      data-flow-state="blocked"
-                      d={edge.d}
-                      fill="none"
-                      stroke={flowColor}
-                      strokeWidth={2.4}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  );
-                }
-
-                if (edge.state === 'dispatch') {
-                  const hopDelay = edge.hopIndex === 0 ? '0s' : '0.78s';
-                  return (
-                    <g
-                      key={`flow-dispatch-${burstKey}-${edge.childId}`}
-                      data-testid={`org-flow-edge-${edge.childId}`}
-                      data-flow-state="dispatch"
-                    >
-                      <path
-                        d={edge.d}
-                        fill="none"
-                        stroke={flowColor}
-                        strokeOpacity={0.35}
-                        strokeWidth={2.6}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                      <path
-                        d={edge.d}
-                        fill="none"
-                        stroke={flowColor}
-                        strokeWidth={2.4}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        className="vn-org-flow-dispatch"
-                      />
-                      {!prefersReducedMotion ? (
-                        <>
-                          <circle r={6.5} fill={flowColor} fillOpacity={0.24}>
-                            <animateMotion
-                              dur="1.15s"
-                              begin={hopDelay}
-                              repeatCount="3"
-                              path={edge.d}
-                            />
-                          </circle>
-                          <circle r={3.6} fill={flowColor}>
-                            <animateMotion
-                              dur="1.15s"
-                              begin={hopDelay}
-                              repeatCount="3"
-                              path={edge.d}
-                            />
-                          </circle>
-                        </>
-                      ) : null}
-                    </g>
-                  );
-                }
-
-                // Steady `working` state (`in_progress` / `working` / `review`)
-                const hopDelay = edge.hopIndex === 0 ? '0s' : '1.05s';
-                return (
-                  <g
-                    key={`flow-working-${edge.childId}`}
-                    data-testid={`org-flow-edge-${edge.childId}`}
-                    data-flow-state="working"
-                  >
-                    <path
-                      d={edge.d}
-                      fill="none"
-                      stroke={flowColor}
-                      strokeOpacity={0.28}
-                      strokeWidth={2.2}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    <path
-                      d={edge.d}
-                      fill="none"
-                      stroke={flowColor}
-                      strokeWidth={2.15}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="vn-org-flow-working"
-                    />
-                    {!prefersReducedMotion ? (
-                      <circle r={3} fill={flowColor}>
-                        <animateMotion
-                          dur="2.8s"
-                          begin={hopDelay}
-                          repeatCount="indefinite"
-                          path={edge.d}
-                        />
-                      </circle>
-                    ) : null}
-                  </g>
-                );
-              })}
-
+              {/* Task flow: one look per state, direction chevrons always, dots only while motion is on (FlowEdges) */}
+              {taskFlow.edges.map((edge) => (
+                <FlowEdge
+                  key={`flow-${edge.state}-${edge.state === 'dispatch' ? burstKey : 0}-${edge.childId}`}
+                  edge={edge}
+                  motionOff={motionOff}
+                />
+              ))}
               {activeLineage.ancestorOverlayPaths.map((d, idx) => (
                 <path
                   key={`active-lineage-${idx}`}
@@ -719,12 +798,19 @@ export function OrgChartCanvas({
               const directCount = node.meta.activeTaskCount ?? 0;
               const queuedCount = node.meta.queuedTaskCount ?? 0;
               const subCount = node.meta.subordinateTaskCount ?? 0;
+              const live =
+                !isActingDept && node.meta.slug
+                  ? liveStates?.[node.meta.slug.toLowerCase()]
+                  : undefined;
+              const liveWorking = isActive && isChatWorking(live);
+              const onDuty = isActive && isExec && live?.trang_thai === 'cho_lenh';
 
               return (
                 <div
                   key={node.id}
                   data-testid={`org-node-${node.id}`}
                   data-flow-state={nodeFlowState ?? 'idle'}
+                  data-live-state={live?.trang_thai ?? 'chua_ro'}
                   onMouseEnter={() => setHoveredNodeId(node.id)}
                   onMouseLeave={() => setHoveredNodeId((prev) => (prev === node.id ? null : prev))}
                   style={{
@@ -748,10 +834,26 @@ export function OrgChartCanvas({
                     nodeFlowState === 'working' && 'border-emerald-500/50',
                     nodeFlowState === 'blocked' && 'border-amber-500/65',
                     nodeFlowState === 'dispatch' && 'vn-org-card-dispatched border-sky-400/80',
+                    liveWorking && 'vn-org-card-live border-emerald-500/80',
                     isHovered && 'border-primary shadow-md',
                     !isActive && 'border-dashed opacity-85 hover:opacity-100',
                   )}
                 >
+                  {isActive && !isActingDept && node.meta.levelProgress?.toi ? (
+                    <div
+                      className="absolute inset-x-0 bottom-0 h-1 bg-muted"
+                      title={levelTooltip(node.meta.levelProgress)}
+                      data-testid={`org-exp-bar-${node.meta.slug}`}
+                    >
+                      <div
+                        className={cn(
+                          'h-full transition-[width] duration-500',
+                          levelWaitsForOwner(node.meta.levelProgress) ? 'bg-amber-500' : 'bg-primary',
+                        )}
+                        style={{ width: `${Math.round(node.meta.levelProgress.ty_le * 100)}%` }}
+                      />
+                    </div>
+                  ) : null}
                   <div className="space-y-1.5">
                     {/* Department Ribbon on Tier-2 Cards (Option A: Department + Head Unified!) */}
                     {(isDeptHead || isActingDept || isExec) && (
@@ -810,55 +912,112 @@ export function OrgChartCanvas({
                         </Badge>
                       ) : null}
                     </div>
+
+                    {/* Where the role's work is: its own row, so the footer's buttons never cover it */}
+                    <div
+                      className="flex min-h-5 flex-wrap items-center gap-1 pl-5 text-xs"
+                      title={isActive && !isActingDept ? workloadTooltip(node.meta) : undefined}
+                      data-testid={`org-workload-${node.meta.slug}`}
+                    >
+                        {!isActive ? (
+                          <span className="whitespace-nowrap text-[11px] text-muted-foreground">
+                            Dự bị
+                          </span>
+                        ) : node.meta.wipOverloaded ? (
+                          <Badge
+                            variant="destructive"
+                            className="shrink-0 gap-1 whitespace-nowrap px-1.5 py-0 text-[10.5px]"
+                          >
+                            <AlertTriangle className="size-2.5" aria-hidden="true" />
+                            Quá tải ({directCount} việc)
+                          </Badge>
+                        ) : liveWorking ? (
+                          <span
+                            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-emerald-500/15 px-1.5 py-0 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300"
+                            data-testid={`org-live-working-${node.meta.slug}`}
+                          >
+                            <span
+                              className="vn-org-live-dot size-1.5 rounded-full bg-emerald-500"
+                              aria-hidden="true"
+                            />
+                            {directCount > 0 ? `Đang làm · ${directCount} việc` : 'Đang làm'}
+                          </span>
+                        ) : directCount > 0 ? (
+                          <Badge
+                            variant="default"
+                            className="shrink-0 whitespace-nowrap px-1.5 py-0 text-[11px]"
+                          >
+                            {directCount} việc
+                          </Badge>
+                        ) : (node.meta.toReviewCount ?? 0) > 0 ? (
+                          <Badge
+                            variant="outline"
+                            className="shrink-0 whitespace-nowrap border-amber-500/70 px-1.5 py-0 text-[10.5px] text-amber-800 dark:text-amber-300"
+                            data-testid={`org-to-review-${node.meta.slug}`}
+                          >
+                            Cần chấm ({node.meta.toReviewCount})
+                          </Badge>
+                        ) : (node.meta.waitingReviewCount ?? 0) > 0 ? (
+                          <Badge
+                            variant="secondary"
+                            className="shrink-0 whitespace-nowrap px-1.5 py-0 text-[10.5px]"
+                            data-testid={`org-waiting-review-${node.meta.slug}`}
+                          >
+                            Chờ chấm/duyệt ({node.meta.waitingReviewCount})
+                          </Badge>
+                        ) : (node.meta.blockedTaskCount ?? 0) > 0 ? (
+                          <Badge
+                            variant="outline"
+                            className="shrink-0 whitespace-nowrap border-amber-500/70 px-1.5 py-0 text-[10.5px] text-amber-800 dark:text-amber-300"
+                            data-testid={`org-blocked-${node.meta.slug}`}
+                          >
+                            Kẹt ({node.meta.blockedTaskCount})
+                          </Badge>
+                        ) : queuedCount > 0 ? (
+                          <Badge
+                            variant="secondary"
+                            className="shrink-0 whitespace-nowrap px-1.5 py-0 text-[10.5px]"
+                          >
+                            Chờ lượt ({queuedCount})
+                          </Badge>
+                        ) : subCount > 0 ? (
+                          <Badge
+                            variant="secondary"
+                            className="shrink-0 whitespace-nowrap px-1.5 py-0 text-[10.5px]"
+                          >
+                            Giám sát {subCount} việc
+                          </Badge>
+                        ) : (
+                          <span className="whitespace-nowrap text-[11px] text-muted-foreground">
+                            {onDuty ? 'Đang trực' : 'Sẵn sàng'}
+                          </span>
+                        )}
+                    </div>
                   </div>
 
                   <div className="mt-2 flex items-center justify-between gap-1.5 border-t pt-2">
                     <div className="flex min-w-0 items-center gap-1 text-xs">
                       {isActive && !isActingDept && node.meta.trustLevel !== undefined ? (
-                        <Badge variant="outline" className="shrink-0 gap-1 px-1.5 py-0 text-[11px]">
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            'shrink-0 gap-1 px-1.5 py-0 text-[11px]',
+                            levelWaitsForOwner(node.meta.levelProgress) &&
+                              'border-amber-500/70 text-amber-800 dark:text-amber-300',
+                          )}
+                          title={levelTooltip(node.meta.levelProgress)}
+                          data-testid={`org-level-${node.meta.slug}`}
+                        >
                           <ShieldCheck className="size-3 text-primary" aria-hidden="true" />
                           Lv.{node.meta.trustLevel}
+                          {levelBadgeHint(node.meta.levelProgress) ? (
+                            <span className="font-normal text-muted-foreground tabular-nums">
+                              · {levelBadgeHint(node.meta.levelProgress)}
+                            </span>
+                          ) : null}
                         </Badge>
                       ) : null}
 
-                      {!isActive ? (
-                        <span className="whitespace-nowrap text-[11px] text-muted-foreground">
-                          Dự bị
-                        </span>
-                      ) : node.meta.wipOverloaded ? (
-                        <Badge
-                          variant="destructive"
-                          className="shrink-0 gap-1 whitespace-nowrap px-1.5 py-0 text-[10.5px]"
-                        >
-                          <AlertTriangle className="size-2.5" aria-hidden="true" />
-                          Quá tải ({directCount} việc)
-                        </Badge>
-                      ) : directCount > 0 ? (
-                        <Badge
-                          variant="default"
-                          className="shrink-0 whitespace-nowrap px-1.5 py-0 text-[11px]"
-                        >
-                          {directCount} việc
-                        </Badge>
-                      ) : queuedCount > 0 ? (
-                        <Badge
-                          variant="secondary"
-                          className="shrink-0 whitespace-nowrap px-1.5 py-0 text-[10.5px]"
-                        >
-                          Chờ lượt ({queuedCount})
-                        </Badge>
-                      ) : subCount > 0 ? (
-                        <Badge
-                          variant="secondary"
-                          className="shrink-0 whitespace-nowrap px-1.5 py-0 text-[10.5px]"
-                        >
-                          Giám sát {subCount} việc
-                        </Badge>
-                      ) : (
-                        <span className="whitespace-nowrap text-[11px] text-muted-foreground">
-                          Sẵn sàng
-                        </span>
-                      )}
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1">
@@ -965,8 +1124,29 @@ export function OrgChartCanvas({
                     />
                   );
                 })}
+
+              {/* 4. Live work flow: steps between Claude Desktop chats travel the tree (useWorkFlow) */}
+              {resolvedLaunches.map((launch) => (
+                <FlowPacket key={launch.key} launch={launch} reducedMotion={motionOff} />
+              ))}
             </svg>
+
+            {resolvedLaunches.map((launch) => {
+              const box = launch.targetId ? flowIndex.boxes.get(launch.targetId) : undefined;
+              return box ? <FlowChip key={launch.key} launch={launch} box={box} /> : null;
+            })}
           </div>
+
+          {liveFlow ? (
+            <WorkFlowFeed
+              events={liveFlow.events}
+              states={liveFlow.states}
+              index={flowIndex}
+              open={feedOpen}
+              onToggle={() => setFeedOpen((v) => !v)}
+              onReplay={(ev) => liveFlow.replay([ev])}
+            />
+          ) : null}
 
           {showMiniMap ? (
             <div

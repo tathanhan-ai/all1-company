@@ -129,13 +129,41 @@ export function OrgOutlineTree({
               <Badge variant="default" className="px-1.5 py-0 text-[11px]">
                 {directCount} việc
               </Badge>
-            ) : queuedCount > 0 ? (
+            ) : null}
+            {isActive && (node.meta.toReviewCount ?? 0) > 0 ? (
+              <Badge
+                variant="outline"
+                className="border-amber-500/70 px-1.5 py-0 text-[11px] text-amber-800 dark:text-amber-300"
+              >
+                Cần chấm ({node.meta.toReviewCount})
+              </Badge>
+            ) : null}
+            {isActive && (node.meta.waitingReviewCount ?? 0) > 0 ? (
+              <Badge variant="secondary" className="px-1.5 py-0 text-[11px]">
+                Chờ chấm/duyệt ({node.meta.waitingReviewCount})
+              </Badge>
+            ) : null}
+            {isActive && (node.meta.blockedTaskCount ?? 0) > 0 ? (
+              <Badge
+                variant="outline"
+                className="border-amber-500/70 px-1.5 py-0 text-[11px] text-amber-800 dark:text-amber-300"
+              >
+                Kẹt ({node.meta.blockedTaskCount})
+              </Badge>
+            ) : null}
+            {isActive && queuedCount > 0 ? (
               <Badge variant="secondary" className="px-1.5 py-0 text-[11px]">
                 Chờ lượt ({queuedCount})
               </Badge>
-            ) : (
+            ) : null}
+            {isActive &&
+            directCount === 0 &&
+            !node.meta.toReviewCount &&
+            !node.meta.waitingReviewCount &&
+            !node.meta.blockedTaskCount &&
+            queuedCount === 0 ? (
               <span className="text-[11px] text-muted-foreground">Sẵn sàng</span>
-            )}
+            ) : null}
           </div>
 
           <div className="flex items-center gap-1.5">

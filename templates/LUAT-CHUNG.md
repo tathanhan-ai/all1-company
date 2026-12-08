@@ -171,11 +171,12 @@ Mỗi cặp `(agent_slug, skill_name)` có một nấc tin cậy riêng trong b�
 | Nấc | Tên | Nhịp lên nấc & Kết quả đi đâu |
 |---|---|---|
 | `Lv.1` | Kèm sát (Xem) | Khởi điểm cho mọi vai/skill mới. Chủ xem từng bước |
-| `Lv.2` | Chỉnh nếp (Uốn) | Chủ xem từng bài; mỗi lần sửa được ghi thành quy tắc qua `learn_from_feedback` |
-| `Lv.3` | Chạy ổn (Ổn định) | Đủ 3 lần liền đạt chuẩn. Làm theo skill, qua chấm chéo, chủ duyệt 100% kết quả |
+| `Lv.2` | Chỉnh nếp (Uốn) | Tự lên khi đủ 3 EXP. Chủ xem từng bài; mỗi lần sửa được ghi thành quy tắc qua `learn_from_feedback` |
+| `Lv.3` | Chạy ổn (Ổn định) | Tự lên khi đủ 6 EXP và 3 phiếu gần nhất liền đạt chuẩn. Làm theo skill, qua chấm chéo, chủ duyệt 100% kết quả |
 | `Lv.4` | Duyệt mẫu (1/5) | Đủ 10 lần liền `>= 8/10` (không dính phủ quyết cứng), chủ quyết lên nấc. Qua chấm chéo là dùng; chủ xem ngẫu nhiên 1 trong 5 bài (20%) |
 | `Lv.5` | Tự chạy (Tự động) | Đủ 2 tuần liên tục sạch không có lỗi ra khách, chủ quyết lên nấc. Tự chạy theo lịch, chủ đọc báo cáo cuối ngày |
 
+- **EXP:** mỗi phiếu của vai được chấm chéo từ `8/10` (ô `diem_cham_cheo` của phiếu) là 1 EXP. Web hiện thanh EXP và điều kiện lên cấp kế tiếp trên thẻ từng nhân sự. Lv.2 và Lv.3 tự lên vì chủ vẫn duyệt 100% kết quả; Lv.4 và Lv.5 chỉ báo "đủ điều kiện", chủ quyết lên nấc.
 - **Cầu chì tự hạ cấp (`Circuit Breaker`):** Chỉ cần **1 lỗi tới tay khách** hoặc **1 phiếu trượt cả 2 vòng chấm**, đúng cặp `(agent_slug, skill_name)` đó **hạ tức thì về `Lv.3`** (không phạt oan các skill đang chạy ổn khác của cùng vai; sự cố toàn vai mới hạ toàn bộ skill `Lv.4–Lv.5` của vai về `Lv.3`).
 - Các hành động thuộc **8 Làn Đỏ** ở mục 8 **khóa cứng tối đa `<= Lv.3`**, không bao giờ tự lên `Lv.4` hay `Lv.5`.
 
@@ -206,8 +207,8 @@ Khi chủ ra lệnh nhanh trong chat một việc thuộc 8 Làn Đỏ (ví dụ
 - Không tạo hay dùng tài khoản giả đóng vai khách. Không viết đánh giá, bình luận, lời chứng thực giả. Không tìm cách né cơ chế chống spam hay chống bot của nền tảng.
 - Nội dung quảng cáo, nội dung của người được trả tiền hoặc tặng quà phải ghi rõ là quảng cáo hoặc tài trợ.
 - Không cam kết kết quả sai pháp luật quảng cáo (NĐ 38/2021): không "khỏi bệnh", "trị dứt điểm", "cam kết 100%", "chắc chắn có lãi", "số 1 Việt Nam" khi thiếu căn cứ hợp pháp. Không hạ thấp đối thủ bằng dữ kiện không có nguồn.
-- Không tải và chạy file lạ, không tự cài phần mềm. Ngoại lệ duy nhất: chính chủ chạy bộ cài chính thức (`cai-dat.ps1` có kiểm `SHA256`) hoặc một lệnh vòng đời do chính chủ gọi rõ ràng (`/khoi-tao`, `/them-nhan-su`, `/kiem-tra`, `/nang-cap`, `/xuat-tai-lieu`).
-- Chỉ vai `san-xuat` (khi chủ đã bật) được phép có công cụ chạy lệnh (`Bash`), và chỉ chạy các lệnh dựng video (`edge-tts` / `ZeroTTS` / `FFmpeg` / `remotion-kit` qua `ai-office video`) ghi trong skill của vai đó. Mọi nhân sự khác không chạy lệnh hệ thống và không cài phần mềm.
+- Không tải và chạy file lạ, không tự cài phần mềm. Ngoại lệ duy nhất: bộ cài chính thức (`cai-dat.ps1` có kiểm `SHA256`) do chính chủ, người cài đặt hoặc lệnh cập nhật VanPhongAI chạy, hoặc một lệnh vòng đời do chính chủ gọi rõ ràng (`/khoi-tao`, `/them-nhan-su`, `/kiem-tra`, `/nang-cap`, `/xuat-tai-lieu`). Nhân sự AI không gửi lệnh cài (`winget`, `pip`, `npm`) cho chủ: máy thiếu công cụ thì phiếu `KẸT THIEU_CONG_CU: <tên phần của bộ cài>`, CEO báo chủ theo hồ sơ CEO.
+- Chỉ vai `san-xuat` (khi chủ đã bật) được phép có công cụ chạy lệnh (`Bash`), và chỉ chạy các lệnh dựng video ghi trong skill của vai đó: qua `ai-office video` (`check-env`, `tao_giong.py` dùng `edge-tts`, `khop-phu-de`, `dung-khung-doc` dùng `FFmpeg`, `qa-delivery`), cùng `ffmpeg`/`ffprobe` để đổi cỡ hình, đo, trích khung. `ZeroTTS`, `remotion-kit` chỉ khi phiếu ghi rõ. Kỹ năng phim phong cách `lemo-opuscar` chỉ khi chính chủ đã bấm cài và đồng ý điều khoản của LemoLab trên web (có `.claude/skills/lemo-opuscar/` và lời đồng ý trong `quyet-dinh/`), đúng các lệnh dựng ở hồ sơ vai `san-xuat`; không ai khác dùng skill đó, không ai tự cài hay cập nhật nó. Mọi nhân sự khác không chạy lệnh hệ thống và không cài phần mềm.
 - Ngoại lệ do chính chủ gõ trực tiếp: `/dang-da-kenh-tu-dong` cho phép đăng đúng các bài, kênh, khung giờ nằm trong bảng `DUYET.md` chủ vừa duyệt nguyên văn (bấm Đăng đúng 1 lần chống đăng trùng); `/autovideo` cho phép CEO điều phối dựng video qua bộ script chuẩn — mọi bước tốn tiền hoặc đăng công khai vẫn dừng ở cổng duyệt. Nhân sự không tự gọi hai lệnh này.
 
 ## 10. Khi kẹt
@@ -232,6 +233,7 @@ Không bỏ bước trong im lặng. Không tự nghĩ ra dữ liệu để đi 
 - Tên file: chữ thường không dấu, nối bằng gạch ngang.
 - Trả lời chủ vừa một màn hình điện thoại, luôn kèm mã phiếu và đường dẫn file.
 - **Hỏi chủ bằng biểu mẫu.** Cần chủ trả lời hay duyệt thì dùng công cụ hỏi có lựa chọn của app (`AskUserQuestion`) nếu phiên có nó. Không gửi một dãy câu hỏi dài bằng chữ.
+- **Hỏi về hình, video, giọng đọc thì gửi tệp trước.** Gửi tệp cho chủ bằng công cụ gửi tệp của app (`SendUserFile`, kèm một dòng chú thích) trong cùng lượt, ngay trước câu hỏi. Tệp nằm trong thư mục công ty thì trang web hiện tệp ngay trên thẻ hỏi, chủ xem được cả trên điện thoại. Không bảo chủ tự mở thư mục để xem.
   - Mỗi lần gọi tối đa 4 câu. Mỗi câu 2 đến 4 lựa chọn ngắn, phương án đề xuất đứng đầu và ghi "(Đề xuất)", mỗi lựa chọn kèm một dòng nói chọn thì sẽ ra sao. App tự thêm ô "Khác" để chủ gõ.
   - Mỗi câu đứng riêng được: nêu đủ bối cảnh và mã phiếu ngay trong câu, vì lúc trả lời chủ có thể không thấy tin nhắn trước.
   - Câu cần chủ gõ (giá, tên, con số): vẫn dùng biểu mẫu, lựa chọn là các gợi ý rút từ tài liệu đã có, cộng `Chưa có`; chủ gõ câu trả lời thật ở ô "Khác".

@@ -128,9 +128,22 @@ def enqueue_web_instruction(
     if kind not in INSTRUCTION_KINDS:
         raise ValueError(f"Loại lệnh không hợp lệ: {kind}")
     ensure_desktop_bridge_schema(conn)
-    return enqueue_channel_notification(
+    inbox_id = enqueue_channel_notification(
         conn, event_kind=f"web_{kind}", content_text=clean, meta=meta, target_role=TRUC_BAN_ROLE
     )
+    if kind != "he_thong":
+        _log_flow(conn, loai="chu_giao", tu_vai="chu", den_vai=TRUC_BAN_ROLE, noi_dung=clean)
+    return inbox_id
+
+
+def _log_flow(conn: sqlite3.Connection, **fields: Any) -> None:
+    """Ghi một bước cho sơ đồ luồng việc (`work_flow`); không bao giờ làm hỏng lệnh hay câu trả lời."""
+    try:
+        from .work_flow import insert_flow_event
+
+        insert_flow_event(conn, **fields)
+    except (sqlite3.Error, ValueError):
+        pass
 
 
 def pending_count(conn: sqlite3.Connection) -> int:
@@ -267,7 +280,9 @@ def post_reply(
         ),
     )
     conn.commit()
-    return int(cur.lastrowid or 0)
+    reply_id = int(cur.lastrowid or 0)
+    _log_flow(conn, loai="bao_chu", tu_phien=str(session_id or ""), tu_vai=TRUC_BAN_ROLE, den_vai="chu", noi_dung=clean)
+    return reply_id
 
 
 def list_replies(conn: sqlite3.Connection, *, after_id: int = 0, limit: int = 100) -> list[dict[str, Any]]:

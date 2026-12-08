@@ -21,33 +21,32 @@ Hình nào vào video cũng trả lời được ba câu: từ đâu ra, giấy 
 | Kích thước ô hình | Dòng "Kích thước mỗi hình" của `prompt-hinh.md`; đối chiếu dòng "Hình minh hoạ", mục 4 của `wiki/bo-nhan-dien.md` |
 | Màu và phong cách hình | Mục 2 và mục 6 của `wiki/bo-nhan-dien.md`, trang ghi `ĐÃ DUYỆT` |
 | Thư mục ảnh thật của thương hiệu | Dòng "Ảnh và video gốc", mục 3 của `wiki/kenh-tai-nguyen.md`, cột "Được dùng thương mại" ghi "có" |
-| Đường dựng của video: 1 hoặc 2 | Mục "Yêu cầu" của phiếu |
 | Chỉ khi dùng hình tạo bằng dịch vụ trả phí: lời duyệt kèm số tiền | Mục "Chủ duyệt" của phiếu này |
 
 Thiếu thì đặt phiếu `KẸT`, ghi thiếu gì, dừng. Hai nơi ghi kích thước ô hình khác nhau: `KẸT`.
 
 ## Các bước
 
-Gọi `thanh-pham/<mã việc>/` là `T`, chiều ngang và chiều cao ô hình là `W`, `H`. Mọi lệnh chạy với thư mục làm việc là `T`.
+Các lệnh dưới đây chạy trong tác vụ con `san-xuat` (đoạn chat giao bằng công cụ `Agent`, mục "Chạy lệnh ở đâu" của hồ sơ vai); đoạn chat không có `Bash`. Gọi `thanh-pham/<mã việc>/` là `T`, chiều ngang và chiều cao ô hình là `W`, `H`. Mọi lệnh chạy với thư mục làm việc là `T`. Cần chữ trên hình (ảnh bài đăng): dùng phông đi kèm `.claude/skills/autovideo/phong-chu/` (Be Vietnam Pro, Noto Sans); không tìm trong `C:\Windows\Fonts`, không tải phông.
 
-1. Kiểm máy bằng `ai-office video check-env` (hoặc MCP `video_check_env`) và kiểm `ffmpeg -version`, `ffprobe -version`. Lỗi: `KẸT`, ghi đúng một lệnh cài (`deploy/windows-vps/cai-dat.ps1`) để chủ tự chạy. Không tự cài.
+1. Kiểm máy: `ai-office video check-env --muc khung-doc` (MCP `video_check_env`, `scope: "khung-doc"`). Còn thiếu: `KẸT THIEU_CONG_CU: <tên phần>`, ví dụ `KẸT THIEU_CONG_CU: video-co-ban`. Không ghi lệnh cài, không tự cài. Lệnh `ffmpeg`, `ffprobe` dưới đây: dùng FFmpeg của bộ cài (thư mục `toolsfmpegin` trong `AI_OFFICE_HOME`) khi PATH của phiên chưa có.
 2. Đọc từng dòng của `prompt-hinh.md`. Nếu có prompt tạo ảnh nhân vật/cảnh cần rà trước khi giao người thao tác (Cách C), chạy `ai-office video lint-prompt <file-prompt>` / MCP `video_lint_prompt` (dùng `.claude/skills/autovideo/scripts/kiem_prompt_anh.py` và chuẩn chân thật trong `.claude/skills/autovideo/references/13-anh-nhan-vat-chan-that.md`). Với mỗi hình, đi theo đúng thứ tự A, B, C dưới đây và dừng ở cách đầu tiên làm được.
 3. Cách A, ảnh thật của thương hiệu. Cột cuối đã ghi đường dẫn file: dùng file đó. Chưa ghi: tìm bằng Glob trong thư mục ảnh gốc một file khớp cột "Mô tả hình". Mở ảnh bằng Read và nhìn. Ảnh có mặt người, logo hoặc bao bì của bên khác, chữ nằm sẵn trong hình: bỏ, sang cách B. Có mặt người mà phiếu ghi đường dẫn văn bản cho phép của chính người đó: dùng được, chép đường dẫn văn bản vào `nguon-hinh.md`.
 4. Đổi cỡ ảnh chọn ở cách A: `ffmpeg -i "<ảnh gốc>" -vf "scale=W:H:force_original_aspect_ratio=increase,crop=W:H" -frames:v 1 hinh/hinh-N.png`. Không ghi đè ảnh gốc.
-5. Cách B, hình vẽ bằng mã. Viết `hinh/hinh-N.svg` với `viewBox="0 0 W H"`: vật chính theo cột "Mô tả hình", chỉ dùng 3 màu của mục 2, hình khối đơn giản. Không chữ, không logo, không người, không ảnh nhúng, không link ra ngoài. Đường dựng 2: đổi thêm sang PNG bằng `ffmpeg -i hinh/hinh-N.svg -frames:v 1 hinh/hinh-N.png`. Lệnh này lỗi: `KẸT`, ghi "bản FFmpeg đang cài không đọc SVG; cần ảnh thật hoặc đổi sang đường dựng 1".
+5. Cách B, hình vẽ bằng mã. Viết `hinh/hinh-N.svg` với `viewBox="0 0 W H"`: vật chính theo cột "Mô tả hình", chỉ dùng 3 màu của mục 2, hình khối đơn giản. Không chữ, không logo, không người, không ảnh nhúng, không link ra ngoài. Đổi sang PNG đúng cỡ ô hình: `ffmpeg -i hinh/hinh-N.svg -vf "scale=W:H" -frames:v 1 hinh/hinh-N.png` (bản FFmpeg của bộ cài đọc được SVG). Lệnh này lỗi: `KẸT`, chép nguyên văn lỗi.
 6. Cách C, hình tạo bằng dịch vụ trả phí. Chỉ khi mô tả không vẽ được bằng hình khối và không có ảnh thật. Mục "Chủ duyệt" chưa có lời duyệt kèm số tiền: ghi vào "Kết quả" hình nào cần tạo và câu lệnh tạo hình nguyên văn từ `prompt-hinh.md`, đặt `KẸT`. Vai này không tự gọi dịch vụ tạo ảnh. Khi đã có lời duyệt, người thao tác tạo hình và để file vào `dau-vao/`, tên bắt đầu bằng mã việc; bạn nhìn file bằng Read, rồi đổi cỡ như bước 4.
 7. Kiểm từng file PNG: `ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 hinh/hinh-N.png` phải ra đúng `W,H`. Mở từng file bằng Read, nhìn lại: không mặt người chưa có phép, không chữ, không logo bên khác, vật chính nằm trọn trong khung.
 8. Ghi `nguon-hinh.md` theo mẫu, mỗi hình một dòng, không ô nào trống.
 
 ## Mẫu đầu ra
 
-Trong `thanh-pham/<mã việc>/`: `hinh/hinh-1.png` tới tối đa `hinh/hinh-5.png` (đường dựng 1 được giữ `.svg`), `lenh-da-chay.md`, và `nguon-hinh.md`:
+Trong `thanh-pham/<mã việc>/`: `hinh/hinh-1.png` tới tối đa `hinh/hinh-5.png` (giữ cả `.svg` của hình vẽ bằng mã), `lenh-da-chay.md`, và `nguon-hinh.md`:
 
 ```markdown
 # Nguồn hình [mã việc]
 
 - Theo `prompt-hinh.md` của phiếu: [mã việc Media]
-- Kích thước ô hình: [W] × [H] px · Đường dựng: [1 | 2]
+- Kích thước ô hình: [W] × [H] px
 
 | Số | File | Dùng cho giây | Cách | Nguồn | Giấy phép | Ai cho phép | Có mặt người |
 |---|---|---|---|---|---|---|---|
@@ -89,7 +88,8 @@ Không đạt vì: ảnh có mặt người, không có văn bản cho phép, l�
 
 ## Luật cứng
 
-- Các lệnh ở đây lấy từ tài liệu của FFmpeg, chưa được ALL1 chạy thử. Lệnh không khớp bản đang cài: dừng, `KẸT`, chép nguyên văn lỗi. Không thử tham số khác.
+- Lệnh lỗi: thử lại đúng một lần, cùng lệnh. Vẫn lỗi: dừng, `KẸT`, chép nguyên văn lỗi. Không thử tham số khác.
+- Hình nào chưa làm được (chờ ảnh thật, chờ duyệt tiền): ghi vào "Hình chưa làm được"; phiếu dựng vẫn chạy được với cảnh ô màu (`"nen"`) để chủ xem nhịp, nhưng `final.mp4` chỉ giao khi đủ hình.
 - Không tải hình từ mạng. Không lấy hình, khung hình từ video hay trang của người khác.
 - Không dùng ảnh có mặt người khi chưa có văn bản cho phép của chính người đó. Không chắc trong ảnh có mặt người hay không: coi là có.
 - Không gọi dịch vụ trả phí. Hình cách C do người thao tác tạo sau khi chủ duyệt kèm số tiền.

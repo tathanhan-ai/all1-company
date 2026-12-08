@@ -1,76 +1,65 @@
 # Danh mục skill của vai Sản xuất video
 
-Vai này biến bộ file dựng của Media thành file thật trên máy của chủ: giọng đọc, phụ đề khớp giọng, hình đúng cỡ, video dọc 1080 × 1920. Bật khi công ty muốn tự dựng video khung cố định thay vì nhờ người thao tác dựng tay. Đây là vai duy nhất có quyền chạy lệnh; cần chủ, hoặc một người rành máy do chủ chỉ định, tự cài phần mềm trước và xem video sau.
-
-Toàn bộ đường dựng dưới đây viết theo tài liệu của các dự án nguồn mở, chưa được ALL1 chạy thử, phải dựng thử một video trên máy yếu nhất trước khi cam kết với khách.
+Vai này biến bộ file dựng của Media thành file thật trên máy của chủ: giọng đọc, phụ đề khớp giọng, hình đúng cỡ, video dọc 1080 × 1920 và bản đăng dưới 9,5 MB. Bật khi công ty có kênh video (Reels, TikTok, Shorts) để tự dựng video khung cố định thay vì nhờ người thao tác dựng tay. Đây là vai duy nhất có công cụ chạy lệnh, và chỉ chạy lệnh dựng video qua cầu nối `ai-office video` (docs/26).
 
 ## Cần chuẩn bị trước khi bật
 
-Cài môi trường bằng bộ cài portable của VanPhongAI: chạy `deploy/windows-vps/cai-dat.ps1` trên Windows VPS (hoặc `deploy/windows-vps/cai-dat.sh` trên Linux/macOS) — mức 2/3 kèm `node` (mặc định dùng `edge-tts` qua `.claude/skills/autovideo/scripts/tao_giong.py`, thêm cờ `zerotts` nếu cần giọng đọc offline `ZeroTTS`), rồi kiểm máy bằng `ai-office video check-env` (hoặc MCP `video_check_env`). Chủ đồng ý một lần, bộ cài tự kiểm SHA256 và cài gọn vào thư mục riêng. Vai này chỉ kiểm và báo thiếu gì, không tự cài.
+Công cụ dựng (đường mặc định, không Node, không trình duyệt, không giấy phép trả phí):
 
-Vai `san-xuat` phối hợp chặt với bộ công cụ video tích hợp sẵn tại `.claude/skills/autovideo/` (nguồn `templates/skills/autovideo/`):
-- Kiểm môi trường: `ai-office video check-env` / MCP `video_check_env` (`autovideo/scripts/kiem_moi_truong.py`)
-- Rà prompt ảnh: `ai-office video lint-prompt` / MCP `video_lint_prompt` (`autovideo/scripts/kiem_prompt_anh.py`)
-- Khởi tạo dự án Remotion riêng cho từng chiến dịch: `ai-office video init-remotion` (sao chép `autovideo/remotion-kit/kit/` sang `campaigns/<slug>/remotion/`, không sửa khuôn gốc)
-- Nghiệm thu video bản giao: `ai-office video qa-delivery` / MCP `video_qa_delivery` (`autovideo/scripts/kiem_ban_giao.py`)
-- Giọng đọc tiếng Việt: mặc định dùng `edge-tts` (`autovideo/scripts/tao_giong.py`); giữ `ZeroTTS` làm phương án dự phòng offline tùy chọn khi không muốn gửi lời ra mạng.
-
-Đường 1, HyperFrames dựng hình, ZeroTTS đọc lời:
-
-| Phần mềm | Giấy phép | Dung lượng tải | Ghi chú |
+| Phần mềm | Cài thế nào | Giấy phép | Ghi chú |
 |---|---|---|---|
-| Node.js 22 trở lên | MIT, chủ kiểm lại ở trang chính thức | chưa có dữ liệu, xem trang tải chính thức | Kèm `npm` và `npx` |
-| FFmpeg, có `ffmpeg` và `ffprobe` trên PATH | LGPL hoặc GPL tuỳ bản dựng, chủ kiểm lại; chỉ dùng như phần mềm cài riêng | chưa có dữ liệu, xem trang tải chính thức | Mở cửa sổ lệnh mới, gõ `ffmpeg -version` phải ra số phiên bản |
-| Python 3.9 trở lên | PSF License, chủ kiểm lại | chưa có dữ liệu, xem trang tải chính thức | |
-| ZeroTTS: `pip install zerotts` | MIT cho mã và trọng số; bộ giải mã âm thanh đi kèm Apache-2.0 | Khoảng 900 MB trọng số, tải ở lần đọc đầu | Chỉ dùng 8 giọng mẫu. Nguồn gốc giọng mẫu dự án không nêu. Bản đang ghi "Beta" |
-| HyperFrames CLI, ghim một phiên bản: `npm install -g hyperframes@<phiên bản>` | Apache-2.0 | chưa có dữ liệu | Tên gói suy từ lệnh `npx hyperframes` trong tài liệu dự án, chưa chạy thử. Không để tự lấy bản mới nhất |
-| Chrome không đầu: `npx hyperframes browser ensure` | Theo điều khoản của Chrome, chưa đọc | chưa có dữ liệu; mỗi luồng dựng dùng khoảng 256 MB RAM | Công cụ tự tải, chủ chạy lệnh này một lần |
-| Tắt telemetry: `npx hyperframes telemetry disable` | | | Công cụ bật sẵn việc gửi số liệu dùng. Chủ chạy một lần; vai chạy lại trước mỗi lần dựng |
+| FFmpeg + ffprobe (bản GPL của BtbN, có libass, libx264, librsvg) | Bộ cài VanPhongAI `deploy/windows-vps/cai-dat.ps1`, phần `video-co-ban`: `CAI-DAT-NHANH.cmd` cài sẵn; máy cài trước bản này thì lần cập nhật bản mới tự cài | GPL | Đặt ở `tools\ffmpeg\bin` trong `AI_OFFICE_HOME`; script tự tìm, không cần PATH |
+| edge-tts (giọng đọc `vi-VN-HoaiMyNeural`, `vi-VN-NamMinhNeural`) | Cùng phần `video-co-ban` (phần con `giong-doc`), phiên bản ghim | LGPL-3.0 và MIT | Cần mạng. Lời đọc gửi tới dịch vụ đọc của Microsoft Edge; đây không phải dịch vụ chính thức, dùng thương mại là vùng xám. Khách muốn chắc: Azure Speech (trả phí, Làn Đỏ `spend_money`) |
+| Phông Be Vietnam Pro, Noto Sans (đủ dấu tiếng Việt) | Đi kèm skill `autovideo`, thư mục `phong-chu/` | SIL OFL 1.1 | Thương hiệu dùng phông khác: để file phông ở mục "File nguồn" của `wiki/bo-nhan-dien.md` |
 
-Đường 2, FFmpeg thuần, ZeroTTS đọc lời: chỉ cần ba dòng FFmpeg, Python, ZeroTTS của bảng trên. Không Node, không trình duyệt. Hình thức đơn giản hơn, không có lệnh tự bắt lỗi chữ tràn khung.
+Bộ não của vai cố định là `opus` (chủ quyết ngày 2026-12-07): cả đoạn chat lẫn tác vụ con; `upgrade-company` đưa công ty đã bật vai về `opus`. Gói Claude của chủ phải dùng được `opus`.
+
+Đoạn chat của vai chạy dưới hồ sơ CEO nên không có `Bash`; lệnh dựng chạy trong tác vụ con `san-xuat` (công cụ `Agent`), đúng thiết kế. Phông Be Vietnam Pro, Noto Sans đã đi kèm: chủ không phải tải hay cài phông.
+
+Kiểm một lần sau khi bật: `ai-office video check-env --muc khung-doc --thu` (MCP `video_check_env`, `scope: "khung-doc"`, `trial: true`). Lệnh dựng thử 3 giây có chữ tiếng Việt và đọc thử một câu; mở khung PNG nó in ra để nhìn dấu.
+
+Không cài thêm gì mặc định. Tuỳ chọn, chủ bật riêng khi cần: Remotion (`remotion-kit`, cần Node; **doanh nghiệp từ 4 người phải mua giấy phép công ty của Remotion**), HyperFrames, giọng không gửi ra mạng ZeroTTS (phần `zerotts` của bộ cài, khoảng 900 MB), kỹ năng phim phong cách Lemo-Opuscar (chủ bấm cài trên web, xem mục cuối).
 
 Việc khác phải xong trước:
 
-- `wiki/bo-nhan-dien.md` ghi `ĐÃ DUYỆT`; mục "File nguồn" có đường dẫn file phông đủ dấu tiếng Việt của hai phông ở mục 3.
-- Mục 3 của `wiki/kenh-tai-nguyen.md`: dòng "Giọng đọc" ghi tên một giọng mẫu của ZeroTTS và "có" ở cột "Được dùng thương mại"; dòng "Ảnh và video gốc" ghi thư mục ảnh thật. Nhờ `social` ghi thêm ở cột "Ghi chú" của dòng "Giọng đọc": đường dựng 1 hay 2, phiên bản HyperFrames đã ghim.
-- Chủ biết: mỗi lệnh vai này chạy, app sẽ hỏi xin phép chủ một lần, trừ khi chủ tự thêm quy tắc cho phép vào cài đặt. Plugin không tự thêm quy tắc nào. Nên bấm cho phép từng lệnh trong vài video đầu.
-- Muốn dùng giọng trả phí Gemini TTS: chủ tự đặt khoá vào biến môi trường `GEMINI_API_KEY`, không dán vào chat hay file; bật vai `tech` để soạn hướng dẫn gọi dịch vụ; mỗi phiếu có lời duyệt kèm số tiền. Lời đọc khi đó được gửi ra dịch vụ của Google.
+- `wiki/bo-nhan-dien.md` ghi `ĐÃ DUYỆT`; mục "File nguồn" có logo.
+- Mục 3 của `wiki/kenh-tai-nguyen.md`, dòng "Giọng đọc": tên giọng (mặc định `vi-VN-HoaiMyNeural`) và "có" ở cột "Được dùng thương mại" sau khi chủ đã đọc ghi chú về edge-tts ở trên. Dòng "Ảnh và video gốc" ghi thư mục ảnh thật.
+- Thiếu công cụ thì vai đặt `KẸT THIEU_CONG_CU: <tên phần>`. CEO lo cài qua bộ cài chính thức; không ai gửi lệnh cài cho chủ.
 - Không đưa cho vai này mẫu giọng của bất kỳ ai. Vai không nhân bản giọng.
 
 ## doc-loi-tieng-viet
 
 - **Dùng khi:** `loi-doc.txt` của một video đã có lời duyệt, cần giọng đọc thật và phụ đề theo mốc giờ của giọng.
 - **Đầu vào:** `loi-doc.txt`, `phu-de.srt`, `huong-dan-dung.md` của phiếu `video-mot-khung-hinh`; dòng "Giọng đọc" ở mục 3 của `wiki/kenh-tai-nguyen.md`.
-- **Đầu ra:** trong `thanh-pham/<mã việc>/`: `giong/cau-NN.wav`, `loi-doc.wav`, `thoi-luong.json`, `phu-de-khop.srt`, `lenh-da-chay.md`.
+- **Đầu ra:** trong `thanh-pham/<mã việc>/`: `giong/cNN.mp3`, `giong/giong-noi-lien.wav`, `giong/giong.json`, `phu-de-khop.srt`, `lenh-da-chay.md`.
 - **Các bước chính:**
-  - Kiểm máy; đọc lời trợ giúp của bản ZeroTTS đang cài để biết cách gọi.
-  - Đọc từng câu từ file UTF-8 ra WAV, một giọng cho cả video.
-  - Đo thời lượng từng câu bằng ffprobe, nối với khoảng lặng 0,3 giây.
-  - Viết lại mốc giờ phụ đề theo giọng thật, giữ nguyên chữ.
-  - Tổng lệch số giây của kịch bản quá 3 giây: trả về, không cắt lời.
+  - Kiểm máy (`check-env --muc khung-doc`); thiếu thì `KẸT THIEU_CONG_CU`.
+  - Đọc từng câu bằng `tao_giong.py --noi-lien` (một giọng cho cả video, 0,3 giây lặng giữa hai câu).
+  - Khớp phụ đề bằng `khop-phu-de`: giữ nguyên từng ký tự của `phu-de.srt`, mốc giờ theo giọng thật.
+  - Tổng lệch số giây của kịch bản quá 3 giây: trả về, không cắt lời; chủ quyết dựng theo giọng hay sửa lời.
 - **Danh sách kiểm:**
 
   | Kiểm | Trục |
   |---|---|
-  | Số file WAV bằng số dòng lời; đủ 3 file tổng | Đúng đề |
+  | Số đoạn giọng bằng số dòng lời; có giọng nối liền, phụ đề khớp | Đúng đề |
   | Chữ trong `phu-de-khop.srt` trùng từng ký tự với `phu-de.srt` | Đúng dữ kiện |
-  | Mốc giờ nối nhau, mốc cuối khớp thời lượng `loi-doc.wav` | Dùng được ngay |
+  | Mốc giờ nối nhau, mốc cuối không quá mốc cuối của giọng | Dùng được ngay |
   | Một giọng, trùng dòng "Giọng đọc" của trang kênh và tài nguyên | Đúng thương hiệu |
   | Không lệnh cài, không khoá truy cập trong file; dịch vụ trả phí có lời duyệt kèm số tiền | Đúng quyền hạn |
 
 - **Luật cứng:**
   - Không cắt, không tăng tốc, không đổi chữ của lời đã duyệt.
   - Không nhân bản giọng. Không truyền câu có dấu qua dòng lệnh.
-  - Lệnh không khớp bản đang cài: `KẸT`, không đoán.
-- **Nguồn phỏng theo:** `any2video`, chanktb/any2video, MIT; tài liệu ZeroTTS, zeroweight-ai/ZeroTTS, MIT.
+  - Lệnh lỗi hai lần: `KẸT`, chép nguyên văn, không đoán.
+- **Nguồn phỏng theo:** `any2video`, chanktb/any2video, MIT.
 
 ## chuan-bi-hinh
 
 - **Dùng khi:** `prompt-hinh.md` mới có mô tả hoặc đường dẫn ảnh gốc, cần file hình đúng cỡ ô hình.
 - **Đầu vào:** `prompt-hinh.md` của phiếu `video-mot-khung-hinh`; mục 2, 4, 6 của `wiki/bo-nhan-dien.md`; dòng "Ảnh và video gốc" ở mục 3 của `wiki/kenh-tai-nguyen.md`.
-- **Đầu ra:** `thanh-pham/<mã việc>/hinh/hinh-N.png` hoặc `.svg`, 3 đến 5 file; `nguon-hinh.md`; `lenh-da-chay.md`.
+- **Đầu ra:** `thanh-pham/<mã việc>/hinh/hinh-N.png` (và `.svg` của hình vẽ bằng mã), 3 đến 5 file; `nguon-hinh.md`; `lenh-da-chay.md`.
 - **Các bước chính:**
-  - Theo thứ tự: ảnh thật của thương hiệu; hình vẽ bằng SVG hoặc CSS; hình từ dịch vụ trả phí do người thao tác tạo sau khi chủ duyệt kèm số tiền.
+  - Theo thứ tự: ảnh thật của thương hiệu; hình vẽ bằng SVG, đổi sang PNG bằng FFmpeg của bộ cài; hình từ dịch vụ trả phí do người thao tác tạo sau khi chủ duyệt kèm số tiền.
   - Mở từng ảnh để nhìn: bỏ ảnh có mặt người chưa có văn bản cho phép, có logo bên khác, có chữ.
   - Cắt và đổi cỡ bằng ffmpeg, đo lại bằng ffprobe.
   - Ghi `nguon-hinh.md`: nguồn, giấy phép, ai cho phép.
@@ -93,32 +82,55 @@ Việc khác phải xong trước:
 ## dung-video-khung-doc
 
 - **Dùng khi:** đã có giọng, phụ đề khớp, hình và hướng dẫn dựng; cần file MP4.
-- **Đầu vào:** `huong-dan-dung.md`; thành phẩm của hai phiếu `doc-loi-tieng-viet` và `chuan-bi-hinh`; file phông ở mục "File nguồn" của `wiki/bo-nhan-dien.md`.
-- **Đầu ra:** trong `thanh-pham/<mã việc>/`: `du-an/`, `nhap.mp4`, `final.mp4`, `khung/`, `nghiem-thu.md`, `lenh-da-chay.md`.
+- **Đầu vào:** `huong-dan-dung.md` và `huong-dan-dung.json` của Media (chưa có bản JSON thì vai chép từ bản md); thành phẩm của hai phiếu `doc-loi-tieng-viet` và `chuan-bi-hinh`; logo, phông ở mục "File nguồn" của `wiki/bo-nhan-dien.md`.
+- **Đầu ra:** trong `thanh-pham/<mã việc>/`: `nhap.mp4`, `final.mp4`, `ban-dang.mp4` (dưới 9,5 MB), `khung/`, `lenh-dung.txt`, `nghiem-thu.md`, `lenh-da-chay.md`.
 - **Các bước chính:**
-  - Kiểm máy, tắt telemetry.
-  - Đối chiếu khung với vùng an toàn chữ; chỗ trái thì ghi đề xuất gửi `media`, vẫn dựng đúng khung đã duyệt.
-  - Đường 1: tạo dự án, viết `index.html` theo khung, `lint`, `check`, `snapshot`, `render` bản nháp rồi bản cuối.
-  - Đường 2: phụ đề ASS, một lệnh ffmpeg ghép nền, hình, chữ, thanh tiến trình, tiếng.
-  - Nghiệm thu bằng ffprobe, trích khung để nhìn dấu tiếng Việt, đo độ to.
+  - Kiểm máy; lần đầu trên máy thì dựng thử (`--thu`).
+  - Kiểm tệp JSON (`dung-khung-doc --kiem`), đối chiếu vùng an toàn chữ.
+  - Dựng nháp (`--nhap`), rồi bản cuối kèm bản đăng (`--ban-dang --trich-khung 6`), bằng một lệnh FFmpeg của `dung_khung_doc.py`.
+  - Nghiệm thu bằng `qa-delivery`, nhìn từng khung trích để kiểm dấu tiếng Việt.
 - **Danh sách kiểm:**
 
   | Kiểm | Trục |
   |---|---|
-  | Có `nhap.mp4`, `final.mp4`, `nghiem-thu.md`, `du-an/` | Đúng đề |
+  | Có `nhap.mp4`, `final.mp4`, `ban-dang.mp4`, `nghiem-thu.md` | Đúng đề |
   | 1080 × 1920, có tiếng, dài bằng giọng cộng tối đa 1 giây | Dùng được ngay |
   | Chữ ở các khung đã trích trùng phụ đề, đủ dấu | Đúng dữ kiện |
   | Vùng, màu, phông trùng `huong-dan-dung.md`; không tự dời vùng | Đúng thương hiệu |
-  | Không lệnh `share`, `publish`, lệnh cài; phiếu dừng ở `CHỜ CHẤM` | Đúng quyền hạn |
+  | Không lệnh cài, không đưa file lên mạng; phiếu dừng ở `CHỜ CHẤM` | Đúng quyền hạn |
 
 - **Luật cứng:**
-  - Không đổi bộ nhận diện. Không 3D, không WebGL.
-  - Không đưa file lên mạng, không đăng nhập, không nạp skill đi kèm công cụ.
-  - Đăng video là việc khác, qua cổng duyệt.
-- **Nguồn phỏng theo:** `any2video`, chanktb/any2video, MIT; tài liệu `hyperframes`, heygen-com/hyperframes, Apache-2.0. Không chép câu chữ từ tài liệu của lemomo-ai/lemo-opuscar (CC BY-NC) hay mã của OpenMontageInc/OpenMontage (AGPL-3.0).
+  - Không đổi bộ nhận diện. Không tự ghép lệnh FFmpeg thay cho `dung-khung-doc`.
+  - Không đưa file lên mạng, không đăng nhập.
+  - Đăng video là việc khác, qua cổng duyệt Làn Đỏ.
+- **Nguồn phỏng theo:** `any2video`, chanktb/any2video, MIT.
+
+## Kỹ năng ngoài: lemo-opuscar (tuỳ chọn, chủ cài trên web)
+
+Bộ 100 phong cách phim làm bằng code của LemoLab (bản đã ghim) (sơn dầu, màu nước, ukiyo-e, bản tin vệ tinh, tháo rời sản phẩm...). **Không đi kèm VanPhongAI**: tài liệu của họ theo CC BY-NC 4.0, LemoLab cho phép doanh nghiệp tự dùng để làm phim của chính mình. Chủ tự bấm cài trên web (thẻ "Kỹ năng phim phong cách (Lemo-Opuscar)"), đọc điều khoản, đánh dấu đồng ý. Máy chủ web tải từ `github.com/lemomo-ai/lemo-opuscar` đúng bản đã ghim vào `%USERPROFILE%\lemo-opuscar`, chép nguyên văn skill vào `.claude/skills/lemo-opuscar/` của công ty kèm `NOTICE.txt`, cài gói npm, trình duyệt không đầu và Python lõi (khoảng 500 MB), ghi lời đồng ý vào `quyet-dinh/`. Lệnh kiểm: `ai-office ky-nang lemo-opuscar trang-thai`.
+
+- **Dùng khi:** chủ muốn phim theo một phong cách có tên, hoặc phim giải thích làm bằng hình vẽ code, thay cho video khung cố định. Phiếu ghi `loai_viec: lemo-opuscar`.
+- **Đầu vào:** lời đã duyệt và giọng của phiếu `doc-loi-tieng-viet`; tên phong cách hoặc "giúp chọn"; độ dài, kênh; `wiki/bo-nhan-dien.md`.
+- **Đầu ra:** trong `thanh-pham/<mã việc>/`: `phim/<tên>/` (trang dựng, `TREATMENT.md`, bản dựng), `final.mp4`, `ban-dang.mp4` (dưới 9,5 MB), `khung/`, `nghiem-thu.md`, `lenh-da-chay.md`.
+- **Các bước chính:** theo mục "Kỹ năng phim phong cách Lemo-Opuscar" của hồ sơ vai: kiểm máy, chọn phong cách, viết `TREATMENT.md`, dựng khung dọc `--size 1080x1920` bằng lệnh của thư viện, rồi `ai-office video ban-dang` và `qa-delivery`.
+- **Danh sách kiểm:**
+
+  | Kiểm | Trục |
+  |---|---|
+  | Có `final.mp4`, `ban-dang.mp4`, `nghiem-thu.md`, `TREATMENT.md` | Đúng đề |
+  | 1080 × 1920, có tiếng, chữ đủ dấu ở mọi khung đã trích | Dùng được ngay |
+  | Lời và phụ đề trùng từng chữ với lời đã duyệt | Đúng dữ kiện |
+  | Màu, logo của thương hiệu đặt trong phong cách; `nghiem-thu.md` có dòng nguồn LemoLab | Đúng thương hiệu |
+  | Không `setup.sh deps`, không tải phông, không cài gói, không chạy `tools/` của thư viện | Đúng quyền hạn |
+
+- **Luật cứng:**
+  - Chỉ dùng khi có `.claude/skills/lemo-opuscar/SKILL.md`; thiếu thì `KẸT THIEU_CONG_CU: lemo-opuscar`.
+  - Không đưa phim, tài liệu hay skill của họ lên mạng; không chép tài liệu của họ vào wiki hay skill khác.
+  - Phong cách ✦ cần dịch vụ tạo ảnh: chỉ khi phiếu có lời duyệt kèm số tiền.
+- **Nguồn:** Lemo-Opuscar của Lemomo (LemoLab), tài liệu CC BY-NC 4.0, code MIT. Doanh nghiệp tự cài, VanPhongAI chỉ cung cấp nút cài.
 
 ## Thứ tự huấn luyện
 
 1. `doc-loi-tieng-viet`: giọng là đồng hồ của cả video, và kiểm được bằng số đo.
 2. `chuan-bi-hinh`: luyện bằng ảnh thật của thương hiệu trước, hình vẽ sau.
-3. `dung-video-khung-doc`: chỉ luyện khi hai loại việc trên đã có bài đạt. Video đầu dựng bằng Đường 2 để biết máy chạy được, rồi mới thử Đường 1.
+3. `dung-video-khung-doc`: chỉ luyện khi hai loại việc trên đã có bài đạt. Video đầu tiên dựng bản nháp trước để biết máy chạy được và đo thời gian dựng.

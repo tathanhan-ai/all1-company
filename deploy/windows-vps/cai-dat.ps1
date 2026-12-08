@@ -8,6 +8,7 @@
   bản cài cũ đã có ở %LOCALAPPDATA%\ai-office thì giữ chỗ cũ):
     tools\node    Node.js LTS bản zip từ nodejs.org (kiểm SHASUMS256.txt)
     tools\ffmpeg  FFmpeg bản GPL từ github.com/BtbN/FFmpeg-Builds (kiểm SHA256 của GitHub)
+                  Script dựng video gọi FFmpeg bằng đường dẫn tuyệt đối trong thư mục này, không chờ PATH.
     tools\uv      uv từ github.com/astral-sh/uv (kiểm SHA256 của GitHub)
     tools\git     PortableGit từ github.com/git-for-windows/git (kiểm SHA256 của GitHub)
     tools\gh      GitHub CLI từ github.com/cli/cli (kiểm SHA256 của GitHub)
@@ -18,13 +19,18 @@
 .PARAMETER Muc
   kiem  Chỉ kiểm tra môi trường, hoàn toàn chỉ đọc (mặc định)
   0     Lõi VanPhongAI: Python venv [neural,web,creative] + cài/dựng pixel-office (tự cài Node.js LTS nếu thiếu npm)
-  1     Văn phòng trực quan 2D/3D (mặc định của CAI-DAT-NHANH.cmd): node, vanphong-core, pixel-office
+  1     Văn phòng trực quan 2D/3D + dựng video cơ bản (mặc định của CAI-DAT-NHANH.cmd):
+        node, vanphong-core, pixel-office, ffmpeg, giong-doc. Thêm -KhongVideo để bỏ ffmpeg, giong-doc
   2     Video cơ bản + lõi: ffmpeg, python, vanphong-core
   3     Video đầy đủ + Văn phòng 2D/3D: ffmpeg, python, python-day-du, node, vanphong-core, pixel-office
   4     Đầy đủ VPS 24/7: mức 3 cộng git (PortableGit + GitHub CLI)
 
 .PARAMETER Phan
-  Chọn từng phần riêng lẻ thay cho -Muc: node, ffmpeg, python, python-day-du, git, zerotts, vanphong-core, pixel-office.
+  Chọn từng phần riêng lẻ thay cho -Muc: node, ffmpeg, python, python-day-du, git, zerotts, vanphong-core, pixel-office,
+  giong-doc (edge-tts ghim phiên bản, cho giọng đọc tiếng Việt), video-co-ban (= ffmpeg + giong-doc, docs/26).
+
+.PARAMETER KhongVideo
+  Với -Muc 1: không cài ffmpeg và giong-doc (máy không cần dựng video).
 
 .PARAMETER DangKyPlugin
   Đăng ký Plugin nội bộ vanphong-ai (.claude-plugin\) vào Claude Code CLI cục bộ (tự lọc cây plugin sạch nếu chạy từ kho Git, và in hướng dẫn gắn trong Claude Desktop nếu chưa có lệnh claude).
@@ -40,8 +46,9 @@
 param(
     [ValidateSet('kiem', '0', '1', '2', '3', '4')]
     [string]$Muc = 'kiem',
-    [ValidateSet('node', 'ffmpeg', 'python', 'python-day-du', 'git', 'zerotts', 'vanphong-core', 'pixel-office')]
+    [ValidateSet('node', 'ffmpeg', 'python', 'python-day-du', 'git', 'zerotts', 'vanphong-core', 'pixel-office', 'giong-doc', 'video-co-ban')]
     [string[]]$Phan,
+    [switch]$KhongVideo,
     [string]$ThuMuc = '',
     [string]$EngineRoot = '',
     [switch]$KhongSuaPath,
@@ -66,12 +73,23 @@ if ([string]::IsNullOrWhiteSpace($ThuMuc)) {
     # thư mục và biến người dùng. Chỉ bỏ qua đúng trường hợp đó. Đường dẫn đặt có chủ ý vẫn được dùng,
     # kể cả khi thư mục chưa tạo.
     $homeTienTrinh = if ($env:AI_OFFICE_HOME) { $env:AI_OFFICE_HOME.Trim() } else { '' }
-    $homeNguoiDung = [string][Environment]::GetEnvironmentVariable('AI_OFFICE_HOME', 'User')
+    $homeNguoiDung = ([string][Environment]::GetEnvironmentVariable('AI_OFFICE_HOME', 'User')).Trim()
     $laChoCu = $false
     if ($homeTienTrinh) {
         try { $laChoCu = [System.IO.Path]::GetFullPath($homeTienTrinh).TrimEnd('\') -ieq [System.IO.Path]::GetFullPath($cu).TrimEnd('\') } catch {}
     }
-    if ($laChoCu -and -not $homeNguoiDung.Trim() -and -not (Test-Path -LiteralPath $homeTienTrinh)) { $homeTienTrinh = '' }
+    # Chỗ cũ chỉ còn hiệu lực khi thật sự có bản cài ở đó. Trong app, thư mục có thể "có" chỉ vì một tiến trình
+    # mang biến cũ vừa tạo lại nó (ví dụ secrets\) trong kho ảo hoá; cài vào đó thì ngoài app không thấy.
+    $coCaiDatCu = (Test-Path -LiteralPath (Join-Path $cu 'workspaces.json') -PathType Leaf) -or
+        (Test-Path -LiteralPath (Join-Path $cu 'venv\Scripts\python.exe') -PathType Leaf)
+    if ($laChoCu -and -not $coCaiDatCu) {
+        $homeTienTrinh = ''
+        $nguoiDungLaChoCu = $false
+        if ($homeNguoiDung) {
+            try { $nguoiDungLaChoCu = [System.IO.Path]::GetFullPath($homeNguoiDung).TrimEnd('\') -ieq [System.IO.Path]::GetFullPath($cu).TrimEnd('\') } catch {}
+        }
+        if ($homeNguoiDung -and -not $nguoiDungLaChoCu) { $homeTienTrinh = $homeNguoiDung }
+    }
     if ($homeTienTrinh) {
         $ThuMuc = $homeTienTrinh
     } else {
@@ -97,7 +115,10 @@ $EngineVenvPy = Join-Path (Join-Path (Join-Path $EngineRoot '.venv') 'Scripts') 
 $Arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
 $KetQua = New-Object System.Collections.ArrayList
 
-$GoiPython = @('numpy', 'opencv-python-headless==4.10.0.84', 'faster-whisper', 'edge-tts')
+# edge-tts không phải API chính thức, Microsoft đổi cơ chế theo đợt (lỗi 403): ghim bản đã thử, nâng có kiểm soát (docs/26).
+$PhienBanEdgeTts = '7.4.2'
+$GoiGiongDoc = @("edge-tts==$PhienBanEdgeTts")
+$GoiPython = @('numpy', 'opencv-python-headless==4.10.0.84', 'faster-whisper') + $GoiGiongDoc
 # resemblyzer cài riêng với --no-deps: webrtcvad cần trình biên dịch C; webrtcvad-wheels là bản dựng sẵn cùng tên mô-đun.
 $GoiPythonDayDu = @('pillow', 'scipy', 'playwright', 'rembg', 'yt-dlp', 'librosa', 'webrtcvad-wheels')
 $LinkChinhThuc = @{
@@ -107,6 +128,7 @@ $LinkChinhThuc = @{
     'python-day-du' = 'https://pypi.org'
     git             = 'https://git-scm.com/download/win  và  https://cli.github.com'
     zerotts         = 'https://pypi.org/project/zerotts/'
+    'giong-doc'     = 'https://pypi.org/project/edge-tts/'
     'vanphong-core' = 'pyproject.toml ([neural,web,creative])'
     'pixel-office'  = 'cd pixel-office; npm.cmd install; npm.cmd run build'
 }
@@ -366,10 +388,20 @@ function Get-PythonChon {
     return $null
 }
 
+# FFmpeg do bộ cài đặt nằm ở tools\ffmpeg\bin. Tiến trình mở trước lúc cài (Claude Desktop và mọi lệnh con)
+# chưa thấy PATH mới, nên kiểm thêm đúng chỗ đó.
+function Get-LenhFfmpeg([string]$ten) {
+    $c = Get-Lenh $ten
+    if ($c) { return $c }
+    $p = Join-Path (Join-Path (Join-Path $Tools 'ffmpeg') 'bin') "$ten.exe"
+    if (Test-Path -LiteralPath $p -PathType Leaf) { return $p }
+    return $null
+}
+
 function Get-TrangThai {
     $node = Get-Lenh 'node'
-    $ff = Get-Lenh 'ffmpeg'
-    $fp = Get-Lenh 'ffprobe'
+    $ff = Get-LenhFfmpeg 'ffmpeg'
+    $fp = Get-LenhFfmpeg 'ffprobe'
     $git = Get-Lenh 'git'
     $gh = Get-Lenh 'gh'
     $nodeVer = if ($node) { Get-PhienBan $node @('-v') } else { '' }
@@ -379,6 +411,7 @@ function Get-TrangThai {
     $pyOk = $false
     $pyDayDu = $false
     $zerotts = $false
+    $giongDoc = $false
     $coreOk = $false
     $coreNote = ''
     $pyVer = ''
@@ -388,6 +421,7 @@ function Get-TrangThai {
         $pyOk = Test-NhapDuoc $py 'import numpy, cv2, faster_whisper, edge_tts'
         $pyDayDu = Test-NhapDuoc $py 'import PIL, scipy, playwright, rembg, yt_dlp, resemblyzer, torch'
         $zerotts = Test-NhapDuoc $py 'import zerotts'
+        $giongDoc = Test-NhapDuoc $py 'import edge_tts'
         $coreOk = Test-VanPhongCoreDungThuMuc $py $EngineRoot
         if (-not $coreOk -and (Test-NhapDuoc $py 'import ai_office')) {
             $coreNote = '(đang trỏ Engine cũ -> cần cập nhật)'
@@ -435,6 +469,7 @@ function Get-TrangThai {
         'pixel-office'  = [pscustomobject]@{ co = $pixelOk; noi = $pixelCli }
         git             = [pscustomobject]@{ co = [bool]($git -and $gh); noi = $git; phienBan = $(if ($git) { Get-PhienBan $git @('--version') } else { '' }); gh = $gh }
         zerotts         = [pscustomobject]@{ co = $zerotts }
+        'giong-doc'     = [pscustomobject]@{ co = $giongDoc; noi = $py }
     }
 }
 
@@ -460,6 +495,7 @@ function Show-TrangThai($t) {
         @('python', 'Python + thư viện video cơ bản (autovideo)', $t.python.co, $t.python.phienBan),
         @('python-day-du', 'Thư viện video đầy đủ (Pillow, rembg, torch...)', $t.'python-day-du'.co, ''),
         @('git', 'Git + GitHub CLI', $t.git.co, $t.git.phienBan),
+        @('giong-doc', "Giọng đọc edge-tts (dựng video, bản $PhienBanEdgeTts)", $t.'giong-doc'.co, ''),
         @('zerotts', 'ZeroTTS (giọng đọc offline dự phòng)', $t.zerotts.co, '')
     )
     foreach ($h in $hang) {
@@ -798,6 +834,12 @@ function Install-PythonDayDu {
     Invoke-Uv @('pip', 'install', '--python', $py, '--no-deps', 'resemblyzer')
 }
 
+function Install-GiongDoc {
+    $py = Install-PythonMoiTruong
+    Write-Ghi "Cài giọng đọc edge-tts $PhienBanEdgeTts vào $py (lời đọc gửi tới dịch vụ đọc của Microsoft Edge, cần mạng)"
+    Invoke-Uv (@('pip', 'install', '--python', $py) + $GoiGiongDoc)
+}
+
 function Install-Zerotts {
     $py = Install-PythonMoiTruong
     Write-Ghi 'Cài zerotts (giọng đọc offline dự phòng; khoảng 900 MB tải ở lần đọc đầu)'
@@ -855,11 +897,18 @@ if ($Go) { Remove-CongCuDaCai; exit 0 }
 
 $canCai = @()
 if ($Phan) {
-    $canCai = $Phan
+    # video-co-ban là tên gộp (docs/26): FFmpeg + giọng đọc, đủ cho video khung dọc.
+    foreach ($ph in $Phan) {
+        if ($ph -eq 'video-co-ban') { $canCai += @('ffmpeg', 'giong-doc') } else { $canCai += $ph }
+    }
+    $canCai = @($canCai | Select-Object -Unique)
 } else {
     switch ($Muc) {
         '0' { $canCai = @('vanphong-core', 'pixel-office') }
-        '1' { $canCai = @('node', 'vanphong-core', 'pixel-office') }
+        '1' {
+            $canCai = @('node', 'vanphong-core', 'pixel-office')
+            if (-not $KhongVideo) { $canCai += @('ffmpeg', 'giong-doc') }
+        }
         '2' { $canCai = @('ffmpeg', 'python', 'vanphong-core') }
         '3' { $canCai = @('ffmpeg', 'python', 'python-day-du', 'node', 'vanphong-core', 'pixel-office') }
         '4' { $canCai = @('ffmpeg', 'python', 'python-day-du', 'node', 'git', 'vanphong-core', 'pixel-office') }
@@ -906,6 +955,7 @@ foreach ($p in $canCai) {
             'pixel-office'  { Install-PixelOffice }
             'git'           { Install-Git }
             'zerotts'       { Install-Zerotts }
+            'giong-doc'     { Install-GiongDoc }
         }
         [void]$KetQua.Add([pscustomobject]@{ phan = $p; ketQua = 'đã cài' })
     } catch {
@@ -922,7 +972,7 @@ $sau = Get-TrangThai
 Show-TrangThai $sau
 
 $pyChon = Get-PythonChon
-if ($pyChon -and ($canCai -match 'python|zerotts|vanphong-core')) {
+if ($pyChon -and ($canCai -match 'python|zerotts|vanphong-core|giong-doc')) {
     Set-BienNguoiDung 'AI_OFFICE_HOME' $ThuMuc
     Set-BienNguoiDung 'AI_OFFICE_ENGINE_ROOT' $EngineRoot
     Set-BienNguoiDung 'AI_OFFICE_PYTHON' $pyChon

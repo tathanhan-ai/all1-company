@@ -40,6 +40,7 @@ import {
   ArrowRight,
   BookOpenCheck,
   CheckCircle2,
+  Film,
   GraduationCap,
   Search,
   ShieldCheck,
@@ -49,6 +50,7 @@ import {
 import { useMemo, useState } from 'react';
 
 import { TelegramPairCard } from './TelegramPairCard.js';
+import { VideoGallery } from './VideoGallery.js';
 
 const COACHING_DEPARTMENTS = [
   { slug: 'content', label: 'Đội Nội dung' },
@@ -339,7 +341,15 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
             <CheckCircle2 className="size-3.5" aria-hidden="true" />
             Lịch sử Đã Duyệt ({historyDecisions.length})
           </TabsTrigger>
+          <TabsTrigger value="videos" className="gap-1.5 text-xs" data-testid="v2-approvals-videos-tab">
+            <Film className="size-3.5" aria-hidden="true" />
+            Video
+          </TabsTrigger>
         </TabsList>
+
+        <TabsContent value="videos">
+          <VideoGallery />
+        </TabsContent>
 
         <TabsContent value="needs_you" className="space-y-3.5">
           <TelegramPairCard />
@@ -368,6 +378,9 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
                     onSubmit={(qid, ans) => void ctx.onAnswerQuestion(qid, 'answer', ans)}
                     onDelegateToClaude={(qid) =>
                       void ctx.onAnswerQuestion(qid, 'claude_tu_quyet', {})
+                    }
+                    onAnswerInDesktop={(qid) =>
+                      void ctx.onAnswerQuestion(qid, 'delegate_to_claude', {})
                     }
                   />
                 ))}

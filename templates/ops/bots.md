@@ -55,7 +55,7 @@ Bật bằng `/them-nhan-su` (`ai-office enable-role`), mỗi lần một vai. C
 | Số liệu & Ngân sách | `so-lieu` | Số liệu | TẮT | Quảng cáo và Số liệu (trưởng phòng) | opus | Có chi tiêu quảng cáo hoặc cần đối soát doanh thu |
 | Tech | `tech` | Tech | TẮT | Kỹ thuật (trưởng phòng) | opus | Cần nối công cụ, kết nối ALL1 hoặc tự động hoá |
 | Web & Tìm kiếm địa phương | `web-seo` | Web | TẮT | Kỹ thuật | sonnet | Có website, cần trang đích, hoặc khách tìm trên Google và bản đồ |
-| Sản xuất video | `san-xuat` | Sản xuất video | TẮT | Hình ảnh và Video | sonnet | Cần tự dựng video trên máy và chủ đã cài phần mềm dựng. Vai duy nhất có công cụ chạy lệnh |
+| Sản xuất video | `san-xuat` | Sản xuất video | TẮT | Hình ảnh và Video | opus | Có kênh video (Reels, TikTok, Shorts) và muốn đội tự dựng video. Bộ não cố định `opus` (chủ quyết), không đổi theo nấc. Công cụ dựng (FFmpeg, giọng edge-tts) do bộ cài cài sẵn; chủ không cài gì. Vai duy nhất có công cụ chạy lệnh |
 
 Phòng gợi ý chưa có trưởng phòng đang bật, ví dụ bật vai quảng cáo khi chưa có `so-lieu`: vai đó vào phòng gần nhất đang có, thường là phòng của `leader`, cho tới khi trưởng phòng gợi ý được bật.
 

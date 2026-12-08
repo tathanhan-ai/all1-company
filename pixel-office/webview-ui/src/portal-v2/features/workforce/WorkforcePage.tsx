@@ -7,8 +7,13 @@ import {
   type SkillCatalogItem,
 } from '@v2/api/portalApi.js';
 import { EnterpriseDataTable } from '@v2/components/data-table/EnterpriseDataTable.js';
-import { OrgChartCanvas } from '@v2/components/org-chart/OrgChartCanvas.js';
+import { LemoOpuscarCard } from '@v2/components/ky-nang-ngoai/LemoOpuscarCard.js';
+import {
+  OrgChartCanvas,
+  type OrgChartCanvasProps,
+} from '@v2/components/org-chart/OrgChartCanvas.js';
 import { SessionTreePanel } from '@v2/components/org-chart/SessionTreePanel.js';
+import { useWorkFlow } from '@v2/components/org-chart/useWorkFlow.js';
 import { Badge } from '@v2/components/ui/badge.js';
 import { Button } from '@v2/components/ui/button.js';
 import {
@@ -53,6 +58,7 @@ import {
   type RosterRoleItem,
   type TrustRosterItem,
 } from '../../../vn/vnOfficeDrawerHelpers.js';
+import { RoleToggleConfirm, type RoleToggleRequest } from './RoleToggleConfirm.js';
 
 interface StaffTableRow {
   slug: string;
@@ -97,6 +103,12 @@ export function filterSkillsCatalog(
       s.description.toLowerCase().includes(q)
     );
   });
+}
+
+/** The org chart with the team's live work flow; it polls only while the chart's tab is open. */
+function LiveOrgChart(props: OrgChartCanvasProps) {
+  const liveFlow = useWorkFlow(true);
+  return <OrgChartCanvas {...props} liveFlow={liveFlow} />;
 }
 
 export function WorkforcePage({
@@ -147,14 +159,24 @@ export function WorkforcePage({
     });
   }, [ctx.fullRoster, trustMap]);
 
-  const handleToggleModuleRole = async (role: RosterRoleItem, nextActive: boolean) => {
-    setBusySlug(role.slug);
+  // Every on/off goes through a confirm dialog first: changing the team is a red-lane change.
+  const [toggleRequest, setToggleRequest] = useState<RoleToggleRequest | null>(null);
+  const handleToggleModuleRole = (role: RosterRoleItem, nextActive: boolean) => {
+    setToggleRequest({
+      slug: role.slug,
+      name: formatRoleDisplayName(role.slug, role.display_name),
+      nextActive,
+    });
+  };
+  const applyRoleToggle = async (request: RoleToggleRequest) => {
+    setBusySlug(request.slug);
     try {
-      const endpoint = nextActive ? '/api/v4/roster/enable' : '/api/v4/roster/disable';
-      await postJson(endpoint, { slug: role.slug });
+      const endpoint = request.nextActive ? '/api/v4/roster/enable' : '/api/v4/roster/disable';
+      await postJson(endpoint, { slug: request.slug });
       await ctx.onRefresh();
     } finally {
       setBusySlug(null);
+      setToggleRequest(null);
     }
   };
 
@@ -314,6 +336,12 @@ export function WorkforcePage({
 
   return (
     <div className="space-y-3" data-testid="v2-workforce-page">
+      <RoleToggleConfirm
+        request={toggleRequest}
+        busy={toggleRequest !== null && busySlug === toggleRequest.slug}
+        onConfirm={(request) => void applyRoleToggle(request)}
+        onCancel={() => setToggleRequest(null)}
+      />
       <Tabs defaultValue={defaultTab} className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <TabsList>
@@ -341,7 +369,7 @@ export function WorkforcePage({
         </div>
 
         <TabsContent value="org_chart">
-          <OrgChartCanvas
+          <LiveOrgChart
             roster={ctx.fullRoster}
             trustRoster={ctx.v4State?.trust_roster ?? []}
             tasks={ctx.v4State?.tasks ?? []}
@@ -351,7 +379,7 @@ export function WorkforcePage({
             onJumpToDesk={ctx.onJumpToAgentDesk}
             onToggleRole={(slug, nextActive) => {
               const found = ctx.fullRoster.find((r) => r.slug === slug);
-              if (found) void handleToggleModuleRole(found, nextActive);
+              if (found) handleToggleModuleRole(found, nextActive);
             }}
           />
         </TabsContent>
@@ -509,7 +537,7 @@ export function WorkforcePage({
                     <Switch
                       checked={isOn}
                       disabled={busySlug === mod.slug}
-                      onCheckedChange={(checked) => void handleToggleModuleRole(mod, checked)}
+                      onCheckedChange={(checked) => handleToggleModuleRole(mod, checked)}
                       aria-label={`Bật tắt ${mod.display_name}`}
                     />
                   </div>
@@ -517,6 +545,8 @@ export function WorkforcePage({
               })}
             </CardContent>
           </Card>
+
+          <LemoOpuscarCard />
 
           <Card className="py-4">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">

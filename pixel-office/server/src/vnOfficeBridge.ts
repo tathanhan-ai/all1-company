@@ -1440,6 +1440,11 @@ export function registerVnOfficeBridgeRoutes(
           if (typeof sepaySig === 'string') {
             headers['x-sepay-signature'] = sepaySig;
           }
+          // Video playback (/api/v5/video/tep): Safari on iPhone plays MP4 only through range requests.
+          const range = request.headers['range'];
+          if (typeof range === 'string') {
+            headers['range'] = range;
+          }
 
           const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
           let bodyPayload: BodyInit | undefined;
@@ -1465,6 +1470,12 @@ export function registerVnOfficeBridgeRoutes(
           let rep = reply.code(upstream.status).header('content-type', upstreamCt);
           if (disp) {
             rep = rep.header('content-disposition', disp);
+          }
+          for (const name of ['content-range', 'accept-ranges']) {
+            const value = upstream.headers.get(name);
+            if (value) {
+              rep = rep.header(name, value);
+            }
           }
           rep.send(respBuf);
         } catch (err) {

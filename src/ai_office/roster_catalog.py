@@ -14,6 +14,10 @@ from typing import Any
 from .text_vn import nfc, slugify_vn
 
 BASE_WORKSPACE_TOOLS: tuple[str, ...] = ("Read", "Write", "Edit", "Glob", "Grep")
+
+# Vai có bộ não cố định do Engine quyết (chủ chốt ngày 2026-12-07: vai Sản xuất video luôn dùng opus).
+# `upgrade-company` ghi đè dòng `model:` của công ty cho các vai này thay vì giữ giá trị công ty đã chọn.
+FIXED_MODEL_ROLES: dict[str, str] = {"san-xuat": "opus"}
 WEB_RESEARCH_TOOLS: tuple[str, ...] = ("WebSearch", "WebFetch")
 VIDEO_EXEC_TOOLS: tuple[str, ...] = ("Bash",)
 
@@ -575,7 +579,7 @@ SIXTEEN_CANONICAL_ROLES: tuple[dict[str, Any], ...] = (
         tier="module",
         department_name="Hình ảnh & Video",
         is_department_head=False,
-        default_model="sonnet",
+        default_model=FIXED_MODEL_ROLES["san-xuat"],
         default_reviewer="media",
         extra_tools=VIDEO_EXEC_TOOLS,
         default_skills=("doc-loi-tieng-viet", "chuan-bi-hinh", "dung-video-khung-doc"),

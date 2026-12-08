@@ -68,7 +68,7 @@ def _start_loopback_question_server(ops: OfficeOperationsEngine) -> tuple[Thread
         def _get(self) -> None:
             prefix = "/api/v4/questions/"
             if self.path.startswith(prefix):
-                qid = self.path[len(prefix) :]
+                qid = self.path[len(prefix) :].split("?", 1)[0]  # the hook adds `?cho=1` while it waits
                 q = ops.get_question(qid)
                 if q is None:
                     self._send_json(404, {"ok": False})
