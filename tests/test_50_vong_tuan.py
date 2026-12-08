@@ -864,3 +864,70 @@ def test_c2_tam_dung_roi_chot_go_khoi_lich_thi_hen_lai_duoc(tmp_path, gui, capsy
     kq = _chay(ws, "hen-gio", NOW + timedelta(minutes=5))
     assert kq["da_gui"] is True and kq["so_bai"] == 1
     assert [b["ma_bai"] for b in doc_luot(ws, NOW + timedelta(minutes=5))["bai"]] == ["T1214-01"]
+
+
+# ---------- vòng sửa cuối: đèn đỏ vì máy hỏng hay cảnh báo thì người cài đặt thật sự được báo (I3) ----------
+
+
+def _ky_thuat_su_co(gui) -> list[str]:
+    return [t for t in gui.ky_thuat if "đèn của chủ shop đang đỏ" in t]
+
+
+def test_i3_may_hong_bao_nguoi_cai_dat_mot_lan_moi_dot_do(tmp_path, gui, monkeypatch):
+    ws, _ = _ba_bai_5(tmp_path, 1)
+    trang = {"online": False, "seconds_since_seen": 4000}
+    monkeypatch.setattr(den_trang_thai, "bridge_status", lambda conn: dict(trang))
+    assert tinh_den(_db(ws), ws, NOW)["mau"] == "do"
+    kq = _chay(ws, "gac")
+    assert "báo người cài đặt đèn đỏ (may-hong)" in kq["viec"]
+    assert len(_ky_thuat_su_co(gui)) == 1 and "Máy văn phòng" in _ky_thuat_su_co(gui)[0]
+    _chay(ws, "gac", NOW + timedelta(minutes=30))
+    _chay(ws, "gac", NOW + timedelta(minutes=60))
+    assert len(_ky_thuat_su_co(gui)) == 1  # cùng một đợt đỏ
+    nk = json.loads((ws / ".memory" / "vong-tuan.json").read_text(encoding="utf-8"))
+    assert nk["su_co"]["may-hong"] == NOW.isoformat()
+    # Máy lên lại: hết đợt, không báo gì; hỏng lần nữa là đợt mới.
+    trang.update(online=True, seconds_since_seen=5)
+    _chay(ws, "gac", NOW + timedelta(minutes=90))
+    assert len(_ky_thuat_su_co(gui)) == 1
+    assert json.loads((ws / ".memory" / "vong-tuan.json").read_text(encoding="utf-8"))["su_co"]["may-hong"] == ""
+    trang.update(online=False, seconds_since_seen=4000)
+    _chay(ws, "gac", NOW + timedelta(minutes=120))
+    assert len(_ky_thuat_su_co(gui)) == 2
+
+
+def test_i3_canh_bao_facebook_bao_mot_lan_va_tam_dung_thi_khong(tmp_path, gui, monkeypatch):
+    ws, _ = _ba_bai_5(tmp_path, 1)
+    (ws / ".memory").mkdir(exist_ok=True)
+    (ws / ".memory" / "canh-bao-facebook.json").write_text(
+        json.dumps({"luc": NOW.isoformat(), "het_han": (NOW + timedelta(hours=6)).isoformat(), "ly_do": "checkpoint"}),
+        encoding="utf-8",
+    )
+    _chay(ws, "gac")
+    _chay(ws, "gac", NOW + timedelta(minutes=30))
+    tin = _ky_thuat_su_co(gui)
+    assert len(tin) == 1 and "Facebook đang cảnh báo" in tin[0] and "checkpoint" in tin[0]
+    # Chủ tạm dừng: đèn đỏ vì tạm dừng, không phải sự cố, nên không báo người cài đặt.
+    ws2 = tmp_path / "khac"
+    ws2.mkdir()
+    conn = _db(ws2)
+    so_duyet.ensure_so_duyet_schema(conn)
+    set_paused(conn, True, "đi vắng")
+    conn.close()
+    trang = {"online": False, "seconds_since_seen": 4000}
+    monkeypatch.setattr(den_trang_thai, "bridge_status", lambda conn: dict(trang))
+    truoc = len(_ky_thuat_su_co(gui))
+    _chay(ws2, "gac")
+    assert len(_ky_thuat_su_co(gui)) == truoc
+
+
+def test_i3_telegram_hong_thi_lan_sau_bao_lai(tmp_path, gui, monkeypatch):
+    ws, _ = _ba_bai_5(tmp_path, 1)
+    monkeypatch.setattr(den_trang_thai, "bridge_status", lambda conn: {"online": False, "seconds_since_seen": 4000})
+    monkeypatch.setattr(thong_bao, "gui_nguoi_cai_dat", lambda text, **k: False)
+    _chay(ws, "gac")
+    nk = json.loads((ws / ".memory" / "vong-tuan.json").read_text(encoding="utf-8"))
+    assert not nk.get("su_co", {}).get("may-hong")
+    monkeypatch.setattr(thong_bao, "gui_nguoi_cai_dat", lambda text, **k: (gui.ky_thuat.append(text) or True))
+    _chay(ws, "gac", NOW + timedelta(minutes=30))
+    assert len(_ky_thuat_su_co(gui)) == 1

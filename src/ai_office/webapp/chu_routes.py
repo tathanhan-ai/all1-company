@@ -330,7 +330,8 @@ def tam_dung(req: TamDungRequest, request: Request) -> dict[str, Any]:
             try:
                 enqueue_web_instruction(
                     conn,
-                    "Chủ vừa bấm tạm dừng đăng bài: gỡ mọi bài đã hẹn giờ về bản nháp và không hẹn thêm bài nào.",
+                    "Chủ vừa bấm tạm dừng đăng bài: không hẹn thêm bài nào. Bài đã hẹn trên Facebook do người cài đặt "
+                    "gỡ tay (đã được báo kèm danh sách bài).",
                     kind="he_thong",
                     meta={"vai": "dang-bai", "buoc": "go-khoi-lich"},
                 )

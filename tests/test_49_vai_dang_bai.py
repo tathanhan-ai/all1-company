@@ -6,7 +6,7 @@ import hashlib
 import json
 import re
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -660,3 +660,23 @@ def test_skill_nhung_hai_doan_ma_da_duyet() -> None:
         assert ma_bam_doan_ma(k) in MA_DA_DUYET
     assert {ma_bam_doan_ma(k) for k in khoi} == set(MA_DA_DUYET)
     assert any(k.strip() == DOAN_CHAN.strip() for k in khoi) and any(k.strip() == DOAN_DOC for k in khoi)
+
+
+def test_truc_ban_dinh_tuyen_lenh_vong_tuan() -> None:
+    """Trực ban chuyển lệnh "Vai Đăng bài" sang đoạn chat Đăng bài, "Vai CEO, bước" cho CEO, không lập đề xuất cho bài đã Đồng ý."""
+    repo = Path(__file__).resolve().parents[1]
+    text = (repo / "templates" / "skills" / "truc-ban" / "SKILL.md").read_text(encoding="utf-8")
+    dong = next(line for line in text.splitlines() if line.startswith("| `web_he_thong` của vòng tuần fanpage"))
+    for cum in ('"Vai Đăng bài"', "`dang-bai`", "so-phien.md", "send_message", "mo-doan-chat", '"Vai CEO, bước"',
+                "owner_approvals", "Tuần này", "DECISIONS.md", "LUAT-CHUNG.md"):
+        assert cum in dong, cum
+    assert "không cần" in dong and "không lập đề xuất" in dong
+    # Chữ đầu các lệnh vòng tuần khớp đúng hai mẫu mà Trực ban dò.
+    from ai_office import vong_tuan
+
+    assert vong_tuan.TEXT_HEN_GIO.startswith("Vai Đăng bài")
+    assert vong_tuan._text_kiem_da_len([]).startswith("Vai Đăng bài")
+    assert vong_tuan._text_lap_ke_hoach(date(2026, 12, 21)).startswith("Vai CEO, bước")
+    assert vong_tuan._text_san_xuat(date(2026, 12, 21), {"T1221-01": ["a.jpg"]}).startswith("Vai CEO, bước")
+    luat = (repo / "templates" / "LUAT-CHUNG.md").read_text(encoding="utf-8")
+    assert "owner_approvals" in luat and "không cần phiếu riêng trong DECISIONS.md" in luat

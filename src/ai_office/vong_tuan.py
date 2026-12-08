@@ -20,7 +20,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import dang_bai_cong_cu, so_duyet, thong_bao
+from . import dang_bai_cong_cu, den_trang_thai, so_duyet, thong_bao
 from .bai_tuan import VN_TZ, BaiDang, _gio_vn, content_hash, gio_bang_chu, kiem_tinh, load_week, monday_of, validate
 from .den_trang_thai import tinh_den
 from .desktop_bridge import enqueue_web_instruction
@@ -524,6 +524,58 @@ def _gac_den(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, 
         viec.append(f"đèn {truoc} -> {den['mau']}")
 
 
+_TIN_SU_CO = {
+    "may-hong": (
+        "Máy văn phòng không liên lạc được hơn 30 phút (Claude Desktop hoặc Trực ban không chạy): "
+        "đèn của chủ shop đang đỏ và ghi là đã báo người cài đặt. Cần kiểm máy ngay."
+    ),
+    "canh-bao": (
+        "Facebook đang cảnh báo tài khoản Trang nên đăng bài đang nghỉ: đèn của chủ shop đang đỏ và ghi là đã báo "
+        "người cài đặt. Cần mở Business Suite xem cảnh báo."
+    ),
+}
+
+
+def _ly_do_den_do(root: Path, conn: sqlite3.Connection, now: datetime) -> str | None:
+    """Lý do đèn đỏ mà câu trên đèn hứa "đã báo người cài đặt": "canh-bao", "may-hong", hoặc None (kể cả khi chủ tạm dừng)."""
+    if so_duyet.paused(conn)[0]:
+        return None
+    if den_trang_thai._canh_bao_facebook_con_han(root, now):
+        return "canh-bao"
+    if den_trang_thai._may_hong(conn):
+        return "may-hong"
+    return None
+
+
+def _gac_su_co(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any], viec: list[str]) -> None:
+    """Đèn đỏ vì máy hỏng hay Facebook cảnh báo: báo người cài đặt MỘT lần mỗi đợt đỏ (mỗi lý do).
+
+    Đợt ghi ở khoá "su_co" của vong-tuan.json: {lý do: giờ bắt đầu, "" khi đã hết}. Đọc lại tệp, gửi và ghi trong cùng
+    khoá tệp, nên hai lần gac chạy chồng cũng chỉ một tin.
+    """
+    ly_do = _ly_do_den_do(root, conn, now)
+    with _khoa(root):
+        moi = _doc(root)
+        m = _muc(moi, "su_co")
+        doi = False
+        for loai in _TIN_SU_CO:
+            if loai != ly_do and m.get(loai):
+                m[loai] = ""  # hết đợt: lần đỏ sau báo lại
+                doi = True
+        if ly_do is not None and not m.get(ly_do):
+            text = _TIN_SU_CO[ly_do]
+            if ly_do == "canh-bao":
+                chi_tiet = dang_bai_cong_cu.canh_bao_con_han(root, now)
+                text += f" {chi_tiet}" if chi_tiet else ""
+            if thong_bao.gui_nguoi_cai_dat(text):
+                m[ly_do] = now.isoformat()
+                doi = True
+                viec.append(f"báo người cài đặt đèn đỏ ({ly_do})")
+        if doi:
+            # `st` của gac không đổi khoá "su_co" nên các lần `_ghi(root, st)` sau không ghi đè phần này.
+            _ghi(root, moi)
+
+
 def _gui_lai_roi_bao(
     root: Path, st: dict[str, Any], khoa: str, gui_lai, bao_text: str, viec: list[str]
 ) -> None:
@@ -641,6 +693,7 @@ def _gac(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]
     loi: list[str] = []
     for ten, ham in (
         ("den", _gac_den),
+        ("su-co", _gac_su_co),
         ("buoc-tuan", _gac_buoc_tuan),
         ("hen-gio-sang", _gac_hen_gio_sang),
         ("bai-ket", _gac_bai_ket),
