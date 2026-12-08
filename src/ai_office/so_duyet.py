@@ -1,6 +1,6 @@
 """Sổ duyệt của chủ shop và sổ đăng bài fanpage (bảng trong office_brain.db, chỉ nối thêm).
 
-Lời đồng ý gắn với đúng bản nội dung (`ma_bam`): chú thích hay tệp đổi thì mã băm đổi và bài quay về "chờ".
+Lời đồng ý gắn với đúng bản nội dung (`ma_bam`): chú thích, giờ đăng hay tệp đổi thì mã băm đổi và bài quay về "chờ".
 Hook trình duyệt chỉ cho hẹn giờ bài có `trang_thai_bai(...) == "dong_y"` theo mã băm hiện tại.
 """
 

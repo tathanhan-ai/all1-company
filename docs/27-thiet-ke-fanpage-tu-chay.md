@@ -203,7 +203,7 @@ Còn hai chỗ trống chưa nghiên cứu: quy định về khuyến mại (đ�
 1. Hành động "đăng bài công khai" (`publish_live_production`) nằm trong danh sách Làn Đỏ bị khoá cứng ở nấc Lv.3, nghĩa là luôn cần chủ duyệt ([office_ops.py](C:/Code/VanPhongAI/src/ai_office/office_ops.py)).
 2. Luật chung mục 8 ghi "Bài mới thì phiếu mới", và lời duyệt phải trỏ đúng mã phiếu ([LUAT-CHUNG.md](C:/Code/VanPhongAI/templates/LUAT-CHUNG.md)).
 
-Có thể duyệt theo tuần mà không phá chốt cứng này. Cách làm: **một mã duyệt cho cả lô**. Mã này liệt kê từng bài kèm "dấu vân tay" (mã băm) của tệp và chú thích. Nếu một bài bị sửa sau khi duyệt, dấu vân tay không còn khớp, và bài đó tự quay về hàng duyệt riêng.
+Có thể duyệt theo tuần mà không phá chốt cứng này. Cách làm: **một mã duyệt cho cả lô**. Mã này liệt kê từng bài kèm "dấu vân tay" (mã băm) của tệp, chú thích và giờ đăng. Nếu một bài bị sửa sau khi duyệt, dấu vân tay không còn khớp, và bài đó tự quay về hàng duyệt riêng.
 
 Vẫn còn một lỗ hổng: sổ `ops/DECISIONS.md` là tệp chữ mà đoạn chat AI có quyền sửa. Vì vậy cần sổ duyệt `owner_approvals` mà chỉ web và hook được ghi, cùng một hook chặn mọi thao tác "ghi" của Chrome khi chưa có lời duyệt còn hạn. Đây là thiết kế D2 trong docs/26 nhưng **chưa có dòng mã nào**: hook hiện chỉ xử lý câu hỏi, công cụ đội, lệnh và tác vụ con ([office_hook.py](C:/Code/VanPhongAI/src/ai_office/hooks/office_hook.py); [docs/26](C:/Code/VanPhongAI/docs/26-thiet-ke-video-va-dang-bai.md)).
 
@@ -396,7 +396,7 @@ Mỗi bước là một lệnh tự chứa mọi thông tin cần thiết. Một
 | Thứ Năm (tin nhắn) | Xin ảnh thật nếu thiếu: "Anh/chị chụp giúp em 3 ảnh áo X" | CEO qua Nhắn AI | Ảnh vào kho của shop | Không bắt buộc; thiếu thì dùng kho có sẵn |
 | Thứ Sáu–Chủ nhật 07:00–10:00 | **Sản xuất**: mỗi sáng tạo clip Flow lần lượt từng clip trong trần tín dụng tuần; giọng đọc; dựng FFmpeg; ảnh và chữ; cổng kiểm tự động | Content, Media, tác vụ con `san-xuat` | Thư mục phiếu: `ban-dang.mp4` ≤ 9,5 MB, ảnh, chú thích, biên bản kiểm | Đủ 6 bài qua cổng kiểm trước Chủ nhật 16:00 |
 | Chủ nhật 17:00 | **Gửi lô**: Telegram "Kết quả tuần + 6 bài tuần sau" | CEO | Thẻ "Tuần này" có đủ bản xem trước | Tin đã gửi trước 17:30 |
-| Chủ nhật tối–trước giờ đăng | **Duyệt**: Mức 1 từng bài; Mức 2 cả tuần (bài đỏ vẫn duyệt riêng) | Chủ shop | Dòng duyệt trong sổ `owner_approvals` (mã bài, mã băm tệp + chú thích, hạn) | Bài chưa duyệt 4 giờ trước giờ đăng → nhắc một lần |
+| Chủ nhật tối–trước giờ đăng | **Duyệt**: Mức 1 từng bài; Mức 2 cả tuần (bài đỏ vẫn duyệt riêng) | Chủ shop | Dòng duyệt trong sổ `owner_approvals` (mã bài, mã băm tệp + chú thích + giờ đăng, hạn) | Bài chưa duyệt 4 giờ trước giờ đăng → nhắc một lần |
 | 15 phút sau lần duyệt cuối, và 06:30 hằng ngày | **Hẹn giờ**: mở Business Suite, mỗi đợt tối đa 4 bài; kiểm mã băm khớp sổ duyệt → tạo bài hoặc thước phim → bật nhãn AI → Hẹn giờ → đọc lại tab "Đã lên lịch" | Vai `dang-bai`, Chrome | Sổ đăng (nối thêm, không xoá) | Số bài đã hẹn = số bài đã duyệt trước 09:00 |
 | Đúng giờ đăng | **Đăng**: Meta tự đăng | Meta | — | Bước Đo sáng hôm sau xác nhận |
 

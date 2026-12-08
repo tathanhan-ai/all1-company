@@ -170,9 +170,14 @@ def _resolve_inside(root: Path, rel: str) -> Path | None:
 
 
 def content_hash(root: Path, bai: BaiDang) -> str:
-    """sha256 của (sha256 chú thích NFC + sha256 từng tệp theo thứ tự). Tệp thiếu -> "THIEU:<path>"."""
+    """sha256 của (sha256 chú thích NFC + giờ đăng ISO theo giờ VN +07:00 + sha256 từng tệp theo thứ tự).
+
+    Tệp thiếu -> "THIEU:<path>". Đổi giờ đăng sau khi chủ đồng ý cũng là bản mới (chủ đồng ý cả giờ lên bài).
+    Giờ không kèm múi coi là giờ VN, nên cùng một thời điểm viết bằng múi khác vẫn ra cùng mã.
+    """
     h = hashlib.sha256()
     h.update(_sha(_nfc(bai.chu_thich).encode("utf-8")).encode("ascii"))
+    h.update(b"\ngio_dang:" + _gio_vn(bai.gio_dang).isoformat().encode("ascii"))
     for rel in bai.tep:
         full = _resolve_inside(root, rel)
         if full is not None and full.is_file():
