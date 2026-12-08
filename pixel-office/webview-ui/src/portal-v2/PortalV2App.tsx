@@ -49,6 +49,7 @@ import {
   useAdaptiveViewport,
   type ViewportTier,
 } from '@v2/hooks/useAdaptiveViewport.js';
+import { sectionForView, viewFromSection } from '@v2/lib/portalNav.js';
 import { cn } from '@v2/lib/utils.js';
 import { Copy, Network, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -546,20 +547,28 @@ export function PortalV2App({
           className="h-full min-h-0 w-full"
         >
           <PortalSidebar
-            activeSection={activeSection}
-            onSelectSection={setActiveSection}
-            onOpenSpatialFull={() => onViewLayoutChange('spatial')}
+            activeView={viewFromSection(activeSection)}
+            onNavigate={(view) => setActiveSection(sectionForView(view))}
+            onNewIssue={() => setActiveSection('tasks')}
+            onOpenCommand={() => setCommandOpen(true)}
+            viewLayout={viewLayout}
+            onViewLayoutChange={onViewLayoutChange}
             onOpenOnboarding={() => setShowOnboarding(true)}
             onOpenCreateCompany={() => setShowCreateCompany(true)}
             workspaces={workspaces}
             activeCompanySlug={activeCompanySlug}
             switchingCompany={switchingCompany}
             onSwitchCompany={(slug) => void handleSwitchCompany(slug)}
+            roster={fullRoster}
+            projects={(v4State?.tasks ?? []).filter((t) => t.ticket_type === 'phong')}
+            onboarding={v4State?.onboarding}
+            chatThreads={{}}
+            onAddAgent={() => setActiveSection('departments')}
+            onAddProject={() => setActiveSection('tasks')}
             badges={{
-              activeRolesCount,
-              openTasksCount,
-              attentionCount:
+              inboxCount:
                 pendingDecisionsCount + pendingWikiReviewCount + mergedPendingQuestions.length,
+              openTasksCount,
             }}
           />
 
