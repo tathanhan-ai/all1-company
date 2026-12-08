@@ -173,6 +173,24 @@ def test_api_week_approve_red_needs_price_check(client, company): ...
 - [ ] **Step 4: Chạy test, phải đạt;** chạy lại `tests/test_34_doi_tu_mo_doan_chat.py`, `tests/test_38_cho_chu.py`, `tests/test_36_hoi_tren_web.py`.
 - [ ] **Step 5: Commit.**
 
+### Task 4c: Gắn tệp vào trình soạn Business Suite qua hook (thêm 08/12, theo thử thật của phiên phụ)
+
+Thử thật 08/12 (`C:\Code\research_notes\Đăng ảnh video Fanpage qua Chrome\thu_that_08-12-2026.md`): trình soạn tạo ô chọn tệp tách rời lúc bấm "Add photo/video"; một đoạn `javascript_tool` chặn `HTMLInputElement.click`/`showPicker` để giữ ô lại (nhãn `vpai-file-input`), rồi `find` + `file_upload` gắn được ảnh và video.
+
+**Files:**
+- Create: `src/ai_office/chrome_ma_duyet.py` (hai đoạn mã đã duyệt: đoạn chặn — có gỡ nhãn ô cũ — và đoạn đọc `window.__vpai.events`; hàm `ma_bam_doan_ma(text) -> str` chuẩn hoá CRLF→LF, bỏ khoảng trắng cuối dòng, bỏ khoảng trắng hai đầu)
+- Modify: `src/ai_office/hooks/office_hook.py`, `src/ai_office/hooks/cho_chu.py`, `src/ai_office/luot_hen_gio.py` (lượt có `tep: [{"duong","sha256"}]` cho từng bài)
+- Test: `tests/test_48_chot_chrome.py`
+
+**Interfaces:**
+- `javascript_tool`: chỉ `dang-bai`, chỉ trong lượt còn hạn, chỉ khi `ma_bam_doan_ma(text)` thuộc tập đã duyệt.
+- `file_upload`: chỉ `dang-bai`, chỉ trong lượt còn hạn, đúng một đường dẫn, nằm trong thư mục công ty, có trong lượt, sha256 của tệp khớp sha256 ghi trong lượt.
+- `upload_image`: chặn với mọi vai.
+
+- [ ] **Step 1: Viết test hỏng** — đoạn chặn đúng (kể cả khác CRLF/khoảng trắng cuối dòng) → allow trong lượt, deny ngoài lượt; đoạn mã khác → deny; `file_upload` đúng tệp → allow; tệp đổi một byte → deny; hai đường dẫn → deny; tệp ngoài lượt → deny; `upload_image` → deny cho mọi vai.
+- [ ] **Step 2–4: Hỏng → viết → đạt;** chạy lại test 46, 38.
+- [ ] **Step 5: Commit.**
+
 ### Task 5: Vai Đăng bài và skill hẹn giờ Business Suite
 
 **Files:**
@@ -341,6 +359,6 @@ Lõi `127.0.0.1:8080` không đòi xác thực, nên phiên AI nào trên máy c
 
 ## Song song và thứ tự
 
-- Thứ tự chạy thật (08/12): 1 → 2 → 3 → 4 → 8 → 7 → 7b → 5 (skill Business Suite chờ cách gắn tệp đã thử của phiên phụ) → 6 → 9 → 10 → 11 → 12 → 13.
+- Thứ tự chạy thật (08/12): 1 → 2 → 3 → 4 → 8 → 4c → 7 → 7b → 5 (skill theo quy trình 10 bước đã thử) → 6 → 9 → 10 → 11 → 12 → 13.
 - Task 1 → 2 → 3; Task 4 và Task 7, 8 làm song song sau Task 1; Task 5 sau Task 2 và 4; Task 6 sau Task 2, 3, 8; Task 9 → 10 → 11 sau Task 2, 3 (web chỉ cần API); Task 12 sau Task 10; Task 13 cuối.
 - Giai đoạn 0 (thử tay trên Trang phụ, 09–11/12) chạy song song từ đầu, cần chủ dự án đăng nhập Facebook trên hồ sơ Chrome riêng; kết quả có thể đổi Task 5 (nếu không tải được video qua Chrome thì đường "Gửi bài để tôi tự đăng" thành mặc định cho video).
