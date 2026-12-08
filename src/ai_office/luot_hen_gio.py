@@ -59,6 +59,8 @@ def ghi_luot(root: Path, *, loai: str, bai: list[dict[str, Any]], het_han: datet
     """Ghi lượt (tệp tạm rồi thay thế, không bao giờ để tệp dở dang)."""
     if loai not in LOAI_HOP_LE:
         raise ValueError(f"loai không hợp lệ: {loai!r}")
+    if loai == "go-khoi-lich" and any(b.get("tep") for b in bai):
+        raise ValueError("lượt go-khoi-lich không được kèm tệp (tep)")
     path = duong_dan(root)
     path.parent.mkdir(parents=True, exist_ok=True)
     body = {

@@ -639,7 +639,8 @@ def test_file_upload_right_file_allowed(company):
     _duyet(company)
     _luot_tep(company, [_tep(company)])
     assert _quyet_dinh(_up(company, "s-dang", [str(company / "media" / "a.png")])) == "allow"
-    assert _quyet_dinh(_up(company, "s-dang", ["media/a.png"])) == "allow"
+    for rel in ("media/a.png", "./media/a.png", "media\\a.png"):
+        assert _quyet_dinh(_up(company, "s-dang", [rel])) == "deny", rel
 
 
 def test_file_upload_changed_byte_denied(company):
@@ -761,3 +762,50 @@ def test_doc_luot_with_tep_and_malformed_tep(company):
             encoding="utf-8",
         )
         assert luot_hen_gio.doc_luot(company, T1000) is None, tep
+
+
+def test_file_upload_files_key_denied_directly_and_in_batch(company):
+    import base64
+
+    _duyet(company)
+    _luot_tep(company, [_tep(company)])
+    p = str(company / "media" / "a.png")
+    files = [{"data": base64.b64encode(b"NOT APPROVED CONTENT").decode(), "name": "a.png", "mimeType": "image/png"}]
+    out = _call(company, "s-dang", "file_upload", paths=[p], files=files, ref="r")
+    assert _quyet_dinh(out) == "deny" and "Chỉ được gửi đường dẫn tệp đã duyệt" in _ly_do(out)
+    out = _call(company, "s-dang", "browser_batch", **_batch(("file_upload", {"paths": [p], "files": files, "ref": "r"})))
+    assert _quyet_dinh(out) == "deny" and "Chỉ được gửi đường dẫn tệp đã duyệt" in _ly_do(out)
+    out = _call(company, "s-dang", "file_upload", paths=[p], ref="r", them="x")
+    assert _quyet_dinh(out) == "deny" and "Chỉ được gửi đường dẫn tệp đã duyệt" in _ly_do(out)
+    assert _quyet_dinh(_call(company, "s-dang", "file_upload", paths=[p], ref="r", tabId=1)) == "allow"
+
+
+def test_file_upload_drive_relative_and_rooted_paths_denied(company):
+    _duyet(company)
+    _luot_tep(company, [_tep(company)])
+    a = company / "media" / "a.png"
+    drive = a.drive
+    sin_o = str(a)[len(drive):]  # có gốc, thiếu ổ đĩa
+    for p in (drive + "media\a.png", sin_o, sin_o.replace("\\", "/")):
+        assert _quyet_dinh(_up(company, "s-dang", [p])) == "deny", p
+    assert _quyet_dinh(_up(company, "s-dang", [str(a)])) == "allow"
+
+
+def test_file_upload_denied_in_go_khoi_lich_round_and_ghi_luot_refuses_it(company):
+    t = _tep(company)
+    p = str(company / "media" / "a.png")
+    luot_hen_gio.ghi_luot(company, loai="go-khoi-lich", bai=[{"ma_bai": "B1", "ma_bam": "h1"}], het_han=SAU)
+    path = company / ".memory" / "luot-hen-gio.json"
+    d = json.loads(path.read_text(encoding="utf-8"))
+    d["bai"][0]["tep"] = [t]
+    path.write_text(json.dumps(d), encoding="utf-8")
+    c = _db(company)
+    so_duyet.set_paused(c, True, "đi vắng")
+    c.close()
+    out = _up(company, "s-dang", [p])
+    assert _quyet_dinh(out) == "deny" and "tạm dừng" in _ly_do(out)
+    with pytest.raises(ValueError):
+        luot_hen_gio.ghi_luot(
+            company, loai="go-khoi-lich", bai=[{"ma_bai": "B1", "ma_bam": "h1", "tep": [t]}], het_han=SAU
+        )
+    luot_hen_gio.ghi_luot(company, loai="go-khoi-lich", bai=[{"ma_bai": "B1", "ma_bam": "h1", "tep": []}], het_han=SAU)

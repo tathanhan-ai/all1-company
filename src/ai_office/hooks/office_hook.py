@@ -1976,6 +1976,7 @@ def _chrome_xet_ghi(project_root: Path, now: datetime) -> tuple[str | None, dict
 
 
 _CHROME_CAM_MOI_VAI = frozenset({"upload_image", "gif_creator"})
+_CHROME_KHOA_FILE_UPLOAD = frozenset({"paths", "ref", "tabId"})
 _CHROME_TEP_TOI_DA = 9_961_472  # 9,5 MB
 _CHROME_KHONG_DUYET = "Đoạn mã này chưa được duyệt, nên Đăng bài không được chạy nó trên Chrome."
 
@@ -2001,14 +2002,21 @@ def _chrome_buoc_la(tool_name: str, tool_input: dict[str, Any]) -> list[tuple[st
 def _chrome_ly_do_cam_tep(project_root: Path, luot: dict[str, Any], tool_input: dict[str, Any]) -> str | None:
     """Lý do chặn một `file_upload`, hoặc None khi đúng một tệp có trong lượt, trong thư mục công ty, đúng mã băm."""
     import hashlib
+    from pathlib import PureWindowsPath
 
+    if luot.get("loai") != "hen-gio":
+        return "Chủ đang tạm dừng đăng bài nên không được gắn tệp nào."
+    if not set(tool_input) <= _CHROME_KHOA_FILE_UPLOAD:
+        return "Chỉ được gửi đường dẫn tệp đã duyệt (không gửi nội dung tệp hay khoá lạ)."
     paths = tool_input.get("paths")
     if not isinstance(paths, list) or len(paths) != 1 or not isinstance(paths[0], str) or not paths[0].strip():
         return "file_upload chỉ được gắn đúng một đường dẫn mỗi lần."
     root = Path(project_root).resolve()
-    tho = Path(paths[0])
+    tho = PureWindowsPath(paths[0])
+    if not (tho.drive and tho.root):
+        return "Đường dẫn tệp phải là đường dẫn đầy đủ có ổ đĩa (ví dụ C:/...)."
     try:
-        dich = (tho if tho.is_absolute() else root / tho).resolve()
+        dich = Path(paths[0]).resolve()
         rel = dich.relative_to(root).as_posix()
     except (OSError, ValueError):
         return "Tệp nằm ngoài thư mục công ty nên không được gắn."
