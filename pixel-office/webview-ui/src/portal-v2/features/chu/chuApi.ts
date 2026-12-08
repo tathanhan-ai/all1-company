@@ -36,6 +36,8 @@ export interface ChoDuyet {
 
 export interface BaiTuan {
   ma_bai: string;
+  /** Thứ Hai của lô chứa bài: Chủ nhật tối trang hiện cả bài còn lại của tuần này lẫn lô tuần sau. */
+  tuan?: string;
   gio_dang: string;
   loai: string;
   mau: string;

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from . import so_duyet
-from .bai_tuan import VN_TZ, _gio_vn, content_hash, gio_bang_chu, load_week, tuan_mac_dinh
+from .bai_tuan import _gio_vn, content_hash, gio_bang_chu
 from .desktop_bridge import bridge_status
 
 MAY_HONG_SAU_GIAY = 1800
@@ -62,13 +62,9 @@ def _may_hong(conn: sqlite3.Connection) -> bool:
 
 
 def _bai_tiep_theo(conn: sqlite3.Connection, root: Path, now: datetime):
-    try:
-        tuan = load_week(root, tuan_mac_dinh(root, now.astimezone(VN_TZ).date()))
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return None
     ung_vien = [
         b
-        for b in tuan
+        for b in so_duyet.bai_dang_hien(root, now)
         if _gio_vn(b.gio_dang) > now and so_duyet.trang_thai_bai(conn, b.ma_bai, content_hash(root, b)) != "bo"
     ]
     return min(ung_vien, key=lambda b: _gio_vn(b.gio_dang)) if ung_vien else None

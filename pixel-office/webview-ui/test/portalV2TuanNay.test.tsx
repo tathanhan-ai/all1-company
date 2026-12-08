@@ -12,6 +12,7 @@ import {
   rutGon,
   suaPrefill,
   toTuRuiRo,
+  tuanGuiDuyet,
   vuaDoiBan,
   xemDuocTep,
 } from '@v2/features/chu/baiLogic.js';
@@ -256,6 +257,12 @@ describe('Thẻ bài xem trước giống Facebook (Task 10)', () => {
     );
     expect(loiGuiDuyet(0, undefined)).toContain('bấm lại');
     expect(loiGuiDuyet(422, [{ msg: 'x' }])).toContain('bấm lại');
+  });
+
+  it('lời duyệt gửi kèm lô của chính bài (Chủ nhật tối trang hiện hai lô)', () => {
+    const bai = { ma_bai: 'T1214-06', tuan: '2026-12-14' } as BaiTuan;
+    expect(tuanGuiDuyet(bai, '2026-12-21')).toBe('2026-12-14');
+    expect(tuanGuiDuyet({ ma_bai: 'T1221-01' } as BaiTuan, '2026-12-21')).toBe('2026-12-21');
   });
 
   it('gọi đúng API lô tuần và API duyệt', async () => {

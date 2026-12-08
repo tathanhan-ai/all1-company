@@ -28,6 +28,11 @@ export function daVaoLich(bai: BaiTuan): boolean {
   return ['dang_hen', 'da_hen', 'da_len', 'gui_chu_tu_dang'].includes(bai.trang_thai_dang ?? '');
 }
 
+/** Lô gửi kèm lời duyệt: lô của chính bài (Chủ nhật tối trang hiện hai lô), máy chủ cũ không ghi thì lấy lô của trang. */
+export function tuanGuiDuyet(bai: BaiTuan, tuanTrang?: string): string | undefined {
+  return bai.tuan ?? tuanTrang;
+}
+
 export function canRutDongY(bai: BaiTuan): boolean {
   return bai.trang_thai === 'dong_y' && !daVaoLich(bai);
 }

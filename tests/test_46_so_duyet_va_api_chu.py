@@ -166,6 +166,33 @@ def test_default_week_is_this_monday_and_sunday_rolls_over(client_factory, monke
     assert _week(tc)["tuan"] == "2026-12-21"
 
 
+def test_sunday_flips_only_from_17h_and_keeps_this_weeks_evening_post_first(client_factory, monkeypatch):
+    cn = dict(BAI_XANH, ma_bai="T1214-06", gio_dang="2026-12-20T20:00:00+07:00", chu_thich="Bài Chủ nhật tối.")
+    da_qua = dict(BAI_XANH, ma_bai="T1214-05", gio_dang="2026-12-20T09:00:00+07:00", chu_thich="Bài sáng nay.")
+    app, tc, ws = client_factory([cn, da_qua])
+    nxt = ws / "campaigns" / "tuan-2026-12-21"
+    nxt.mkdir()
+    (nxt / "lo-bai.json").write_text(json.dumps({"bai": [dict(BAI_XANH, ma_bai="T1221-01", gio_dang="2026-12-21T11:30:00+07:00")]}), encoding="utf-8")
+    gio = {"t": datetime(2026, 12, 20, 0, 30, tzinfo=VN_TZ)}
+    monkeypatch.setattr(so_duyet, "bay_gio", lambda: gio["t"])
+    # 00:30 Chủ nhật: lô tuần sau đã có từ thứ Sáu nhưng trang vẫn là tuần này.
+    d = _week(tc)
+    assert d["tuan"] == TUAN and [b["ma_bai"] for b in d["bai"]] == ["T1214-05", "T1214-06"]
+    assert tc.get("/api/v5/chu/cho-duyet").json()["bai"] == 2
+    # 17:30: sang tuần sau, bài 20:00 tối nay vẫn hiện trước và vẫn được đếm; bài sáng nay đã qua thì không.
+    gio["t"] = datetime(2026, 12, 20, 17, 30, tzinfo=VN_TZ)
+    d = _week(tc)
+    assert d["tuan"] == "2026-12-21"
+    assert [(b["ma_bai"], b["tuan"]) for b in d["bai"]] == [("T1214-06", TUAN), ("T1221-01", "2026-12-21")]
+    assert d["tieu_de"].startswith("Tuần 21–27/12 · 1 bài")
+    assert tc.get("/api/v5/chu/cho-duyet").json()["bai"] == 2
+    # Duyệt bài Chủ nhật bằng lô của chính nó (web gửi b["tuan"]).
+    b = d["bai"][0]
+    r = tc.post("/api/v5/chu/bai/T1214-06", json={"hanh_dong": "dong_y", "ma_bam": b["ma_bam"], "tuan": b["tuan"]})
+    assert r.status_code == 200 and r.json()["trang_thai"] == "dong_y"
+    assert tc.get("/api/v5/chu/cho-duyet").json()["bai"] == 1
+
+
 def test_approve_red_needs_price_check(client_factory):
     app, tc, _ = client_factory([BAI_DO, BAI_XANH])
     h = _week(tc, TUAN)["bai"][0]["ma_bam"]

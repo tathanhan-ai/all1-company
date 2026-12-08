@@ -10,7 +10,7 @@ import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from .bai_tuan import VN_TZ, BaiDang, _gio_vn, content_hash, load_week, monday_of, tuan_mac_dinh
+from .bai_tuan import VN_TZ, BaiDang, _gio_vn, cac_tuan_hien, content_hash, load_week, monday_of
 from .text_vn import nfc
 
 HANH_DONG = ("dong_y", "bo", "sua", "hoan_tac")
@@ -193,16 +193,27 @@ def paused(conn: sqlite3.Connection) -> tuple[bool, str]:
     return rows.get(_KHOA_TAM_DUNG) == "1", str(rows.get(_KHOA_LY_DO, ""))
 
 
+def bai_dang_hien(root: Path, now: datetime) -> list[BaiDang]:
+    """Bài của các tuần trang chủ shop đang hiện (`cac_tuan_hien`); lô tuần nào hỏng hay vắng thì bỏ qua."""
+    out: list[BaiDang] = []
+    for monday in cac_tuan_hien(root, _gio(now)):
+        try:
+            out.extend(load_week(root, monday))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+    return out
+
+
 def bai_cho(conn: sqlite3.Connection, root: Path, now: datetime) -> list[BaiDang]:
-    """Bài của tuần mặc định đang chờ chủ đồng ý và chưa đến giờ đăng, xếp theo giờ đăng."""
+    """Bài đang chờ chủ đồng ý và chưa đến giờ đăng, xếp theo giờ đăng.
+
+    Tính các tuần trang đang hiện: tuần này; Chủ nhật từ 17:00 có lô tuần sau thì thêm cả tuần sau
+    (bài Chủ nhật tối của tuần này vẫn được đếm).
+    """
     now = _gio(now)
-    try:
-        tuan = load_week(root, tuan_mac_dinh(root, now.astimezone(VN_TZ).date()))
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return []
     out = [
         b
-        for b in tuan
+        for b in bai_dang_hien(root, now)
         if _gio_vn(b.gio_dang) > now and trang_thai_bai(conn, b.ma_bai, content_hash(root, b)) == "cho"
     ]
     out.sort(key=lambda b: _gio_vn(b.gio_dang))

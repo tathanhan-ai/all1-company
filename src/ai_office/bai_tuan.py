@@ -38,14 +38,32 @@ def monday_of(d: date) -> date:
     return d - timedelta(days=d.weekday())
 
 
-def tuan_mac_dinh(root: Path, hom_nay: date) -> date:
-    """Thứ Hai của tuần mặc định: tuần này; Chủ nhật thì sang tuần sau nếu lô bài tuần sau đã có."""
+GIO_DOI_TUAN = 17  # Chủ nhật 17:00: giờ gửi lô tuần sau cho chủ, trang mới chuyển sang tuần sau
+
+
+def tuan_mac_dinh(root: Path, luc: date | datetime) -> date:
+    """Thứ Hai của tuần mặc định: tuần này; Chủ nhật từ 17:00 (giờ VN) thì sang tuần sau nếu lô bài tuần sau đã có.
+
+    Truyền một ngày (không có giờ) thì coi là đầu ngày, nên Chủ nhật vẫn là tuần này.
+    """
+    if isinstance(luc, datetime):
+        t = _gio_vn(luc)
+        hom_nay, gio = t.date(), t.hour
+    else:
+        hom_nay, gio = luc, 0
     thu_hai = monday_of(hom_nay)
-    if hom_nay.weekday() == 6:
+    if hom_nay.weekday() == 6 and gio >= GIO_DOI_TUAN:
         sau = thu_hai + timedelta(days=7)
         if (Path(root) / _tuan_dir(sau)).is_file():
             return sau
     return thu_hai
+
+
+def cac_tuan_hien(root: Path, luc: datetime) -> list[date]:
+    """Các tuần trang chủ shop đang hiện: [tuần này], hoặc Chủ nhật đã chuyển thì [tuần này (bài còn lại), tuần sau]."""
+    nay = monday_of(_gio_vn(luc).date())
+    mac_dinh = tuan_mac_dinh(root, luc)
+    return [nay] if mac_dinh == nay else [nay, mac_dinh]
 
 
 def _sha(data: bytes) -> str:

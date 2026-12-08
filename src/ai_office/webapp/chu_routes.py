@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from .. import luot_hen_gio, rui_ro, so_duyet, thong_bao
-from ..bai_tuan import BaiDang, content_hash, gio_bang_chu, load_week, monday_of, tuan_mac_dinh
+from ..bai_tuan import BaiDang, _gio_vn, cac_tuan_hien, content_hash, gio_bang_chu, load_week, monday_of
 from ..den_trang_thai import tinh_den
 from ..bridges.decision_writer import list_decisions
 from ..desktop_bridge import enqueue_web_instruction
@@ -136,10 +136,6 @@ def _hom_nay() -> date:
     return so_duyet.bay_gio().date()
 
 
-def _tuan_mac_dinh(root) -> date:
-    return tuan_mac_dinh(root, _hom_nay())
-
-
 def _doc_tuan(tuan: str) -> date:
     try:
         return monday_of(date.fromisoformat(tuan))
@@ -162,11 +158,12 @@ def _tep_url(rel: str) -> str:
     return "/api/v5/phieu/tep?duong=" + quote(rel, safe="")
 
 
-def _bai_json(root, conn, b: BaiDang) -> dict[str, Any]:
+def _bai_json(root, conn, b: BaiDang, tuan: date) -> dict[str, Any]:
     ma_bam = content_hash(root, b)
     lan = so_duyet.lan_len_gan_nhat(conn, b.ma_bai)
     return {
         "ma_bai": b.ma_bai,
+        "tuan": tuan.isoformat(),  # thứ Hai của lô chứa bài: web gửi lại khi duyệt (trang có thể hiện hai lô)
         "gio_dang": b.gio_dang.isoformat(),
         "loai": b.loai,
         "mau": b.mau,
@@ -197,12 +194,24 @@ def _tam_dung_json(conn) -> dict[str, Any]:
 def tuan_nay(request: Request, tuan: str = "") -> dict[str, Any]:
     root = request.app.state.office_root
     conn = request.app.state.store.conn
-    thu_hai = _doc_tuan(tuan) if tuan else _tuan_mac_dinh(root)
-    bai = load_week(root, thu_hai)
+    if tuan:
+        thu_hai = _doc_tuan(tuan)
+        bai = load_week(root, thu_hai)
+        hien = [(b, thu_hai) for b in bai]
+    else:
+        # Chủ nhật từ 17:00 đã có lô tuần sau: trang sang tuần sau, nhưng bài còn chưa tới giờ của tuần này hiện trước.
+        gio = so_duyet.bay_gio()
+        cac_tuan = cac_tuan_hien(root, gio)
+        thu_hai = cac_tuan[-1]
+        bai = load_week(root, thu_hai)
+        con_lai = [
+            (b, t) for t in cac_tuan[:-1] for b in load_week(root, t) if _gio_vn(b.gio_dang) > gio
+        ]
+        hien = con_lai + [(b, thu_hai) for b in bai]
     return {
         "tuan": thu_hai.isoformat(),
         "tieu_de": _tieu_de(thu_hai, bai),
-        "bai": [_bai_json(root, conn, b) for b in bai],
+        "bai": [_bai_json(root, conn, b, t) for b, t in hien],
         **_tam_dung_json(conn),
     }
 

@@ -10,6 +10,7 @@ import {
   HOAN_TAC_MS,
   loiGuiDuyet,
   suaPrefill,
+  tuanGuiDuyet,
   vuaDoiBan,
 } from './baiLogic.js';
 import {
@@ -65,7 +66,7 @@ export function TuanNayTab({ tenTrang, duLieuBanDau, onSua, onThayDoi }: TuanNay
     const res = await duyetBai(bai.ma_bai, {
       ...loiDuyet,
       ma_bam: bai.ma_bam,
-      tuan: duLieu?.tuan,
+      tuan: tuanGuiDuyet(bai, duLieu?.tuan),
     });
     setLoi((cu) => ({
       ...cu,

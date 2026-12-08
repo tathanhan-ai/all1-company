@@ -249,3 +249,55 @@ def test_api_den(tmp_path, monkeypatch, may):
     assert data["mau"] == "vang"
     assert data["cau"] == "Cần anh/chị: 2 bài chờ đồng ý trước Thứ Năm, 7 giờ tối"
     assert data["viec"] == {"nhan": "Xem 2 bài", "the": "tuan-nay"}
+
+
+# ---------- Chủ nhật: trang chỉ sang tuần sau từ 17:00, bài Chủ nhật tối vẫn được đếm ----------
+
+B_CN = _bai("T1214-06", "2026-12-20T20:00:00+07:00", "Bài hậu trường Chủ nhật.")
+B_T2 = _bai("T1221-01", "2026-12-21T11:30:00+07:00", "Bài thứ Hai tuần sau.")
+
+
+def _ws_hai_lo(tmp_path: Path) -> Path:
+    ws = _ws(tmp_path, [B_CN])
+    d = ws / "campaigns" / "tuan-2026-12-21"
+    d.mkdir(parents=True)
+    (d / "lo-bai.json").write_text(json.dumps({"bai": [B_T2]}, ensure_ascii=False), encoding="utf-8")
+    return ws
+
+
+def test_chu_nhat_0h30_chua_sang_tuan_sau(conn, tmp_path, may):
+    from ai_office.bai_tuan import tuan_mac_dinh
+
+    ws = _ws_hai_lo(tmp_path)
+    luc = datetime(2026, 12, 20, 0, 30, tzinfo=VN_TZ)
+    assert tuan_mac_dinh(ws, luc).isoformat() == "2026-12-14"
+    assert [b.ma_bai for b in so_duyet.bai_cho(conn, ws, luc)] == ["T1214-06"]
+    den = tinh_den(conn, ws, luc)
+    assert den["mau"] == "vang" and den["cau"] == "Cần anh/chị: 1 bài chờ đồng ý trước Chủ nhật, 8 giờ tối"
+
+
+def test_chu_nhat_17h30_sang_tuan_sau_ma_van_dem_bai_20h(conn, tmp_path, may):
+    from ai_office.bai_tuan import tuan_mac_dinh
+
+    ws = _ws_hai_lo(tmp_path)
+    luc = datetime(2026, 12, 20, 17, 30, tzinfo=VN_TZ)
+    assert tuan_mac_dinh(ws, luc).isoformat() == "2026-12-21"
+    assert [b.ma_bai for b in so_duyet.bai_cho(conn, ws, luc)] == ["T1214-06", "T1221-01"]
+    den = tinh_den(conn, ws, luc)
+    assert den["cau"] == "Cần anh/chị: 2 bài chờ đồng ý trước Chủ nhật, 8 giờ tối"
+    # Chủ đồng ý bài 20:00: bài tiếp theo vẫn là bài Chủ nhật tối.
+    for b in load_week(ws, datetime(2026, 12, 14).date()):
+        record(conn, ma_bai=b.ma_bai, ma_bam=content_hash(ws, b), hanh_dong="dong_y", now=luc)
+    for b in load_week(ws, datetime(2026, 12, 21).date()):
+        record(conn, ma_bai=b.ma_bai, ma_bam=content_hash(ws, b), hanh_dong="dong_y", now=luc)
+    assert tinh_den(conn, ws, luc)["cau"] == "Mọi thứ ổn. Bài tiếp theo: Chủ nhật, 8 giờ tối"
+
+
+def test_chu_nhat_17h30_chua_co_lo_tuan_sau_thi_van_tuan_nay(conn, tmp_path, may):
+    from ai_office.bai_tuan import tuan_mac_dinh
+
+    ws = _ws(tmp_path, [B_CN])
+    luc = datetime(2026, 12, 20, 17, 30, tzinfo=VN_TZ)
+    assert tuan_mac_dinh(ws, luc).isoformat() == "2026-12-14"
+    assert tuan_mac_dinh(ws, luc.date()).isoformat() == "2026-12-14"  # chỉ có ngày: coi là đầu ngày
+    assert [b.ma_bai for b in so_duyet.bai_cho(conn, ws, luc)] == ["T1214-06"]
