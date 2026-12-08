@@ -2054,7 +2054,9 @@ def _chrome_buoc_la(tool_name: str, tool_input: dict[str, Any]) -> list[tuple[st
     return [(name, inp)]
 
 
-def _chrome_ly_do_cam_tep(project_root: Path, luot: dict[str, Any], tool_input: dict[str, Any]) -> str | None:
+def _chrome_ly_do_cam_tep(
+    project_root: Path, luot: dict[str, Any], tool_input: dict[str, Any], now: datetime | None = None
+) -> str | None:
     """Lý do chặn một `file_upload`, hoặc None khi đúng một tệp có trong lượt, trong thư mục công ty, đúng mã băm."""
     import hashlib
     from pathlib import PureWindowsPath
@@ -2076,11 +2078,12 @@ def _chrome_ly_do_cam_tep(project_root: Path, luot: dict[str, Any], tool_input: 
     except (OSError, ValueError):
         return "Tệp nằm ngoài thư mục công ty nên không được gắn."
     entry = None
+    muc = None
     for bai in luot["bai"]:
         for t in bai.get("tep") or []:
             if t["duong"] == rel:
-                entry = t
-    if entry is None:
+                entry, muc = t, bai
+    if entry is None or muc is None:
         return "Tệp này không có trong lượt hẹn giờ đã duyệt."
     try:
         if not dich.is_file():
@@ -2095,6 +2098,24 @@ def _chrome_ly_do_cam_tep(project_root: Path, luot: dict[str, Any], tool_input: 
         return "Không đọc được tệp để kiểm mã băm nên không được gắn."
     if h.hexdigest() != entry["sha256"]:
         return "Tệp đã khác bản đã duyệt (mã băm không khớp) nên không được gắn."
+    try:
+        import sqlite3
+
+        from ai_office.bai_tuan import VN_TZ
+        from ai_office.dang_bai_cong_cu import bai_khop_duyet
+
+        db = root / ".memory" / "office_brain.db"
+        if not db.is_file():
+            return "Không kiểm được bản chủ đã duyệt của tệp này nên không được gắn."
+        conn = sqlite3.connect(str(db), timeout=_CHROME_SQLITE_TIMEOUT_S)
+        try:
+            b, ly_do = bai_khop_duyet(root, conn, muc, now if now is not None else datetime.now(VN_TZ))
+        finally:
+            conn.close()
+        if b is None:
+            return "Tệp này không khớp bản chủ đã duyệt của bài (" + ly_do + ")"
+    except Exception:  # noqa: BLE001 - không kiểm được thì đóng
+        return "Không kiểm được bản chủ đã duyệt của tệp này nên không được gắn."
     return None
 
 
@@ -2155,7 +2176,7 @@ def handle_chrome_tool(data: dict[str, Any], project_root: Path, now: datetime |
                     if not isinstance(text, str) or ma_bam_doan_ma(text) not in MA_DA_DUYET:
                         return _chrome_quyet_dinh("deny", _CHROME_KHONG_DUYET)
                 elif ten == "file_upload":
-                    ly_do = _chrome_ly_do_cam_tep(root, luot, inp)
+                    ly_do = _chrome_ly_do_cam_tep(root, luot, inp, gio)
                     if ly_do:
                         return _chrome_quyet_dinh("deny", ly_do)
 
@@ -2182,14 +2203,39 @@ def handle_chrome_tool(data: dict[str, Any], project_root: Path, now: datetime |
         return _chrome_quyet_dinh("deny", "Chốt Chrome gặp lỗi nên tạm chặn để an toàn; báo người quản trị nếu lặp lại.")
 
 
+_DANG_BAI_CONG_CU_GATE = frozenset(
+    {"mcp__ai-office-memory__dang_bai_ghi_so", "mcp__ai-office-memory__dang_bai_canh_bao"}
+)
+_DANG_BAI_CAM = frozenset({"Bash", "PowerShell", "WebSearch", "WebFetch", "NotebookEdit"})
+_DANG_BAI_CAM_TIEN_TO = ("mcp__terminal__", "mcp__tta-videoflow__")
+
+
+def _la_cong_cu_cam_voi_dang_bai(tool_name: str) -> bool:
+    return tool_name in _DANG_BAI_CAM or tool_name.startswith(_DANG_BAI_CAM_TIEN_TO)
+
+
+def _cam_voi_dang_bai(data: dict[str, Any], project_root: Path) -> dict[str, Any] | None:
+    """Phiên mang vai `dang-bai` không được dùng công cụ nguy hiểm (đoạn chat vai chạy dưới hồ sơ CEO nên
+    `disallowedTools` chỉ là lời khuyên). Vai khác, hay không tra được vai: không ảnh hưởng (None)."""
+    try:
+        from ai_office.work_flow import chat_of_session
+
+        vai = chat_of_session(Path(project_root), str(data.get("session_id") or "").strip())["vai"]
+    except Exception:  # noqa: BLE001
+        return None
+    if vai == "dang-bai":
+        return _chrome_quyet_dinh("deny", "Vai Đăng bài không dùng công cụ này.")
+    return None
+
+
 def handle_dang_bai_ghi_so(data: dict[str, Any], project_root: Path) -> dict[str, Any]:
-    """PreToolUse của `dang_bai_ghi_so`: chỉ phiên mang vai `dang-bai` được ghi sổ đăng bài; lỗi thì chặn."""
+    """PreToolUse của `dang_bai_ghi_so` và `dang_bai_canh_bao`: chỉ phiên mang vai `dang-bai` được gọi; lỗi thì chặn."""
     try:
         from ai_office.work_flow import chat_of_session
 
         vai = chat_of_session(Path(project_root), str(data.get("session_id") or "").strip())["vai"]
         if vai != "dang-bai":
-            return _chrome_quyet_dinh("deny", "Chỉ vai Đăng bài được ghi sổ đăng bài fanpage.")
+            return _chrome_quyet_dinh("deny", "Chỉ vai Đăng bài được ghi sổ đăng bài và cảnh báo fanpage.")
         return _chrome_quyet_dinh("allow", "Vai Đăng bài ghi sổ")
     except Exception:  # noqa: BLE001 - a broken gate must close, never open
         return _chrome_quyet_dinh("deny", "Chốt sổ đăng bài gặp lỗi nên tạm chặn để an toàn.")
@@ -2224,8 +2270,12 @@ def handle_pre_tool_use(
         return decision
     if isinstance(tool_name, str) and tool_name.startswith("mcp__claude-in-chrome__"):
         return handle_chrome_tool(data, project_root)
-    if tool_name == "mcp__ai-office-memory__dang_bai_ghi_so":
+    if tool_name in _DANG_BAI_CONG_CU_GATE:
         return handle_dang_bai_ghi_so(data, project_root)
+    if isinstance(tool_name, str) and _la_cong_cu_cam_voi_dang_bai(tool_name):
+        cam = _cam_voi_dang_bai(data, project_root)
+        if cam is not None:
+            return cam
     if tool_name in ("Bash", "PowerShell"):
         chan = handle_chan_ma_chu(data)
         if chan is not None:
@@ -2408,11 +2458,11 @@ def handle_subagent_stop(
 
 
 def _is_chrome_pre_tool(data: Any) -> bool:
-    return (
-        isinstance(data, dict)
-        and str(data.get("hook_event_name") or "") == "PreToolUse"
-        and str(data.get("tool_name") or "").lower().startswith("mcp__claude-in-chrome__")
-    )
+    """PreToolUse của công cụ có chốt luôn-trả-quyết-định: Chrome và hai công cụ sổ/cảnh báo của vai Đăng bài."""
+    if not (isinstance(data, dict) and str(data.get("hook_event_name") or "") == "PreToolUse"):
+        return False
+    ten = str(data.get("tool_name") or "").lower()
+    return ten.startswith("mcp__claude-in-chrome__") or ten in _DANG_BAI_CONG_CU_GATE
 
 
 _CHROME_LOI_HOOK = "Chốt Chrome gặp lỗi nên tạm chặn để an toàn; báo người quản trị nếu lặp lại."

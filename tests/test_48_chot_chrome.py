@@ -567,8 +567,26 @@ def _tep(root: Path, rel: str = "media/a.png", data: bytes = b"anh-that-da-duyet
 
 
 def _luot_tep(root: Path, teps, het_han: datetime = SAU) -> None:
+    """Lượt có tệp, kèm lô bài tuần và lời đồng ý thật (hook kiểm tệp cũng đối chiếu bản chủ đã duyệt)."""
+    from ai_office.bai_tuan import content_hash, load_week
+
+    lo = root / "campaigns" / "tuan-2026-12-14" / "lo-bai.json"
+    lo.parent.mkdir(parents=True, exist_ok=True)
+    lo.write_text(
+        json.dumps(
+            {"tuan": "2026-12-14", "bai": [{
+                "ma_bai": "B1", "gio_dang": "2026-12-17T20:00:00+07:00", "loai": "anh-san-pham", "mau": "xanh",
+                "vi_sao": "mẹo", "chu_thich": "Mẹo phối đồ", "tep": [t["duong"] for t in teps], "co_ai": False,
+                "co_nguoi_ai": False, "ma_phieu": "P1"}]},
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    bai = load_week(root, datetime(2026, 12, 14).date())[0]
+    ma_bam = content_hash(root, bai)
+    _duyet(root, "B1", ma_bam)
     luot_hen_gio.ghi_luot(
-        root, loai="hen-gio", bai=[{"ma_bai": "B1", "ma_bam": "h1", "tep": list(teps)}], het_han=het_han
+        root, loai="hen-gio", bai=[{"ma_bai": "B1", "ma_bam": ma_bam, "tep": list(teps)}], het_han=het_han
     )
 
 
@@ -753,7 +771,7 @@ def test_doc_luot_with_tep_and_malformed_tep(company):
     t = _tep(company)
     _luot_tep(company, [t])
     d = luot_hen_gio.doc_luot(company, T1000)
-    assert d["bai"] == [{"ma_bai": "B1", "ma_bam": "h1", "tep": [t]}]
+    assert d["bai"] == [{"ma_bai": "B1", "ma_bam": d["bai"][0]["ma_bam"], "tep": [t]}]
     p = company / ".memory" / "luot-hen-gio.json"
     for tep in ("a.png", [{"duong": "a", "sha256": "abc"}], [{"duong": 1, "sha256": "0" * 64}], [{"sha256": "0" * 64}],
                 [{"duong": "a", "sha256": "z" * 64}], ["x"], None):

@@ -217,11 +217,24 @@ def dang_bai_ghi_so(
     ghi_chu: str = "",
     *,
     notify: Callable[[str], Any] | None = None,
+    root: Path | None = None,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     if trang_thai not in TRANG_THAI_GHI:
         return {"ok": False, "ly_do": f"trang_thai phải là một trong {', '.join(TRANG_THAI_GHI)}."}
-    if so_duyet.trang_thai_bai(conn, ma_bai, ma_bam) != "dong_y":
-        return {"ok": False, "ly_do": "Cặp (ma_bai, ma_bam) này chưa được chủ đồng ý trong sổ duyệt nên không ghi sổ đăng bài."}
+    chua_duyet = {"ok": False, "ly_do": "Cặp (ma_bai, ma_bam) này chưa được chủ đồng ý trong sổ duyệt nên không ghi sổ đăng bài."}
+    if trang_thai == "dang_hen":
+        # Giữ chỗ chỉ khi kiem còn cho hẹn (đang trong lượt, đúng bản duyệt, chưa giữ chỗ trước đó).
+        if root is None:
+            return {"ok": False, "ly_do": "Không có thư mục công ty để kiểm trước khi giữ chỗ."}
+        kq = dang_bai_kiem(root, conn, ma_bai, ma_bam, now=now)
+        if not kq["duoc_dang"]:
+            return {"ok": False, "ly_do": "Chưa giữ chỗ được: " + kq["ly_do"]}
+    elif conn.execute(
+        "SELECT 1 FROM owner_approvals WHERE ma_bai = ? AND ma_bam = ? AND hanh_dong = 'dong_y' LIMIT 1", (ma_bai, ma_bam)
+    ).fetchone() is None:
+        # Chủ có thể bỏ/sửa sau khi đã bấm; kết quả vẫn phải ghi được và báo được, nên chỉ cần từng được đồng ý.
+        return chua_duyet
     if trang_thai == "da_len" and not _link_facebook(link):
         return {"ok": False, "ly_do": "da_len cần link https trên facebook.com (www, m, business) hoặc fb.com, fb.watch."}
     id_ = so_duyet.ghi_dang(

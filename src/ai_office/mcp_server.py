@@ -566,6 +566,7 @@ def dispatch_tool(store: OfficeMemoryStore, name: str, args: dict[str, Any]) -> 
                 str(args.get("gio_dang") or ""),
                 str(args.get("link") or ""),
                 str(args.get("ghi_chu") or ""),
+                root=root,
             )
         return _db.dang_bai_canh_bao(root, str(args["ly_do"]))
     if name in DESKTOP_BRIDGE_TOOLS:

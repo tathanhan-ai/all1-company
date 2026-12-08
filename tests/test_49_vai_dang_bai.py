@@ -368,16 +368,151 @@ def test_i3_ghi_so_can_cap_da_duyet_va_link_facebook(cong_ty) -> None:
         assert dbc.dang_bai_ghi_so(conn, "B1", "h1", "da_len", link=xau)["ok"] is False, xau
     for tot in ("https://www.facebook.com/p/1", "https://m.facebook.com/p/1", "https://business.facebook.com/x", "https://fb.watch/abc", "https://fb.com/x"):
         assert dbc.dang_bai_ghi_so(conn, "B1", "h1", "da_len", link=tot)["ok"] is True, tot
-    assert dbc.dang_bai_ghi_so(conn, "B1", "h1", "dang_hen")["ok"] is True
+    assert dbc.dang_bai_ghi_so(conn, "B1", "h1", "dang_hen")["ok"] is False  # không có root để kiểm
 
 
 def test_loi_sau_dang_hen_noi_ro_cho_nguoi_cai_dat(cong_ty) -> None:
     root, conn = cong_ty
-    so_duyet.record(conn, ma_bai="B1", ma_bam="h1", hanh_dong="dong_y", now=NOW)
+    mb = _san_sang(root, conn)
     tin: list[str] = []
-    dbc.dang_bai_ghi_so(conn, "B1", "h1", "dang_hen")
-    dbc.dang_bai_ghi_so(conn, "B1", "h1", "loi", ghi_chu="đọc lại hỏng", notify=tin.append)
+    assert dbc.dang_bai_ghi_so(conn, "B1", mb, "dang_hen", root=root, now=NOW)["ok"] is True
+    dbc.dang_bai_ghi_so(conn, "B1", mb, "loi", ghi_chu="đọc lại hỏng", notify=tin.append)
     assert "dang_hen" in tin[0]
+
+
+def test_r2_chu_bo_sau_khi_bam_van_ghi_va_bao_duoc(cong_ty) -> None:
+    root, conn = cong_ty
+    mb = _san_sang(root, conn)
+    assert dbc.dang_bai_ghi_so(conn, "B1", mb, "dang_hen", root=root, now=NOW)["ok"] is True
+    so_duyet.record(conn, ma_bai="B1", ma_bam=mb, hanh_dong="bo", now=NOW)
+    tin: list[str] = []
+    assert dbc.dang_bai_ghi_so(conn, "B1", mb, "da_hen", gio_dang=GIO_DANG.isoformat())["ok"] is True
+    assert dbc.dang_bai_ghi_so(conn, "B1", mb, "da_len", link="https://www.facebook.com/p/1")["ok"] is True
+    assert dbc.dang_bai_ghi_so(conn, "B1", mb, "loi", ghi_chu="x", notify=tin.append)["ok"] is True
+    assert dbc.dang_bai_ghi_so(conn, "B1", mb, "gui_chu_tu_dang", notify=tin.append)["ok"] is True
+    assert len(tin) == 2
+    # dang_hen thì vẫn đòi bản mới nhất là dong_y
+    assert dbc.dang_bai_ghi_so(conn, "B1", mb, "dang_hen", root=root, now=NOW)["ok"] is False
+    # cặp chưa từng được duyệt thì không ghi được
+    assert dbc.dang_bai_ghi_so(conn, "B9", "x", "loi", notify=tin.append)["ok"] is False
+
+
+def test_r2_dang_hen_chay_kiem(cong_ty) -> None:
+    root, conn = cong_ty
+    mb1 = _san_sang(root, conn, "B1")
+    # bài đã duyệt nhưng không nằm trong lượt
+    mb2 = _hash(root, "B2")
+    so_duyet.record(conn, ma_bai="B2", ma_bam=mb2, hanh_dong="dong_y", now=NOW)
+    r = dbc.dang_bai_ghi_so(conn, "B2", mb2, "dang_hen", root=root, now=NOW)
+    assert r["ok"] is False and "không nằm trong lượt" in r["ly_do"]
+    # ma_bam cũ
+    so_duyet.record(conn, ma_bai="B1", ma_bam="cu", hanh_dong="dong_y", now=NOW)
+    assert dbc.dang_bai_ghi_so(conn, "B1", "cu", "dang_hen", root=root, now=NOW)["ok"] is False
+    # lần một được, lần hai (liền nhau) bị từ chối
+    assert dbc.dang_bai_ghi_so(conn, "B1", mb1, "dang_hen", root=root, now=NOW)["ok"] is True
+    r = dbc.dang_bai_ghi_so(conn, "B1", mb1, "dang_hen", root=root, now=NOW)
+    assert r["ok"] is False and "dang_hen" in r["ly_do"]
+    assert conn.execute("SELECT COUNT(*) FROM fanpage_post_log WHERE trang_thai='dang_hen'").fetchone()[0] == 1
+
+
+def test_r2_file_upload_phai_khop_ban_duyet(cong_ty) -> None:
+    from ai_office.hooks.office_hook import _chrome_ly_do_cam_tep
+
+    root, conn = cong_ty
+    mb = _san_sang(root, conn)
+    conn.commit()
+    luot = luot_hen_gio.doc_luot(root, NOW)
+    anh = str((root / "campaigns/tuan-2026-12-14/B1/anh.jpg").resolve())
+    assert _chrome_ly_do_cam_tep(root, luot, {"paths": [anh]}, NOW) is None
+    # lượt giả: tệp lạ kèm sha thật, mã băm của bài đã duyệt
+    evil = root / "campaigns" / "evil.jpg"
+    evil.write_bytes(b"evil")
+    luot_hen_gio.ghi_luot(root, loai="hen-gio", het_han=NOW + timedelta(hours=2),
+                          bai=[{"ma_bai": "B1", "ma_bam": mb, "tep": [{"duong": "campaigns/evil.jpg", "sha256": _sha(evil)}]}])
+    luot = luot_hen_gio.doc_luot(root, NOW)
+    ly_do = _chrome_ly_do_cam_tep(root, luot, {"paths": [str(evil.resolve())]}, NOW)
+    assert ly_do and "không khớp bản chủ đã duyệt" in ly_do
+    # chưa duyệt cũng chặn
+    conn.execute("DELETE FROM owner_approvals")
+    conn.commit()
+    luot = _luot_cu(root, mb)
+    assert _chrome_ly_do_cam_tep(root, luot, {"paths": [anh]}, NOW)
+
+
+def _luot_cu(root: Path, mb: str):
+    luot_hen_gio.ghi_luot(root, loai="hen-gio", het_han=NOW + timedelta(hours=2),
+                          bai=[{"ma_bai": "B1", "ma_bam": mb, "tep": [{"duong": "campaigns/tuan-2026-12-14/B1/anh.jpg",
+                                                                        "sha256": _sha(root / "campaigns/tuan-2026-12-14/B1/anh.jpg")}]}])
+    return luot_hen_gio.doc_luot(root, NOW)
+
+
+def _so_phien(root: Path) -> None:
+    (root / "ops").mkdir(exist_ok=True)
+    (root / "ops" / "so-phien.md").write_text(
+        "# Sổ phiên\n\n## Đoạn chat đang dùng\n\n| Đoạn chat | Nằm dưới | Vai | Địa chỉ nhắn | Mã phiên | Bộ não | Mở ngày | Trạng thái |\n|---|---|---|---|---|---|---|---|\n"
+        "| Đăng bài | thư mục thương hiệu | `dang-bai` | local_d-1 | s-dang | sonnet | 2026-12-06 | ĐANG DÙNG |\n"
+        "| Social | thư mục thương hiệu | `social` | local_s-2 | s-social | sonnet | 2026-12-06 | ĐANG DÙNG |\n",
+        encoding="utf-8",
+    )
+
+
+def test_r2_hook_canh_bao_chi_vai_dang_bai(cong_ty) -> None:
+    from ai_office.hooks.office_hook import process_hook_event
+
+    root, _ = cong_ty
+    _so_phien(root)
+
+    def quyet(ten: str, sid: str) -> str:
+        d = {"hook_event_name": "PreToolUse", "tool_name": ten, "session_id": sid, "tool_input": {}}
+        return process_hook_event(d, root, pixel_url="http://127.0.0.1:1")["hookSpecificOutput"]["permissionDecision"]
+
+    for ten in ("mcp__ai-office-memory__dang_bai_canh_bao", "mcp__ai-office-memory__dang_bai_ghi_so"):
+        assert quyet(ten, "s-dang") == "allow"
+        assert quyet(ten, "s-social") == "deny"
+        assert quyet(ten, "la") == "deny"
+
+
+def test_r2_hook_loi_truoc_dispatch_van_tra_deny(cong_ty, monkeypatch: pytest.MonkeyPatch) -> None:
+    from ai_office.hooks import office_hook
+
+    root, _ = cong_ty
+
+    def hong(*a, **k):
+        raise RuntimeError("hỏng trước khi chia việc")
+
+    monkeypatch.setattr(office_hook, "_process_hook_event", hong)
+    d = {"hook_event_name": "PreToolUse", "tool_name": "mcp__ai-office-memory__dang_bai_ghi_so", "session_id": "s", "tool_input": {}}
+    assert office_hook.process_hook_event(d, root, pixel_url="x")["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert office_hook._is_chrome_pre_tool(d) is True
+    d2 = dict(d, tool_name="mcp__ai-office-memory__office_brief")
+    assert office_hook._is_chrome_pre_tool(d2) is False
+
+
+def test_r2_hook_cam_cong_cu_nguy_hiem_voi_dang_bai(cong_ty) -> None:
+    from ai_office.hooks.office_hook import process_hook_event
+    from ai_office.workspace_manager import DANG_BAI_CAM_MATCHER, _build_claude_settings
+
+    root, _ = cong_ty
+    _so_phien(root)
+    ten_cam = ["Bash", "PowerShell", "WebSearch", "WebFetch", "NotebookEdit", "mcp__terminal__run_in_terminal", "mcp__tta-videoflow__project_open"]
+
+    def quyet(ten: str, sid: str):
+        d = {"hook_event_name": "PreToolUse", "tool_name": ten, "session_id": sid,
+             "tool_input": {"command": "git status", "query": "x", "url": "https://example.com"}}
+        out = process_hook_event(d, root, pixel_url="http://127.0.0.1:1")
+        return (out or {}).get("hookSpecificOutput", {})
+
+    for ten in ten_cam:
+        h = quyet(ten, "s-dang")
+        assert h.get("permissionDecision") == "deny" and "Vai Đăng bài không dùng công cụ này" in h.get("permissionDecisionReason", ""), ten
+        assert quyet(ten, "s-social").get("permissionDecisionReason", "") != "Vai Đăng bài không dùng công cụ này.", ten
+    # vai khác, hay phiên lạ: không bị chặn bởi luật này
+    assert quyet("WebSearch", "la") == {} or quyet("WebSearch", "la").get("permissionDecision") != "deny"
+    st = _build_claude_settings(REPO_ROOT, root)
+    nhom = [g for g in st["hooks"]["PreToolUse"] if g["matcher"] == DANG_BAI_CAM_MATCHER]
+    assert len(nhom) == 1 and nhom[0]["hooks"][0]["timeout"] <= 10
+    for ten in ("WebSearch", "WebFetch", "NotebookEdit", "mcp__terminal__x", "mcp__tta-videoflow__y"):
+        assert re.fullmatch(DANG_BAI_CAM_MATCHER, ten)
 
 
 def test_i3_hook_chi_vai_dang_bai_ghi_so(cong_ty) -> None:
@@ -406,7 +541,7 @@ def test_i3_hook_chi_vai_dang_bai_ghi_so(cong_ty) -> None:
     assert handle_dang_bai_ghi_so({"session_id": object()}, Path("/không/có/đâu"))["hookSpecificOutput"]["permissionDecision"] == "deny"
     st = _build_claude_settings(REPO_ROOT, root)
     nhom = [g for g in st["hooks"]["PreToolUse"] if g["matcher"] == DANG_BAI_GHI_SO_MATCHER]
-    assert len(nhom) == 1 and DANG_BAI_GHI_SO_MATCHER == "mcp__ai-office-memory__dang_bai_ghi_so"
+    assert len(nhom) == 1 and DANG_BAI_GHI_SO_MATCHER == "mcp__ai-office-memory__dang_bai_(ghi_so|canh_bao)"
 
 
 def test_i2_settings_chan_ghi_memory(tmp_path: Path) -> None:
@@ -420,7 +555,7 @@ def test_i2_settings_chan_ghi_memory(tmp_path: Path) -> None:
     ensure_truc_ban_settings(tmp_path, REPO_ROOT)
     st = json.loads((tmp_path / ".claude" / "settings.json").read_text(encoding="utf-8"))
     assert "Write(./.memory/**)" in st["permissions"]["deny"] and "Edit(./.memory/**)" in st["permissions"]["deny"]
-    assert any(g["matcher"] == "mcp__ai-office-memory__dang_bai_ghi_so" for g in st["hooks"]["PreToolUse"])
+    assert any(g["matcher"] == "mcp__ai-office-memory__dang_bai_(ghi_so|canh_bao)" for g in st["hooks"]["PreToolUse"])
 
 
 def test_skill_c2_i_cac_buoc_moi() -> None:
