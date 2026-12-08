@@ -112,6 +112,11 @@ def _bai_json(root, conn, b: BaiDang) -> dict[str, Any]:
     }
 
 
+def _tam_dung_json(conn) -> dict[str, Any]:
+    dang, ly_do = so_duyet.paused(conn)
+    return {"tam_dung": dang, "ly_do_tam_dung": ly_do}
+
+
 @router.get("/tuan-nay")
 def tuan_nay(request: Request, tuan: str = "") -> dict[str, Any]:
     root = request.app.state.office_root
@@ -122,6 +127,7 @@ def tuan_nay(request: Request, tuan: str = "") -> dict[str, Any]:
         "tuan": thu_hai.isoformat(),
         "tieu_de": _tieu_de(thu_hai, bai),
         "bai": [_bai_json(root, conn, b) for b in bai],
+        **_tam_dung_json(conn),
     }
 
 
@@ -181,13 +187,17 @@ def tam_dung(req: TamDungRequest, request: Request) -> dict[str, Any]:
     dang_dung, _ = so_duyet.paused(conn)
     if req.bat:
         if not dang_dung:
+            # Xếp lệnh trước, bật cờ sau: lệnh lỗi thì cờ không bật, bấm lại sẽ xếp lệnh lại (không bao giờ có cờ mà thiếu lệnh).
+            try:
+                enqueue_web_instruction(
+                    conn,
+                    "Chủ vừa bấm tạm dừng đăng bài: gỡ mọi bài đã hẹn giờ về bản nháp và không hẹn thêm bài nào.",
+                    kind="he_thong",
+                    meta={"vai": "dang-bai", "buoc": "go-khoi-lich"},
+                )
+            except Exception as exc:  # noqa: BLE001
+                raise HTTPException(status_code=500, detail="Chưa tạm dừng được, anh/chị bấm lại giúp em") from exc
             so_duyet.set_paused(conn, True, req.ly_do)
-            enqueue_web_instruction(
-                conn,
-                "Chủ vừa bấm tạm dừng đăng bài: gỡ mọi bài đã hẹn giờ về bản nháp và không hẹn thêm bài nào.",
-                kind="he_thong",
-                meta={"vai": "dang-bai", "buoc": "go-khoi-lich"},
-            )
     else:
         so_duyet.set_paused(conn, False, "")
     tam_dung_nay, ly_do = so_duyet.paused(conn)
@@ -206,4 +216,9 @@ def cho_duyet(request: Request) -> dict[str, Any]:
         if so_duyet.trang_thai_bai(conn, b.ma_bai, content_hash(root, b)) == "cho":
             bai += 1
     de_xuat = sum(1 for d in list_decisions(request.app.state.decisions_file) if d.get("state") == "pending")
-    return {"bai": bai, "de_xuat": de_xuat, "cau_hoi": len(request.app.state.ops.list_questions(status="pending"))}
+    return {
+        "bai": bai,
+        "de_xuat": de_xuat,
+        "cau_hoi": len(request.app.state.ops.list_questions(status="pending")),
+        **_tam_dung_json(conn),
+    }

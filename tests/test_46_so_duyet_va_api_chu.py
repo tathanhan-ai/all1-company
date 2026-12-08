@@ -263,7 +263,9 @@ def test_post_found_in_next_week_and_explicit_tuan(client_factory):
 def test_cho_duyet_counts(client_factory, monkeypatch):
     app, tc, ws = client_factory([BAI_DO, BAI_XANH])
     # BAI_XANH đăng 16/12 11:30 và BAI_DO 17/12 20:00: cả hai còn ở tương lai so với 15/12
-    assert tc.get("/api/v5/chu/cho-duyet").json() == {"bai": 2, "de_xuat": 0, "cau_hoi": 0}
+    assert tc.get("/api/v5/chu/cho-duyet").json() == {
+        "bai": 2, "de_xuat": 0, "cau_hoi": 0, "tam_dung": False, "ly_do_tam_dung": "",
+    }
     h = _week(tc, TUAN)["bai"][1]["ma_bam"]
     tc.post("/api/v5/chu/bai/T1214-02", json={"hanh_dong": "dong_y", "ma_bam": h})
     assert tc.get("/api/v5/chu/cho-duyet").json()["bai"] == 1
@@ -362,3 +364,57 @@ def test_cho_duyet_counts_pending_questions(client_factory):
     )
     conn.commit()
     assert tc.get("/api/v5/chu/cho-duyet").json()["cau_hoi"] == 1
+
+
+def test_pause_state_readable_from_get(client_factory):
+    app, tc, _ = client_factory([BAI_DO])
+    assert _week(tc, TUAN)["tam_dung"] is False
+    tc.post("/api/v5/chu/tam-dung", json={"bat": True, "ly_do": "đi vắng 3 ngày"})
+    for data in (_week(tc, TUAN), tc.get("/api/v5/chu/cho-duyet").json()):
+        assert data["tam_dung"] is True and data["ly_do_tam_dung"] == "đi vắng 3 ngày"
+    tc.post("/api/v5/chu/tam-dung", json={"bat": False})
+    d = tc.get("/api/v5/chu/cho-duyet").json()
+    assert d["tam_dung"] is False and d["ly_do_tam_dung"] == ""
+
+
+def test_pause_is_atomic_when_queueing_fails(client_factory, monkeypatch):
+    from ai_office.webapp import chu_routes
+
+    app, tc, _ = client_factory([BAI_DO])
+    real = chu_routes.enqueue_web_instruction
+
+    def boom(*a, **k):
+        raise RuntimeError("hàng đợi hỏng")
+
+    monkeypatch.setattr(chu_routes, "enqueue_web_instruction", boom)
+    r = tc.post("/api/v5/chu/tam-dung", json={"bat": True, "ly_do": "đi vắng"})
+    assert r.status_code == 500
+    assert so_duyet.paused(app.state.store.conn)[0] is False
+    assert _count_events(app, "web_he_thong") == 0
+    monkeypatch.setattr(chu_routes, "enqueue_web_instruction", real)
+    r = tc.post("/api/v5/chu/tam-dung", json={"bat": True, "ly_do": "đi vắng"})
+    assert r.status_code == 200 and r.json()["paused"] is True
+    assert _count_events(app, "web_he_thong") == 1
+
+
+@pytest.mark.parametrize(
+    ("action", "expected"),
+    [("approve", "dong_y"), ("reject", "bo"), ("revise", "sua")],
+)
+def test_verdict_endpoint_maps_each_action(client_factory, action, expected):
+    app, tc, _ = client_factory([BAI_DO])
+    assert tc.post(
+        "/api/decisions/enqueue", json={"decision_id": "DEC-261208-03C", "department": "marketing", "proposal": "Đề xuất ba"}
+    ).status_code == 200
+    r = tc.post("/api/decisions/verdict", json={"decision_id": "DEC-261208-03C", "action": action, "actor_name": "CEO"})
+    assert r.status_code == 200
+    rows = app.state.store.conn.execute("SELECT ma_bai, hanh_dong, nguon FROM owner_approvals").fetchall()
+    assert [tuple(x) for x in rows] == [("DEC-261208-03C", expected, "web-de-xuat")]
+
+
+def test_verdict_invalid_action_writes_no_row(client_factory):
+    app, tc, _ = client_factory([BAI_DO])
+    r = tc.post("/api/decisions/verdict", json={"decision_id": "DEC-X", "action": "la-la"})
+    assert r.status_code == 400
+    n = app.state.store.conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE name='owner_approvals'").fetchone()[0]
+    assert n == 0 or app.state.store.conn.execute("SELECT COUNT(*) FROM owner_approvals").fetchone()[0] == 0

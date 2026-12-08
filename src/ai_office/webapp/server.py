@@ -1087,22 +1087,27 @@ def create_app(
             raise HTTPException(status_code=400, detail=res.get("error", "Cannot update decision"))
 
         resolved_did = str(res.get("decision_id") or req.decision_id).strip()
-        try:
-            import sqlite3
+        _so_hanh_dong = {
+            "approve": "dong_y", "approved": "dong_y", "duyet": "dong_y", "duyệt": "dong_y",
+            "reject": "bo", "rejected": "bo", "bac_bo": "bo", "bác bỏ": "bo", "huy": "bo",
+            "revise": "sua", "sua": "sua", "sửa": "sua", "yeu_cau_sua": "sua",
+        }.get(act)
+        if _so_hanh_dong:
+            try:
+                from ..so_duyet import record as _ghi_so_duyet
 
-            from ..so_duyet import record as _ghi_so_duyet
+                _ghi_so_duyet(
+                    store.conn,
+                    ma_bai=resolved_did,
+                    ma_bam="",
+                    hanh_dong=_so_hanh_dong,
+                    ghi_chu=req.note,
+                    nguon="web-de-xuat",
+                )
+            except Exception:  # noqa: BLE001 - sổ duyệt không được làm hỏng phán quyết đã ghi
+                import logging
 
-            _ghi_so_duyet(
-                store.conn,
-                ma_bai=resolved_did,
-                ma_bam="",
-                hanh_dong="dong_y" if act in {"approve", "approved", "duyet", "duyệt"}
-                else "bo" if act in {"reject", "rejected", "bac_bo", "bác bỏ", "huy"} else "sua",
-                ghi_chu=req.note,
-                nguon="web-de-xuat",
-            )
-        except sqlite3.Error:
-            pass
+                logging.getLogger(__name__).exception("Không ghi được owner_approvals cho %s", resolved_did)
         skill_proposal_sync: dict[str, Any] | None = None
         if resolved_did.upper().startswith("RED-SKILL-"):
             ensure_skill_evolution_schema(store.conn)
