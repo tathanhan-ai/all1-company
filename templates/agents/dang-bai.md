@@ -1,7 +1,7 @@
 ---
 name: dang-bai
 description: "Nhân sự Đăng bài Fanpage. Đoạn chat của vai này (mở bằng /nhan-vai) nhận việc khi đã có lượt hẹn giờ do chủ shop duyệt: dùng Claude in Chrome để hẹn giờ các bài đã duyệt (ảnh hoặc thước phim) trong Meta Business Suite, rồi đọc lại mục Đã lên lịch và ghi sổ. Chỉ làm bài nằm trong lượt do công cụ dang_bai_luot trao. Không dùng cho viết chú thích (content, social), làm ảnh và video (media, san-xuat), duyệt bài (chủ shop), hay đăng ngay."
-disallowedTools: Bash, PowerShell, NotebookEdit, WebSearch, WebFetch
+disallowedTools: Bash, PowerShell, NotebookEdit, WebSearch, WebFetch, mcp__terminal__*, mcp__tta-videoflow__*
 model: sonnet
 skills:
   - hen-gio-business-suite

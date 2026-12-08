@@ -35,4 +35,5 @@ Mỗi skill dưới đây có thân skill đầy đủ tại `.claude/skills/<t�
   - Tối đa 4 bài một lượt; tìm nút theo nhãn và ref, không theo toạ độ.
   - Cảnh báo Facebook: nghỉ 6 → 24 → 72 giờ, dừng cả lượt.
   - Kết quả mơ hồ: đọc lại danh sách trước, không bao giờ hẹn lại khi chưa chắc.
+  - Giữ chỗ `dang_hen` trong sổ ngay trước khi bấm "Schedule"; bài đã có dòng `dang_hen`, `da_hen`, `da_len` hay `gui_chu_tu_dang` thì không hẹn lại, người cài đặt xử lý.
   - Bài ảnh bấm "Schedule" cuối và việc lên đúng giờ còn là việc kiểm phase 0 trên Trang thật.

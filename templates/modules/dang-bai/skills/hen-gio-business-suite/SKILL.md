@@ -85,7 +85,9 @@ Gọi `dang_bai_luot`. Rỗng (`bai` trống) thì dừng, ghi lại `ly_do`. M�
 
 ### 2. Với từng bài (tối đa 4)
 
-a. **Kiểm.** Gọi `dang_bai_kiem(ma_bai, ma_bam)`. `duoc_dang` là False: bỏ qua bài, ghi `ly_do` vào báo cáo, sang bài kế.
+a0. **Đọc "Đã lên lịch" trước.** Mở Content (Nội dung) rồi mục "Đã lên lịch" (Scheduled), tìm bài theo ngày giờ và đoạn đầu chú thích. Bài đã có sẵn ở đó (lần trước bấm xong nhưng chưa ghi sổ): gọi `dang_bai_ghi_so(ma_bai, ma_bam, "da_hen", gio_dang=<gio_dang>)` và bỏ qua bài, không làm lại. Chưa có: tiếp bước a.
+
+a. **Kiểm.** Gọi `dang_bai_kiem(ma_bai, ma_bam)`. `duoc_dang` là False: bỏ qua bài, ghi `ly_do` vào báo cáo, sang bài kế. Bài đã có dòng `dang_hen`, `da_hen`, `da_len` hay `gui_chu_tu_dang` trong sổ thì kiem luôn từ chối; việc đó do người cài đặt xử lý, không tự gỡ.
 
 b. **Chặn ô chọn tệp.** Chạy đoạn chặn bằng `javascript_tool`. Trang tải lại thì phải chạy lại.
 
@@ -102,6 +104,8 @@ g. **Chờ và kiểm đã lên.** Chờ vài giây rồi đọc trang (`read_pa
    - Thước phim: trình soạn chuyển sang "Create reel", thanh tải đạt 100% và có dòng "Your video is safe to publish!".
    - Không đạt sau khi chờ thêm: coi là tải hỏng (về bước f).
 
+h0. **Nhãn AI (kiểm phase 0, bước tuỳ chọn).** Bài có `co_ai` là True: nếu trình soạn có công tắc tên "AI info", "Thông tin về AI" hoặc "Made with AI" thì bật nó (`find`, rồi bấm theo ref). Không thấy công tắc thì bỏ qua; dòng "Video có sử dụng AI" trong chú thích vẫn bắt buộc. Chưa kiểm trên Trang thật, đọc lại công tắc sau khi bật và ghi điều thấy vào báo cáo.
+
 h. **Gõ chú thích nguyên văn.**
    - Ảnh: ô combobox "Write in the dialogue box…".
    - Thước phim: ô textbox "Write in the dialogue box to include text with your post.".
@@ -116,12 +120,14 @@ i. **Hẹn giờ bài ảnh.**
 
 j. **Hẹn giờ thước phim.** Bấm "Next", "Next" (theo ref) tới bước Share. Chọn "Schedule" trong "Scheduling options" (không chọn "Share now" hay "Save as draft"). Điền ngày, giờ, phút như bước i.2 đến i.4 rồi đọc lại như i.5.
 
-k. **Kiểm lần nữa rồi chốt.** Ngay trước khi bấm, gọi `dang_bai_kiem(ma_bai, ma_bam)` lần nữa. Chỉ bấm nút "Schedule" cuối cùng khi cả hai đều đúng:
+k. **Kiểm lần nữa, giữ chỗ rồi chốt.** Ngay trước khi bấm, gọi `dang_bai_kiem(ma_bai, ma_bam)` lần nữa. Chỉ đi tiếp khi cả hai đều đúng:
    - `duoc_dang` là True;
    - ngày, giờ, phút đọc lại bằng đúng `ngay`, `gio`, `phut` của bài.
-   Một trong hai sai: không bấm. Sửa ô sai một lần; vẫn sai thì dừng bài, ghi sổ `loi`. Múi giờ của Business Suite là UTC+7 (có thể hiện "Asia/Jakarta" hoặc "Asia/Bangkok", cùng giờ với Việt Nam).
+   Một trong hai sai: không bấm. Sửa ô sai một lần; vẫn sai thì dừng bài, ghi sổ `loi` (chưa giữ chỗ nên không sao).
+   Cả hai đúng: gọi `dang_bai_ghi_so(ma_bai, ma_bam, "dang_hen", gio_dang=<gio_dang>)` để giữ chỗ. Ghi sổ lỗi thì không bấm. Giữ chỗ xong mới bấm nút "Schedule" cuối cùng, đúng một lần.
+   Bấm xong mà `dang_bai_ghi_so` báo lỗi hay mất kết nối ở bước l: chỉ thử lại việc ghi sổ, không bao giờ bấm lần nữa, rồi dừng cả lượt và báo. Bài để ở trạng thái `dang_hen` do người cài đặt giải quyết (thông báo `loi` của bài nói rõ điều này). Múi giờ của Business Suite là UTC+7 (có thể hiện "Asia/Jakarta" hoặc "Asia/Bangkok", cùng giờ với Việt Nam).
 
-l. **Đọc lại.** Mở Content (Nội dung) rồi mục "Đã lên lịch" (tên tiếng Anh: "Scheduled"). Tìm bài vừa hẹn, đọc ngày giờ và đoạn đầu chú thích. Khớp thì gọi `dang_bai_ghi_so(ma_bai, ma_bam, "da_hen", gio_dang=<gio_dang của bài>)`. Không thấy hay không khớp: ghi sổ `loi` kèm điều đã thấy, không hẹn lại.
+l. **Đọc lại.** Mở Content (Nội dung) rồi mục "Đã lên lịch" (tên tiếng Anh: "Scheduled"). Tìm bài vừa hẹn, đọc ngày giờ và đoạn đầu chú thích. Khớp thì gọi `dang_bai_ghi_so(ma_bai, ma_bam, "da_hen", gio_dang=<gio_dang của bài>)`. Không thấy hay không khớp: ghi sổ `loi` kèm điều đã thấy (bài đã ở `dang_hen` nên người cài đặt sẽ kiểm tay), không hẹn lại.
 
 m. Bài kế: về bước a. Hộp thoại "Leave site?" khi mở lại trình soạn: `navigate` với `force: true`.
 

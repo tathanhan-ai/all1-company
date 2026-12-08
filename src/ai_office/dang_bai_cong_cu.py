@@ -6,16 +6,18 @@ Hàm nhận `now` và `notify` để test thay được; công cụ MCP gọi v�
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sqlite3
+import urllib.parse
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
 from . import so_duyet, thong_bao
-from .bai_tuan import VN_TZ, BaiDang, _gio_vn, content_hash, gio_bang_chu, load_week, tuan_mac_dinh
+from .bai_tuan import VN_TZ, BaiDang, _gio_vn, content_hash, gio_bang_chu, load_week, monday_of
 from .luot_hen_gio import doc_luot
 
 CANH_BAO_REL = ".memory/canh-bao-facebook.json"
@@ -23,7 +25,10 @@ TEP_TOI_DA = 9_961_472  # 9,5 MB, trần của file_upload qua hook
 CACH_GIO_HEN_PHUT = 20
 DONG_AI = "Video có sử dụng AI"
 DUOI_VIDEO = frozenset({".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".wmv", ".mpg", ".mpeg"})
-TRANG_THAI_GHI = ("da_hen", "da_len", "loi", "gui_chu_tu_dang")
+TRANG_THAI_GHI = ("dang_hen", "da_hen", "da_len", "loi", "gui_chu_tu_dang")
+# Một dòng nào trong số này cho (ma_bai, ma_bam) là chặn hẹn lại; "loi" một mình không chặn (lỗi trước khi giữ chỗ).
+TRANG_THAI_CHAN = ("dang_hen", "da_hen", "da_len", "gui_chu_tu_dang")
+MAY_CHU_LINK = frozenset({"facebook.com", "www.facebook.com", "m.facebook.com", "business.facebook.com", "fb.com", "www.fb.com", "fb.watch"})
 GIO_NGHI = (6, 24, 72)
 LICH_SU_NGAY = 30
 
@@ -33,7 +38,7 @@ def _gio(t: datetime | None) -> datetime:
 
 
 def _bai_cua_lo(root: Path, ma_bai: str, now: datetime) -> BaiDang | None:
-    thu_hai = tuan_mac_dinh(root, now.astimezone(VN_TZ).date())
+    thu_hai = monday_of(now.astimezone(VN_TZ).date())
     for monday in (thu_hai, thu_hai + timedelta(days=7)):
         try:
             for b in load_week(root, monday):
@@ -68,8 +73,51 @@ def canh_bao_con_han(root: Path, now: datetime) -> str | None:
     return None
 
 
+def _sha_tep(full: Path) -> str | None:
+    h = hashlib.sha256()
+    try:
+        with full.open("rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(chunk)
+    except OSError:
+        return None
+    return h.hexdigest()
+
+
+def bai_khop_duyet(
+    root: Path, conn: sqlite3.Connection, muc: dict[str, Any], now: datetime
+) -> tuple[BaiDang | None, str]:
+    """Kiểm chung của luot và kiem: một mục của lượt có đúng là bản chủ đã duyệt không.
+
+    Cần đủ: chủ đồng ý đúng (ma_bai, ma_bam); tệp của lượt trùng tệp trong lô bài (cùng thứ tự); sha256 từng tệp
+    trong lượt bằng sha256 tệp trên đĩa lúc này; mã băm tính lại từ lô bài bằng ma_bam. Trả (bài, "") hoặc (None, lý do).
+    """
+    ma_bai, ma_bam = str(muc["ma_bai"]), str(muc["ma_bam"])
+    if so_duyet.trang_thai_bai(conn, ma_bai, ma_bam) != "dong_y":
+        return None, "Chủ chưa đồng ý bản nội dung này (hoặc đã hoàn tác, hoặc nội dung đổi sau khi duyệt)."
+    b = _bai_cua_lo(root, ma_bai, now)
+    if b is None:
+        return None, "Không tìm thấy bài trong lô bài tuần."
+    tep_luot = muc.get("tep") or []
+    if [t["duong"] for t in tep_luot] != list(b.tep):
+        return None, "Tệp trong lượt không trùng tệp của bài trong lô bài tuần."
+    for t in tep_luot:
+        if _sha_tep(_tuyet_doi(root, t["duong"])) != t["sha256"]:
+            return None, f"Tệp {t['duong']} đã khác mã băm ghi trong lượt (tệp bị đổi hoặc không đọc được)."
+    if content_hash(root, b) != ma_bam:
+        return None, "Nội dung bài đã đổi so với bản chủ duyệt (mã băm không khớp)."
+    return b, ""
+
+
 def dang_bai_luot(root: Path, conn: sqlite3.Connection | None = None, *, now: datetime | None = None) -> dict[str, Any]:
     now = _gio(now)
+    if conn is not None:
+        dang_dung, ly_do_dung = so_duyet.paused(conn)
+        if dang_dung:
+            return {"bai": [], "ly_do": "Chủ đang tạm dừng đăng bài" + (f": {ly_do_dung}" if ly_do_dung else ".")}
+    canh_bao = canh_bao_con_han(root, now)
+    if canh_bao:
+        return {"bai": [], "ly_do": canh_bao}
     luot = doc_luot(root, now)
     if luot is None:
         return {"bai": [], "ly_do": "Chưa có lượt hẹn giờ đã duyệt (hoặc lượt đã hết hạn)."}
@@ -77,7 +125,9 @@ def dang_bai_luot(root: Path, conn: sqlite3.Connection | None = None, *, now: da
         return {"bai": [], "ly_do": "Lượt đang mở không phải lượt hẹn giờ."}
     out: list[dict[str, Any]] = []
     for muc in luot["bai"]:
-        b = _bai_cua_lo(root, muc["ma_bai"], now)
+        if conn is None:
+            continue
+        b, _ly_do = bai_khop_duyet(root, conn, muc, now)
         if b is None:
             continue
         gio = _gio_vn(b.gio_dang)
@@ -98,7 +148,7 @@ def dang_bai_luot(root: Path, conn: sqlite3.Connection | None = None, *, now: da
             }
         )
     if not out:
-        return {"bai": [], "ly_do": "Lượt không có bài nào đọc được từ lô bài tuần."}
+        return {"bai": [], "ly_do": "Lượt không có bài nào khớp bản chủ đã duyệt."}
     return {"bai": out}
 
 
@@ -120,13 +170,10 @@ def dang_bai_kiem(
         return khong("Không có lượt hẹn giờ đang mở.")
     if not any(b["ma_bai"] == ma_bai and b["ma_bam"] == ma_bam for b in luot["bai"]):
         return khong("Bài này không nằm trong lượt hẹn giờ đang mở.")
-    if so_duyet.trang_thai_bai(conn, ma_bai, ma_bam) != "dong_y":
-        return khong("Chủ chưa đồng ý bản nội dung này (hoặc đã hoàn tác, hoặc nội dung đổi sau khi duyệt).")
-    b = _bai_cua_lo(root, ma_bai, now)
+    muc = next(b for b in luot["bai"] if b["ma_bai"] == ma_bai and b["ma_bam"] == ma_bam)
+    b, ly_do_khop = bai_khop_duyet(root, conn, muc, now)
     if b is None:
-        return khong("Không tìm thấy bài trong lô bài tuần.")
-    if content_hash(root, b) != ma_bam:
-        return khong("Nội dung bài đã đổi so với bản chủ duyệt (mã băm không khớp).")
+        return khong(ly_do_khop)
     if b.co_ai and DONG_AI not in b.chu_thich:
         return khong(f"Bài có dùng AI nhưng chú thích thiếu dòng \"{DONG_AI}\".")
     for rel in b.tep:
@@ -140,12 +187,24 @@ def dang_bai_kiem(
     if _gio_vn(b.gio_dang) < now + timedelta(minutes=CACH_GIO_HEN_PHUT):
         return khong(f"Giờ đăng còn chưa đầy {CACH_GIO_HEN_PHUT} phút nữa (hoặc đã qua), không hẹn giờ được.")
     row = conn.execute(
-        "SELECT 1 FROM fanpage_post_log WHERE ma_bai = ? AND ma_bam = ? AND trang_thai IN ('da_hen', 'da_len') LIMIT 1",
-        (ma_bai, ma_bam),
+        "SELECT trang_thai FROM fanpage_post_log WHERE ma_bai = ? AND ma_bam = ? "
+        f"AND trang_thai IN ({','.join('?' * len(TRANG_THAI_CHAN))}) ORDER BY id DESC LIMIT 1",
+        (ma_bai, ma_bam, *TRANG_THAI_CHAN),
     ).fetchone()
     if row is not None:
-        return khong("Bài này đã được hẹn giờ hoặc đã lên rồi, không hẹn lại.")
+        return khong(
+            f"Bài này đã có dòng \"{row[0]}\" trong sổ đăng bài (đã giữ chỗ, hẹn, lên, hoặc giao người đăng tay), "
+            "không hẹn lại; người cài đặt xử lý."
+        )
     return {"duoc_dang": True, "ly_do": "Đủ điều kiện hẹn giờ."}
+
+
+def _link_facebook(link: str) -> bool:
+    try:
+        u = urllib.parse.urlsplit(str(link or "").strip())
+        return u.scheme == "https" and (u.hostname or "").lower() in MAY_CHU_LINK and u.username is None and u.port in (None, 443)
+    except ValueError:
+        return False
 
 
 def dang_bai_ghi_so(
@@ -161,12 +220,22 @@ def dang_bai_ghi_so(
 ) -> dict[str, Any]:
     if trang_thai not in TRANG_THAI_GHI:
         return {"ok": False, "ly_do": f"trang_thai phải là một trong {', '.join(TRANG_THAI_GHI)}."}
+    if so_duyet.trang_thai_bai(conn, ma_bai, ma_bam) != "dong_y":
+        return {"ok": False, "ly_do": "Cặp (ma_bai, ma_bam) này chưa được chủ đồng ý trong sổ duyệt nên không ghi sổ đăng bài."}
+    if trang_thai == "da_len" and not _link_facebook(link):
+        return {"ok": False, "ly_do": "da_len cần link https trên facebook.com (www, m, business) hoặc fb.com, fb.watch."}
     id_ = so_duyet.ghi_dang(
         conn, ma_bai=ma_bai, ma_bam=ma_bam, trang_thai=trang_thai, gio_dang=gio_dang, link=link, ghi_chu=ghi_chu
     )
     if trang_thai in ("loi", "gui_chu_tu_dang"):
         nhan = "Lỗi khi hẹn giờ" if trang_thai == "loi" else "Cần người đăng tay"
         text = f"{nhan}: bài {ma_bai}." + (f" {ghi_chu}" if ghi_chu else "")
+        giu_cho = conn.execute(
+            "SELECT 1 FROM fanpage_post_log WHERE ma_bai = ? AND ma_bam = ? AND trang_thai = 'dang_hen' LIMIT 1",
+            (ma_bai, ma_bam),
+        ).fetchone()
+        if giu_cho is not None:
+            text += " Bài đã được giữ chỗ (dang_hen) trước khi bấm Schedule, có thể đã lên lịch: người cài đặt mở Đã lên lịch kiểm rồi chốt tay."
         try:
             (notify or thong_bao.gui_nguoi_cai_dat)(text)
         except Exception:  # noqa: BLE001 - Telegram hỏng không được làm hỏng việc ghi sổ
@@ -193,11 +262,30 @@ def _doc_lich_su(path: Path) -> list[datetime]:
     return out
 
 
+def _canh_bao_dang_co(path: Path, now: datetime) -> dict[str, Any] | None:
+    """Cảnh báo còn hạn: trả het_han và gio_nghi cũ, không tính thêm lần nào."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        het_han = _gio_vn(datetime.fromisoformat(str(data["het_han"])))
+        if now >= het_han:
+            return None
+        gio = data.get("gio_nghi")
+        if not isinstance(gio, int):
+            luc = _gio_vn(datetime.fromisoformat(str(data["luc"])))
+            gio = round((het_han - luc).total_seconds() / 3600)
+        return {"het_han": het_han.isoformat(), "gio_nghi": gio, "da_co": True}
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def dang_bai_canh_bao(
     root: Path, ly_do: str, *, now: datetime | None = None, notify: Callable[[str], Any] | None = None
 ) -> dict[str, Any]:
     now = _gio(now)
     path = Path(root) / CANH_BAO_REL
+    dang_co = _canh_bao_dang_co(path, now)
+    if dang_co is not None:
+        return dang_co
     giu = [t for t in _doc_lich_su(path) if now - t <= timedelta(days=LICH_SU_NGAY)]
     gan = sum(1 for t in giu if now - t <= timedelta(days=7))
     gio_nghi = GIO_NGHI[min(gan, 2)]
@@ -207,6 +295,7 @@ def dang_bai_canh_bao(
         "luc": now.isoformat(),
         "het_han": het_han.isoformat(),
         "ly_do": str(ly_do or "").strip(),
+        "gio_nghi": gio_nghi,
         "lich_su": [t.isoformat() for t in lich_su],
     }
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -1256,7 +1256,7 @@ def test_c1_catalog_default_skills_and_schedule_catalog_exist_on_disk() -> None:
         slug = role["slug"]
         role_valid_skills = core_skills | module_skills_by_role.get(slug, set())
         # dang-bai (fanpage 1a) có đúng một skill: hen-gio-business-suite
-        assert len(role["default_skills"]) >= (1 if slug == "dang-bai" else 3), f"{slug} must have >= 3 canonical default_skills"
+        assert len(role["default_skills"]) >= (1 if slug == "dang-bai" else 3), f"{slug} must have >= {1 if slug == 'dang-bai' else 3} canonical default_skills"
         for skill_slug in role["default_skills"]:
             assert skill_slug in role_valid_skills, (
                 f"Role {slug!r} default_skill {skill_slug!r} missing from templates/skills or templates/modules/{slug}/skills"

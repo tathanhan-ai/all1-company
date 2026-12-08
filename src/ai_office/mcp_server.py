@@ -220,8 +220,8 @@ MCP_TOOLS_V3: list[dict[str, Any]] = [
     {
         "name": "dang_bai_ghi_so",
         "description": (
-            "Vai Đăng bài: ghi kết quả vào sổ đăng bài. trang_thai: da_hen, da_len, loi hoặc gui_chu_tu_dang "
-            "(hai trạng thái sau cũng báo người cài đặt)."
+            "Vai Đăng bài: ghi kết quả vào sổ đăng bài. trang_thai: dang_hen (giữ chỗ ngay trước khi bấm Schedule), da_hen, da_len (kèm link facebook), loi hoặc gui_chu_tu_dang "
+            "(hai trạng thái sau cũng báo người cài đặt). Chỉ ghi được cho bài chủ đã đồng ý đúng mã băm; chỉ vai Đăng bài gọi được."
         ),
         "inputSchema": {
             "type": "object",
@@ -229,7 +229,7 @@ MCP_TOOLS_V3: list[dict[str, Any]] = [
             "properties": {
                 "ma_bai": {"type": "string"},
                 "ma_bam": {"type": "string"},
-                "trang_thai": {"type": "string", "enum": ["da_hen", "da_len", "loi", "gui_chu_tu_dang"]},
+                "trang_thai": {"type": "string", "enum": ["dang_hen", "da_hen", "da_len", "loi", "gui_chu_tu_dang"]},
                 "gio_dang": {"type": "string", "default": ""},
                 "link": {"type": "string", "default": ""},
                 "ghi_chu": {"type": "string", "default": ""},

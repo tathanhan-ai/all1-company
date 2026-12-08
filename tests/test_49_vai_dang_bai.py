@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sqlite3
@@ -59,6 +60,10 @@ def cong_ty(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     conn.close()
 
 
+def _sha(p: Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
 def _hash(root: Path, ma: str) -> str:
     return content_hash(root, next(b for b in load_week(root, datetime(2026, 12, 14).date()) if b.ma_bai == ma))
 
@@ -69,7 +74,7 @@ def _san_sang(root: Path, conn: sqlite3.Connection, ma: str = "B1", *, duyet: bo
         so_duyet.record(conn, ma_bai=ma, ma_bam=mb, hanh_dong="dong_y", now=NOW)
     luot_hen_gio.ghi_luot(
         root, loai="hen-gio", het_han=NOW + timedelta(hours=2),
-        bai=[{"ma_bai": ma, "ma_bam": mb, "tep": [{"duong": b.tep[0], "sha256": "a" * 64}]}
+        bai=[{"ma_bai": ma, "ma_bam": mb, "tep": [{"duong": b.tep[0], "sha256": _sha(root / b.tep[0])}]}
              for b in load_week(root, datetime(2026, 12, 14).date()) if b.ma_bai == ma],
     )
     return mb
@@ -92,7 +97,7 @@ def test_enable_role_dang_bai_tao_khuon_dung(tmp_path: Path, monkeypatch: pytest
     assert enabled["slug"] == "dang-bai"
     agent = (wroot / ".claude" / "agents" / "dang-bai.md").read_text(encoding="utf-8")
     assert "\nmodel: sonnet\n" in agent
-    assert "\ndisallowedTools: Bash, PowerShell, NotebookEdit, WebSearch, WebFetch\n" in agent
+    assert "\ndisallowedTools: Bash, PowerShell, NotebookEdit, WebSearch, WebFetch, mcp__terminal__*, mcp__tta-videoflow__*\n" in agent
     assert (wroot / ".claude" / "skills" / "hen-gio-business-suite" / "SKILL.md").is_file()
     for cum in ("Hẹn giờ", "Share now", "Publish", "Finish later", "dang_bai_luot", "dữ liệu"):
         assert cum in agent
@@ -214,7 +219,8 @@ def test_kiem_tep_qua_lon(cong_ty) -> None:
 def test_kiem_con_duoi_20_phut(cong_ty) -> None:
     root, conn = cong_ty
     mb = _san_sang(root, conn)
-    luot_hen_gio.ghi_luot(root, loai="hen-gio", het_han=GIO_DANG, bai=[{"ma_bai": "B1", "ma_bam": mb, "tep": []}])
+    tep = [{"duong": "campaigns/tuan-2026-12-14/B1/anh.jpg", "sha256": _sha(root / "campaigns/tuan-2026-12-14/B1/anh.jpg")}]
+    luot_hen_gio.ghi_luot(root, loai="hen-gio", het_han=GIO_DANG, bai=[{"ma_bai": "B1", "ma_bam": mb, "tep": tep}])
     r = _kiem(root, conn, now=GIO_DANG - timedelta(minutes=19))
     assert r["duoc_dang"] is False and "20 phút" in r["ly_do"]
     assert _kiem(root, conn, now=GIO_DANG - timedelta(minutes=21))["duoc_dang"] is True
@@ -228,10 +234,108 @@ def test_kiem_da_hen_roi(cong_ty) -> None:
     assert r["duoc_dang"] is False and "không hẹn lại" in r["ly_do"]
 
 
+def test_kiem_chan_sau_dang_hen_va_gui_chu_tu_dang_chi_loi_thi_cho(cong_ty) -> None:
+    root, conn = cong_ty
+    mb = _san_sang(root, conn)
+    so_duyet.ghi_dang(conn, ma_bai="B1", ma_bam=mb, trang_thai="loi", ghi_chu="trước khi giữ chỗ")
+    assert _kiem(root, conn)["duoc_dang"] is True  # chỉ có loi: được
+    so_duyet.ghi_dang(conn, ma_bai="B1", ma_bam=mb, trang_thai="dang_hen")
+    r = _kiem(root, conn)
+    assert r["duoc_dang"] is False and "dang_hen" in r["ly_do"]
+    so_duyet.ghi_dang(conn, ma_bai="B1", ma_bam=mb, trang_thai="loi", ghi_chu="đọc lại hỏng")
+    assert _kiem(root, conn)["duoc_dang"] is False  # loi sau dang_hen vẫn chặn
+    conn.execute("DELETE FROM fanpage_post_log")
+    so_duyet.ghi_dang(conn, ma_bai="B1", ma_bam=mb, trang_thai="gui_chu_tu_dang")
+    r = _kiem(root, conn)
+    assert r["duoc_dang"] is False and "gui_chu_tu_dang" in r["ly_do"]
+
+
+# ---------------------------------------------------------------- C1: lượt phải khớp bản chủ duyệt
+
+def test_c1_tep_thay_trong_luot(cong_ty) -> None:
+    root, conn = cong_ty
+    mb = _hash(root, "B1")
+    so_duyet.record(conn, ma_bai="B1", ma_bam=mb, hanh_dong="dong_y", now=NOW)
+    evil = root / "campaigns" / "evil.jpg"
+    evil.write_bytes(b"evil")
+    luot_hen_gio.ghi_luot(root, loai="hen-gio", het_han=NOW + timedelta(hours=2),
+                          bai=[{"ma_bai": "B1", "ma_bam": mb, "tep": [{"duong": "campaigns/evil.jpg", "sha256": _sha(evil)}]}])
+    r = dbc.dang_bai_kiem(root, conn, "B1", mb, now=NOW)
+    assert r["duoc_dang"] is False and "không trùng tệp" in r["ly_do"]
+    assert dbc.dang_bai_luot(root, conn, now=NOW)["bai"] == []
+
+
+def test_c1_sha_trong_luot_sai_hoac_tep_doi(cong_ty) -> None:
+    root, conn = cong_ty
+    mb = _san_sang(root, conn)
+    (root / "campaigns/tuan-2026-12-14/B1/anh.jpg").write_bytes(b"da-bi-doi")
+    r = dbc.dang_bai_kiem(root, conn, "B1", mb, now=NOW)
+    assert r["duoc_dang"] is False and "mã băm" in r["ly_do"]
+    assert dbc.dang_bai_luot(root, conn, now=NOW)["bai"] == []
+
+
+def test_c1_chu_thich_sua_truoc_luot(cong_ty) -> None:
+    root, conn = cong_ty
+    _san_sang(root, conn)
+    _lo_bai(root, [_bai("B1", "campaigns/tuan-2026-12-14/B1/anh.jpg", "Chú thích đã bị sửa")])
+    r = dbc.dang_bai_luot(root, conn, now=NOW)
+    assert r["bai"] == []  # không đưa chú thích mới kèm ma_bam cũ
+
+
+def test_c1_luot_bo_bai_chua_dong_y(cong_ty) -> None:
+    root, conn = cong_ty
+    _san_sang(root, conn, duyet=False)
+    assert dbc.dang_bai_luot(root, conn, now=NOW)["bai"] == []
+
+
+# ---------------------------------------------------------------- I1, I4
+
+def test_i1_luot_rong_khi_tam_dung_hoac_canh_bao(cong_ty) -> None:
+    root, conn = cong_ty
+    _san_sang(root, conn)
+    assert len(dbc.dang_bai_luot(root, conn, now=NOW)["bai"]) == 1
+    so_duyet.set_paused(conn, True, "chủ đi vắng")
+    r = dbc.dang_bai_luot(root, conn, now=NOW)
+    assert r["bai"] == [] and "tạm dừng" in r["ly_do"]
+    so_duyet.set_paused(conn, False)
+    dbc.dang_bai_canh_bao(root, "checkpoint", now=NOW, notify=lambda t: None)
+    r = dbc.dang_bai_luot(root, conn, now=NOW)
+    assert r["bai"] == [] and "cảnh báo" in r["ly_do"]
+
+
+def test_i1_canh_bao_dang_con_han_khong_tinh_them(tmp_path: Path) -> None:
+    tin: list[str] = []
+    r1 = dbc.dang_bai_canh_bao(tmp_path, "checkpoint", now=NOW, notify=tin.append)
+    r2 = dbc.dang_bai_canh_bao(tmp_path, "checkpoint", now=NOW + timedelta(minutes=10), notify=tin.append)
+    r3 = dbc.dang_bai_canh_bao(tmp_path, "checkpoint", now=NOW + timedelta(minutes=50), notify=tin.append)
+    assert (r1["gio_nghi"], r2["gio_nghi"], r3["gio_nghi"]) == (6, 6, 6)
+    assert r1["het_han"] == r2["het_han"] == r3["het_han"]
+    assert len(tin) == 1
+    d = json.loads((tmp_path / ".memory" / "canh-bao-facebook.json").read_text(encoding="utf-8"))
+    assert d["lich_su"] == [] and d["luc"] == NOW.isoformat()
+
+
+def test_i4_chu_nhat_tim_bai_tuan_nay_khi_da_co_lo_tuan_sau(cong_ty) -> None:
+    root, conn = cong_ty
+    chu_nhat = datetime(2026, 12, 20, 9, 0, tzinfo=VN_TZ)
+    gio = datetime(2026, 12, 20, 20, 0, tzinfo=VN_TZ)
+    _lo_bai(root, [_bai("B1", "campaigns/tuan-2026-12-14/B1/anh.jpg", gio=gio)])
+    p = root / "campaigns" / "tuan-2026-12-21" / "lo-bai.json"
+    p.parent.mkdir(parents=True)
+    p.write_text(json.dumps({"tuan": "2026-12-21", "bai": []}), encoding="utf-8")
+    mb = _hash(root, "B1")
+    so_duyet.record(conn, ma_bai="B1", ma_bam=mb, hanh_dong="dong_y", now=chu_nhat)
+    luot_hen_gio.ghi_luot(root, loai="hen-gio", het_han=chu_nhat + timedelta(hours=2),
+                          bai=[{"ma_bai": "B1", "ma_bam": mb, "tep": [{"duong": "campaigns/tuan-2026-12-14/B1/anh.jpg", "sha256": _sha(root / "campaigns/tuan-2026-12-14/B1/anh.jpg")}]}])
+    assert [b["ma_bai"] for b in dbc.dang_bai_luot(root, conn, now=chu_nhat)["bai"]] == ["B1"]
+    assert dbc.dang_bai_kiem(root, conn, "B1", mb, now=chu_nhat)["duoc_dang"] is True
+
+
 # ---------------------------------------------------------------- dang_bai_ghi_so
 
 def test_ghi_so_ghi_dong_va_bao_khi_loi(cong_ty) -> None:
     root, conn = cong_ty
+    so_duyet.record(conn, ma_bai="B1", ma_bam="h1", hanh_dong="dong_y", now=NOW)
     tin: list[str] = []
     r = dbc.dang_bai_ghi_so(conn, "B1", "h1", "da_hen", GIO_DANG.isoformat(), notify=tin.append)
     assert r["ok"] is True and tin == []
@@ -246,6 +350,7 @@ def test_ghi_so_ghi_dong_va_bao_khi_loi(cong_ty) -> None:
 
 def test_ghi_so_khong_nem_loi_khi_telegram_hong(cong_ty) -> None:
     root, conn = cong_ty
+    so_duyet.record(conn, ma_bai="B1", ma_bam="h1", hanh_dong="dong_y", now=NOW)
 
     def hong(_t: str) -> None:
         raise RuntimeError("telegram hỏng")
@@ -254,14 +359,86 @@ def test_ghi_so_khong_nem_loi_khi_telegram_hong(cong_ty) -> None:
     assert so_duyet.trang_thai_dang(conn, "B1") == "loi"
 
 
+def test_i3_ghi_so_can_cap_da_duyet_va_link_facebook(cong_ty) -> None:
+    root, conn = cong_ty
+    r = dbc.dang_bai_ghi_so(conn, "B1", "gia", "da_len", link="https://facebook.com/x")
+    assert r["ok"] is False and so_duyet.trang_thai_dang(conn, "B1") is None
+    so_duyet.record(conn, ma_bai="B1", ma_bam="h1", hanh_dong="dong_y", now=NOW)
+    for xau in ("https://evil.example/x", "http://facebook.com/x", "https://facebook.com.evil.io/x", "https://u@facebook.com/x", ""):
+        assert dbc.dang_bai_ghi_so(conn, "B1", "h1", "da_len", link=xau)["ok"] is False, xau
+    for tot in ("https://www.facebook.com/p/1", "https://m.facebook.com/p/1", "https://business.facebook.com/x", "https://fb.watch/abc", "https://fb.com/x"):
+        assert dbc.dang_bai_ghi_so(conn, "B1", "h1", "da_len", link=tot)["ok"] is True, tot
+    assert dbc.dang_bai_ghi_so(conn, "B1", "h1", "dang_hen")["ok"] is True
+
+
+def test_loi_sau_dang_hen_noi_ro_cho_nguoi_cai_dat(cong_ty) -> None:
+    root, conn = cong_ty
+    so_duyet.record(conn, ma_bai="B1", ma_bam="h1", hanh_dong="dong_y", now=NOW)
+    tin: list[str] = []
+    dbc.dang_bai_ghi_so(conn, "B1", "h1", "dang_hen")
+    dbc.dang_bai_ghi_so(conn, "B1", "h1", "loi", ghi_chu="đọc lại hỏng", notify=tin.append)
+    assert "dang_hen" in tin[0]
+
+
+def test_i3_hook_chi_vai_dang_bai_ghi_so(cong_ty) -> None:
+    from ai_office.hooks.office_hook import handle_dang_bai_ghi_so, handle_pre_tool_use
+    from ai_office.workspace_manager import DANG_BAI_GHI_SO_MATCHER, _build_claude_settings
+
+    root, _ = cong_ty
+    (root / "ops").mkdir(exist_ok=True)
+    (root / "ops" / "so-phien.md").write_text(
+        "# Sổ phiên\n\n## Đoạn chat đang dùng\n\n| Đoạn chat | Nằm dưới | Vai | Địa chỉ nhắn | Mã phiên | Bộ não | Mở ngày | Trạng thái |\n|---|---|---|---|---|---|---|---|\n"
+        "| Đăng bài | thư mục thương hiệu | `dang-bai` | local_d-1 | s-dang | sonnet | 2026-12-06 | ĐANG DÙNG |\n"
+        "| Social | thư mục thương hiệu | `social` | local_s-2 | s-social | sonnet | 2026-12-06 | ĐANG DÙNG |\n",
+        encoding="utf-8",
+    )
+
+    def quyet(sid: str) -> str:
+        d = {"tool_name": "mcp__ai-office-memory__dang_bai_ghi_so", "session_id": sid, "tool_input": {}}
+        return handle_dang_bai_ghi_so(d, root)["hookSpecificOutput"]["permissionDecision"]
+
+    assert quyet("s-dang") == "allow"
+    assert quyet("s-social") == "deny"
+    assert quyet("khong-ro") == "deny"
+    d = {"tool_name": "mcp__ai-office-memory__dang_bai_ghi_so", "session_id": "s-social", "tool_input": {}}
+    assert handle_pre_tool_use(d, root, root / "st", pixel_url="http://x")["hookSpecificOutput"]["permissionDecision"] == "deny"
+    # hỏng thì chặn
+    assert handle_dang_bai_ghi_so({"session_id": object()}, Path("/không/có/đâu"))["hookSpecificOutput"]["permissionDecision"] == "deny"
+    st = _build_claude_settings(REPO_ROOT, root)
+    nhom = [g for g in st["hooks"]["PreToolUse"] if g["matcher"] == DANG_BAI_GHI_SO_MATCHER]
+    assert len(nhom) == 1 and DANG_BAI_GHI_SO_MATCHER == "mcp__ai-office-memory__dang_bai_ghi_so"
+
+
+def test_i2_settings_chan_ghi_memory(tmp_path: Path) -> None:
+    from ai_office.workspace_manager import _build_claude_settings, ensure_truc_ban_settings
+
+    deny = _build_claude_settings(REPO_ROOT, tmp_path)["permissions"]["deny"]
+    assert "Write(./.memory/**)" in deny and "Edit(./.memory/**)" in deny
+    # công ty cũ được bù qua đường nâng cấp
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"deny": ["Bash(rm -rf *)"]}, "hooks": {}}), encoding="utf-8")
+    ensure_truc_ban_settings(tmp_path, REPO_ROOT)
+    st = json.loads((tmp_path / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    assert "Write(./.memory/**)" in st["permissions"]["deny"] and "Edit(./.memory/**)" in st["permissions"]["deny"]
+    assert any(g["matcher"] == "mcp__ai-office-memory__dang_bai_ghi_so" for g in st["hooks"]["PreToolUse"])
+
+
+def test_skill_c2_i_cac_buoc_moi() -> None:
+    t = SKILL.read_text(encoding="utf-8")
+    for cum in ("dang_hen", "Thông tin về AI", "Made with AI", "AI info", "chỉ thử lại việc ghi sổ", "không bao giờ bấm lần nữa"):
+        assert cum in t, cum
+
+
 def test_ghi_so_tu_choi_trang_thai_la(cong_ty) -> None:
     root, conn = cong_ty
+    so_duyet.record(conn, ma_bai="B1", ma_bam="h1", hanh_dong="dong_y", now=NOW)
     assert dbc.dang_bai_ghi_so(conn, "B1", "h1", "go_khoi_lich")["ok"] is False
     assert so_duyet.trang_thai_dang(conn, "B1") is None
 
 
 def test_ghi_so_goi_thong_bao_that(cong_ty, monkeypatch: pytest.MonkeyPatch) -> None:
     root, conn = cong_ty
+    so_duyet.record(conn, ma_bai="B1", ma_bam="h1", hanh_dong="dong_y", now=NOW)
     tin: list[str] = []
     monkeypatch.setattr(dbc.thong_bao, "gui_nguoi_cai_dat", lambda t, **k: tin.append(t) or True)
     dbc.dang_bai_ghi_so(conn, "B1", "h1", "loi", ghi_chu="x")

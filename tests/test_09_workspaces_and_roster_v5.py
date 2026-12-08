@@ -553,12 +553,12 @@ def test_sixteen_canonical_roles_have_unique_visual_profiles_and_custom_17_alloc
 
     # Explicit accent_color without outfit_tint_hex in existing_profiles must still be excluded
     forced_collision_vps = list(all_canonical_vps) + [
-        {"accent_color": vp17_a["accent_color"], "outfit_tint_hex": None, "seat_uid": "seat-overflow-17"},
+        {"accent_color": vp17_a["accent_color"], "outfit_tint_hex": None, "seat_uid": "seat-overflow-18"},
         {"avatar_2d_id": True, "outfit_tint_hex": True, "accent_color": None, "seat_uid": None},
     ]
     vp17_alt = allocate_custom_visual_profile("livestream-host", "Kinh doanh", forced_collision_vps)
     assert vp17_alt["accent_color"].lower() != vp17_a["accent_color"].lower()
-    assert vp17_alt["seat_uid"] == "seat-overflow-18"
+    assert vp17_alt["seat_uid"] == "seat-overflow-19"
     assert vp17_alt["avatar_2d_id"] == 17
 
     store = OfficeMemoryStore(office_root=tmp_path, enable_neural=False, sync_wiki=False)

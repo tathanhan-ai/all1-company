@@ -2182,6 +2182,19 @@ def handle_chrome_tool(data: dict[str, Any], project_root: Path, now: datetime |
         return _chrome_quyet_dinh("deny", "Chốt Chrome gặp lỗi nên tạm chặn để an toàn; báo người quản trị nếu lặp lại.")
 
 
+def handle_dang_bai_ghi_so(data: dict[str, Any], project_root: Path) -> dict[str, Any]:
+    """PreToolUse của `dang_bai_ghi_so`: chỉ phiên mang vai `dang-bai` được ghi sổ đăng bài; lỗi thì chặn."""
+    try:
+        from ai_office.work_flow import chat_of_session
+
+        vai = chat_of_session(Path(project_root), str(data.get("session_id") or "").strip())["vai"]
+        if vai != "dang-bai":
+            return _chrome_quyet_dinh("deny", "Chỉ vai Đăng bài được ghi sổ đăng bài fanpage.")
+        return _chrome_quyet_dinh("allow", "Vai Đăng bài ghi sổ")
+    except Exception:  # noqa: BLE001 - a broken gate must close, never open
+        return _chrome_quyet_dinh("deny", "Chốt sổ đăng bài gặp lỗi nên tạm chặn để an toàn.")
+
+
 def handle_pre_tool_use(
     data: dict[str, Any],
     project_root: Path,
@@ -2211,6 +2224,8 @@ def handle_pre_tool_use(
         return decision
     if isinstance(tool_name, str) and tool_name.startswith("mcp__claude-in-chrome__"):
         return handle_chrome_tool(data, project_root)
+    if tool_name == "mcp__ai-office-memory__dang_bai_ghi_so":
+        return handle_dang_bai_ghi_so(data, project_root)
     if tool_name in ("Bash", "PowerShell"):
         chan = handle_chan_ma_chu(data)
         if chan is not None:

@@ -930,6 +930,8 @@ ELICITATION_MATCHER = "*"
 SHELL_TOOLS_MATCHER = "Bash|PowerShell"
 # Claude in Chrome: every call passes the Fanpage gate (office_hook.handle_chrome_tool).
 CHROME_TOOLS_MATCHER = "mcp__claude-in-chrome__.*"
+# Sổ đăng bài: chỉ vai Đăng bài ghi được (office_hook.handle_dang_bai_ghi_so).
+DANG_BAI_GHI_SO_MATCHER = "mcp__ai-office-memory__dang_bai_ghi_so"
 # Notification types meaning "something waits for the owner inside Claude Desktop" (hooks/cho_chu.py).
 NOTIFICATION_MATCHER = "agent_needs_input|elicitation_dialog|elicitation_url_dialog|permission_prompt"
 
@@ -991,6 +993,9 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 "Bash(git push --force*)",
                 "Bash(git reset --hard*)",
                 "Bash(git clean -fd*)",
+                # .memory/ do Python giữ (lượt hẹn giờ, cảnh báo Facebook, khoá Chrome): AI không tự ghi.
+                "Write(./.memory/**)",
+                "Edit(./.memory/**)",
                 *chu_token_deny_rules(),
             ],
         },
@@ -1046,6 +1051,10 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 {
                     "matcher": CHROME_TOOLS_MATCHER,
                     "hooks": [{"type": "command", "command": hook_cmd, "timeout": 30}],
+                },
+                {
+                    "matcher": DANG_BAI_GHI_SO_MATCHER,
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
                 },
             ],
             "PostToolUse": [

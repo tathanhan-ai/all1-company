@@ -14,7 +14,7 @@ from .bai_tuan import VN_TZ, BaiDang, _gio_vn, content_hash, load_week, tuan_mac
 from .text_vn import nfc
 
 HANH_DONG = ("dong_y", "bo", "sua", "hoan_tac")
-TRANG_THAI_DANG = ("da_hen", "da_len", "loi", "gui_chu_tu_dang", "go_khoi_lich")
+TRANG_THAI_DANG = ("dang_hen", "da_hen", "da_len", "loi", "gui_chu_tu_dang", "go_khoi_lich")
 HOAN_TAC_GIAY = 10
 
 _KHOA_TAM_DUNG = "tam_dung"
