@@ -1,18 +1,28 @@
-"""Chat 2 làn: kho luồng chat và tin nhắn trong ``office_brain.db`` (phần lưu trữ).
+"""Chat 2 làn: kho luồng chat và tin nhắn trong ``office_brain.db`` và bộ điều phối ``ChatRouter``.
 
 Phần đọc ``stream-json`` của Claude CLI và mẫu xử lý lỗi phiên (``--resume`` hết hạn)
 phỏng theo Paperclip (MIT, ``paperclipai/paperclip``), viết lại cho dự án này.
 
-Mọi hàm ở phần này nhận ``sqlite3.Connection`` và không giữ trạng thái.
+Các hàm lưu trữ nhận ``sqlite3.Connection`` và không giữ trạng thái. ``ChatRouter`` (Làn 1
+``cli_stream``) chạy ``claude -p`` bằng ``subprocess.Popen`` trong một luồng nền cho mỗi lượt,
+mỗi luồng nền mở kết nối SQLite riêng (lý do không dùng ``asyncio``: docs/30 mục A3).
 """
 
 from __future__ import annotations
 
 import json
 import re
+import shutil
 import sqlite3
-from datetime import datetime, timezone
-from typing import Any
+import subprocess
+import sys
+import threading
+import time
+from collections import deque
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Callable, Iterable, Protocol
 
 from ai_office.security import redact_secrets
 from ai_office.text_vn import nfc
@@ -380,3 +390,578 @@ def thread_for_inbox(conn: sqlite3.Connection, inbox_id: int) -> str | None:
         "SELECT thread_key FROM chat_inbox_links WHERE inbox_id = ?", (int(inbox_id),)
     ).fetchone()
     return str(row[0]) if row is not None else None
+
+
+# ---------------------------------------------------------------------------
+# Làn 1 `cli_stream`: chạy `claude -p --no-chrome --agent <vai>` theo luồng.
+# ---------------------------------------------------------------------------
+
+UNKNOWN_SESSION_RE = re.compile(
+    r"no conversation found with session id|unknown session|session .* not found|"
+    r"not a valid UUID|--resume requires a valid session|is not a UUID|"
+    r"does not match any session title",
+    re.IGNORECASE,
+)
+
+TOOL_INPUT_PREVIEW_CHARS = 400
+TOOL_RESULT_CHARS = 2000
+ERROR_TAIL_LINES = 20
+TOOL_EMIT_INTERVAL_SEC = 5.0
+WORKER_DB_TIMEOUT_SEC = 10
+VN_TZ = timezone(timedelta(hours=7), "ICT")
+
+MSG_NO_CLAUDE = "Máy chủ chưa tìm thấy lệnh claude; nhờ người cài đặt kiểm tra Claude Code."
+MSG_STOPPED = "Đã dừng theo lệnh của chủ."
+MSG_RESTARTED = "Máy chủ vừa khởi động lại khi luồng đang chạy; gửi lại nếu cần."
+MSG_SESSION_RENEWED = "Phiên cũ của {role} không còn; em mở phiên mới kèm 8 tin gần nhất."
+MSG_BUSY = "Luồng này đang chạy; bấm Dừng rồi gửi lại."
+
+
+def is_unknown_session_error(text: str) -> bool:
+    return bool(UNKNOWN_SESSION_RE.search(str(text or "")))
+
+
+def build_cli_command(
+    claude_bin: str, prompt: str, role_slug: str, session_id: str | None
+) -> list[str]:
+    cmd = [
+        claude_bin, "-p", prompt, "--no-chrome", "--agent", role_slug,
+        "--output-format", "stream-json", "--verbose",
+    ]
+    if session_id:
+        cmd += ["--resume", session_id]
+    return cmd
+
+
+@dataclass(frozen=True)
+class StreamEvent:
+    type: str
+    text: str = ""
+    session_id: str = ""
+    tool_name: str = ""
+    tool_input: Any = None
+    tool_use_id: str = ""
+    is_error: bool = False
+
+
+def _json_object(line: str) -> dict[str, Any] | None:
+    s = str(line or "").strip()
+    if not s.startswith("{"):
+        return None
+    try:
+        obj = json.loads(s)
+    except ValueError:
+        return None
+    return obj if isinstance(obj, dict) else None
+
+
+def _content_blocks(obj: dict[str, Any]) -> list[dict[str, Any]]:
+    msg = obj.get("message")
+    content = msg.get("content") if isinstance(msg, dict) else None
+    if isinstance(content, str):
+        return [{"type": "text", "text": content}]
+    if isinstance(content, list):
+        return [b for b in content if isinstance(b, dict)]
+    return []
+
+
+def _tool_result_text(content: Any) -> str:
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for part in content:
+            if isinstance(part, str):
+                parts.append(part)
+            elif isinstance(part, dict) and part.get("type") == "text":
+                parts.append(str(part.get("text") or ""))
+        return "\n".join(p for p in parts if p)
+    return _json_dump(content)
+
+
+def _json_dump(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, default=str)
+
+
+def _events_from_object(obj: dict[str, Any]) -> list[StreamEvent]:
+    kind = obj.get("type")
+    if kind == "system":
+        sid = str(obj.get("session_id") or "")
+        if obj.get("subtype") == "init" and sid:
+            return [StreamEvent("session", session_id=sid)]
+        return []
+    if kind == "assistant":
+        out: list[StreamEvent] = []
+        for block in _content_blocks(obj):
+            btype = block.get("type")
+            if btype == "text":
+                text = str(block.get("text") or "")
+                if text.strip():
+                    out.append(StreamEvent("text", text=text))
+            elif btype == "tool_use":
+                out.append(
+                    StreamEvent(
+                        "tool_use",
+                        tool_name=str(block.get("name") or ""),
+                        tool_input=block.get("input"),
+                        tool_use_id=str(block.get("id") or ""),
+                    )
+                )
+        return out
+    if kind == "user":
+        return [
+            StreamEvent(
+                "tool_result",
+                text=_tool_result_text(block.get("content")),
+                tool_use_id=str(block.get("tool_use_id") or ""),
+                is_error=bool(block.get("is_error")),
+            )
+            for block in _content_blocks(obj)
+            if block.get("type") == "tool_result"
+        ]
+    if kind == "result":
+        return [
+            StreamEvent(
+                "result",
+                text=str(obj.get("result") or ""),
+                session_id=str(obj.get("session_id") or ""),
+                is_error=bool(obj.get("is_error")),
+            )
+        ]
+    return []
+
+
+def parse_stream_line(line: str) -> list[StreamEvent]:
+    obj = _json_object(line)
+    return _events_from_object(obj) if obj is not None else []
+
+
+class ChatBusyError(RuntimeError):
+    """Luồng đang có lượt chạy; chủ cần bấm Dừng rồi gửi lại."""
+
+
+class ProcLike(Protocol):
+    stdout: Iterable[str]
+
+    def wait(self) -> int: ...
+
+    def terminate(self) -> None: ...
+
+    def poll(self) -> int | None: ...
+
+
+SpawnFn = Callable[[list[str], dict[str, str], Path], ProcLike]
+
+
+def _env_get_ci(env: dict[str, str], key: str) -> str | None:
+    target = key.upper()
+    for k, v in env.items():
+        if k.upper() == target:
+            return v
+    return None
+
+
+def _default_spawn(cmd: list[str], env: dict[str, str], cwd: Path) -> ProcLike:
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
+    return subprocess.Popen(  # noqa: S603 — danh sách đối số, không qua shell
+        cmd,
+        env=env,
+        cwd=str(cwd),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        bufsize=1,
+        creationflags=flags,
+    )
+
+
+def _default_claude_bin(env: dict[str, str]) -> str | None:
+    return shutil.which("claude", path=_env_get_ci(env, "PATH"))
+
+
+def _vn_now() -> datetime:
+    return datetime.now(VN_TZ)
+
+
+def _terminate(proc: ProcLike) -> None:
+    try:
+        proc.terminate()
+    except Exception:  # noqa: BLE001 — tiến trình có thể đã thoát
+        pass
+
+
+def _close_stdout(proc: ProcLike) -> None:
+    close = getattr(proc.stdout, "close", None)
+    if callable(close):
+        try:
+            close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+@dataclass
+class _Turn:
+    exit_code: int = 0
+    stopped: bool = False
+    result: StreamEvent | None = None
+    tail: list[str] = field(default_factory=list)
+
+    def failed(self) -> bool:
+        return self.exit_code != 0 or (self.result is not None and self.result.is_error)
+
+    def unknown_session(self) -> bool:
+        result_text = self.result.text if self.result is not None else ""
+        return is_unknown_session_error(result_text) or is_unknown_session_error("\n".join(self.tail))
+
+    def error_text(self) -> str:
+        detail = "\n".join(self.tail).strip()
+        if not detail and self.result is not None:
+            detail = self.result.text.strip()
+        head = f"Lượt chạy Claude CLI không thành công (mã thoát {self.exit_code})."
+        return f"{head}\n{detail}" if detail else head
+
+
+class ChatRouter:
+    """Điều phối chat theo luồng. Làn 1: mỗi lượt một luồng nền chạy ``claude -p``.
+
+    "Đang bận" dựa vào luồng nền còn sống, không dựa vào cột ``run_status`` trong DB.
+    """
+
+    def __init__(
+        self,
+        *,
+        db_path: str | Path,
+        office_root: Path,
+        decisions_file: Path,
+        spawn: SpawnFn | None = None,
+        env_builder: Callable[[], dict[str, str]] | None = None,
+        claude_bin: Callable[[dict[str, str]], str | None] | None = None,
+        emit: Callable[..., Any] | None = None,
+        now: Callable[[], datetime] | None = None,
+    ) -> None:
+        self.db_path = str(db_path)
+        self.office_root = Path(office_root)
+        self.decisions_file = Path(decisions_file)
+        self._spawn: SpawnFn = spawn or _default_spawn
+        self._env_builder: Callable[[], dict[str, str]] = env_builder or self._default_env
+        self._claude_bin: Callable[[dict[str, str]], str | None] = claude_bin or _default_claude_bin
+        self._emit_fn = emit
+        self.now: Callable[[], datetime] = now or _vn_now
+        self._lock = threading.Lock()
+        self._workers: dict[str, threading.Thread] = {}
+        self._procs: dict[str, ProcLike] = {}
+        self._stop_requested: set[str] = set()
+        self._last_tool_emit: dict[str, float] = {}
+        conn = self._connect()
+        try:
+            ensure_chat_schema(conn)
+            self._reset_stale_running(conn)
+        finally:
+            conn.close()
+
+    # ----- hạ tầng -----
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.db_path, timeout=WORKER_DB_TIMEOUT_SEC)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout=10000")
+        return conn
+
+    def _default_env(self) -> dict[str, str]:
+        from ai_office.headless_runner import _read_company_slug, build_headless_claude_env
+
+        return build_headless_claude_env(_read_company_slug(self.office_root), self.office_root)
+
+    def _reset_stale_running(self, conn: sqlite3.Connection) -> None:
+        rows = conn.execute(
+            "SELECT thread_key, active_lane FROM chat_threads WHERE run_status = 'running'"
+        ).fetchall()
+        for row in rows:
+            key = str(row["thread_key"])
+            lane = row["active_lane"] if row["active_lane"] in LANES else "cli_stream"
+            try:
+                add_message(conn, key, sender_type="system", kind="status", lane=lane,
+                            content=MSG_RESTARTED)
+            except ValueError:
+                pass
+            conn.execute("UPDATE chat_threads SET run_status = 'idle' WHERE thread_key = ?", (key,))
+            conn.commit()
+
+    def _alive(self, thread_key: str) -> bool:
+        worker = self._workers.get(thread_key)
+        return worker is not None and worker.is_alive()
+
+    def _emit(self, event_type: str, role: str, bubble_text: str, thread_key: str) -> None:
+        if self._emit_fn is None:
+            return
+        try:
+            self._emit_fn(
+                event_type=event_type,
+                from_slug=role,
+                bubble_text=bubble_text,
+                payload={"thread_key": thread_key},
+            )
+        except Exception:  # noqa: BLE001 — nhịp 2D/3D không được làm hỏng lượt chat
+            pass
+
+    def _emit_tool(self, thread_key: str, role: str, tool_name: str) -> None:
+        now = time.monotonic()
+        with self._lock:
+            last = self._last_tool_emit.get(thread_key)
+            if last is not None and now - last < TOOL_EMIT_INTERVAL_SEC:
+                return
+            self._last_tool_emit[thread_key] = now
+        self._emit("chat_tool", role, f"Đang dùng công cụ {tool_name}".strip(), thread_key)
+
+    # ----- giao diện công khai -----
+
+    @staticmethod
+    def _choose_lane(lane: str) -> str:
+        if lane in ("auto", "cli_stream"):
+            return "cli_stream"
+        raise ValueError("Làn chat không hợp lệ: cần auto hoặc cli_stream.")
+
+    def send(
+        self,
+        thread_key: str,
+        content: str,
+        *,
+        lane: str = "auto",
+        decision_id: str | None = None,
+    ) -> dict[str, Any]:
+        parse_thread_key(thread_key)
+        text = nfc(str(content or "")).strip()
+        if not text:
+            raise ValueError("Nội dung tin nhắn không được để trống.")
+        chosen = self._choose_lane(lane)
+        with self._lock:
+            if self._alive(thread_key):
+                raise ChatBusyError(MSG_BUSY)
+            conn = self._connect()
+            try:
+                message_id = add_message(conn, thread_key, sender_type="owner", content=text,
+                                         lane=chosen)
+                update_thread(conn, thread_key, run_status="running", active_lane=chosen)
+            finally:
+                conn.close()
+            self._stop_requested.discard(thread_key)
+            worker = threading.Thread(
+                target=self._cli_worker,
+                args=(thread_key, text),
+                name=f"chat-{thread_key}",
+                daemon=True,
+            )
+            self._workers[thread_key] = worker
+            try:
+                worker.start()
+            except RuntimeError:
+                self._workers.pop(thread_key, None)
+                self._fail_safely(None, thread_key, "", RuntimeError("không mở được luồng nền"))
+                raise
+        return {"message_id": message_id, "lane": chosen, "run_status": "running"}
+
+    def stop(self, thread_key: str) -> bool:
+        with self._lock:
+            if not self._alive(thread_key):
+                return False
+            self._stop_requested.add(thread_key)
+            proc = self._procs.get(thread_key)
+        if proc is not None:
+            _terminate(proc)
+        return True
+
+    def wait_idle(self, thread_key: str, timeout: float = 5.0) -> bool:
+        with self._lock:
+            worker = self._workers.get(thread_key)
+        if worker is None:
+            return True
+        worker.join(timeout)
+        return not worker.is_alive()
+
+    def is_busy(self, thread_key: str) -> bool:
+        with self._lock:
+            return self._alive(thread_key)
+
+    # ----- luồng nền Làn 1 -----
+
+    def _first_turn_prompt(
+        self, conn: sqlite3.Connection, thread: dict[str, Any], content: str
+    ) -> str:
+        if thread.get("thread_type") != "issue":
+            return content
+        code = str(thread.get("task_code") or "")
+        meta = issue_meta(conn, code) if code else None
+        title = str((meta or {}).get("title") or thread.get("title") or code)
+        status = str((meta or {}).get("status") or "chưa rõ")
+        return f"[Phiếu {code}] {title}\nTrạng thái: {status}\nChỉ đạo của chủ:\n{content}"
+
+    def _cli_worker(self, thread_key: str, content: str) -> None:
+        conn: sqlite3.Connection | None = None
+        role = ""
+        try:
+            conn = self._connect()
+            thread = ensure_thread(conn, thread_key)
+            role = str(thread.get("role_slug") or "ceo")
+            self._emit("chat_started", role, "Nhận chỉ đạo mới của chủ qua chat.", thread_key)
+            env = dict(self._env_builder())
+            claude = self._claude_bin(env)
+            if not claude:
+                self._finish(conn, thread_key, role, "error", MSG_NO_CLAUDE)
+                return
+            session_id = thread.get("claude_session_id") or None
+            prompt = content if session_id else self._first_turn_prompt(conn, thread, content)
+            turn = self._run_turn(conn, thread_key, role, claude, env, prompt, session_id)
+            if session_id and not turn.stopped and turn.exit_code != 0 and turn.unknown_session():
+                update_thread(conn, thread_key, claude_session_id=None)
+                add_message(conn, thread_key, sender_type="system", kind="status",
+                            content=MSG_SESSION_RENEWED.format(role=role))
+                retry_prompt = (
+                    recent_context(conn, thread_key)
+                    + "\n\n"
+                    + self._first_turn_prompt(conn, thread, content)
+                )
+                turn = self._run_turn(conn, thread_key, role, claude, env, retry_prompt, None)
+            if turn.stopped:
+                self._finish(conn, thread_key, role, "stopped")
+            elif turn.failed():
+                self._finish(conn, thread_key, role, "error", turn.error_text())
+            else:
+                self._finish(conn, thread_key, role, "done")
+        except Exception as exc:  # noqa: BLE001 — không bao giờ để luồng kẹt `running`
+            self._fail_safely(conn, thread_key, role, exc)
+        finally:
+            if conn is not None:
+                conn.close()
+            with self._lock:
+                if self._workers.get(thread_key) is threading.current_thread():
+                    del self._workers[thread_key]
+                self._procs.pop(thread_key, None)
+                self._stop_requested.discard(thread_key)
+
+    def _run_turn(
+        self,
+        conn: sqlite3.Connection,
+        thread_key: str,
+        role: str,
+        claude: str,
+        env: dict[str, str],
+        prompt: str,
+        session_id: str | None,
+    ) -> _Turn:
+        turn = _Turn()
+        with self._lock:
+            if thread_key in self._stop_requested:
+                turn.stopped = True
+                return turn
+        proc = self._spawn(build_cli_command(claude, prompt, role, session_id), env,
+                           self.office_root)
+        with self._lock:
+            self._procs[thread_key] = proc
+            stop_now = thread_key in self._stop_requested
+        if stop_now:
+            _terminate(proc)
+        tail: deque[str] = deque(maxlen=ERROR_TAIL_LINES)
+        try:
+            for raw in proc.stdout:
+                line = str(raw).rstrip("\r\n")
+                obj = _json_object(line)
+                if obj is None:
+                    if line.strip():
+                        tail.append(line)
+                    continue
+                for event in _events_from_object(obj):
+                    if event.type == "result":
+                        turn.result = event
+                    else:
+                        self._store_event(conn, thread_key, role, event)
+            turn.exit_code = int(proc.wait())
+        except BaseException:
+            _terminate(proc)
+            raise
+        finally:
+            with self._lock:
+                self._procs.pop(thread_key, None)
+                turn.stopped = thread_key in self._stop_requested
+            _close_stdout(proc)
+        turn.tail = list(tail)
+        return turn
+
+    def _store_event(
+        self, conn: sqlite3.Connection, thread_key: str, role: str, event: StreamEvent
+    ) -> None:
+        if event.type == "session":
+            update_thread(conn, thread_key, claude_session_id=event.session_id)
+        elif event.type == "text":
+            add_message(conn, thread_key, sender_type="agent", sender_slug=role,
+                        content=event.text)
+        elif event.type == "tool_use":
+            raw_input = redact_secrets(nfc(_json_dump(event.tool_input)))
+            name = event.tool_name or "công cụ"
+            meta_input: Any = (
+                event.tool_input if len(raw_input) <= MAX_CONTENT_CHARS
+                else raw_input[:MAX_CONTENT_CHARS]
+            )
+            add_message(
+                conn, thread_key, sender_type="tool", sender_slug=role, kind="tool_use",
+                content=f"{name} {raw_input[:TOOL_INPUT_PREVIEW_CHARS]}",
+                meta={"tool_use_id": event.tool_use_id, "input": meta_input},
+            )
+            self._emit_tool(thread_key, role, name)
+        elif event.type == "tool_result":
+            body = redact_secrets(nfc(event.text)).strip()[:TOOL_RESULT_CHARS]
+            add_message(
+                conn, thread_key, sender_type="tool", sender_slug=role, kind="tool_result",
+                content=body or "(công cụ không trả nội dung)",
+                meta={"tool_use_id": event.tool_use_id, "is_error": event.is_error},
+            )
+
+    def _finish(
+        self,
+        conn: sqlite3.Connection,
+        thread_key: str,
+        role: str,
+        outcome: str,
+        detail: str = "",
+    ) -> None:
+        if outcome == "stopped":
+            add_message(conn, thread_key, sender_type="system", kind="status", content=MSG_STOPPED)
+            update_thread(conn, thread_key, run_status="idle")
+            self._emit("chat_done", role, MSG_STOPPED, thread_key)
+        elif outcome == "done":
+            update_thread(conn, thread_key, run_status="idle")
+            self._emit("chat_done", role, "Xong lượt trả lời trong chat.", thread_key)
+        else:
+            add_message(conn, thread_key, sender_type="system", kind="error", content=detail)
+            update_thread(conn, thread_key, run_status="error")
+            self._emit("chat_error", role, "Lượt chat gặp lỗi; chủ xem chi tiết trong luồng.",
+                       thread_key)
+
+    def _fail_safely(
+        self,
+        conn: sqlite3.Connection | None,
+        thread_key: str,
+        role: str,
+        exc: BaseException,
+    ) -> None:
+        detail = f"Lỗi khi chạy lượt chat của {role or 'agent'}: {type(exc).__name__}: {exc}"
+        if conn is not None:
+            try:
+                conn.rollback()
+                self._finish(conn, thread_key, role, "error", detail)
+                return
+            except Exception:  # noqa: BLE001 — thử lại bằng kết nối mới
+                pass
+        fresh: sqlite3.Connection | None = None
+        try:
+            fresh = self._connect()
+            self._finish(fresh, thread_key, role, "error", detail)
+        except Exception:  # noqa: BLE001 — bước cuối; khởi động lại sẽ gỡ `running`
+            pass
+        finally:
+            if fresh is not None:
+                fresh.close()
