@@ -7,6 +7,7 @@ import {
   sendChatMessage,
   sendErrorText,
 } from '@v2/features/chat/chatApi.js';
+import { nextConnectionState } from '@v2/features/chat/useChatThread.js';
 import { describe, expect, it } from 'vitest';
 
 function msg(id: number, content: string): ChatMessage {
@@ -72,5 +73,18 @@ describe('portal v2 chat api', () => {
     expect(body.content).toBe('Tiếng Việt'.normalize('NFC'));
     expect(body.content).not.toBe(decomposed);
     expect(body.lane).toBe('desktop_chrome');
+  });
+
+  it('parseSseChunk holds back a trailing lone CR', () => {
+    const first = parseSseChunk('event: tin\ndata: x\r\n\r');
+    expect(first.events).toEqual([]);
+    const second = parseSseChunk(first.rest + '\n');
+    expect(second.events).toEqual([{ event: 'tin', id: null, data: 'x' }]);
+  });
+
+  it('nextConnectionState maps events', () => {
+    expect(nextConnectionState('offline', 'stream_data')).toBe('live');
+    expect(nextConnectionState('live', 'poll_ok')).toBe('polling');
+    expect(nextConnectionState('polling', 'poll_fail')).toBe('offline');
   });
 });

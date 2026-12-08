@@ -19,6 +19,19 @@ import {
 } from './chatApi.js';
 
 const POLL_MS = 3000;
+/** Không có byte nào trong chừng này thì coi luồng đã chết (máy chủ gửi `: ping` mỗi ~15 giây). */
+export const STREAM_IDLE_MS = 25_000;
+/** Chưa có tiêu đề phản hồi trong chừng này thì hủy kết nối, chuyển sang hỏi lại. */
+export const STREAM_HEADERS_MS = 10_000;
+
+export type ConnectionState = 'live' | 'polling' | 'offline';
+export type ConnectionEvent = 'stream_data' | 'poll_ok' | 'poll_fail';
+
+export function nextConnectionState(_prev: ConnectionState, event: ConnectionEvent): ConnectionState {
+  if (event === 'stream_data') return 'live';
+  if (event === 'poll_ok') return 'polling';
+  return 'offline';
+}
 
 interface ThreadState {
   thread: ChatThread | null;
@@ -64,13 +77,17 @@ export function useChatThread(threadKey: string | null, initialPage?: ChatPage |
     initialPage ? fromPage(initialPage) : EMPTY,
   );
   const [loading, setLoading] = useState<boolean>(() => !initialPage && threadKey !== null);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [connection, setConnection] = useState<ConnectionState>('polling');
   const [sending, setSending] = useState(false);
   const stateRef = useRef(state);
   stateRef.current = state;
   const keyRef = useRef(threadKey);
   keyRef.current = threadKey;
   const initialRef = useRef(initialPage ?? null);
+  initialRef.current = initialPage ?? null;
+  const seededKeyRef = useRef<string | null>(initialPage ? initialPage.thread.thread_key : null);
 
   useEffect(() => {
     if (!threadKey) {
@@ -82,16 +99,19 @@ export function useChatThread(threadKey: string | null, initialPage?: ChatPage |
     const ctrl = new AbortController();
     const signal = ctrl.signal;
     const seed = initialRef.current;
-    initialRef.current = null;
-    const seeded = seed !== null && seed.thread.thread_key === key;
+    // Gieo một lần cho mỗi khóa: chạy lại hiệu ứng cùng khóa (StrictMode) giữ nguyên trạng thái.
+    const seeded = seededKeyRef.current === key;
     if (seeded) {
-      setState(fromPage(seed));
+      if (seed && seed.thread.thread_key === key && stateRef.current.thread?.thread_key !== key) {
+        setState(fromPage(seed));
+      }
       setLoading(false);
     } else {
       setState(EMPTY);
       setLoading(true);
     }
-    setError(null);
+    setLoadError(null);
+    const conn = (event: ConnectionEvent) => setConnection((p) => nextConnectionState(p, event));
 
     const apply = (msgs: ChatMessage[]) => {
       if (signal.aborted || msgs.length === 0) return;
@@ -103,7 +123,13 @@ export function useChatThread(threadKey: string | null, initialPage?: ChatPage |
     };
     const poll = async () => {
       const page = await fetchChatPage(key, { afterId: lastId() });
-      if (signal.aborted || !page) return;
+      if (signal.aborted) return;
+      if (!page) {
+        conn('poll_fail');
+        return;
+      }
+      conn('poll_ok');
+      setLoadError(null);
       setState((s) => ({
         ...s,
         thread: page.thread,
@@ -129,32 +155,58 @@ export function useChatThread(threadKey: string | null, initialPage?: ChatPage |
       }
     };
     const readStream = async () => {
-      const res = await fetch(chatUrl(key, 'stream', { after_id: lastId() }), {
-        headers: buildStandaloneAuthHeaders({ Accept: 'text/event-stream' }),
-        signal,
-      });
-      if (!res.ok || !res.body) throw new Error(`stream ${res.status}`);
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buf = '';
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buf += decoder.decode(value, { stream: true });
-        const out = parseSseChunk(buf);
-        buf = out.rest;
-        out.events.forEach(onEvent);
+      const link = new AbortController();
+      const onAbort = () => link.abort();
+      signal.addEventListener('abort', onAbort);
+      let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(
+        () => link.abort(),
+        STREAM_HEADERS_MS,
+      );
+      const rearm = (ms: number) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => link.abort(), ms);
+      };
+      try {
+        const res = await fetch(chatUrl(key, 'stream', { after_id: lastId() }), {
+          headers: buildStandaloneAuthHeaders({ Accept: 'text/event-stream' }),
+          signal: link.signal,
+        });
+        if (!res.ok || !res.body) throw new Error(`stream ${res.status}`);
+        rearm(STREAM_IDLE_MS);
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = '';
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          rearm(STREAM_IDLE_MS);
+          if (!signal.aborted) {
+            conn('stream_data');
+            setLoadError(null);
+          }
+          buf += decoder.decode(value, { stream: true });
+          const out = parseSseChunk(buf);
+          buf = out.rest;
+          out.events.forEach(onEvent);
+        }
+      } finally {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', onAbort);
+        link.abort();
       }
     };
 
     void (async () => {
       if (!seeded) {
+        seededKeyRef.current = key;
         const page = await fetchChatPage(key, { limit: 50 });
         if (signal.aborted) return;
         if (page) {
           setState(fromPage(page));
+          setLoadError(null);
         } else {
-          setError('Không tải được cuộc trò chuyện.');
+          setLoadError('Không tải được cuộc trò chuyện.');
+          conn('poll_fail');
         }
         setLoading(false);
       }
@@ -191,7 +243,7 @@ export function useChatThread(threadKey: string | null, initialPage?: ChatPage |
       const key = keyRef.current;
       if (!key || !content.trim()) return false;
       setSending(true);
-      setError(null);
+      setSendError(null);
       const res = await sendChatMessage(key, {
         content,
         lane,
@@ -199,7 +251,7 @@ export function useChatThread(threadKey: string | null, initialPage?: ChatPage |
       });
       setSending(false);
       if (!res.ok) {
-        setError(sendErrorText(res.status, res.detail));
+        setSendError(sendErrorText(res.status, res.detail));
         return false;
       }
       return true;
@@ -220,7 +272,8 @@ export function useChatThread(threadKey: string | null, initialPage?: ChatPage |
     desktopOnline: state.desktopOnline,
     hasMore: state.hasMore,
     loading,
-    error,
+    error: sendError ?? loadError,
+    connection,
     sending,
     loadOlder,
     send,

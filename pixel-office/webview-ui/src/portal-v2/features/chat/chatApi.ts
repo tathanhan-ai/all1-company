@@ -156,9 +156,12 @@ export async function stopChat(
 
 /** Tách khung SSE theo dòng trống; phần dở dang trả lại trong `rest` để nối với đoạn sau. */
 export function parseSseChunk(buffer: string): { events: SseEvent[]; rest: string } {
-  const text = buffer.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  // Một \r đứng cuối có thể là nửa của \r\n: giữ lại cho đoạn sau thay vì chuẩn hóa.
+  const tail = buffer.endsWith('\r') ? '\r' : '';
+  const body = tail ? buffer.slice(0, -1) : buffer;
+  const text = body.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   const parts = text.split('\n\n');
-  const rest = parts.pop() ?? '';
+  const rest = (parts.pop() ?? '') + tail;
   const events: SseEvent[] = [];
   for (const block of parts) {
     let event = 'message';
