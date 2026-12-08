@@ -6,6 +6,7 @@ Khoá `/api/*` đã do middleware giữ, nên ở đây không tự khoá thêm.
 
 from __future__ import annotations
 
+import base64
 import hmac
 import re
 from datetime import date, timedelta
@@ -88,6 +89,37 @@ class DuyetBaiRequest(BaseModel):
 class TamDungRequest(BaseModel):
     bat: bool
     ly_do: str = ""
+
+
+SO_ANH_TOI_DA = 5
+ANH_TOI_DA_BYTE = 10 * 1024 * 1024
+_DAU_ANH = ((b"\xff\xd8\xff", "jpg"), (b"\x89PNG\r\n\x1a\n", "png"))  # nhận theo nội dung, không tin tên tệp
+_LOI_LOAI_ANH = "Anh/chị chỉ gửi ảnh JPG hoặc PNG giúp em"
+_LOI_ANH_NANG = "Có ảnh nặng quá 10 MB, anh/chị chọn ảnh nhỏ hơn giúp em"
+
+
+class TepAnh(BaseModel):
+    ten: str = ""
+    du_lieu: str  # base64
+
+
+class GuiAnhRequest(BaseModel):
+    anh: list[TepAnh]
+
+
+def _giai_anh(tep: TepAnh) -> tuple[bytes, str]:
+    if len(tep.du_lieu) > ANH_TOI_DA_BYTE * 4 // 3 + 4:
+        raise HTTPException(status_code=400, detail=_LOI_ANH_NANG)
+    try:
+        noi_dung = base64.b64decode(tep.du_lieu, validate=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=_LOI_LOAI_ANH) from exc
+    if len(noi_dung) > ANH_TOI_DA_BYTE:
+        raise HTTPException(status_code=400, detail=_LOI_ANH_NANG)
+    for dau, duoi in _DAU_ANH:
+        if noi_dung.startswith(dau):
+            return noi_dung, duoi
+    raise HTTPException(status_code=400, detail=_LOI_LOAI_ANH)
 
 
 def can_xac_nhan_gia(bai: BaiDang) -> bool:
@@ -255,6 +287,39 @@ def tam_dung(req: TamDungRequest, request: Request) -> dict[str, Any]:
         so_duyet.set_paused(conn, False, "")
     tam_dung_nay, ly_do = so_duyet.paused(conn)
     return {"ok": True, "paused": tam_dung_nay, "tam_dung": tam_dung_nay, "ly_do": ly_do}
+
+
+@router.post("/anh", dependencies=[Depends(chi_chu)])
+def gui_anh(req: GuiAnhRequest, request: Request) -> dict[str, Any]:
+    """Ảnh sản phẩm chủ gửi từ điện thoại: lưu vào `dau-vao/anh-chu/` rồi xếp một lệnh cho đội."""
+    if not 1 <= len(req.anh) <= SO_ANH_TOI_DA:
+        raise HTTPException(status_code=400, detail=f"Anh/chị gửi từ 1 đến {SO_ANH_TOI_DA} ảnh mỗi lần")
+    anh = [_giai_anh(t) for t in req.anh]  # kiểm đủ mọi tệp rồi mới lưu
+    root = request.app.state.office_root
+    thu_muc = root / "dau-vao" / "anh-chu"
+    moc = so_duyet.bay_gio().strftime("%Y%m%d-%H%M%S")
+    da_luu: list[str] = []
+    n = 1
+    try:
+        thu_muc.mkdir(parents=True, exist_ok=True)
+        for noi_dung, duoi in anh:
+            while any(thu_muc.glob(f"{moc}-{n}.*")):
+                n += 1
+            dich = thu_muc / f"{moc}-{n}.{duoi}"
+            with dich.open("xb") as f:
+                da_luu.append(f"dau-vao/anh-chu/{dich.name}")
+                f.write(noi_dung)
+        enqueue_web_instruction(
+            request.app.state.store.conn,
+            f"Chủ gửi {len(da_luu)} ảnh mới: {', '.join(da_luu)}",
+            kind="chi_dao",
+            meta={"nguon": "chu-gui-anh", "tep": da_luu},
+        )
+    except Exception as exc:  # noqa: BLE001 - lưu hay báo lỗi thì gỡ ảnh vừa lưu để chủ gửi lại từ đầu
+        for duong in da_luu:
+            (root / duong).unlink(missing_ok=True)
+        raise HTTPException(status_code=500, detail="Chưa nhận được ảnh, anh/chị gửi lại giúp em") from exc
+    return {"ok": True, "tep": da_luu}
 
 
 @router.get("/cho-duyet")

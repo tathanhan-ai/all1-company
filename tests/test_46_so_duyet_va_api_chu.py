@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import sqlite3
 from datetime import date, datetime, timedelta
@@ -440,3 +441,61 @@ def test_pause_writes_go_khoi_lich_round(client_factory):
     luot_hen_gio.ghi_luot(root, loai="go-khoi-lich", bai=[], het_han=now - timedelta(minutes=1))
     tc.post("/api/v5/chu/tam-dung", json={"bat": True, "ly_do": "đi vắng"})
     assert luot_hen_gio.doc_luot(root, so_duyet.bay_gio()) is not None
+
+
+# ---------- ảnh chủ gửi (Task 11) ----------
+
+JPEG = b"\xff\xd8\xff\xe0" + b"anh" * 10
+PNG = b"\x89PNG\r\n\x1a\n" + b"anh" * 10
+
+
+def _anh(*noi_dung: bytes, ten: str = "anh.jpg") -> dict:
+    return {"anh": [{"ten": ten, "du_lieu": base64.b64encode(b).decode("ascii")} for b in noi_dung]}
+
+
+def _tep_da_luu(ws: Path) -> list[str]:
+    d = ws / "dau-vao" / "anh-chu"
+    return sorted(p.name for p in d.iterdir()) if d.exists() else []
+
+
+def test_owner_photos_are_saved_and_queued_once(client_factory):
+    app, tc, ws = client_factory([BAI_XANH])
+    before = _count_events(app, "web_chi_dao")
+    r = tc.post("/api/v5/chu/anh", json=_anh(JPEG, PNG))
+    assert r.status_code == 200, r.text
+    assert _tep_da_luu(ws) == ["20261215-090000-1.jpg", "20261215-090000-2.png"]
+    assert (ws / "dau-vao" / "anh-chu" / "20261215-090000-2.png").read_bytes() == PNG
+    assert r.json()["tep"] == ["dau-vao/anh-chu/20261215-090000-1.jpg", "dau-vao/anh-chu/20261215-090000-2.png"]
+    assert _count_events(app, "web_chi_dao") == before + 1
+    text = app.state.store.conn.execute(
+        "SELECT content_text FROM channel_outbox WHERE event_kind = 'web_chi_dao' ORDER BY id DESC LIMIT 1"
+    ).fetchone()[0]
+    assert text == (
+        "Chủ gửi 2 ảnh mới: dau-vao/anh-chu/20261215-090000-1.jpg, dau-vao/anh-chu/20261215-090000-2.png"
+    )
+    # gửi thêm trong cùng một giây thì không đè ảnh cũ
+    assert tc.post("/api/v5/chu/anh", json=_anh(JPEG)).status_code == 200
+    assert len(_tep_da_luu(ws)) == 3
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        _anh(b"MZ\x90\x00 chuong trinh", ten="la.exe"),
+        _anh(b"MZ\x90\x00 chuong trinh", ten="gia-lam-anh.jpg"),
+        _anh(JPEG, b"khong phai anh"),
+        _anh(),
+        _anh(*[JPEG] * 6),
+        _anh(JPEG + b"0" * (10 * 1024 * 1024)),
+        {"anh": [{"ten": "x.jpg", "du_lieu": "không phải base64"}]},
+    ],
+    ids=["exe", "exe-doi-duoi", "mot-tep-hong", "khong-co-anh", "qua-5-anh", "qua-10-mb", "base64-hong"],
+)
+def test_owner_photos_reject_bad_files(client_factory, body):
+    app, tc, ws = client_factory([BAI_XANH])
+    before = _count_events(app, "web_chi_dao")
+    r = tc.post("/api/v5/chu/anh", json=body)
+    assert r.status_code == 400, r.text
+    assert "anh/chị" in r.json()["detail"].lower()
+    assert _tep_da_luu(ws) == []  # một tệp sai thì không lưu tệp nào
+    assert _count_events(app, "web_chi_dao") == before

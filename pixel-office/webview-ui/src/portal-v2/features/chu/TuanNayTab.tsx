@@ -1,4 +1,5 @@
 // typescript ~5.9 / src/portal-v2/features/chu/TuanNayTab.tsx / Thẻ Tuần này: lô bài của tuần và nút tạm dừng
+import { GHI_CHU_CHO_SUA } from '@v2/components/ceo-chat/tinChoChu.js';
 import { useCallback, useEffect, useState } from 'react';
 
 import { BaiFacebookCard } from './BaiFacebookCard.js';
@@ -70,10 +71,7 @@ export function TuanNayTab({ tenTrang, duLieuBanDau, onSua, onThayDoi }: TuanNay
   const sua = async (bai: BaiTuan) => {
     // Bài đã đồng ý mà chưa hẹn giờ: rút lời đồng ý trước, để bản cũ không lên trong lúc sửa.
     if (canRutDongY(bai)) {
-      const daRut = await gui(bai, {
-        hanh_dong: 'sua',
-        ghi_chu: 'chờ chủ nhắn nội dung cần sửa ở khung chat',
-      });
+      const daRut = await gui(bai, { hanh_dong: 'sua', ghi_chu: GHI_CHU_CHO_SUA });
       if (!daRut) return;
     }
     onSua(suaPrefill(bai));

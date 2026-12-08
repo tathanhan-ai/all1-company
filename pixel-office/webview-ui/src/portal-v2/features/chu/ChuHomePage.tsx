@@ -16,6 +16,7 @@ import {
 } from './chuApi.js';
 import { DenTrangThai } from './DenTrangThai.js';
 import { KetQuaTab } from './KetQuaTab.js';
+import { NhanAiTab } from './NhanAiTab.js';
 import { TuanNayTab } from './TuanNayTab.js';
 import { hanhDongTuViec, type TheId, useTheParam } from './useTheParam.js';
 
@@ -114,7 +115,10 @@ export function ChuHomePage({ ctx, denBanDau, choDuyetBanDau }: ChuHomePageProps
               type="button"
               role="tab"
               aria-selected={the === item.id}
-              onClick={() => chonThe(item.id)}
+              onClick={() => {
+                setDienSan('');
+                chonThe(item.id);
+              }}
               className={cn(
                 'flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-xl border px-1 font-semibold',
                 the === item.id ? 'border-primary bg-primary text-primary-foreground' : 'bg-card',
@@ -168,13 +172,7 @@ export function ChuHomePage({ ctx, denBanDau, choDuyetBanDau }: ChuHomePageProps
         ) : the === 'ket-qua' ? (
           <KetQuaTab />
         ) : (
-          <section
-            className="rounded-xl border bg-card p-4"
-            data-testid="chu-the-nhan-ai"
-            data-dien-san={dienSan}
-          >
-            Em đang chuẩn bị khung nhắn tin.
-          </section>
+          <NhanAiTab ctx={ctx} prefill={dienSan} />
         )}
       </div>
 

@@ -78,6 +78,7 @@ def _protected(ma_bam: str) -> list[tuple[str, str, dict]]:
     return [
         ("POST", "/api/v5/chu/bai/T1214-02", {"hanh_dong": "dong_y", "ma_bam": ma_bam, "tuan": TUAN}),
         ("POST", "/api/v5/chu/tam-dung", {"bat": True, "ly_do": "x"}),
+        ("POST", "/api/v5/chu/anh", {"anh": []}),
         ("POST", "/api/decisions/verdict", {"decision_id": "D-1", "action": "approve"}),
         ("POST", "/api/v4/wiki/approve", {"page_name": "doi-thu.md"}),
         ("PUT", "/api/v4/wiki/page", {"page_name": "doi-thu.md", "content": "x", "approve_immediately": True}),

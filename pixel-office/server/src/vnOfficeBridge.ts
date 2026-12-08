@@ -19,6 +19,7 @@ import * as path from 'path';
 import { agentCreatedMessage } from './agentMessages.js';
 import { createAgentState } from './agentState.js';
 import type { AgentStateStore } from './agentStateStore.js';
+import { MAX_OWNER_PHOTOS_BODY_SIZE } from './constants.js';
 import type { AgentState, AgentVisualProfile } from './types.js';
 import {
   bearerTokenValid,
@@ -1450,92 +1451,113 @@ export function registerVnOfficeBridgeRoutes(
       },
     );
 
-    proxyScope.route({
-      method: ['GET', 'POST', 'PUT', 'DELETE'],
-      url: '/api/*',
-      handler: async (request: FastifyRequest, reply: FastifyReply) => {
-        const rawUrl = request.raw.url ?? request.url;
-        if (!isProxiedPath(rawUrl)) {
-          reply.code(404).send({ ok: false, error: 'Unknown API endpoint' });
-          return;
+    const chuyenTiep = async (request: FastifyRequest, reply: FastifyReply) => {
+      const rawUrl = request.raw.url ?? request.url;
+      if (!isProxiedPath(rawUrl)) {
+        reply.code(404).send({ ok: false, error: 'Unknown API endpoint' });
+        return;
+      }
+      const authCheck = verifyBridgeHttpPrivilege(
+        request,
+        rawUrl,
+        serverToken,
+        effectiveAllowedHosts,
+      );
+      if (!authCheck.ok) {
+        reply.code(authCheck.status).send({ ok: false, error: authCheck.error });
+        return;
+      }
+      // The owner token is now the approval key: never forward `?token=` (the core's access log is AI-readable).
+      const targetUrl = `${pythonBaseUrl}${stripTokenQuery(rawUrl)}`;
+      try {
+        const headers: Record<string, string> = {};
+        const ct = request.headers['content-type'];
+        if (typeof ct === 'string') {
+          headers['content-type'] = ct;
         }
+        const auth = request.headers['authorization'];
+        if (typeof auth === 'string') {
+          headers['authorization'] = auth;
+        }
+        const sepaySig = request.headers['x-sepay-signature'];
+        if (typeof sepaySig === 'string') {
+          headers['x-sepay-signature'] = sepaySig;
+        }
+        // Owner header: never copied from the client (it is simply not in the allowlist above); added only
+        // when this request itself proves the owner's token.
+        if (requestProvesOwner(request, rawUrl, serverToken, effectiveAllowedHosts)) {
+          headers[OWNER_HEADER] = serverToken;
+        }
+        // Video playback (/api/v5/video/tep): Safari on iPhone plays MP4 only through range requests.
+        const range = request.headers['range'];
+        if (typeof range === 'string') {
+          headers['range'] = range;
+        }
+
+        const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
+        let bodyPayload: BodyInit | undefined;
+        if (hasBody && request.body !== undefined && request.body !== null) {
+          if (Buffer.isBuffer(request.body)) {
+            bodyPayload = request.body.length > 0 ? new Uint8Array(request.body) : undefined;
+          } else if (typeof request.body === 'string') {
+            bodyPayload = request.body;
+          } else {
+            bodyPayload = JSON.stringify(request.body);
+          }
+        }
+
+        const upstream = await fetch(targetUrl, {
+          method: request.method,
+          headers,
+          body: bodyPayload,
+        });
+        const respBuf = Buffer.from(await upstream.arrayBuffer());
+        const upstreamCt =
+          upstream.headers.get('content-type') ?? 'application/json; charset=utf-8';
+        const disp = upstream.headers.get('content-disposition');
+        let rep = reply.code(upstream.status).header('content-type', upstreamCt);
+        if (disp) {
+          rep = rep.header('content-disposition', disp);
+        }
+        for (const name of ['content-range', 'accept-ranges']) {
+          const value = upstream.headers.get(name);
+          if (value) {
+            rep = rep.header(name, value);
+          }
+        }
+        rep.send(respBuf);
+      } catch (err) {
+        reply.code(502).send({
+          ok: false,
+          error: 'Python AI Office Core (:8080) unavailable',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    };
+
+    // Ảnh của chủ shop nặng hơn nhiều so với giới hạn chung (64 KB) nên đường này có giới hạn riêng.
+    // Người lạ bị chặn trước khi máy chủ nhận cả thân yêu cầu.
+    proxyScope.route({
+      method: 'POST',
+      url: '/api/v5/chu/anh',
+      bodyLimit: MAX_OWNER_PHOTOS_BODY_SIZE,
+      onRequest: async (request: FastifyRequest, reply: FastifyReply) => {
         const authCheck = verifyBridgeHttpPrivilege(
           request,
-          rawUrl,
+          request.raw.url ?? request.url,
           serverToken,
           effectiveAllowedHosts,
         );
         if (!authCheck.ok) {
-          reply.code(authCheck.status).send({ ok: false, error: authCheck.error });
-          return;
-        }
-        // The owner token is now the approval key: never forward `?token=` (the core's access log is AI-readable).
-        const targetUrl = `${pythonBaseUrl}${stripTokenQuery(rawUrl)}`;
-        try {
-          const headers: Record<string, string> = {};
-          const ct = request.headers['content-type'];
-          if (typeof ct === 'string') {
-            headers['content-type'] = ct;
-          }
-          const auth = request.headers['authorization'];
-          if (typeof auth === 'string') {
-            headers['authorization'] = auth;
-          }
-          const sepaySig = request.headers['x-sepay-signature'];
-          if (typeof sepaySig === 'string') {
-            headers['x-sepay-signature'] = sepaySig;
-          }
-          // Owner header: never copied from the client (it is simply not in the allowlist above); added only
-          // when this request itself proves the owner's token.
-          if (requestProvesOwner(request, rawUrl, serverToken, effectiveAllowedHosts)) {
-            headers[OWNER_HEADER] = serverToken;
-          }
-          // Video playback (/api/v5/video/tep): Safari on iPhone plays MP4 only through range requests.
-          const range = request.headers['range'];
-          if (typeof range === 'string') {
-            headers['range'] = range;
-          }
-
-          const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
-          let bodyPayload: BodyInit | undefined;
-          if (hasBody && request.body !== undefined && request.body !== null) {
-            if (Buffer.isBuffer(request.body)) {
-              bodyPayload = request.body.length > 0 ? new Uint8Array(request.body) : undefined;
-            } else if (typeof request.body === 'string') {
-              bodyPayload = request.body;
-            } else {
-              bodyPayload = JSON.stringify(request.body);
-            }
-          }
-
-          const upstream = await fetch(targetUrl, {
-            method: request.method,
-            headers,
-            body: bodyPayload,
-          });
-          const respBuf = Buffer.from(await upstream.arrayBuffer());
-          const upstreamCt =
-            upstream.headers.get('content-type') ?? 'application/json; charset=utf-8';
-          const disp = upstream.headers.get('content-disposition');
-          let rep = reply.code(upstream.status).header('content-type', upstreamCt);
-          if (disp) {
-            rep = rep.header('content-disposition', disp);
-          }
-          for (const name of ['content-range', 'accept-ranges']) {
-            const value = upstream.headers.get(name);
-            if (value) {
-              rep = rep.header(name, value);
-            }
-          }
-          rep.send(respBuf);
-        } catch (err) {
-          reply.code(502).send({
-            ok: false,
-            error: 'Python AI Office Core (:8080) unavailable',
-            detail: err instanceof Error ? err.message : String(err),
-          });
+          return reply.code(authCheck.status).send({ ok: false, error: authCheck.error });
         }
       },
+      handler: chuyenTiep,
+    });
+    proxyScope.route({
+      method: ['GET', 'POST', 'PUT', 'DELETE'],
+      url: '/api/*',
+      handler: chuyenTiep,
     });
   });
 }
