@@ -16,6 +16,7 @@ import {
 } from './chuApi.js';
 import { DenTrangThai } from './DenTrangThai.js';
 import { KetQuaTab } from './KetQuaTab.js';
+import { TuanNayTab } from './TuanNayTab.js';
 import { hanhDongTuViec, type TheId, useTheParam } from './useTheParam.js';
 
 const CHU_POLL_MS = 15_000;
@@ -49,6 +50,10 @@ export function ChuHomePage({ ctx, denBanDau, choDuyetBanDau }: ChuHomePageProps
   const [moCauHoi, setMoCauHoi] = useState(false);
   const [dangGuiTraLoi, setDangGuiTraLoi] = useState(false);
   const cauHoi = (ctx.pendingQuestions ?? []).filter(laCauHoiCuaChu);
+  const [dienSan, setDienSan] = useState('');
+  const tenTrang =
+    ctx.workspaces?.find((w) => w.slug === ctx.activeCompanySlug)?.display_name ??
+    'Trang của anh/chị';
 
   const taiLai = useCallback(async () => {
     const [denMoi, choMoi] = await Promise.all([fetchDen(), fetchChoDuyet()]);
@@ -152,13 +157,22 @@ export function ChuHomePage({ ctx, denBanDau, choDuyetBanDau }: ChuHomePageProps
 
       <div role="tabpanel">
         {the === 'tuan-nay' ? (
-          <section className="rounded-xl border bg-card p-4" data-testid="chu-the-tuan-nay">
-            Em đang chuẩn bị danh sách bài tuần này.
-          </section>
+          <TuanNayTab
+            tenTrang={tenTrang}
+            onSua={(prefill) => {
+              setDienSan(prefill);
+              chonThe('nhan-ai');
+            }}
+            onThayDoi={() => void taiLai()}
+          />
         ) : the === 'ket-qua' ? (
           <KetQuaTab />
         ) : (
-          <section className="rounded-xl border bg-card p-4" data-testid="chu-the-nhan-ai">
+          <section
+            className="rounded-xl border bg-card p-4"
+            data-testid="chu-the-nhan-ai"
+            data-dien-san={dienSan}
+          >
             Em đang chuẩn bị khung nhắn tin.
           </section>
         )}
