@@ -11,8 +11,10 @@ mỗi luồng nền mở kết nối SQLite riêng (lý do không dùng ``asynci
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -190,6 +192,22 @@ def virtual_thread(thread_key: str) -> dict[str, Any]:
     )
 
 
+def _clean_meta(value: Any) -> Any:
+    """``nfc`` + ``redact_secrets`` trên từng lá chuỗi (khóa dict giữ nguyên) để JSON luôn hợp lệ.
+
+    Che khóa trên chuỗi JSON đã ghép có thể ăn mất dấu ngoặc kép đóng, làm hỏng ``meta_json``.
+    """
+    if isinstance(value, str):
+        return redact_secrets(nfc(value))
+    if isinstance(value, dict):
+        return {k: _clean_meta(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_clean_meta(v) for v in value]
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    return redact_secrets(nfc(str(value)))
+
+
 def add_message(
     conn: sqlite3.Connection,
     thread_key: str,
@@ -211,7 +229,7 @@ def add_message(
     if not text:
         raise ValueError("Nội dung tin nhắn không được để trống.")
     text = text[:MAX_CONTENT_CHARS]
-    meta_json = redact_secrets(nfc(json.dumps(meta or {}, ensure_ascii=False)))
+    meta_json = json.dumps(_clean_meta(meta or {}), ensure_ascii=False)
     ensure_thread(conn, thread_key)
     now = _now()
     cur = conn.execute(
@@ -403,15 +421,20 @@ UNKNOWN_SESSION_RE = re.compile(
     re.IGNORECASE,
 )
 
+SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
+
 TOOL_INPUT_PREVIEW_CHARS = 400
 TOOL_RESULT_CHARS = 2000
 ERROR_TAIL_LINES = 20
 TOOL_EMIT_INTERVAL_SEC = 5.0
 WORKER_DB_TIMEOUT_SEC = 10
+CLI_TURN_TIMEOUT_S = 1800
+KILL_WAIT_SEC = 5.0
 VN_TZ = timezone(timedelta(hours=7), "ICT")
 
 MSG_NO_CLAUDE = "Máy chủ chưa tìm thấy lệnh claude; nhờ người cài đặt kiểm tra Claude Code."
 MSG_STOPPED = "Đã dừng theo lệnh của chủ."
+MSG_TIMEOUT = "Lượt chạy quá 30 phút nên em đã dừng."
 MSG_RESTARTED = "Máy chủ vừa khởi động lại khi luồng đang chạy; gửi lại nếu cần."
 MSG_SESSION_RENEWED = "Phiên cũ của {role} không còn; em mở phiên mới kèm 8 tin gần nhất."
 MSG_BUSY = "Luồng này đang chạy; bấm Dừng rồi gửi lại."
@@ -421,15 +444,22 @@ def is_unknown_session_error(text: str) -> bool:
     return bool(UNKNOWN_SESSION_RE.search(str(text or "")))
 
 
-def build_cli_command(
-    claude_bin: str, prompt: str, role_slug: str, session_id: str | None
-) -> list[str]:
+def valid_session_id(value: Any) -> str | None:
+    """Trả mã phiên nếu khớp ``SESSION_ID_RE`` (toàn chuỗi), còn lại coi như chưa có phiên."""
+    if isinstance(value, str) and SESSION_ID_RE.fullmatch(value):
+        return value
+    return None
+
+
+def build_cli_command(claude_bin: str, role_slug: str, session_id: str | None) -> list[str]:
+    """Lệnh Làn 1. Lời nhắc KHÔNG nằm trong argv: nó đi qua stdin (phán quyết R3)."""
     cmd = [
-        claude_bin, "-p", prompt, "--no-chrome", "--agent", role_slug,
+        claude_bin, "-p", "--no-chrome", "--agent", role_slug,
         "--output-format", "stream-json", "--verbose",
     ]
-    if session_id:
-        cmd += ["--resume", session_id]
+    sid = valid_session_id(session_id)
+    if sid:
+        cmd += ["--resume", sid]
     return cmd
 
 
@@ -545,14 +575,15 @@ class ChatBusyError(RuntimeError):
 class ProcLike(Protocol):
     stdout: Iterable[str]
 
-    def wait(self) -> int: ...
+    def wait(self, timeout: float | None = None) -> int: ...
 
     def terminate(self) -> None: ...
 
     def poll(self) -> int | None: ...
 
 
-SpawnFn = Callable[[list[str], dict[str, str], Path], ProcLike]
+# (cmd, env, cwd, prompt) — lời nhắc được ghi vào stdin của tiến trình con (phán quyết R3).
+SpawnFn = Callable[[list[str], dict[str, str], Path, str], ProcLike]
 
 
 def _env_get_ci(env: dict[str, str], key: str) -> str | None:
@@ -563,21 +594,91 @@ def _env_get_ci(env: dict[str, str], key: str) -> str | None:
     return None
 
 
-def _default_spawn(cmd: list[str], env: dict[str, str], cwd: Path) -> ProcLike:
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
-    return subprocess.Popen(  # noqa: S603 — danh sách đối số, không qua shell
+def _no_window_flags() -> int:
+    return getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
+
+
+def _taskkill_path() -> str:
+    # Đường tuyệt đối trong System32: không để một `taskkill.exe` lạ trong thư mục làm việc chen vào.
+    root = os.environ.get("SystemRoot") or os.environ.get("WINDIR") or r"C:\Windows"
+    return os.path.join(root, "System32", "taskkill.exe")
+
+
+class _PopenProc:
+    """Bọc ``subprocess.Popen``: ``terminate()`` giết cả cây tiến trình (công cụ, MCP con)."""
+
+    def __init__(self, popen: subprocess.Popen[str]) -> None:
+        self._popen = popen
+        self.pid = popen.pid
+        self.stdout: Iterable[str] = popen.stdout if popen.stdout is not None else iter(())
+
+    def wait(self, timeout: float | None = None) -> int:
+        return int(self._popen.wait(timeout=timeout))
+
+    def poll(self) -> int | None:
+        return self._popen.poll()
+
+    def terminate(self) -> None:
+        self.kill_tree()
+
+    def kill_tree(self) -> None:
+        if sys.platform == "win32":
+            try:
+                subprocess.run(  # noqa: S603 — đường tuyệt đối, đối số cố định
+                    [_taskkill_path(), "/T", "/F", "/PID", str(self.pid)],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=_no_window_flags(),
+                    timeout=15,
+                    check=False,
+                )
+            except (OSError, subprocess.SubprocessError):
+                pass
+        else:
+            try:
+                os.killpg(self.pid, signal.SIGTERM)  # start_new_session=True → pgid == pid
+            except OSError:
+                pass
+        try:
+            self._popen.terminate()
+        except OSError:
+            pass
+
+
+def _default_spawn(cmd: list[str], env: dict[str, str], cwd: Path, prompt: str) -> ProcLike:
+    extra: dict[str, Any] = {}
+    if sys.platform == "win32":
+        extra["creationflags"] = _no_window_flags()
+    else:
+        extra["start_new_session"] = True
+    popen = subprocess.Popen(  # noqa: S603 — danh sách đối số, không qua shell
         cmd,
         env=env,
         cwd=str(cwd),
-        stdin=subprocess.DEVNULL,
+        stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
         encoding="utf-8",
         errors="replace",
         bufsize=1,
-        creationflags=flags,
+        **extra,
     )
+    stdin = popen.stdin
+    if stdin is not None:
+        try:
+            # Ghi byte UTF-8 thẳng vào bộ đệm để giữ nguyên "\n" (không đổi thành CRLF trên Windows).
+            stdin.buffer.write(prompt.encode("utf-8"))
+            stdin.buffer.flush()
+        except OSError:
+            pass  # tiến trình con thoát sớm; lỗi của nó sẽ nằm trong stdout
+        finally:
+            try:
+                stdin.close()
+            except OSError:
+                pass
+    return _PopenProc(popen)
 
 
 def _default_claude_bin(env: dict[str, str]) -> str | None:
@@ -595,6 +696,13 @@ def _terminate(proc: ProcLike) -> None:
         pass
 
 
+def _wait_briefly(proc: ProcLike, timeout: float = KILL_WAIT_SEC) -> None:
+    try:
+        proc.wait(timeout=timeout)
+    except Exception:  # noqa: BLE001 — TimeoutExpired hoặc tiến trình lạ; không chặn luồng nền
+        pass
+
+
 def _close_stdout(proc: ProcLike) -> None:
     close = getattr(proc.stdout, "close", None)
     if callable(close):
@@ -608,6 +716,7 @@ def _close_stdout(proc: ProcLike) -> None:
 class _Turn:
     exit_code: int = 0
     stopped: bool = False
+    timed_out: bool = False
     result: StreamEvent | None = None
     tail: list[str] = field(default_factory=list)
 
@@ -643,6 +752,7 @@ class ChatRouter:
         claude_bin: Callable[[dict[str, str]], str | None] | None = None,
         emit: Callable[..., Any] | None = None,
         now: Callable[[], datetime] | None = None,
+        turn_timeout_s: float = CLI_TURN_TIMEOUT_S,
     ) -> None:
         self.db_path = str(db_path)
         self.office_root = Path(office_root)
@@ -652,8 +762,12 @@ class ChatRouter:
         self._claude_bin: Callable[[dict[str, str]], str | None] = claude_bin or _default_claude_bin
         self._emit_fn = emit
         self.now: Callable[[], datetime] = now or _vn_now
-        self._lock = threading.Lock()
-        self._workers: dict[str, threading.Thread] = {}
+        self.turn_timeout_s = float(turn_timeout_s)
+        # RLock: `send` giữ khóa khi gọi `_fail_safely` → `_finish` (cũng lấy khóa).
+        # Thứ tự khóa luôn là: khóa router → SQLite; không chỗ nào giữ giao dịch SQLite rồi mới lấy khóa.
+        self._lock = threading.RLock()
+        self._workers: dict[str, threading.Thread] = {}  # luồng nền đang giữ "bận"
+        self._last_worker: dict[str, threading.Thread] = {}  # để `wait_idle` join kể cả khi đã nhả "bận"
         self._procs: dict[str, ProcLike] = {}
         self._stop_requested: set[str] = set()
         self._last_tool_emit: dict[str, float] = {}
@@ -757,6 +871,7 @@ class ChatRouter:
                 daemon=True,
             )
             self._workers[thread_key] = worker
+            self._last_worker[thread_key] = worker
             try:
                 worker.start()
             except RuntimeError:
@@ -777,7 +892,7 @@ class ChatRouter:
 
     def wait_idle(self, thread_key: str, timeout: float = 5.0) -> bool:
         with self._lock:
-            worker = self._workers.get(thread_key)
+            worker = self._last_worker.get(thread_key)
         if worker is None:
             return True
         worker.join(timeout)
@@ -813,10 +928,16 @@ class ChatRouter:
             if not claude:
                 self._finish(conn, thread_key, role, "error", MSG_NO_CLAUDE)
                 return
-            session_id = thread.get("claude_session_id") or None
+            session_id = valid_session_id(thread.get("claude_session_id"))
             prompt = content if session_id else self._first_turn_prompt(conn, thread, content)
             turn = self._run_turn(conn, thread_key, role, claude, env, prompt, session_id)
-            if session_id and not turn.stopped and turn.exit_code != 0 and turn.unknown_session():
+            if (
+                session_id
+                and not turn.stopped
+                and not turn.timed_out
+                and turn.exit_code != 0
+                and turn.unknown_session()
+            ):
                 update_thread(conn, thread_key, claude_session_id=None)
                 add_message(conn, thread_key, sender_type="system", kind="status",
                             content=MSG_SESSION_RENEWED.format(role=role))
@@ -828,6 +949,8 @@ class ChatRouter:
                 turn = self._run_turn(conn, thread_key, role, claude, env, retry_prompt, None)
             if turn.stopped:
                 self._finish(conn, thread_key, role, "stopped")
+            elif turn.timed_out:
+                self._finish(conn, thread_key, role, "error", MSG_TIMEOUT)
             elif turn.failed():
                 self._finish(conn, thread_key, role, "error", turn.error_text())
             else:
@@ -838,10 +961,11 @@ class ChatRouter:
             if conn is not None:
                 conn.close()
             with self._lock:
+                # Chỉ dọn khi `_finish` chưa nhả "bận" (một lượt mới có thể đã đăng ký khóa này).
                 if self._workers.get(thread_key) is threading.current_thread():
                     del self._workers[thread_key]
-                self._procs.pop(thread_key, None)
-                self._stop_requested.discard(thread_key)
+                    self._procs.pop(thread_key, None)
+                    self._stop_requested.discard(thread_key)
 
     def _run_turn(
         self,
@@ -858,13 +982,21 @@ class ChatRouter:
             if thread_key in self._stop_requested:
                 turn.stopped = True
                 return turn
-        proc = self._spawn(build_cli_command(claude, prompt, role, session_id), env,
-                           self.office_root)
+        proc = self._spawn(build_cli_command(claude, role, session_id), env, self.office_root,
+                           prompt)
         with self._lock:
             self._procs[thread_key] = proc
             stop_now = thread_key in self._stop_requested
         if stop_now:
             _terminate(proc)
+
+        def _on_timeout() -> None:
+            turn.timed_out = True
+            _terminate(proc)
+
+        watchdog = threading.Timer(self.turn_timeout_s, _on_timeout)
+        watchdog.daemon = True
+        watchdog.start()
         tail: deque[str] = deque(maxlen=ERROR_TAIL_LINES)
         try:
             for raw in proc.stdout:
@@ -882,8 +1014,10 @@ class ChatRouter:
             turn.exit_code = int(proc.wait())
         except BaseException:
             _terminate(proc)
+            _wait_briefly(proc)
             raise
         finally:
+            watchdog.cancel()
             with self._lock:
                 self._procs.pop(thread_key, None)
                 turn.stopped = thread_key in self._stop_requested
@@ -928,16 +1062,27 @@ class ChatRouter:
         outcome: str,
         detail: str = "",
     ) -> None:
+        # Nhả "bận" TRƯỚC khi ghi trạng thái cuối, trong cùng vùng khóa mà `send` dùng để kiểm
+        # "bận": ai thấy luồng đã `idle` rồi bấm Gửi ngay sẽ không nhận ChatBusyError, và `send`
+        # mới không thể chen giữa lúc nhả "bận" và lúc ghi `idle` (nên không ghi đè `running`).
+        with self._lock:
+            if self._workers.get(thread_key) is threading.current_thread():
+                del self._workers[thread_key]
+            self._stop_requested.discard(thread_key)
+            if outcome == "stopped":
+                add_message(conn, thread_key, sender_type="system", kind="status",
+                            content=MSG_STOPPED)
+                update_thread(conn, thread_key, run_status="idle")
+            elif outcome == "done":
+                update_thread(conn, thread_key, run_status="idle")
+            else:
+                add_message(conn, thread_key, sender_type="system", kind="error", content=detail)
+                update_thread(conn, thread_key, run_status="error")
         if outcome == "stopped":
-            add_message(conn, thread_key, sender_type="system", kind="status", content=MSG_STOPPED)
-            update_thread(conn, thread_key, run_status="idle")
             self._emit("chat_done", role, MSG_STOPPED, thread_key)
         elif outcome == "done":
-            update_thread(conn, thread_key, run_status="idle")
             self._emit("chat_done", role, "Xong lượt trả lời trong chat.", thread_key)
         else:
-            add_message(conn, thread_key, sender_type="system", kind="error", content=detail)
-            update_thread(conn, thread_key, run_status="error")
             self._emit("chat_error", role, "Lượt chat gặp lỗi; chủ xem chi tiết trong luồng.",
                        thread_key)
 

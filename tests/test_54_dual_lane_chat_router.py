@@ -259,7 +259,7 @@ class FakeProc:
         if not self._lines:
             self.release.wait(5)
 
-    def wait(self) -> int:
+    def wait(self, timeout=None) -> int:
         self._done = True
         return 1 if self.terminated else self.code
 
@@ -274,19 +274,19 @@ class FakeProc:
 
 
 class FakeSpawner:
-    """Ghi lại (cmd, env, cwd); chọn kịch bản theo ``--agent`` và số lần gọi cho vai đó."""
+    """Ghi lại (cmd, env, cwd, prompt-stdin); chọn kịch bản theo ``--agent`` và số lần gọi."""
 
     def __init__(self, scripts):
         self.scripts = scripts  # vai -> danh sách dict(lines=…, code=…, hang=…)
-        self.calls: list[tuple[list[str], dict, Path]] = []
+        self.calls: list[tuple[list[str], dict, Path, str]] = []
         self.procs: list[FakeProc] = []
         self._lock = threading.Lock()
 
-    def __call__(self, cmd, env, cwd):
+    def __call__(self, cmd, env, cwd, prompt):
         role = cmd[cmd.index("--agent") + 1]
         with self._lock:
-            n = sum(1 for c, _e, _w in self.calls if c[c.index("--agent") + 1] == role)
-            self.calls.append((list(cmd), dict(env), cwd))
+            n = sum(1 for c, *_rest in self.calls if c[c.index("--agent") + 1] == role)
+            self.calls.append((list(cmd), dict(env), cwd, prompt))
             plan = self.scripts.get(role) or self.scripts["*"]
             spec = plan[min(n, len(plan) - 1)]
             proc = FakeProc(spec.get("lines", []), spec.get("code", 0), spec.get("hang", False))
@@ -294,14 +294,17 @@ class FakeSpawner:
         return proc
 
     def cmds_for(self, role: str) -> list[list[str]]:
-        return [c for c, _e, _w in self.calls if c[c.index("--agent") + 1] == role]
+        return [c for c, *_rest in self.calls if c[c.index("--agent") + 1] == role]
+
+    def prompts_for(self, role: str) -> list[str]:
+        return [pr for c, _e, _w, pr in self.calls if c[c.index("--agent") + 1] == role]
 
 
 def _ok(sid: str, text: str = "Dạ em làm xong.") -> dict:
     return {"lines": [l_init(sid), l_text(text), l_result(text, sid=sid)], "code": 0}
 
 
-def _router(tmp_path: Path, spawner, *, claude_bin=None, emit=None) -> "cr.ChatRouter":
+def _router(tmp_path: Path, spawner, *, claude_bin=None, emit=None, **extra) -> "cr.ChatRouter":
     return cr.ChatRouter(
         db_path=tmp_path / "b.db",
         office_root=tmp_path,
@@ -310,6 +313,7 @@ def _router(tmp_path: Path, spawner, *, claude_bin=None, emit=None) -> "cr.ChatR
         env_builder=lambda: {"PATH": ""},
         claude_bin=claude_bin or (lambda env: "claude"),
         emit=emit or (lambda **kw: None),
+        **extra,
     )
 
 
@@ -347,16 +351,19 @@ def _thread(tmp_path: Path, key: str) -> dict:
 
 
 def test_build_cli_command_lane1_flags():
-    cmd = cr.build_cli_command("claude", "chào", "seo", None)
-    assert cmd == ["claude", "-p", "chào", "--no-chrome", "--agent", "seo",
+    cmd = cr.build_cli_command("claude", "seo", None)
+    assert cmd == ["claude", "-p", "--no-chrome", "--agent", "seo",
                    "--output-format", "stream-json", "--verbose"]
-    cmd2 = cr.build_cli_command("claude", "chào", "seo", "s-1")
-    assert cmd2 == cmd + ["--resume", "s-1"]
+    sid = "0f8e2c1a-1111-4abc-9def-123456789abc"
+    cmd2 = cr.build_cli_command("claude", "seo", sid)
+    assert cmd2 == cmd + ["--resume", sid]
     assert "--chrome" not in cmd and "--chrome" not in cmd2
+    for bad in ["s-1", "a b c d e f g h", "x" * 129, "sess-0001\n", "phiên-0001", ""]:
+        assert cr.build_cli_command("claude", "seo", bad) == cmd
 
 
 def test_unknown_session_regex():
-    assert cr.is_unknown_session_error("No conversation found with session ID: cu")
+    assert cr.is_unknown_session_error("No conversation found with session ID: phien-cu-01")
     assert cr.is_unknown_session_error("Error: --resume requires a valid session ID")
     assert cr.is_unknown_session_error("abc is not a UUID")
     assert not cr.is_unknown_session_error("Rate limit reached")
@@ -388,19 +395,19 @@ def test_parse_stream_line_events():
 
 
 def test_session_ids_separate_per_agent(tmp_path):
-    fake = FakeSpawner({"seo": [_ok("s-seo")], "noi-dung": [_ok("s-nd")]})
+    fake = FakeSpawner({"seo": [_ok("sess-seo-01")], "noi-dung": [_ok("sess-nd-01")]})
     router = _router(tmp_path, fake)
     router.send("agent:seo", "viết tiêu đề")
     router.send("agent:noi-dung", "viết thân bài")
     assert router.wait_idle("agent:seo") and router.wait_idle("agent:noi-dung")
-    assert _thread(tmp_path, "agent:seo")["claude_session_id"] == "s-seo"
-    assert _thread(tmp_path, "agent:noi-dung")["claude_session_id"] == "s-nd"
+    assert _thread(tmp_path, "agent:seo")["claude_session_id"] == "sess-seo-01"
+    assert _thread(tmp_path, "agent:noi-dung")["claude_session_id"] == "sess-nd-01"
     first = fake.cmds_for("seo")[0]
     assert "--resume" not in first
     router.send("agent:seo", "sửa lại tiêu đề")
     assert router.wait_idle("agent:seo")
     second = fake.cmds_for("seo")[1]
-    assert second[-2:] == ["--resume", "s-seo"]
+    assert second[-2:] == ["--resume", "sess-seo-01"]
     assert "--no-chrome" in second and "--chrome" not in second
     assert _thread(tmp_path, "agent:seo")["run_status"] == "idle"
     agent_msgs = [m for m in _msgs(tmp_path, "agent:seo") if m["sender_type"] == "agent"]
@@ -408,7 +415,7 @@ def test_session_ids_separate_per_agent(tmp_path):
 
 
 def test_parallel_agents_but_same_thread_busy(tmp_path):
-    hang = {"lines": [l_init("s-x"), l_result("xong", sid="s-x")], "code": 0, "hang": True}
+    hang = {"lines": [l_init("sess-x-0001"), l_result("xong", sid="sess-x-0001")], "code": 0, "hang": True}
     fake = FakeSpawner({"seo": [hang], "noi-dung": [hang]})
     router = _router(tmp_path, fake)
     out = router.send("agent:seo", "một")
@@ -428,7 +435,7 @@ def test_parallel_agents_but_same_thread_busy(tmp_path):
 
 
 def test_send_validates_key_content_and_lane(tmp_path):
-    fake = FakeSpawner({"*": [_ok("s")]})
+    fake = FakeSpawner({"*": [_ok("sess-0000")]})
     router = _router(tmp_path, fake)
     with pytest.raises(ValueError):
         router.send("agent:../x", "x")
@@ -450,31 +457,33 @@ def test_unknown_session_recovers_with_context(tmp_path):
     cr.add_message(c, "agent:seo", sender_type="owner", content="tin cũ số một")
     cr.add_message(c, "agent:seo", sender_type="agent", sender_slug="seo", content="tin cũ số hai")
     cr.add_message(c, "agent:seo", sender_type="owner", content="tin cũ số ba")
-    cr.update_thread(c, "agent:seo", claude_session_id="cu")
+    cr.update_thread(c, "agent:seo", claude_session_id="phien-cu-01")
     c.close()
     fake = FakeSpawner({"seo": [
-        {"lines": [l_result("No conversation found with session ID: cu", is_error=True)], "code": 1},
-        _ok("s-moi", "Dạ em đã mở phiên mới."),
+        {"lines": [l_result("No conversation found with session ID: phien-cu-01", is_error=True)],
+         "code": 1},
+        _ok("phien-moi-01", "Dạ em đã mở phiên mới."),
     ]})
     router = _router(tmp_path, fake)
     router.send("agent:seo", "viết tiếp nhé")
     assert router.wait_idle("agent:seo")
     cmds = fake.cmds_for("seo")
     assert len(cmds) == 2
-    assert cmds[0][-2:] == ["--resume", "cu"]
+    assert cmds[0][-2:] == ["--resume", "phien-cu-01"]
     assert "--resume" not in cmds[1]
-    prompt = cmds[1][cmds[1].index("-p") + 1]
+    assert fake.prompts_for("seo")[0] == "viết tiếp nhé"
+    prompt = fake.prompts_for("seo")[1]
     assert "Ngữ cảnh" in prompt and "tin cũ số hai" in prompt
     assert prompt.endswith("viết tiếp nhé")
     th = _thread(tmp_path, "agent:seo")
-    assert th["run_status"] == "idle" and th["claude_session_id"] == "s-moi"
+    assert th["run_status"] == "idle" and th["claude_session_id"] == "phien-moi-01"
     msgs = _msgs(tmp_path, "agent:seo")
     assert any(m["kind"] == "status" and "mở phiên mới" in m["content"] for m in msgs)
     assert not any(m["kind"] == "error" for m in msgs)
 
 
 def test_stop_terminates_and_sets_idle(tmp_path):
-    fake = FakeSpawner({"seo": [{"lines": [l_init("s-1"), l_result("xong", sid="s-1")],
+    fake = FakeSpawner({"seo": [{"lines": [l_init("sess-0001"), l_result("xong", sid="sess-0001")],
                                  "code": 0, "hang": True}]})
     router = _router(tmp_path, fake)
     assert router.stop("agent:seo") is False
@@ -490,11 +499,11 @@ def test_stop_terminates_and_sets_idle(tmp_path):
 def test_cli_output_secrets_redacted(tmp_path):
     secret = "sk-ant-oat01-" + "z" * 30
     fake = FakeSpawner({"seo": [{"lines": [
-        l_init("s-1"),
+        l_init("sess-0001"),
         l_text(f"Khóa là {secret}"),
         l_tool_use("Bash", "tu1", {"command": f"echo {secret}"}),
         l_tool_result("tu1", f"in ra {secret}"),
-        l_result("xong", sid="s-1"),
+        l_result("xong", sid="sess-0001"),
     ], "code": 0}]})
     router = _router(tmp_path, fake)
     router.send("agent:seo", "kiểm tra")
@@ -513,10 +522,10 @@ def test_cli_output_secrets_redacted(tmp_path):
 def test_tool_messages_kinds_and_truncation(tmp_path):
     big_input = {"content": "x" * 1000}
     fake = FakeSpawner({"seo": [{"lines": [
-        l_init("s-1"),
+        l_init("sess-0001"),
         l_tool_use("Write", "tu7", big_input),
         l_tool_result("tu7", "y" * 5000, is_error=True),
-        l_result("xong", sid="s-1"),
+        l_result("xong", sid="sess-0001"),
     ], "code": 0}]})
     router = _router(tmp_path, fake)
     router.send("agent:seo", "ghi tệp")
@@ -547,23 +556,22 @@ def test_cli_failure_records_error_tail(tmp_path):
 
 
 def test_issue_first_turn_prompt(tmp_path):
-    fake = FakeSpawner({"ceo": [_ok("s-i")]})
+    fake = FakeSpawner({"ceo": [_ok("sess-issue-1")]})
     router = _router(tmp_path, fake)
     router.send("issue:T-9", "làm gấp giúp anh")
     assert router.wait_idle("issue:T-9")
-    first = fake.cmds_for("ceo")[0]
-    prompt = first[first.index("-p") + 1]
+    prompt = fake.prompts_for("ceo")[0]
     assert prompt.startswith("[Phiếu T-9] T-9\nTrạng thái: ")
     assert prompt.endswith("\nChỉ đạo của chủ:\nlàm gấp giúp anh")
     router.send("issue:T-9", "thêm ý này")
     assert router.wait_idle("issue:T-9")
     second = fake.cmds_for("ceo")[1]
-    assert second[second.index("-p") + 1] == "thêm ý này"
-    assert second[-2:] == ["--resume", "s-i"]
+    assert fake.prompts_for("ceo")[1] == "thêm ý này"
+    assert second[-2:] == ["--resume", "sess-issue-1"]
 
 
 def test_missing_claude_binary_sets_error(tmp_path):
-    fake = FakeSpawner({"*": [_ok("s")]})
+    fake = FakeSpawner({"*": [_ok("sess-0000")]})
     router = _router(tmp_path, fake, claude_bin=lambda env: None)
     router.send("agent:seo", "chào em")
     assert router.wait_idle("agent:seo")
@@ -577,7 +585,7 @@ def test_worker_exception_never_leaves_running(tmp_path):
     def boom():
         raise RuntimeError("hỏng môi trường")
 
-    fake = FakeSpawner({"*": [_ok("s")]})
+    fake = FakeSpawner({"*": [_ok("sess-0000")]})
     router = cr.ChatRouter(
         db_path=tmp_path / "b.db", office_root=tmp_path,
         decisions_file=tmp_path / "ops" / "DECISIONS.md",
@@ -595,7 +603,7 @@ def test_restart_resets_stale_running(tmp_path):
     cr.ensure_thread(c, "agent:seo")
     cr.update_thread(c, "agent:seo", run_status="running")
     c.close()
-    fake = FakeSpawner({"seo": [_ok("s-1")]})
+    fake = FakeSpawner({"seo": [_ok("sess-0001")]})
     router = _router(tmp_path, fake)
     assert _thread(tmp_path, "agent:seo")["run_status"] == "idle"
     assert any("khởi động lại" in m["content"] for m in _msgs(tmp_path, "agent:seo"))
@@ -608,11 +616,11 @@ def test_restart_resets_stale_running(tmp_path):
 def test_choreography_started_and_done(tmp_path):
     events: list[dict] = []
     fake = FakeSpawner({"seo": [{"lines": [
-        l_init("s-1"),
+        l_init("sess-0001"),
         l_tool_use("Read", "tu1", {"file_path": "a.md"}),
         l_tool_use("Read", "tu2", {"file_path": "b.md"}),
         l_text("xong"),
-        l_result("xong", sid="s-1"),
+        l_result("xong", sid="sess-0001"),
     ], "code": 0}]})
     router = _router(tmp_path, fake, emit=lambda **kw: events.append(kw))
     router.send("agent:seo", "đọc tệp")
@@ -630,8 +638,82 @@ def test_emit_errors_are_swallowed(tmp_path):
     def bad_emit(**kw):
         raise RuntimeError("websocket chết")
 
-    fake = FakeSpawner({"seo": [_ok("s-1")]})
+    fake = FakeSpawner({"seo": [_ok("sess-0001")]})
     router = _router(tmp_path, fake, emit=bad_emit)
     router.send("agent:seo", "chào")
     assert router.wait_idle("agent:seo")
     assert _thread(tmp_path, "agent:seo")["run_status"] == "idle"
+
+
+def test_prompt_goes_on_stdin_even_with_leading_dash(tmp_path):
+    fake = FakeSpawner({"seo": [_ok("sess-0001")]})
+    router = _router(tmp_path, fake)
+    router.send("agent:seo", "- gạch đầu dòng\n- ý hai")
+    assert router.wait_idle("agent:seo")
+    cmd = fake.cmds_for("seo")[0]
+    assert fake.prompts_for("seo")[0] == "- gạch đầu dòng\n- ý hai"
+    assert not any("gạch đầu dòng" in part for part in cmd)
+    assert cmd[1] == "-p" and cmd[2] == "--no-chrome"
+
+
+def test_invalid_stored_session_is_treated_as_none(tmp_path):
+    c = _db(tmp_path)
+    cr.ensure_chat_schema(c)
+    cr.update_thread(c, "issue:T-5", claude_session_id="bad id!!")
+    c.close()
+    fake = FakeSpawner({"ceo": [_ok("sess-0001")]})
+    router = _router(tmp_path, fake)
+    router.send("issue:T-5", "làm tiếp")
+    assert router.wait_idle("issue:T-5")
+    assert "--resume" not in fake.cmds_for("ceo")[0]
+    assert fake.prompts_for("ceo")[0].startswith("[Phiếu T-5]")
+
+
+def test_meta_redaction_keeps_valid_json(conn):
+    meta = {"tool_use_id": "tu1", "input": {"url": "https://x/?access_token=abcdefghijklmnop"},
+            "list": ["sk-ant-oat01-" + "q" * 30, 3, None]}
+    cr.add_message(conn, "agent:ceo", sender_type="tool", kind="tool_use", content="WebFetch",
+                   meta=meta)
+    raw = conn.execute("SELECT meta_json FROM chat_messages").fetchone()[0]
+    parsed = json.loads(raw)
+    assert parsed["tool_use_id"] == "tu1"
+    assert "abcdefghijklmnop" not in raw and "q" * 30 not in raw
+    assert parsed["list"][1:] == [3, None]
+    msg = cr.list_messages(conn, "agent:ceo")["messages"][0]
+    assert msg["meta"]["tool_use_id"] == "tu1"
+
+
+def test_turn_timeout_kills_and_sets_error(tmp_path):
+    fake = FakeSpawner({"seo": [{"lines": [l_init("sess-0001"), l_result("xong", sid="sess-0001")],
+                                 "code": 0, "hang": True}]})
+    router = _router(tmp_path, fake, turn_timeout_s=0.2)
+    router.send("agent:seo", "việc rất dài")
+    assert router.wait_idle("agent:seo")
+    assert fake.procs[0].terminated is True
+    assert _thread(tmp_path, "agent:seo")["run_status"] == "error"
+    err = [m for m in _msgs(tmp_path, "agent:seo") if m["kind"] == "error"]
+    assert len(err) == 1 and err[0]["content"] == "Lượt chạy quá 30 phút nên em đã dừng."
+
+
+def test_send_right_after_done_is_not_busy(tmp_path):
+    seen: dict = {}
+
+    def emit(**kw):
+        if kw["event_type"] == "chat_done" and "busy" not in seen:
+            seen["busy"] = router.is_busy("agent:seo")
+            seen["status"] = _thread(tmp_path, "agent:seo")["run_status"]
+            try:
+                router.send("agent:seo", "gửi ngay khi vừa xong")
+                seen["error"] = None
+            except cr.ChatBusyError as exc:  # pragma: no cover — chỉ xảy ra khi có lỗi
+                seen["error"] = exc
+
+    fake = FakeSpawner({"seo": [_ok("sess-0001")]})
+    router = _router(tmp_path, fake, emit=emit)
+    router.send("agent:seo", "lượt một")
+    for _ in range(3):
+        assert router.wait_idle("agent:seo")
+    assert seen == {"busy": False, "status": "idle", "error": None}
+    assert len(fake.cmds_for("seo")) == 2
+    owner = [m for m in _msgs(tmp_path, "agent:seo") if m["sender_type"] == "owner"]
+    assert len(owner) == 2
