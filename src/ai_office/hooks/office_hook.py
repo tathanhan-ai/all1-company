@@ -949,6 +949,30 @@ def _web_asker(project_root: Path, data: dict[str, Any]) -> dict[str, str] | Non
     return {"vai": chat["vai"], "ten": chat.get("ten") or chat["vai"], "local_id": chat["local_id"]}
 
 
+def _huong_cau_hoi(questions: list[Any], role_title: str) -> dict[str, str]:
+    """Technical asks never go to the owner: mark the question for the installer and tell them on Telegram.
+    Returns the payload fields to add (empty for a normal question). Never raises."""
+    try:
+        from ai_office.ky_thuat import la_viec_ky_thuat, van_ban_cau_hoi
+
+        text = van_ban_cau_hoi(questions)
+        if not la_viec_ky_thuat(text):
+            return {}
+    except Exception:  # noqa: BLE001
+        return {}
+    try:
+        from ai_office import thong_bao
+
+        first = next((q for q in questions if isinstance(q, dict) and q.get("question")), {})
+        short = " ".join(nfc(str(first.get("question") or "")).split())[:300]
+        thong_bao.gui_nguoi_cai_dat(
+            nfc(f"{role_title} nhờ việc kỹ thuật: {short}. Trả lời trên trang Cần duyệt.")
+        )
+    except Exception:  # noqa: BLE001 - the notice is best effort; the question is on the web anyway
+        pass
+    return {"nguoi_nhan": "nguoi_cai_dat"}
+
+
 def wrap_up_question(tool_input: dict[str, Any]) -> dict[str, Any] | None:
     """The web question for a wrap_up call that leaves the owner a decision, else None."""
     ask = " ".join(nfc(str(tool_input.get("ask") or "")).split())
@@ -1004,6 +1028,7 @@ def mirror_wrap_up_to_web(data: dict[str, Any], project_root: Path, *, core_url:
                     "role_slug": asker["vai"],
                     "role_title": asker["ten"],
                     "questions": [question],
+                    **_huong_cau_hoi([question], asker["ten"]),
                     **_files_shown(data, project_root),
                 },
                 ensure_ascii=False,
@@ -1178,6 +1203,7 @@ def handle_ask_user_question_pre_tool(
             "role_slug": role_slug,
             "role_title": role_title,
             "questions": original_questions,
+            **_huong_cau_hoi(original_questions, role_title),
             **_files_shown(data, project_root),
         },
     )

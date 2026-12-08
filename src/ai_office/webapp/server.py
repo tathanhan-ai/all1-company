@@ -446,6 +446,7 @@ class QuestionEnqueueRequest(BaseModel):
     # Files the asker showed the owner in this turn (SendUserFile): paths, checked again against the company folder.
     tep_kem: list[Any] = Field(default_factory=list)
     loi_kem: str = ""
+    nguoi_nhan: str = "chu"  # "nguoi_cai_dat": technical ask, not counted in the owner's pending numbers
 
 
 class QuestionAnswerRequest(BaseModel):
@@ -1739,6 +1740,7 @@ def create_app(
                 role_title=req.role_title,
                 questions=req.questions,
                 attachments=clean_attachments(app.state.office_root, req.tep_kem, req.loi_kem),
+                nguoi_nhan=req.nguoi_nhan,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

@@ -692,6 +692,8 @@ class OfficeOperationsEngine:
         }
         if "attachments_json" not in existing_question_cols:  # files the asker showed the owner (question_files)
             self.conn.execute("ALTER TABLE office_questions ADD COLUMN attachments_json TEXT")
+        if "nguoi_nhan" not in existing_question_cols:  # who answers: 'chu' (owner) or 'nguoi_cai_dat' (installer)
+            self.conn.execute("ALTER TABLE office_questions ADD COLUMN nguoi_nhan TEXT DEFAULT 'chu'")
         existing_skill_cols = {
             str(r[1]) for r in self.conn.execute("PRAGMA table_info(skill_trust_levels)").fetchall()
         }
@@ -5173,6 +5175,7 @@ class OfficeOperationsEngine:
             "resolved_at": str(row["resolved_at"]) if row["resolved_at"] else None,
             "tep_kem": files,
             "loi_kem": caption,
+            "nguoi_nhan": (row["nguoi_nhan"] if "nguoi_nhan" in row.keys() else None) or "chu",
         }
 
     def enqueue_question(
@@ -5183,8 +5186,12 @@ class OfficeOperationsEngine:
         role_title: str,
         questions: list[dict[str, Any]],
         attachments: dict[str, Any] | None = None,
+        nguoi_nhan: str = "chu",
     ) -> dict[str, Any]:
-        """`attachments`: files the asker showed the owner, already checked by `question_files.clean_attachments`."""
+        """`attachments`: files the asker showed the owner, already checked by `question_files.clean_attachments`.
+        `nguoi_nhan`: "chu" (owner, counted in the owner's pending numbers) or "nguoi_cai_dat" (technical ask for the installer)."""
+        if nguoi_nhan not in ("chu", "nguoi_cai_dat"):
+            raise ValueError("nguoi_nhan must be 'chu' or 'nguoi_cai_dat'")
         clean_sid = nfc(str(session_id or "default")).strip() or "default"
         clean_slug = resolve_canonical_slug(nfc(str(role_slug or "ceo")).strip() or "ceo")
         clean_title = nfc(str(role_title or "CEO")).strip() or "CEO"
@@ -5198,8 +5205,8 @@ class OfficeOperationsEngine:
             """
             INSERT INTO office_questions (
                 question_id, session_id, role_slug, role_title,
-                questions_json, answers_json, status, created_at, resolved_at, attachments_json
-            ) VALUES (?, ?, ?, ?, ?, NULL, 'pending', ?, NULL, ?)
+                questions_json, answers_json, status, created_at, resolved_at, attachments_json, nguoi_nhan
+            ) VALUES (?, ?, ?, ?, ?, NULL, 'pending', ?, NULL, ?, ?)
             """,
             (
                 qid,
@@ -5209,6 +5216,7 @@ class OfficeOperationsEngine:
                 json.dumps(clean_questions, ensure_ascii=False),
                 now,
                 files_json,
+                nguoi_nhan,
             ),
         )
         self.conn.commit()

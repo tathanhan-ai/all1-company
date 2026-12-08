@@ -218,7 +218,9 @@ def cho_duyet(request: Request) -> dict[str, Any]:
     return {
         "bai": bai,
         "de_xuat": de_xuat,
-        "cau_hoi": len(request.app.state.ops.list_questions(status="pending")),
+        "cau_hoi": sum(
+            1 for q in request.app.state.ops.list_questions(status="pending") if q.get("nguoi_nhan", "chu") == "chu"
+        ),
         **_tam_dung_json(conn),
     }
 
