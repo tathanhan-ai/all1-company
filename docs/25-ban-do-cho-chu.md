@@ -25,6 +25,7 @@ các hộp riêng của app Claude Desktop. Mỗi dòng: chỗ chờ, đường 
 | Đăng nhập theo đường dẫn (MCP `elicitation_url_dialog`) | Phải mở trình duyệt trên máy để đăng nhập; hook trả lời thay thì đường dẫn không bao giờ mở. Web báo bằng dải đỏ |
 | Biểu mẫu MCP lớn hoặc lồng nhau (hơn 3 ô, ô dạng đối tượng hay danh sách) | Thẻ web chỉ giữ 4 câu; để app hỏi, web báo bằng dải đỏ |
 | Hộp hỏi chi phí khi đặt bộ não đắt hơn (`set_session_model`) | Hộp riêng của app, không qua hook |
+| Ghi vào đường dẫn được bảo vệ: `.claude/` (hồ sơ vai, skill, cài đặt), `.git/`, `.mcp.json`, `.gitconfig`… | Claude Code chỉ nhận lời cho phép bấm trong hộp hỏi của app; quy tắc cho phép và lời "allow" của hook đều bị bỏ qua (tài liệu: permission-modes, mục Protected paths). all1 2026-12-08: chủ bấm "Cho phép" trên web 4 lần, app vẫn từ chối mà không hỏi. Hook giờ để những lần ghi này cho hộp hỏi của app; web báo bằng dải đỏ. Đổi hồ sơ vai nên đi qua bản cập nhật VanPhongAI (`upgrade-company` ghi bằng Python, không qua công cụ của Claude) |
 | Tin cậy thư mục, đường dẫn `claude://` | Hộp an toàn của app; chỉ chủ bấm trên máy |
 | Đăng nhập Facebook, Zalo trên Chrome của chủ | Mật khẩu chỉ chủ nhập; hook và nhân sự AI không bao giờ gõ vào ô mật khẩu |
 

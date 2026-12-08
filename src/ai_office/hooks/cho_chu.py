@@ -17,6 +17,58 @@ from typing import Any
 
 from ai_office.text_vn import nfc
 
+# --- Đường dẫn được bảo vệ -----------------------------------------------------------------------------------
+# Claude Code coi các thư mục, tệp dưới đây là "protected paths" (https://code.claude.com/docs/en/permission-modes,
+# mục Protected paths): ở chế độ thường, mọi lần ghi phải bấm trong hộp hỏi của chính app; quy tắc cho phép và lời
+# "allow" của hook không thay được. all1 (2026-12-08): CEO sửa `.claude/agents/san-xuat.md`, chủ bấm "Cho phép một
+# lần" trên web 4 lần, hook trả allow cả 4, app vẫn báo "you haven't granted it yet" và không hiện hộp hỏi.
+# Hook để những lần ghi này cho hộp hỏi của app (web hiện dải đỏ "đang chờ ở máy" qua hook Notification).
+
+PROTECTED_DIRS = frozenset(
+    {".git", ".vscode", ".idea", ".husky", ".cargo", ".devcontainer", ".yarn", ".mvn", ".claude"}
+)
+PROTECTED_FILES = frozenset(
+    {
+        ".gitconfig", ".gitmodules", ".bashrc", ".bash_profile", ".bash_login", ".bash_aliases", ".bash_logout",
+        ".zshrc", ".zprofile", ".zshenv", ".zlogin", ".zlogout", ".profile", ".envrc", ".npmrc", ".yarnrc",
+        ".yarnrc.yml", ".pnp.cjs", ".pnp.loader.mjs", ".pnpmfile.cjs", "bunfig.toml", ".bunfig.toml", ".bazelrc",
+        ".bazelversion", ".bazeliskrc", ".pre-commit-config.yaml", "lefthook.yml", "lefthook.yaml", ".lefthook.yml",
+        ".lefthook.yaml", "gradle-wrapper.properties", "maven-wrapper.properties", ".devcontainer.json",
+        ".ripgreprc", "pyrightconfig.json", ".mcp.json", ".claude.json", "remote-settings.json",
+    }
+)
+# Inside `.claude/`: Claude's own worktrees, plan files and the agents' memory notes are not protected.
+_CLAUDE_EXCEPTIONS = ("worktrees", "agent-memory", "plans")
+_WRITE_TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
+
+
+def protected_write_path(tool_name: str, tool_input: dict[str, Any]) -> str | None:
+    """The protected path a file tool is about to write, or None. Only the app's own dialog can allow it."""
+    if tool_name not in _WRITE_TOOLS:
+        return None
+    raw = str(tool_input.get("file_path") or tool_input.get("notebook_path") or "").strip()
+    if not raw:
+        return None
+    parts = [p.lower() for p in re.split(r"[\\/]+", raw) if p]
+    if not parts:
+        return None
+    if parts[-1] in PROTECTED_FILES:
+        return raw
+    for i, part in enumerate(parts[:-1]):
+        if part == ".config" and i + 1 < len(parts) - 1 and parts[i + 1] == "git":
+            return raw
+        if part in PROTECTED_DIRS:
+            rest = parts[i + 1 : -1]
+            if part == ".claude" and rest and (
+                rest[0] in _CLAUDE_EXCEPTIONS
+                or (rest[0] == "projects" and "memory" in rest[1:])  # auto memory notes
+                or (rest[0] == "jobs" and "tmp" in rest[1:])  # a background session's scratch
+            ):
+                return None
+            return raw
+    return None
+
+
 # --- Lệnh chỉ đọc --------------------------------------------------------------------------------------------
 
 READONLY_POWERSHELL = frozenset(

@@ -1040,7 +1040,14 @@ def create_app(
             if clean_did
             else []
         )
-        if linked_rows and not any(str(lr["status"]) == "awaiting_ceo" for lr in linked_rows):
+        was_pending = any(
+            str(d.get("decision_id", "")).upper() == clean_did and d.get("state") == "pending"
+            for d in list_decisions(decisions_file)
+        )
+        # Re-deciding is a no-op only when the decision itself already carries a verdict. A pending decision is
+        # written even if its ticket is not `awaiting_ceo` (all1 2026-12-08: DEC-261207-14I waited while ticket
+        # 261207-14i sat in `review`; "Duyệt ngay" returned ok, wrote nothing, and the card stayed pending).
+        if linked_rows and not was_pending and not any(str(lr["status"]) == "awaiting_ceo" for lr in linked_rows):
             raw_dec_text = nfc(decisions_file.read_text(encoding="utf-8")).upper()
             if clean_did not in raw_dec_text:
                 raise HTTPException(
@@ -1067,10 +1074,6 @@ def create_app(
                 "synced_tasks": noop_tasks,
             }
 
-        was_pending = any(
-            str(d.get("decision_id", "")).upper() == clean_did and d.get("state") == "pending"
-            for d in list_decisions(decisions_file)
-        )
         res = apply_ceo_decision_to_blackboard(
             decisions_file,
             decision_id=req.decision_id,

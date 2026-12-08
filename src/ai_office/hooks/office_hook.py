@@ -1323,6 +1323,25 @@ def handle_permission_request(
     tool_name = str(data.get("tool_name") or "")
     if not tool_name or tool_name in PERMISSION_SKIP_TOOLS:
         return None
+    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    from ai_office.hooks.cho_chu import protected_write_path
+
+    protected = protected_write_path(tool_name, tool_input)
+    if protected:
+        # Only the app's own dialog can allow a write to a protected path (`.claude/`, `.git/`, `.mcp.json`…): an
+        # allow from here is ignored and the app refuses without asking. Leave it to the dialog; the Notification
+        # hook puts "Claude Desktop đang chờ bạn ở máy" on the web.
+        _append_session_audit(
+            project_root,
+            {
+                "ts": now_iso(),
+                "event": "permission_left_to_desktop",
+                "session_id": sanitize_session_id(data.get("session_id")),
+                "tool": tool_name,
+                "reason": "protected_path",
+            },
+        )
+        return None
     if core_url is None and os.environ.get("AI_OFFICE_DISABLE_HTTP_PUSH") == "1":
         return None
     origin = _normalize_loopback_origin(_resolve_core_url(core_url))
@@ -1330,7 +1349,6 @@ def handle_permission_request(
         return None
     from ai_office.work_flow import chat_of_session
 
-    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     chat = chat_of_session(project_root, str(data.get("session_id") or ""))
     who = chat["ten"] or "Nhân sự AI"
     question = permission_question(tool_name, tool_input, who)

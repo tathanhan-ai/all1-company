@@ -374,6 +374,45 @@ def test_owner_refuses_or_leaves_it_to_desktop(tmp_path: Path, ops: OfficeOperat
         srv.shutdown()
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        r"C:\CongTyAI\all1\.claude\agents\san-xuat.md",  # all1, 2026-12-08: 4 web allows, the app still refused
+        "C:/CongTyAI/all1/.claude/settings.json",
+        "C:/CongTyAI/all1/.mcp.json",
+        "C:/CongTyAI/all1/.git/config",
+        "C:/Users/x/.config/git/ignore",
+    ],
+)
+def test_protected_paths_are_left_to_the_desktop_dialog(tmp_path: Path, ops: OfficeOperationsEngine, path: str) -> None:
+    """Only Claude Desktop's own dialog can allow a write to a protected path: an allow from the hook is ignored
+    and the app refuses without asking. The hook must not take the dialog's place."""
+    from ai_office.hooks.office_hook import handle_permission_request
+
+    srv, url, _ = _server(ops)
+    try:
+        out = handle_permission_request(
+            _permission(tool="Edit", tool_input={"file_path": path, "old_string": "a", "new_string": "b"}),
+            tmp_path, core_url=url, poll_interval_sec=0.05, max_wait_sec=2,
+        )
+        assert out is None
+        assert ops.list_questions(status=None) == []  # nothing on the web: the red "waiting in Desktop" banner says it
+        audit = (tmp_path / "ops" / "phien-tu-dong.jsonl").read_text(encoding="utf-8")
+        assert '"permission_left_to_desktop"' in audit
+    finally:
+        srv.shutdown()
+
+
+def test_ordinary_files_and_memory_notes_still_go_to_the_web() -> None:
+    from ai_office.hooks.cho_chu import protected_write_path
+
+    assert protected_write_path("Write", {"file_path": "C:/CongTyAI/all1/de-xuat/a.md"}) is None
+    assert protected_write_path("Edit", {"file_path": "C:/CongTyAI/all1/.claude/agent-memory/san-xuat/ghi-nho.md"}) is None
+    assert protected_write_path("Write", {"file_path": "C:/Users/x/.claude/projects/p/memory/a.md"}) is None
+    assert protected_write_path("Bash", {"command": "echo x > .claude/a"}) is None  # only file tools here
+    assert protected_write_path("Write", {"file_path": "C:/CongTyAI/all1/.claude/skills/x/SKILL.md"})
+
+
 def test_owner_approves_a_plan_on_the_web(tmp_path: Path, ops: OfficeOperationsEngine) -> None:
     from ai_office.hooks.office_hook import handle_permission_request
 

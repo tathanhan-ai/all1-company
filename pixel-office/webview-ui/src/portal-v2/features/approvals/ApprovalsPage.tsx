@@ -219,6 +219,8 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
         ceo_command?: string;
         verdict_label?: string;
         bao_truc_ban?: { inbox_id: number | null; online: boolean } | null;
+        idempotent_noop?: boolean;
+        detail?: unknown;
       }>(
         '/api/decisions/verdict',
         {
@@ -230,7 +232,16 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
         },
       );
       const report = res.data.bao_truc_ban;
-      if (res.ok && report?.inbox_id) {
+      if (!res.ok) {
+        // Never say "Đã phê duyệt" for a verdict the server did not write (2026-12-08, DEC-261207-14I).
+        const detail = typeof res.data.detail === 'string' ? res.data.detail : '';
+        setVerdictNotice(
+          `Chưa ghi được phán quyết cho ${decisionId}` +
+            (detail ? `: ${detail}` : res.status ? ` (máy chủ trả mã ${res.status}).` : ': máy chủ không trả lời.'),
+        );
+      } else if (res.data.idempotent_noop) {
+        setVerdictNotice(`${decisionId} đã có phán quyết từ trước; không ghi lại.`);
+      } else if (report?.inbox_id) {
         // Giai đoạn 5: the server already queued the verdict for the Trực ban — nothing to paste.
         setVerdictNotice(
           `Đã ghi ${res.data.verdict_label ?? action} cho ${decisionId}. ` +
