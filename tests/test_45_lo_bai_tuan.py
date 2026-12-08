@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import unicodedata
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -64,19 +65,23 @@ def test_ep_mau_fail_closed_and_keeps_ai_colour():
 
 
 def test_tu_rui_ro_matching_rules():
-    # ranh giới từ: "bé" không khớp trong "bébé"? và "nhất" không khớp "nhấtt"
     assert tu_rui_ro("Sản phẩm số 1, MIỄN PHÍ giao hàng") == ["số 1", "miễn phí"]
     assert tu_rui_ro("Tốt NHẤT") == ["nhất"]
     assert tu_rui_ro("giảm 5%") == ["giảm", "%"]
     assert tu_rui_ro("giá giá GIÁ") == ["giá"]
     assert tu_rui_ro("Phòng bệnh, giữ sức khoẻ và sức khỏe") == ["bệnh", "sức khoẻ", "sức khỏe"]
     assert tu_rui_ro("Bé ngoan") == ["bé"]
-    # không khớp giữa từ
-    assert tu_rui_ro("Bên bờ biển") == []
+    # chữ cái liền kề chặn khớp
+    assert tu_rui_ro("bébé") == []
+    assert tu_rui_ro("nhấtt") == []
     assert tu_rui_ro("giáo viên") == []
+    # chữ số liền kề không chặn khớp
+    assert tu_rui_ro("Giá199k") == ["giá"]
+    assert tu_rui_ro("giảm20") == ["giảm"]
+    assert tu_rui_ro("bé3tuổi") == ["bé"]
+    assert tu_rui_ro("khuyến mại 2/9") == ["khuyến mại"]
+    assert tu_rui_ro("khuyến mãi 2/9") == ["khuyến mãi"]
     # NFC / NFD đều khớp
-    import unicodedata
-
     assert tu_rui_ro(unicodedata.normalize("NFD", "Giá rẻ")) == ["giá"]
 
 
@@ -138,6 +143,23 @@ def test_load_week_same_colour_sorted_by_time(tmp_path):
     p.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
     bai = load_week(root, date(2026, 12, 15))
     assert [b.ma_bai for b in bai] == ["T1215-01", "T1215-02"]
+
+
+def test_load_week_strict_flags(tmp_path):
+    root = _make_week(tmp_path)
+    p = root / "campaigns" / "tuan-2026-12-15" / "lo-bai.json"
+    d = json.loads(p.read_text(encoding="utf-8"))
+    d["bai"][0].update(co_ai="false", co_nguoi_ai="maybe")
+    d["bai"][1].update(co_ai="Có", co_nguoi_ai="không")
+    p.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    bai = {b.ma_bai: b for b in load_week(root, date(2026, 12, 15))}
+    a = bai["T1215-01"]
+    assert a.co_ai is False
+    assert a.co_nguoi_ai is True
+    assert a.mau == "do"  # co_nguoi_ai mơ hồ -> đóng, ép đỏ
+    b = bai["T1215-02"]
+    assert b.co_ai is True
+    assert b.co_nguoi_ai is False
 
 
 def test_hash_changes_with_file_bytes_and_missing_file_marker(tmp_path):

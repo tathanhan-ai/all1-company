@@ -7,20 +7,21 @@ import unicodedata
 
 MAU_HOP_LE = ("do", "vang", "xanh")
 
-# Từ khoá chữ cái khớp theo ranh giới từ; "%" khớp ở bất kỳ đâu.
+# Từ khoá chữ cái khớp theo ranh giới chữ cái (chữ số không chặn); "%" khớp ở bất kỳ đâu.
 TU_KHOA = (
     "giá", "%", "giảm", "miễn phí", "nhất", "số 1", "chữa", "trị", "cam kết",
-    "bảo hành", "voucher", "khuyến mãi", "trẻ em", "bé", "con nít",
+    "bảo hành", "voucher", "khuyến mãi", "khuyến mại", "trẻ em", "bé", "con nít",
     "bệnh", "sức khoẻ", "sức khỏe", "thuốc",
 )
 
 
 def _mau_khop(tu: str) -> re.Pattern[str]:
     body = r"\s+".join(re.escape(p) for p in tu.split())
-    if tu[0].isalnum() or tu[0] == "_":
-        body = r"(?<!\w)" + body
-    if tu[-1].isalnum() or tu[-1] == "_":
-        body = body + r"(?!\w)"
+    # Chỉ chữ cái liền kề mới chặn khớp; chữ số thì không ("Giá199k" vẫn khớp).
+    if tu[0].isalpha():
+        body = r"(?<![^\W\d_])" + body
+    if tu[-1].isalpha():
+        body = body + r"(?![^\W\d_])"
     return re.compile(body)
 
 

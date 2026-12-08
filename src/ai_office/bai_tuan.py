@@ -68,6 +68,30 @@ def gio_bang_chu(t: datetime) -> str:
     return f"{_THU[t.weekday()]}, {gio} {buoi}"
 
 
+_TRUE = {"true", "1", "co", "có"}
+_FALSE = {"false", "0", "khong", "không", ""}
+
+
+def _norm_flag(v: object) -> str:
+    return _nfc(str(v)).strip().lower()
+
+
+def _co_ai(v: object) -> bool:
+    """Chặt: chỉ True/1/"true"/"1"/"co"/"có" mới là True."""
+    if v is True or (type(v) is int and v == 1):
+        return True
+    return isinstance(v, str) and _norm_flag(v) in _TRUE
+
+
+def _co_nguoi_ai(v: object) -> bool:
+    """Đóng khi nghi ngờ: mọi giá trị không phải rõ ràng "sai" đều là True."""
+    if v is None or v is False or (type(v) is int and v == 0):
+        return False
+    if isinstance(v, str):
+        return _norm_flag(v) not in _FALSE
+    return True
+
+
 def _tuan_dir(monday: date) -> str:
     return f"campaigns/tuan-{monday.isoformat()}/lo-bai.json"
 
@@ -81,7 +105,7 @@ def load_week(root: Path, monday: date) -> list[BaiDang]:
     out: list[BaiDang] = []
     for raw in data.get("bai", []):
         chu_thich = _nfc(str(raw.get("chu_thich", "")))
-        co_nguoi_ai = bool(raw.get("co_nguoi_ai", False))
+        co_nguoi_ai = _co_nguoi_ai(raw.get("co_nguoi_ai"))
         out.append(
             BaiDang(
                 ma_bai=str(raw["ma_bai"]),
@@ -91,7 +115,7 @@ def load_week(root: Path, monday: date) -> list[BaiDang]:
                 vi_sao=str(raw.get("vi_sao", "")),
                 chu_thich=chu_thich,
                 tep=[str(p) for p in raw.get("tep", [])],
-                co_ai=bool(raw.get("co_ai", False)),
+                co_ai=_co_ai(raw.get("co_ai")),
                 co_nguoi_ai=co_nguoi_ai,
                 ma_phieu=str(raw.get("ma_phieu", "")),
             )
