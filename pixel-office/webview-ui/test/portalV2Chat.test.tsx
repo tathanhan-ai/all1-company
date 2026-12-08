@@ -9,6 +9,7 @@ import {
   sendChatMessage,
   sendErrorText,
 } from '@v2/features/chat/chatApi.js';
+import { composerKeyAction, laneForSend, nextLaneChoice } from '@v2/features/chat/chatComposer.js';
 import { ChatThreadView } from '@v2/features/chat/ChatThreadView.js';
 import { nextConnectionState } from '@v2/features/chat/useChatThread.js';
 import { AgentProperties } from '@v2/features/properties/AgentProperties.js';
@@ -207,5 +208,34 @@ describe('AgentProperties', () => {
     ]) {
       expect(html).toContain(t);
     }
+  });
+});
+
+describe('chat composer helpers', () => {
+  it('lane choice has three states and toggles back to auto', () => {
+    expect(nextLaneChoice('auto', 'cli_stream')).toBe('cli_stream');
+    expect(nextLaneChoice('auto', 'desktop_chrome')).toBe('desktop_chrome');
+    expect(nextLaneChoice('cli_stream', 'cli_stream')).toBe('auto');
+    expect(nextLaneChoice('desktop_chrome', 'desktop_chrome')).toBe('auto');
+    expect(nextLaneChoice('cli_stream', 'desktop_chrome')).toBe('desktop_chrome');
+    expect(laneForSend('auto')).toBe('auto');
+    expect(laneForSend('cli_stream')).toBe('cli_stream');
+    expect(laneForSend('desktop_chrome')).toBe('desktop_chrome');
+  });
+
+  it('composerKeyAction sends, newlines, and ignores IME composition', () => {
+    expect(composerKeyAction({ key: 'Enter', shiftKey: false })).toBe('send');
+    expect(composerKeyAction({ key: 'Enter', shiftKey: true })).toBe('newline');
+    expect(composerKeyAction({ key: 'Enter', shiftKey: false, isComposing: true })).toBe('none');
+    expect(composerKeyAction({ key: 'Enter', shiftKey: false, keyCode: 229 })).toBe('none');
+    expect(composerKeyAction({ key: 'a', shiftKey: false })).toBe('none');
+  });
+
+  it('shows auto hint and no pressed lane button by default', () => {
+    const html = renderToStaticMarkup(
+      <ChatThreadView threadKey="agent:seo" initialPage={page('idle')} />,
+    );
+    expect(html).toContain('Tự chọn làn');
+    expect(html).not.toContain('aria-pressed="true"');
   });
 });

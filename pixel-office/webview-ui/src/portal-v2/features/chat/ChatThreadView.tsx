@@ -6,6 +6,7 @@ import { Send, Square } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 
 import type { ChatLane, ChatMessage, ChatPage, ChatRunStatus } from './chatApi.js';
+import { composerKeyAction, type LaneChoice, laneForSend, nextLaneChoice } from './chatComposer.js';
 import { type ConnectionState, useChatThread } from './useChatThread.js';
 
 const LANE_CHROME_LABEL = 'Làn 2 · Chrome';
@@ -124,8 +125,7 @@ export function ChatThreadView({
 }: ChatThreadViewProps) {
   const chat = useChatThread(threadKey, initialPage);
   const [draft, setDraft] = useState('');
-  const [lane, setLane] = useState<ChatLane>('cli_stream');
-  const [laneChosen, setLaneChosen] = useState(false);
+  const [lane, setLane] = useState<LaneChoice>('auto');
   const endRef = useRef<HTMLDivElement | null>(null);
   const lastId = chat.messages.length ? chat.messages[chat.messages.length - 1].id : 0;
 
@@ -141,22 +141,25 @@ export function ChatThreadView({
   const submit = async () => {
     if (!canSend) return;
     const text = draft;
-    // Chưa chọn làn thì để máy chủ tự quyết (`auto`); chọn Làn 2 thì gửi thẳng `desktop_chrome`.
-    const ok = await chat.send(text, laneChosen ? lane : 'auto');
-    if (ok) setDraft('');
+    const ok = await chat.send(text, laneForSend(lane));
+    // Chỉ xóa khi ô vẫn đúng là tin vừa gửi (không xóa chữ chủ gõ thêm lúc đang gửi).
+    if (ok) setDraft((cur) => (cur === text ? '' : cur));
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+    const action = composerKeyAction({
+      key: e.key,
+      shiftKey: e.shiftKey,
+      isComposing: e.nativeEvent.isComposing,
+      keyCode: e.keyCode,
+    });
+    if (action === 'send') {
       e.preventDefault();
       void submit();
     }
   };
 
-  const pickLane = (next: ChatLane) => {
-    setLane(next);
-    setLaneChosen(next === 'desktop_chrome');
-  };
+  const pickLane = (clicked: ChatLane) => setLane((cur) => nextLaneChoice(cur, clicked));
 
   return (
     <div className={cn('flex min-h-0 flex-1 flex-col', className)} data-testid="chat-thread-view">
@@ -244,6 +247,15 @@ export function ChatThreadView({
             >
               {LANE_CHROME_LABEL}
             </button>
+            {lane === 'auto' ? (
+              <span
+                data-testid="chat-lane-auto-hint"
+                title="/dang-da-kenh-tu-dong sẽ đi Làn 2"
+                className="border-l px-2 py-1 text-[11px] text-muted-foreground"
+              >
+                Tự chọn làn
+              </span>
+            ) : null}
           </div>
           <div className="flex items-center gap-2">
             {running ? (
