@@ -667,18 +667,26 @@ def _default_spawn(cmd: list[str], env: dict[str, str], cwd: Path, prompt: str) 
     )
     stdin = popen.stdin
     if stdin is not None:
-        try:
-            # Ghi byte UTF-8 thẳng vào bộ đệm để giữ nguyên "\n" (không đổi thành CRLF trên Windows).
-            stdin.buffer.write(prompt.encode("utf-8"))
-            stdin.buffer.flush()
-        except OSError:
-            pass  # tiến trình con thoát sớm; lỗi của nó sẽ nằm trong stdout
-        finally:
-            try:
-                stdin.close()
-            except OSError:
-                pass
+        # Ghi ở luồng phụ: `_default_spawn` trả về ngay nên tiến trình được đăng ký (Dừng được)
+        # và bộ hẹn giờ được bật kể cả khi tiến trình con không bao giờ đọc stdin.
+        threading.Thread(
+            target=_write_prompt, args=(stdin, prompt), name="chat-stdin", daemon=True
+        ).start()
     return _PopenProc(popen)
+
+
+def _write_prompt(stdin: Any, prompt: str) -> None:
+    try:
+        # Ghi byte UTF-8 thẳng vào bộ đệm để giữ nguyên "\n" (không đổi thành CRLF trên Windows).
+        stdin.buffer.write(prompt.encode("utf-8"))
+        stdin.buffer.flush()
+    except (OSError, ValueError):
+        pass  # tiến trình con thoát sớm hoặc bị giết; lỗi của nó sẽ nằm trong stdout
+    finally:
+        try:
+            stdin.close()
+        except (OSError, ValueError):
+            pass
 
 
 def _default_claude_bin(env: dict[str, str]) -> str | None:
