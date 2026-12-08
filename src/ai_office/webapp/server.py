@@ -310,10 +310,11 @@ CHAT_SEND_MAX_CHARS = 8000
 
 
 class ChatSendRequest(BaseModel):
-    # Độ dài kiểm trong đường gửi (400 kèm lời tiếng Việt), không dùng `max_length` (sẽ ra 422).
-    content: str
+    # Giới hạn 8 000 ký tự kiểm trong đường gửi (400 kèm lời tiếng Việt); `max_length` ở đây chỉ chặn sớm
+    # thân yêu cầu quá cỡ (422) trước khi xử lý.
+    content: str = Field(max_length=64000)
     lane: str = "auto"
-    decision_id: str | None = None
+    decision_id: str | None = Field(default=None, max_length=200)
 
 
 class ProposalDecisionRequest(BaseModel):
@@ -851,6 +852,24 @@ def _chat_sse_snapshot(
     return page["messages"], status
 
 
+def _chat_sse_start_id(last_event_id: str | None, after_id: int) -> int:
+    """Resume point: the `Last-Event-ID` header when it is a number, else `after_id`."""
+    header = (last_event_id or "").strip()
+    if header:
+        try:
+            return int(header)
+        except ValueError:
+            pass
+    return int(after_id)
+
+
+def _chat_router_key(db_path: str) -> str:
+    """One `ChatRouter` per database file: key by the resolved, case-normalized path."""
+    if db_path == ":memory:":
+        return db_path
+    return os.path.normcase(str(Path(db_path).resolve()))
+
+
 async def _chat_sse_events(
     db_path: str,
     thread_key: str,
@@ -1013,13 +1032,27 @@ def create_app(
             pass
 
     app.state.emit_chat_choreo = _emit_chat_choreo
-    # Exactly one router per app: its constructor turns threads left `running` by a previous server into `idle`.
-    app.state.chat_router = ChatRouter(
-        db_path=store.db_path_str,
-        office_root=root,
-        decisions_file=decisions_file,
-        emit=_emit_chat_choreo,
-    )
+    # Exactly one router per database, kept across company switches: a router's constructor turns threads
+    # left `running` into `idle`, so building a second one for a DB would break a worker that still owns a turn.
+    # `app.state.chat_router` is always the router of the active store. Tests swap `chat_router_factory`.
+    app.state.chat_routers = {}
+    app.state.chat_router_factory = ChatRouter
+
+    def _chat_router_for(db_path: str, office_root: Path, decisions: Path) -> ChatRouter:
+        key = _chat_router_key(db_path)
+        routers: dict[str, ChatRouter] = app.state.chat_routers
+        router = routers.get(key)
+        if router is None:
+            router = app.state.chat_router_factory(
+                db_path=db_path,
+                office_root=office_root,
+                decisions_file=decisions,
+                emit=_emit_chat_choreo,
+            )
+            routers[key] = router
+        return router
+
+    app.state.chat_router = _chat_router_for(store.db_path_str, root, decisions_file)
 
     question_watch = QuestionWatch()
     app.state.question_watch = question_watch
@@ -2652,10 +2685,7 @@ def create_app(
         """SSE of one thread; resumes from `Last-Event-ID` (else `after_id`). Own SQLite connection per tick,
         exempt from the API lock (`_LOCK_FREE_API_PATTERNS`)."""
         _chat_key_or_400(thread_key)
-        try:
-            start_id = int(request.headers.get("last-event-id") or after_id or 0)
-        except ValueError:
-            start_id = 0
+        start_id = _chat_sse_start_id(request.headers.get("last-event-id"), after_id)
         return StreamingResponse(
             _chat_sse_events(app.state.store.db_path_str, thread_key, start_id, request.is_disconnected),
             media_type="text/event-stream",
@@ -3025,6 +3055,8 @@ def create_app(
         ensure_channel_outbox_schema(new_store.conn)
         ensure_backup_schema(new_store.conn)
         ensure_github_sync_schema(new_store.conn)
+        ensure_chat_schema(new_store.conn)
+        new_chat_router = _chat_router_for(new_store.db_path_str, new_root, new_decisions)
 
         company_meta_path = new_root / "company.json"
         next_preset = roster_preset
@@ -3049,6 +3081,7 @@ def create_app(
             app.state.store = new_store
             app.state.ops = new_ops
             app.state.decisions_file = new_decisions
+            app.state.chat_router = new_chat_router
 
             try:
                 old_store.close()

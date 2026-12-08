@@ -1067,6 +1067,7 @@ def _api_router(app, scripts) -> tuple[FakeSpawner, "cr.ChatRouter"]:
         claude_bin=lambda env: "claude",
         emit=lambda **kw: None,
     )
+    app.state.chat_routers[web._chat_router_key(app.state.store.db_path_str)] = router
     app.state.chat_router = router
     return fake, router
 
@@ -1356,3 +1357,99 @@ def test_emit_chat_choreo_runs_on_app_loop_and_swallows_errors(tmp_path):
         assert _wait_count(3) == 3
         assert client.get("/api/v5/chats").status_code == 200
     assert app.state.loop is None
+
+
+# ---------------------------------------------------------------------------
+# Đổi công ty đang chạy: chat theo công ty mới, mỗi DB đúng một router.
+# ---------------------------------------------------------------------------
+from ai_office.workspace_manager import init_company_workspace
+
+
+def _two_companies(tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
+    monkeypatch.setenv("AI_OFFICE_HOME", str(tmp_path / "registry"))
+    monkeypatch.setenv("AI_OFFICE_DISABLE_HTTP_PUSH", "1")
+    eng = tmp_path / "engine"
+    (eng / "templates" / "wiki").mkdir(parents=True, exist_ok=True)
+    (eng / "templates" / "LUAT-CHUNG.md").write_text("# Luật chung\n", encoding="utf-8")
+    ws_a = tmp_path / "workspaces" / "tra-viet"
+    ws_b = tmp_path / "workspaces" / "my-pham-xanh"
+    init_company_workspace(slug="tra-viet", display_name="Công Ty Trà Việt", workspace_path=ws_a,
+                           industry_template="an-uong", engine_root=eng, enabled_modules=["sale-cskh"])
+    init_company_workspace(slug="my-pham-xanh", display_name="Mỹ Phẩm Xanh Lab", workspace_path=ws_b,
+                           industry_template="my-pham", engine_root=eng, enabled_modules=["facebook-ads"])
+    return ws_a, ws_b
+
+
+def _threads_in(db: Path) -> list[str]:
+    c = sqlite3.connect(db)
+    try:
+        return [str(r[0]) for r in c.execute("SELECT thread_key FROM chat_threads")]
+    finally:
+        c.close()
+
+
+def test_company_switch_moves_chat_router_and_schema(tmp_path, monkeypatch):
+    ws_a, ws_b = _two_companies(tmp_path, monkeypatch)
+    app = web.create_app(office_root=ws_a, enable_neural=False, seed_if_empty=False,
+                         roster_preset="modular_v5", chu_secret=API_SECRET)
+    first = app.state.chat_router
+    fake = FakeSpawner({"*": [_ok("sess-ctyb-0001", "Dạ, Mỹ Phẩm Xanh đây.")]})
+    made: list[cr.ChatRouter] = []
+
+    def factory(**kw):
+        router = cr.ChatRouter(**kw, spawn=fake, env_builder=lambda: {"PATH": ""},
+                               claude_bin=lambda env: "claude")
+        made.append(router)
+        return router
+
+    app.state.chat_router_factory = factory
+    db_a = (ws_a / ".memory" / "office_brain.db").resolve()
+    db_b = (ws_b / ".memory" / "office_brain.db").resolve()
+    with TestClient(app) as client:
+        assert client.post("/api/v4/workspaces/switch", json={"slug": "my-pham-xanh"}).status_code == 200
+        assert len(made) == 1 and app.state.chat_router is made[0]
+        second = made[0]
+        assert Path(second.db_path).resolve() == db_b
+        assert second.office_root.resolve() == ws_b.resolve()
+        assert second.decisions_file.resolve() == (ws_b / "ops" / "DECISIONS.md").resolve()
+        lst = client.get("/api/v5/chats")
+        assert lst.status_code == 200 and lst.json()["threads"] == []  # bảng chat đã có ở DB mới
+
+        r = client.post("/api/v5/chats/agent:seo/send", json={"content": "Chào Mỹ Phẩm Xanh"},
+                        headers=API_HDR)
+        assert r.status_code == 200, r.text
+        assert second.wait_idle("agent:seo")
+        assert len(fake.calls) == 1 and Path(fake.calls[0][2]).resolve() == ws_b.resolve()
+        assert [t["thread_key"] for t in client.get("/api/v5/chats").json()["threads"]] == ["agent:seo"]
+        assert _threads_in(db_b) == ["agent:seo"]
+        assert _threads_in(db_a) == []
+
+        assert client.post("/api/v4/workspaces/switch", json={"slug": "tra-viet"}).status_code == 200
+        assert app.state.chat_router is first
+        assert client.get("/api/v5/chats").json()["threads"] == []
+        assert client.post("/api/v4/workspaces/switch", json={"slug": "my-pham-xanh"}).status_code == 200
+        assert app.state.chat_router is second and len(made) == 1  # không dựng lại router cho DB đã có
+        assert [t["thread_key"] for t in client.get("/api/v5/chats").json()["threads"]] == ["agent:seo"]
+
+
+def test_sse_start_id_falls_back_to_after_id():
+    assert web._chat_sse_start_id("12", 5) == 12
+    assert web._chat_sse_start_id(" 12 ", 5) == 12
+    assert web._chat_sse_start_id("abc", 5) == 5
+    assert web._chat_sse_start_id(None, 5) == 5
+    assert web._chat_sse_start_id("", 7) == 7
+    assert web._chat_sse_start_id(None, 0) == 0
+
+
+def test_send_body_caps_rejected_by_pydantic(tmp_path):
+    app = _api_app(tmp_path)
+    with TestClient(app) as client:
+        fake, _router = _api_router(app, {"*": [_ok("sess-api-0006")]})
+        r = client.post("/api/v5/chats/agent:seo/send", json={"content": "x" * 64001}, headers=API_HDR)
+        assert r.status_code == 422
+        r = client.post("/api/v5/chats/agent:seo/send",
+                        json={"content": "Chào", "decision_id": "D" * 201}, headers=API_HDR)
+        assert r.status_code == 422
+        r = client.post("/api/v5/chats/agent:seo/send", json={"content": "x" * 64000}, headers=API_HDR)
+        assert r.status_code == 400 and "8 000" in r.json()["detail"]
+        assert fake.calls == [] and _api_count(app, "chat_messages") == 0
