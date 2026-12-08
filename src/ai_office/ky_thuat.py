@@ -37,7 +37,8 @@ _STRONG = [
     r"\bcài(?: đặt)? (?:thêm |lại |mới )?(?:skill|mcp|plugin|phần mềm|công cụ|thư viện|node|python)\b",
     r"\bai cài\b",
     r"\bcài(?: lại| giúp| đặt)?(?: giúp| cho)?(?: em| tôi)? (?:thêm |lại |mới )?(?:extension|tiện ích|phần mềm|ứng dụng|app|plugin|skill|mcp)\b",
-    r"\b(?:bật|tắt|khởi động)(?: lại)? (?:máy tính|máy|vps)\b",
+    # "máy" trơn chỉ tính khi câu dừng hoặc có lời nhờ ngay sau (máy làm bánh, máy quảng cáo là việc kinh doanh)
+    r"\b(?:bật|tắt|khởi động)(?: lại)? (?:máy tính\b|vps\b|máy(?=\s*(?:[.,?!…]|$|rồi\b|giúp\b|lại\b|nhé\b|đi\b|hộ\b)))",
     r"\bcài vào\b",
     r"\b[a-z]:\\",
 ]

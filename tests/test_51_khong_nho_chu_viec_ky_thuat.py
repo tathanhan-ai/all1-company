@@ -24,6 +24,7 @@ CAU_KY_THUAT = [
     "ANH/CHỊ CHẠY LỆNH này rồi báo kết quả",
     "Anh/chị cài giúp em extension Claude in Chrome nhé?",
     "Anh/chị bật lại máy giúp em",
+    "Anh/chị khởi động lại máy nhé",
     "Anh/chị tắt máy tính rồi bật lên giúp em",
     "Anh/chị mở file install.ps1 rồi chạy giúp em",
 ]
@@ -34,6 +35,9 @@ CAU_THUONG = [
     "Bài đăng dùng giọng vui hay nghiêm túc?",
     "Anh/chị chọn ảnh bìa nào cho bài khuyến mãi?",
     "Anh/chị chọn mở file ảnh nào?",
+    "Anh/chị tắt máy chạy quảng cáo đêm nay được không?",
+    "Anh/chị bật máy làm bánh lúc mấy giờ?",
+    "Anh/chị muốn tắt máy quảng cáo nào?",
     "Có nên giảm 20% cho khách quen đến hết tuần không?",
     "Anh/chị sửa dòng chữ khuyến mãi này nhé?",
     "Mở bài này lúc 8 giờ tối được không?",
