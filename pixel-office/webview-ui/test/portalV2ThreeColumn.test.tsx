@@ -5,7 +5,13 @@ import { BreadcrumbBar, type BreadcrumbBarProps } from '@v2/components/layout/Br
 import { PortalSidebar, type PortalSidebarProps } from '@v2/components/layout/PortalSidebar.js';
 import { PropertiesPanel } from '@v2/components/layout/PropertiesPanel.js';
 import { SidebarProvider } from '@v2/components/ui/sidebar.js';
+import { ActivityPage } from '@v2/features/activity/ActivityPage.js';
 import type { ChatThread } from '@v2/features/chat/chatApi.js';
+import { GoalsPage } from '@v2/features/goals/GoalsPage.js';
+import { inboxCountOf,InboxPage } from '@v2/features/inbox/InboxPage.js';
+import { ProjectView } from '@v2/features/projects/ProjectView.js';
+import { RoutinesPage } from '@v2/features/routines/RoutinesPage.js';
+import { SkillsPage } from '@v2/features/skills/SkillsPage.js';
 import {
   breadcrumbsFor,
   readThemePref,
@@ -14,6 +20,7 @@ import {
   useDarkFor,
   viewFromSection,
 } from '@v2/lib/portalNav.js';
+import type { PortalV2Context } from '@v2/PortalV2App.js';
 import { PortalV2App } from '@v2/PortalV2App.js';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { vi } from 'vitest';
@@ -344,5 +351,57 @@ describe('3-column shell', () => {
       </SidebarProvider>,
     );
     expect(without).not.toContain('breadcrumb-properties-toggle');
+  });
+});
+
+const pageCtx = (): PortalV2Context =>
+  ({
+    v4State: {
+      roster: [],
+      tasks: [
+        { task_code: 'P-1', goal_title: 'Mục tiêu A', title: 'Dự án một', status: 'in_progress', ticket_type: 'phong', requires_ceo_approval: 0 },
+        { task_code: 'T-2', goal_title: 'Mục tiêu A', title: 'Việc con', status: 'done', parent_task_code: 'P-1', requires_ceo_approval: 0 },
+        { task_code: 'T-9', goal_title: 'Mục tiêu B', title: 'Chờ chủ', status: 'awaiting_ceo', requires_ceo_approval: 1 },
+      ],
+      decisions: [],
+      pending_decisions_count: 2,
+    },
+    fullRoster: [{ slug: 'seo', display_name: 'SEO', default_skills: ['viet-bai'] }],
+    skillsCatalog: [{ slug: 'viet-bai', name: 'Viết bài', description: 'Viết bài chuẩn', customized: false, source: 'workspace' }],
+    skillProposals: [{ id: 1, proposal_code: 'SP-1', skill_slug: 'viet-bai', summary_title: 'Thêm bước kiểm', status: 'pending' }],
+    pendingQuestions: [
+      { question_id: 'q1', session_id: 's', role_slug: 'seo', role_title: 'SEO', status: 'pending', questions: [] },
+    ],
+    onOpenIssue: vi.fn(),
+    onNavigateSection: vi.fn(),
+    onOpenSkillDoc: vi.fn(),
+    onRefresh: async () => undefined,
+  }) as unknown as PortalV2Context;
+
+describe('remaining sidebar pages', () => {
+  it('Inbox gathers awaiting tickets, decisions and questions', () => {
+    const ctx = pageCtx();
+    const html = renderToStaticMarkup(<InboxPage ctx={ctx} />);
+    expect(html).toContain('inbox-page');
+    expect(html).toContain('inbox-task-T-9');
+    expect(html).toMatch(/data-testid="inbox-total"[^>]*>4</);
+    expect(inboxCountOf(ctx)).toBe(4);
+  });
+
+  it('Routines, Goals, Project, Activity and Skills pages render', () => {
+    const ctx = pageCtx();
+    expect(renderToStaticMarkup(<RoutinesPage ctx={ctx} />)).toContain('routines-page');
+    const goals = renderToStaticMarkup(<GoalsPage ctx={ctx} />);
+    expect(goals).toContain('goals-page');
+    expect(goals).toContain('goal-0');
+    expect(goals).toContain('1/2');
+    const project = renderToStaticMarkup(<ProjectView ctx={ctx} taskCode="P-1" />);
+    expect(project).toContain('project-view');
+    expect(project).toContain('T-2');
+    expect(renderToStaticMarkup(<ActivityPage ctx={ctx} />)).toContain('activity-page');
+    const skills = renderToStaticMarkup(<SkillsPage ctx={ctx} />);
+    expect(skills).toContain('skills-page');
+    expect(skills).toContain('Viết bài');
+    expect(skills).toContain('Xem ở Hộp thư');
   });
 });

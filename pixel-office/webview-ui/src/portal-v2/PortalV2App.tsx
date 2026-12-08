@@ -36,7 +36,7 @@ import {
   CredenzaTitle,
 } from '@v2/components/ui/credenza.js';
 import { SidebarInset, SidebarProvider } from '@v2/components/ui/sidebar.js';
-import { ApprovalsPage } from '@v2/features/approvals/ApprovalsPage.js';
+import { ActivityPage } from '@v2/features/activity/ActivityPage.js';
 import { AgentChatView } from '@v2/features/chat/AgentChatView.js';
 import {
   agentThreadKey,
@@ -49,12 +49,17 @@ import { cauHoiBatLen, hienKhoiTao } from '@v2/features/chu/cauHoiChu.js';
 import { ChuHomePage } from '@v2/features/chu/ChuHomePage.js';
 import { moTuanNay } from '@v2/features/chu/useMotChoDuyet.js';
 import { FinanceReportsPage } from '@v2/features/finance/FinanceReportsPage.js';
+import { GoalsPage } from '@v2/features/goals/GoalsPage.js';
+import { inboxCountOf,InboxPage } from '@v2/features/inbox/InboxPage.js';
 import { IssueDetailView } from '@v2/features/issues/IssueDetailView.js';
 import { useIssueMeta } from '@v2/features/issues/useIssueMeta.js';
 import { KnowledgeBackupPage } from '@v2/features/knowledge-backup/KnowledgeBackupPage.js';
 import { OverviewPage } from '@v2/features/overview/OverviewPage.js';
+import { ProjectView } from '@v2/features/projects/ProjectView.js';
 import { AgentProperties } from '@v2/features/properties/AgentProperties.js';
 import { IssuePropertiesLive } from '@v2/features/properties/IssueProperties.js';
+import { RoutinesPage } from '@v2/features/routines/RoutinesPage.js';
+import { SkillsPage } from '@v2/features/skills/SkillsPage.js';
 import { TasksPage } from '@v2/features/tasks/TasksPage.js';
 import { WorkforcePage } from '@v2/features/workforce/WorkforcePage.js';
 import {
@@ -218,6 +223,9 @@ function renderPortalView(
       />
     );
   }
+  if (view.kind === 'project') {
+    return <ProjectView key={view.taskCode} ctx={ctx} taskCode={view.taskCode} />;
+  }
   if (view.kind === 'page') {
     switch (view.page) {
       case 'overview':
@@ -227,8 +235,15 @@ function renderPortalView(
       case 'issues':
         return <TasksPage ctx={ctx} />;
       case 'inbox':
-        // Tạm dùng trang duyệt cũ cho Hộp thư (Task 12 thay bằng InboxPage).
-        return <ApprovalsPage ctx={ctx} />;
+        return <InboxPage ctx={ctx} />;
+      case 'routines':
+        return <RoutinesPage ctx={ctx} />;
+      case 'goals':
+        return <GoalsPage ctx={ctx} />;
+      case 'activity':
+        return <ActivityPage ctx={ctx} />;
+      case 'skills':
+        return <SkillsPage ctx={ctx} />;
       case 'costs':
         return <FinanceReportsPage ctx={ctx} />;
       case 'settings':
@@ -768,9 +783,7 @@ export function PortalV2App({
             onAddAgent={() => navigate({ kind: 'page', page: 'org' })}
             onAddProject={() => navigate({ kind: 'page', page: 'issues' })}
             badges={{
-              // Ruling R2: giữ công thức cũ cho tới khi Task 12 đổi sang inboxCountOf.
-              inboxCount:
-                pendingDecisionsCount + pendingWikiReviewCount + mergedPendingQuestions.length,
+              inboxCount: inboxCountOf(ctx),
               openTasksCount,
             }}
           />
