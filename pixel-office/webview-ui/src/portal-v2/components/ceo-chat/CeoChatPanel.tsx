@@ -126,6 +126,10 @@ export interface CeoChatPanelProps {
   prefill?: string;
   /** Mở chọn ảnh khi chủ bấm gợi ý gửi ảnh. */
   onGuiAnh?: () => void;
+  /** Đang gửi ảnh: khóa gợi ý gửi ảnh để không gửi trùng. */
+  dangGuiAnh?: boolean;
+  /** Kết quả gửi ảnh chọn từ gợi ý, hiện ngay cạnh nút chủ vừa bấm. */
+  thongBaoAnh?: { ok: boolean; chu: string } | null;
 }
 
 export function CeoChatPanel({
@@ -133,6 +137,8 @@ export function CeoChatPanel({
   chiTinNguoi = false,
   prefill = '',
   onGuiAnh,
+  dangGuiAnh = false,
+  thongBaoAnh,
 }: CeoChatPanelProps) {
   const [items, setItems] = useState<CeoChatItem[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -314,7 +320,7 @@ export function CeoChatPanel({
             <button
               key={nhan}
               type="button"
-              disabled={sending}
+              disabled={sending || (dangGuiAnh && chonGoiY(nhan).loai === 'anh')}
               onClick={() => {
                 const goiY = chonGoiY(nhan);
                 if (goiY.loai === 'anh') {
@@ -330,6 +336,18 @@ export function CeoChatPanel({
             </button>
           ))}
         </div>
+        {dangGuiAnh ? (
+          <p role="status" className="font-semibold">
+            Đang gửi ảnh…
+          </p>
+        ) : thongBaoAnh ? (
+          <p
+            role={thongBaoAnh.ok ? 'status' : 'alert'}
+            className={thongBaoAnh.ok ? 'font-semibold' : 'font-semibold text-destructive'}
+          >
+            {thongBaoAnh.chu}
+          </p>
+        ) : null}
         <textarea
           ref={inputRef}
           value={draft}

@@ -16,8 +16,13 @@ export function NhanAiTab({ ctx, prefill }: NhanAiTabProps) {
   const chonTep = useRef<HTMLInputElement>(null);
   const [dangGui, setDangGui] = useState(false);
   const [thongBao, setThongBao] = useState<{ ok: boolean; chu: string } | null>(null);
+  // Chủ chọn ảnh từ gợi ý dưới khung chat thì báo ở đó, không báo trên đầu thẻ (khuất màn hình).
+  const [tuGoiY, setTuGoiY] = useState(false);
 
-  const moChonAnh = () => chonTep.current?.click();
+  const moChonAnh = (goiY: boolean) => {
+    setTuGoiY(goiY);
+    chonTep.current?.click();
+  };
 
   const gui = async (tep: File[]) => {
     const loi = kiemAnh(tep);
@@ -59,13 +64,13 @@ export function NhanAiTab({ ctx, prefill }: NhanAiTabProps) {
       <button
         type="button"
         disabled={dangGui}
-        onClick={moChonAnh}
+        onClick={() => moChonAnh(false)}
         className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl border-2 border-primary bg-card px-4 font-semibold disabled:opacity-50"
       >
         <ImagePlus className="size-6" aria-hidden="true" />
         <span>{dangGui ? 'Đang gửi ảnh…' : 'Chọn ảnh để gửi cho em'}</span>
       </button>
-      {thongBao ? (
+      {thongBao && !tuGoiY ? (
         <p
           role={thongBao.ok ? 'status' : 'alert'}
           className={thongBao.ok ? 'font-semibold' : 'font-semibold text-destructive'}
@@ -76,7 +81,9 @@ export function NhanAiTab({ ctx, prefill }: NhanAiTabProps) {
       <CeoChatPanel
         chiTinNguoi
         prefill={prefill}
-        onGuiAnh={moChonAnh}
+        onGuiAnh={() => moChonAnh(true)}
+        dangGuiAnh={dangGui}
+        thongBaoAnh={tuGoiY ? thongBao : null}
         onOpenApprovals={() => ctx.onNavigateSection('approvals')}
       />
     </section>

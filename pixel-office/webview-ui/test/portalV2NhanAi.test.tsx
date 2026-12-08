@@ -134,6 +134,26 @@ describe('Thẻ Nhắn AI (Task 11)', () => {
     }
   });
 
+  it('gửi ảnh từ nút gợi ý: báo ngay cạnh nút đó và không cho bấm trùng', () => {
+    const dangGui = renderToStaticMarkup(
+      <CeoChatPanel chiTinNguoi dangGuiAnh onOpenApprovals={vi.fn()} />,
+    );
+    expect(chu(dangGui)).toContain('Đang gửi ảnh…');
+    expect(dangGui).toMatch(/<button[^>]*disabled=""[^>]*>Gửi ảnh sản phẩm mới<\/button>/);
+    expect(dangGui).not.toMatch(/<button[^>]*disabled=""[^>]*>Đổi giờ đăng<\/button>/);
+
+    const loi = renderToStaticMarkup(
+      <CeoChatPanel
+        chiTinNguoi
+        thongBaoAnh={{ ok: false, chu: 'Mỗi ảnh tối đa 10 MB.' }}
+        onOpenApprovals={vi.fn()}
+      />,
+    );
+    const cho = loi.indexOf('Mỗi ảnh tối đa 10 MB.');
+    expect(cho).toBeGreaterThan(loi.indexOf('Gửi ảnh sản phẩm mới'));
+    expect(cho).toBeLessThan(loi.indexOf('<textarea'));
+  });
+
   it('khung chat của văn phòng giữ nguyên như cũ', () => {
     const cu = renderToStaticMarkup(<CeoChatPanel onOpenApprovals={vi.fn()} />);
     expect(chu(cu)).toContain('Trò chuyện với CEO');
