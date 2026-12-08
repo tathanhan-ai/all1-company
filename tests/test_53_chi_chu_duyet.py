@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import time
 import urllib.error
 import urllib.request
@@ -196,7 +197,7 @@ def test_cli_serve_always_passes_the_owner_secret(tmp_path, monkeypatch):
 def test_telegram_office_api_sends_the_header_and_never_leaks_it(monkeypatch):
     from ai_office import owner_telegram as tg
 
-    monkeypatch.setattr(tg, "ensure_standalone_token", lambda *a, **k: SECRET)
+    monkeypatch.setattr(tg, "read_standalone_token", lambda *a, **k: SECRET)
     captured: list = []
 
     class Resp:
@@ -381,7 +382,7 @@ def test_cli_serve_also_passes_the_token_file(tmp_path, monkeypatch):
 def test_telegram_sends_the_header_on_truc_ban_lenh(monkeypatch):
     from ai_office import owner_telegram as tg
 
-    monkeypatch.setattr(tg, "ensure_standalone_token", lambda *a, **k: SECRET)
+    monkeypatch.setattr(tg, "read_standalone_token", lambda *a, **k: SECRET)
     got: list = []
 
     class Resp:
@@ -396,3 +397,100 @@ def test_telegram_sends_the_header_on_truc_ban_lenh(monkeypatch):
 
     tg.OfficeApi(opener=lambda r, t: got.append(r) or Resp()).post("/api/v5/truc-ban/lenh", {"noi_dung": "x"})
     assert got[0].full_url.endswith("/api/v5/truc-ban/lenh") and got[0].get_header("X-vanphong-chu") == SECRET
+
+
+# ---------- Task 7c: mã web không lộ trong nhật ký ----------
+
+
+def test_telegram_office_api_reads_the_token_without_minting_it(monkeypatch, tmp_path):
+    from ai_office import owner_telegram as tg
+
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    captured: list = []
+
+    class Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b'{"ok": true}'
+
+    tg.OfficeApi(opener=lambda r, t: captured.append(r) or Resp()).post("/api/decisions/verdict", {})
+    assert captured[0].get_header("X-vanphong-chu") is None
+    assert not (tmp_path / ".pixel-agents").exists()
+
+    token_file = tmp_path / ".pixel-agents" / "standalone-token"
+    token_file.parent.mkdir()
+    token_file.write_text("\n", encoding="utf-8")
+    tg.OfficeApi(opener=lambda r, t: captured.append(r) or Resp()).post("/api/decisions/verdict", {})
+    assert captured[1].get_header("X-vanphong-chu") is None
+    assert token_file.read_text(encoding="utf-8") == "\n"
+
+    token_file.write_text(SECRET + "\n", encoding="utf-8")
+    tg.OfficeApi(opener=lambda r, t: captured.append(r) or Resp()).post("/api/decisions/verdict", {})
+    assert captured[2].get_header("X-vanphong-chu") == SECRET
+
+
+_POWERSHELL = shutil.which("powershell") or shutil.which("pwsh")
+
+
+@pytest.mark.skipif(_POWERSHELL is None, reason="cần PowerShell")
+def test_hide_token_in_logs_rewrites_only_the_token(tmp_path):
+    import subprocess
+
+    common = Path(__file__).resolve().parents[1] / "deploy" / "windows-vps" / "_common.ps1"
+    logs = tmp_path / "runtime"
+    logs.mkdir()
+    pixel = logs / "pixel-3100.out.log"
+    core = logs / "core-8080.out.log"
+    old = logs / "pixel-3100.out.log.20261201-010101.bak"
+    clean = logs / "pixel-3100.err.log"
+    other = logs / "ghi-chu.txt"
+    before = (
+        "  Pixel Agents server running at http://127.0.0.1:3100/?token=abc-123_XYZ\r\n"
+        'GET "/ws?token=abc123&x=1" Văn phòng đã mở\n'
+        "token=tok1 token=tok2'x\nkhông có gì\n"
+    )
+    pixel.write_bytes(before.encode("utf-8"))
+    core.write_bytes("INFO /api?token=zzz999 200\n".encode("utf-8"))
+    old.write_bytes("?token=oldtok\n".encode("utf-8"))
+    clean_bytes = "Lỗi nhẹ: chưa có gì\n".encode("utf-8")
+    clean.write_bytes(clean_bytes)
+    other.write_bytes(b"token=keepme\n")
+    clean_mtime = clean.stat().st_mtime_ns
+
+    run = subprocess.run(
+        [_POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", f'. "{common}"; Hide-TokenInLogs -Folder "{logs}"'],
+        capture_output=True,
+        timeout=60,
+    )
+    assert run.returncode == 0, run.stderr.decode("utf-8", "replace")
+    for secret in (b"abc-123_XYZ", b"abc123", b"tok1", b"tok2", b"zzz999", b"oldtok"):
+        assert secret not in run.stdout + run.stderr
+    hide = "token=<ẩn>"
+    assert pixel.read_bytes() == (
+        f"  Pixel Agents server running at http://127.0.0.1:3100/?{hide}\r\n"
+        f'GET "/ws?{hide}&x=1" Văn phòng đã mở\n'
+        f"{hide} {hide}'x\nkhông có gì\n"
+    ).encode("utf-8")
+    assert core.read_bytes() == f"INFO /api?{hide} 200\n".encode("utf-8")
+    assert old.read_bytes() == f"?{hide}\n".encode("utf-8")
+    assert clean.read_bytes() == clean_bytes and clean.stat().st_mtime_ns == clean_mtime
+    assert other.read_bytes() == b"token=keepme\n"
+    again = pixel.read_bytes()
+    subprocess.run(
+        [_POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", f'. "{common}"; Hide-TokenInLogs -Folder "{logs}"'],
+        capture_output=True,
+        timeout=60,
+        check=True,
+    )
+    assert pixel.read_bytes() == again
+
+
+def test_start_office_hides_tokens_before_starting_servers():
+    text = (Path(__file__).resolve().parents[1] / "deploy" / "windows-vps" / "start-office.ps1").read_text(encoding="utf-8-sig")
+    assert text.index("Hide-TokenInLogs -Folder $runtimeLogDir") < text.index("Start-DetachedOfficeProcess")

@@ -317,6 +317,37 @@ function Test-LoopbackOverview {
 
 # VPS-06: :3100 chạy AI_OFFICE_STRICT_AUTH=1, lần mở đầu cần `?token=<standalone-token>` để nhận cookie
 # pa_session. Token do Pixel Office ghi ở %USERPROFILE%\.pixel-agents\standalone-token khi khởi động.
+function Hide-TokenInLogs {
+    <#
+    .SYNOPSIS
+      Thay mọi `token=<giá trị>` trong các tệp nhật ký (*.log*) của thư mục bằng `token=<ẩn>`.
+      Giá trị chạy đến `&`, khoảng trắng, `"`, `'` hoặc hết dòng. Không bao giờ in giá trị ra.
+      Đọc/ghi UTF-8 không BOM; tệp không đổi thì không ghi lại.
+    #>
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Folder
+    )
+    if (-not (Test-Path -LiteralPath $Folder -PathType Container)) {
+        return
+    }
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    $hidden = 'token=<ẩn>'
+    $pattern = 'token=[^&\s"'']+'
+    $files = Get-ChildItem -LiteralPath $Folder -File -Filter '*.log*' -ErrorAction SilentlyContinue
+    foreach ($f in $files) {
+        try {
+            $text = [System.IO.File]::ReadAllText($f.FullName, $utf8NoBom)
+            $new = [regex]::Replace($text, $pattern, $hidden)
+            if ($new -ne $text) {
+                [System.IO.File]::WriteAllText($f.FullName, $new, $utf8NoBom)
+            }
+        } catch {
+            Write-Host ("[start] CẢNH BÁO: không làm sạch được mã trong {0}." -f $f.Name)
+        }
+    }
+}
+
 function Get-PixelOfficeLocalUrl {
     param(
         [int]$Port = 3100,

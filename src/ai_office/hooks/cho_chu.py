@@ -112,6 +112,16 @@ def _inside(token: str, root: Path, cwd: Path) -> bool:
     return target == root_r or root_r in target.parents
 
 
+_PIXEL_LOG = re.compile(r"(?:^|/)pixel-[^/]*\.log")
+_WILDCARD = re.compile(r"[*?\[]")
+
+
+def _touches_pixel_log(tok: str) -> bool:
+    """A token naming a pixel server log (or a wildcard inside nhat-ky/runtime that would match one): once held the web token."""
+    low = tok.replace("\\", "/").lower()
+    return bool(_PIXEL_LOG.search(low)) or ("nhat-ky/runtime" in low and bool(_WILDCARD.search(low)))
+
+
 def readonly_shell_command(command: str, project_root: Path, cwd: str | None = None) -> bool:
     """True only for a command that surely just reads inside the company folder."""
     text = nfc(str(command or "")).strip()
@@ -134,6 +144,8 @@ def readonly_shell_command(command: str, project_root: Path, cwd: str | None = N
             if not tok or tok.startswith("-"):
                 continue
             if _PROVIDER.match(tok):
+                return False
+            if _touches_pixel_log(tok):
                 return False
             if _looks_like_path(tok) and not _inside(tok, root, here):
                 return False

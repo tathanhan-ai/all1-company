@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from .text_vn import nfc
-from .tunnel import ensure_standalone_token
+from .tunnel import read_standalone_token
 
 CHU_HEADER = "X-VanPhong-Chu"
 CONFIG_NAME = "telegram.json"
@@ -206,10 +206,10 @@ class OfficeApi:
         data = None if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8")
         headers = {"Content-Type": "application/json; charset=utf-8"}
         # Bot của chủ là một trong hai nơi duy nhất được gửi lời duyệt: kèm mã web đứng riêng (đọc lúc gọi, không ghi log).
-        try:
-            headers[CHU_HEADER] = ensure_standalone_token()
-        except OSError:
-            pass  # không đọc được mã thì gửi không mã; máy chủ sẽ từ chối đường duyệt bằng 403
+        # Chỉ ĐỌC, không bao giờ tạo tệp mã: thiếu/rỗng thì gửi không mã; máy chủ từ chối đường duyệt bằng 403.
+        token = read_standalone_token()
+        if token:
+            headers[CHU_HEADER] = token
         req = urllib.request.Request(
             self._base + path,
             data=data,

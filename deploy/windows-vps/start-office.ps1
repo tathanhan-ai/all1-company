@@ -110,6 +110,8 @@ $coreOutLog = Join-Path $runtimeLogDir ("core-{0}.out.log" -f $CorePort)
 $coreErrLog = Join-Path $runtimeLogDir ("core-{0}.err.log" -f $CorePort)
 $pixelOutLog = Join-Path $runtimeLogDir ("pixel-{0}.out.log" -f $PixelPort)
 $pixelErrLog = Join-Path $runtimeLogDir ("pixel-{0}.err.log" -f $PixelPort)
+# Nhật ký cũ của :3100 từng in địa chỉ kèm mã đăng nhập: xoá mã trước khi AI có thể đọc.
+Hide-TokenInLogs -Folder $runtimeLogDir
 foreach ($lf in $coreOutLog, $coreErrLog, $pixelOutLog, $pixelErrLog) {
     Invoke-LogRotation -LogPath $lf
 }

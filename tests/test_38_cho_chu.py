@@ -216,3 +216,25 @@ def test_api_lists_what_waits_in_desktop(tmp_path: Path, monkeypatch: pytest.Mon
         record_notice(ws / ".memory" / "office_brain.db", session_id="s1", kind="elicitation_url_dialog", message="Đăng nhập")
         body = client.get("/api/v5/cho-chu").json()
         assert [(c["loai_ten"], c["noi_dung"], c["link"]) for c in body["cho"]] == [("Đăng nhập qua trình duyệt", "Đăng nhập", "")]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "Get-Content nhat-ky\\runtime\\pixel-3100.out.log",
+        "cat nhat-ky/runtime/pixel-3100.out.log",
+        "Get-Content NHAT-KY\\Runtime\\PIXEL-3100.OUT.LOG -Tail 5",
+        "cat nhat-ky\\runtime/pixel-3100.err.log",
+        'Get-Content "{root}\\nhat-ky\\runtime\\pixel-3100.out.log"',
+        "Get-Content nhat-ky/runtime/pixel-*.log",
+    ],
+)
+def test_pixel_runtime_logs_are_not_auto_allowed(company: Path, command: str) -> None:
+    (company / "nhat-ky" / "runtime").mkdir(parents=True, exist_ok=True)
+    assert not readonly_shell_command(command.format(root=company), company)
+
+
+def test_other_reads_stay_auto_allowed_next_to_pixel_logs(company: Path) -> None:
+    (company / "ops").mkdir(exist_ok=True)
+    assert readonly_shell_command("cat ops/STATE.md", company)
+    assert readonly_shell_command("cat nhat-ky/runtime/core-8080.out.log", company)

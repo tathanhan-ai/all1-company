@@ -80,6 +80,29 @@ export interface CliArgs {
  *  place that turns a bad argument into an exit code. */
 export class CliArgsError extends Error {}
 
+/**
+ * The "server running" banner. Interactive terminal: the tokened link the operator opens.
+ * Anything else (a redirected log file): the link WITHOUT the token, plus where the token
+ * lives, so a log the AI can read never holds the owner's approval key.
+ */
+export function startupUrlLines(opts: {
+  host: string;
+  port: number;
+  token: string;
+  isTTY: boolean | undefined;
+}): string {
+  const displayHost =
+    opts.host === '0.0.0.0' || opts.host === '::' || opts.host === '' ? '127.0.0.1' : opts.host;
+  const base = `http://${displayHost}:${opts.port}/`;
+  if (opts.isTTY) {
+    return `\n  Pixel Agents server running at ${base}?token=${opts.token}\n`;
+  }
+  return (
+    `\n  Pixel Agents server running at ${base}\n` +
+    `  Login token: not printed here; it is in ~/.pixel-agents/standalone-token\n`
+  );
+}
+
 export function parseArgs(argv: string[]): CliArgs {
   const args: CliArgs = {
     host: '127.0.0.1',
@@ -544,10 +567,15 @@ async function main(): Promise<void> {
     // hook install (see standaloneTokenValid in httpServer.ts). Under `--host
     // 0.0.0.0` the office stays readable from the LAN at this machine's own
     // address; only the consent-bearing toggle needs the token.
-    const displayHost =
-      args.host === '0.0.0.0' || args.host === '::' || args.host === '' ? '127.0.0.1' : args.host;
+    // stdout that is not a terminal is a log file (start-office.ps1 redirects it into
+    // nhat-ky/runtime/), which the AI can read: there the token stays out.
     console.log(
-      `\n  Pixel Agents server running at http://${displayHost}:${config.port}/?token=${config.token}\n`,
+      startupUrlLines({
+        host: args.host,
+        port: config.port,
+        token: config.token,
+        isTTY: process.stdout.isTTY,
+      }),
     );
 
     // ── Graceful shutdown ──
