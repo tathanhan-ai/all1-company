@@ -44,6 +44,8 @@ export interface BaiTuan {
   tep: string[];
   tep_url: string[];
   co_ai: boolean;
+  /** Phiếu việc đã làm ra bài này (nếu có). */
+  ma_phieu?: string;
   ma_bam: string;
   trang_thai: 'cho' | 'dong_y' | 'bo' | 'sua';
   trang_thai_dang: string | null;

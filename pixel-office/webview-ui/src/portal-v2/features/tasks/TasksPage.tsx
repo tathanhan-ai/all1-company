@@ -43,6 +43,8 @@ import {
 import { useState } from 'react';
 
 import type { OfficeTaskItem } from '../../../vn/vnOfficeDrawerHelpers.js';
+import { KhoiBaiChoDuyet } from '../chu/KhoiBaiChoDuyet.js';
+import { duyetOTuanNay, moTuanNay, useChoDuyet, usePhieuCoBai } from '../chu/useMotChoDuyet.js';
 import { useTaskFiles } from './taskFilesApi.js';
 import { TaskFilesPanel } from './TaskFilesPanel.js';
 
@@ -121,6 +123,14 @@ export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
   const [peerNote, setPeerNote] = useState('');
 
   const tasks = ctx.v4State?.tasks ?? [];
+
+  // Phiếu của bài đăng trong tuần chỉ duyệt ở trang Tuần này, không có nút duyệt riêng ở đây.
+  const choDuyet = useChoDuyet();
+  const phieuBai = usePhieuCoBai();
+  const phieuTuanNay = new Set(
+    tasks.filter((t) => duyetOTuanNay(t, phieuBai)).map((t) => t.task_code),
+  );
+  const moTuan = () => moTuanNay(ctx.onNavigateSection);
 
   const openTaskInspection = (
     task: OfficeTaskItem,
@@ -400,9 +410,11 @@ export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
       selectedTask.status !== 'awaiting_ceo' &&
       selectedTask.status !== 'review');
   const selectedStatusMeta = selectedTask ? formatTaskStatusMeta(selectedTask.status) : null;
+  const selectedOTuanNay = Boolean(selectedTask && phieuTuanNay.has(selectedTask.task_code));
 
   return (
     <div className="space-y-3" data-testid="v2-tasks-page">
+      {choDuyet ? <KhoiBaiChoDuyet soBai={choDuyet.bai} onMo={moTuan} /> : null}
       {guardBanner ? (
         <div
           role="status"
@@ -471,6 +483,8 @@ export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
             tasks={tasks}
             onSelectTask={(task) => openTaskInspection(task, 'inspect')}
             onGuardedAction={(intent) => void handleGuardedKanbanAction(intent)}
+            phieuTuanNay={phieuTuanNay}
+            onMoTuanNay={moTuan}
           />
         </TabsContent>
 
@@ -808,8 +822,24 @@ export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
 
                 <TaskFilesPanel files={selectedFiles} />
 
+                {selectedOTuanNay ? (
+                  <div
+                    className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3"
+                    data-testid="task-gate-tuan-nay"
+                  >
+                    <p className="text-[16px] text-foreground">
+                      Đây là một bài đăng trong tuần. Anh/chị đồng ý, sửa hoặc bỏ bài ở trang Tuần
+                      này.
+                    </p>
+                    <Button type="button" className="min-h-12 w-full" onClick={moTuan}>
+                      Mở Tuần này
+                    </Button>
+                  </div>
+                ) : null}
+
                 {/* Gate A: CEO Verdict (Approve or Special Override) */}
-                {selectedTask.status !== 'done' &&
+                {!selectedOTuanNay &&
+                selectedTask.status !== 'done' &&
                 (!selectedTask.requires_ops_handoff || Boolean(selectedTask.ops_evidence_url)) ? (
                   <div
                     className={
@@ -887,7 +917,9 @@ export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
                 ) : null}
 
                 {/* Gate B: Verified Live URL (Ops Proof) */}
-                {selectedTask.status === 'awaiting_ops' || Boolean(selectedTask.requires_ops_handoff) ? (
+                {!selectedOTuanNay &&
+                (selectedTask.status === 'awaiting_ops' ||
+                  Boolean(selectedTask.requires_ops_handoff)) ? (
                   <div className="space-y-2 rounded-lg border border-indigo-500/35 bg-indigo-500/6 p-3">
                     <div className="flex items-center gap-1.5 font-semibold text-foreground">
                       <Clock className="size-3.5 text-indigo-600" aria-hidden="true" />

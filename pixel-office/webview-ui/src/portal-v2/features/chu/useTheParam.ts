@@ -26,6 +26,12 @@ function diaChiHienTai(): string {
   return typeof window === 'undefined' ? '' : window.location.search;
 }
 
+export function datTheTrenDiaChi(the: TheId): void {
+  if (typeof window === 'undefined') return;
+  const { pathname, search, hash } = window.location;
+  window.history.replaceState(window.history.state, '', `${pathname}${ghiThe(search, the)}${hash}`);
+}
+
 export function useTheParam(): [TheId, (the: TheId) => void] {
   const [the, setThe] = useState<TheId>(() => docThe(diaChiHienTai()));
 
@@ -37,8 +43,7 @@ export function useTheParam(): [TheId, (the: TheId) => void] {
 
   const chon = useCallback((next: TheId) => {
     setThe(next);
-    const { pathname, search, hash } = window.location;
-    window.history.replaceState(window.history.state, '', `${pathname}${ghiThe(search, next)}${hash}`);
+    datTheTrenDiaChi(next);
   }, []);
 
   return [the, chon];

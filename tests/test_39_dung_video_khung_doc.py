@@ -394,6 +394,18 @@ def test_templates_never_tell_owner_to_install_by_hand() -> None:
     assert (phong / "NotoSans-VF.ttf").is_file() and (phong / "OFL-NotoSans.txt").is_file()
 
 
+def test_flow_chi_ghi_mo_hinh_dang_co_va_video_lo_tuan_dang_duoc_len_facebook() -> None:
+    tpl = REPO_ROOT / "templates"
+    flow = (tpl / "skills" / "autovideo" / "tools" / "flow.md").read_text(encoding="utf-8")
+    assert "Omni Flash 1.2" in flow and "Veo 3.1 Lite" in flow
+    # Hai bản đã bị Google rút không còn được nhắc như lựa chọn.
+    for cu in ("Veo 3.1 Fast", "Lite/Fast", "Quality"):
+        assert cu not in flow, cu
+    dung = (tpl / "modules" / "san-xuat" / "skills" / "dung-video-khung-doc" / "SKILL.md").read_text(encoding="utf-8")
+    assert "ban-dang.mp4" in dung and "≤ 9,5 MB" in dung
+    assert "20% đáy khung" in dung and "1536" in dung
+
+
 def test_san_xuat_chat_delegates_commands_to_subagent() -> None:
     """Lỗi thật trên all1: đoạn chat Sản xuất video (chạy dưới hồ sơ CEO, không Bash) xin chủ cấp công cụ.
 

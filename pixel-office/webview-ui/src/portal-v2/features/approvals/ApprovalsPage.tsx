@@ -49,6 +49,8 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { KhoiBaiChoDuyet } from '../chu/KhoiBaiChoDuyet.js';
+import { moTuanNay, useChoDuyet } from '../chu/useMotChoDuyet.js';
 import { TelegramPairCard } from './TelegramPairCard.js';
 import { VideoGallery } from './VideoGallery.js';
 
@@ -63,6 +65,7 @@ const COACHING_DEPARTMENTS = [
 export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
   const [busy, setBusy] = useState(false);
   const [verdictNotice, setVerdictNotice] = useState('');
+  const choDuyet = useChoDuyet();
 
   // Copy QA state
   const [copyDraft, setCopyDraft] = useState('');
@@ -341,7 +344,8 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
             {ctx.pendingQuestions.length +
               pendingSkillProposals.length +
               pendingDecisions.length +
-              pendingWikiReviews.length}
+              pendingWikiReviews.length +
+              (choDuyet?.bai ?? 0)}
             )
           </TabsTrigger>
           <TabsTrigger value="copy_qa" className="gap-1.5 text-xs">
@@ -363,6 +367,12 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
         </TabsContent>
 
         <TabsContent value="needs_you" className="space-y-3.5">
+          {choDuyet ? (
+            <KhoiBaiChoDuyet
+              soBai={choDuyet.bai}
+              onMo={() => moTuanNay(ctx.onNavigateSection)}
+            />
+          ) : null}
           <TelegramPairCard />
           {/* 1. Claude Cowork AskUserQuestion Queue */}
           <div className="space-y-2">

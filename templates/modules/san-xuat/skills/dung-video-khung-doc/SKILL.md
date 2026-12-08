@@ -43,6 +43,11 @@ Các lệnh dưới đây chạy trong tác vụ con `san-xuat` (đoạn chat gi
 8. Nghiệm thu: `ai-office video qa-delivery final.mp4 --resolution 1080x1920 --fps 30` (MCP `video_qa_delivery`). Mở từng khung trong `khung/` bằng Read, so chữ với `phu-de-khop.srt`: đủ dấu, không ô vuông, không tràn khung, khung đầu không đen. Cảnh báo "đứng hình" trùng đúng cảnh ô màu (không có ảnh) là bình thường: ghi vào nghiệm thu, không phải lỗi.
 9. Ghi `nghiem-thu.md` theo mẫu. Còn mục không đạt: sửa, xuất lại một lần; vẫn không đạt: `KẸT`. Đạt: ghi đường dẫn `final.mp4` và `ban-dang.mp4` vào "Kết quả" của phiếu, đặt `CHỜ CHẤM`.
 
+## Video cho lô bài tuần (đăng lên Fanpage)
+
+- Luôn chạy bước 7 với `--ban-dang`. Tệp đưa vào bài của lô là `ban-dang.mp4` ≤ 9,5 MB, không phải `final.mp4`. Không ra được bản ≤ 9,5 MB: `KẸT`, không đưa bản lớn hơn vào lô.
+- Phụ đề và mọi chữ không nằm trong 20% đáy khung: mép dưới vùng `phu_de` (và toạ độ `y` của mọi `chu_phu`) không quá y 1536 trên khung cao 1920, vì nút và chú thích của Facebook che phần này. Khung đã duyệt đặt thấp hơn: không tự dời, đặt phiếu `KẸT` và gửi đề xuất cho `media`.
+
 ## Mẫu đầu ra
 
 Trong `thanh-pham/<mã việc>/`: `huong-dan-dung.json`, `nhap.mp4`, `final.mp4`, `ban-dang.mp4`, `khung/`, `lenh-dung.txt`, `lenh-da-chay.md`, và `nghiem-thu.md`.
@@ -88,7 +93,8 @@ Chưa kiểm: chưa ai nghe tiếng, chưa ai xem trong ứng dụng của kênh
 
 | Kiểm | Trục |
 |---|---|
-| Có `nhap.mp4`, `final.mp4`, `ban-dang.mp4` dưới 9,5 MB, `nghiem-thu.md`, `lenh-dung.txt` | Đúng đề |
+| Có `nhap.mp4`, `final.mp4`, `ban-dang.mp4` ≤ 9,5 MB, `nghiem-thu.md`, `lenh-dung.txt` | Đúng đề |
+| Video của lô bài tuần: không chữ nào trong 20% đáy khung (không quá y 1536) | Dùng được ngay |
 | qa-delivery: 1080 × 1920, có tiếng, dài bằng giọng cộng tối đa 1 giây (hoặc đúng số giây kịch bản khi giọng ngắn hơn trong 3 giây) | Dùng được ngay |
 | Mỗi khung đã trích: chữ trùng `phu-de-khop.srt`, đủ dấu, không ô vuông | Đúng dữ kiện |
 | Toạ độ 5 vùng, mã màu, tên phông trong `huong-dan-dung.json` trùng `huong-dan-dung.md` | Đúng thương hiệu |

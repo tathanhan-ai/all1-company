@@ -1,11 +1,12 @@
 # Google Flow (Veo, Omni, Nano Banana)
-Tra cứu/cập nhật lần cuối: 10/2026 · Mức tin cậy: đã dùng thực tế qua giao diện web trong nhiều dự án video; chưa đối chiếu tài liệu chính thức. Giao diện, giá, giới hạn đổi thường xuyên: coi hồ sơ này là điểm xuất phát và chạy mục 10 trước khi lên kế hoạch.
+Tra cứu/cập nhật lần cuối: 12/2026 (bảng model và giá đổi ngày 05/12/2026, chưa tự chạy thử Omni Flash 1.2) · Mức tin cậy: các nhận xét thao tác đã dùng thực tế qua giao diện web trong nhiều dự án video (trên model cũ); chưa đối chiếu tài liệu chính thức. Giao diện, giá, giới hạn đổi thường xuyên: coi hồ sơ này là điểm xuất phát và chạy mục 10 trước khi lên kế hoạch.
 
 Mục lục: 1 Là gì · 2 Điều khiển · 3 Đầu vào · 4 Đầu ra · 5 Âm thanh, thoại · 6 Nhất quán nhân vật · 7 Giới hạn nội dung · 8 Viết prompt · 9 Chi phí · 10 Kiểm khả năng · 11 Lỗi hay gặp · 12 Nguồn
 
 ## 1. Là gì, làm được gì
 - Không gian làm việc của Google để tạo ảnh và video AI theo dự án (ảnh, video, nhân vật lưu trong thư viện của dự án).
-- Model tại thời điểm tra: video **Omni 1.1 Flash** (4/6/8/10 s, tự cắt nhiều shot, nhiều giọng thoại), **Veo 3.1 Lite/Fast/Quality** (8 s cố định); ảnh **Nano Banana** (2, 2.1, Pro). Mọi model video đều tạo kèm âm thanh.
+- Model video hiện có, chỉ hai: **Omni Flash 1.2** và **Veo 3.1 Lite** (8 s cố định); ảnh **Nano Banana** (2, 2.1, Pro). Mọi model video đều tạo kèm âm thanh. Omni 1.1 và các bản Veo 3.1 còn lại đã bị rút ngày 05/12/2026: kế hoạch cũ ghi các tên đó thì đổi sang một trong hai model này.
+- Chọn model: **Veo 3.1 Lite** cho cảnh minh hoạ sản phẩm (rẻ hơn); **Omni Flash 1.2** khi cần ảnh tham chiếu để giữ đúng sản phẩm, hoặc cần clip dài 10–15 s.
 - Mạnh: ảnh khung đầu rất thật, rẻ hoặc miễn phí · clip 10 s nhiều shot + thoại tiếng Việt khớp môi + nhiều nhân vật cố định · giọng đọc ngoài hình · cảnh biến hóa hoặc đổi phòng/đổi áo trong MỘT cú máy nếu mô tả đúng trình tự · camera chuyển động chậm.
 - Kém: toàn thân xa (mặt nhỏ, dễ trôi mặt) · chữ/số trong cảnh (vẽ chữ vô nghĩa) · đồ cơ khí nhỏ ở cuối clip (có thể dịch chuyển hoặc biến mất) · ngón tay khi chạm đồ · chuyển động toàn thân nhanh (xoay) · hai người cùng khung đổi áo giữa bước · cảnh bản tin/phát thanh viên (bị chặn).
 - Chưa kiểm: chỉnh sửa video có sẵn bằng Omni, "Mở rộng" video, mục "Cảnh", ô khung CUỐI của chế độ Khung hình, nâng 1080p trong Flow.
@@ -44,8 +45,8 @@ Mức khả thi kinh nghiệm (kiểm bằng clip thử trước khi hứa):
 - Ô khung đầu GIỮ ảnh của lần soạn trước: xóa (nút hủy) rồi chọn lại, kiểm ảnh thu nhỏ trước khi gửi; nếu không clip dùng ảnh cũ và mất phí. Trong hộp chọn ảnh khung, thứ tự hàng không theo lưới: nhận ra ảnh bằng so ảnh xem trước.
 
 ## 4. Đầu ra
-- Omni 1.1 Flash: 4/6/8/10 s; 360p hoặc 720p; x1–x4 bản mỗi lượt. Veo 3.1: 8 s cố định.
-- Tỉ lệ khung: **16:9 và 9:16** (không có vuông tại thời điểm tra). 24 fps (đo ở Omni). 720p là độ phân giải gốc (phóng Lanczos không thêm chi tiết thật), nên ưu tiên tải bản nâng bên dưới. Nâng độ phân giải trong Flow (đã thử, tại thời điểm tra): ảnh tải bản **2K** nâng, clip tải bản **1080p** do Flow nâng (qua nút tải xuống, không thấy tốn thêm tín dụng); bản **4K** bị khóa ở các tài khoản đã thử. Luôn lấy bản cao nhất có sẵn rồi kiểm ở 100%.
+- Veo 3.1 Lite: 8 s cố định. Omni Flash 1.2: đọc độ dài, độ phân giải và số bản mỗi lượt ngay ở khung soạn (chưa tự kiểm; bản Omni trước có 4/6/8/10 s, 360p hoặc 720p, x1–x4). Thử nháp ở 360p nếu có, rồi mới tạo bản 720p.
+- Tỉ lệ khung: **16:9 và 9:16** (không có vuông tại thời điểm tra). 24 fps (đo ở bản Omni trước). 720p là độ phân giải gốc (phóng Lanczos không thêm chi tiết thật), nên ưu tiên tải bản nâng bên dưới. Nâng độ phân giải trong Flow (đã thử, tại thời điểm tra): ảnh tải bản **2K** nâng, clip tải bản **1080p** do Flow nâng (qua nút tải xuống, không thấy tốn thêm tín dụng); bản **4K** bị khóa ở các tài khoản đã thử. Luôn lấy bản cao nhất có sẵn rồi kiểm ở 100%.
 - Mỗi clip có dấu hiệu của công cụ (hình sao nhỏ) ở góc dưới-phải; ở clip dọc có thể là 3–4 ngôi sao mờ trôi trong vùng khoảng 35% bề ngang × 30% chiều cao của góc đó. Xử lý hợp lệ, theo thứ tự nên thử:
   1. Bản xuất không dấu nếu gói trả phí của người dùng có (chưa kiểm).
   2. Phủ logo hoặc tem của người dùng lên góc (gọn nhất, nhất là clip dọc).
@@ -106,7 +107,7 @@ Quan sát thực tế, không phải danh sách đầy đủ. Khi bị chặn: �
 
 ## 9. Chi phí và hạn mức
 - Video tính bằng **tín dụng**. Ảnh Nano Banana: 0 tín dụng nhưng có hạn mức theo model/tài khoản (có trường hợp bản Pro hết sau khoảng 30 ảnh trong ngày). Hết hạn mức ảnh ("không tạo được hình ảnh", "đạt đến mức sử dụng"): đổi sang model ảnh khác (ví dụ Nano Banana 2), hoặc chờ, hoặc tài khoản khác.
-- **Tại thời điểm tra (10/2026)**, Omni 1.1 Flash 720p x1: 4/6/8/10 s ≈ 7/10/12/15 tín dụng; Veo 3.1 Lite/Fast/Quality 8 s ≈ 10/20/100. Giá hiện ngay ở khung soạn: ĐỌC giá và số dư thật trước khi báo người dùng, vì có thể đã đổi.
+- **Tại thời điểm tra (12/2026)**, ở 720p: Omni Flash 1.2 ≈ 3 tín dụng mỗi giây (clip 8 s ≈ 24); Veo 3.1 Lite ≈ 10 tín dụng mỗi clip 8 s. Mỗi tài khoản có 50 tín dụng mỗi ngày, không để dành sang hôm sau. Giá hiện ngay ở khung soạn: ĐỌC giá và số dư thật trước khi báo người dùng, vì có thể đã đổi.
 - Quy tắc tính tiền quan sát được: clip tạo xong thì bị trừ · lỗi "không tạo được âm thanh" VẪN bị trừ · "Dịch vụ tạo video không hoạt động" không trừ · "Rất tiếc, không tạo được video này" thường hoàn · ảnh bị từ chối vì người nổi tiếng hoàn · số dư hiển thị cập nhật chậm vài phút, đối chiếu sau.
 - Lập dự toán: số clip × giá + 20% (50% nếu cảnh khó chưa thử); báo số, chờ người dùng OK rõ ràng rồi mới chạy; thử ĐÚNG một clip trước khi nhân bản.
 
