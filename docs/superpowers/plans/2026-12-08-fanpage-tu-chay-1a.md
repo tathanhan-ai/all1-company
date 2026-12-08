@@ -232,6 +232,22 @@ def test_api_week_approve_red_needs_price_check(client, company): ...
 - [ ] **Step 4: Chạy test, phải đạt;** chạy lại `tests/test_15_crm_questions_and_channel.py`, `tests/test_36_hoi_tren_web.py`.
 - [ ] **Step 5: Commit.**
 
+### Task 7b: Chỉ cú bấm của chủ mới duyệt được (thêm 08/12, sau khi tra sự cố "web tự duyệt")
+
+Lõi `127.0.0.1:8080` không đòi xác thực, nên phiên AI nào trên máy cũng gửi được lời "duyệt" thay chủ (curl, Invoke-WebRequest, python). Đường Chrome đã bị Task 4 chặn.
+
+**Files:**
+- Modify: `src/ai_office/webapp/server.py` (`create_app(..., chu_secret: str | None = None)`; phụ thuộc `chi_chu` cho các đường của chủ), `src/ai_office/webapp/chu_routes.py`, `src/ai_office/cli.py` (đường chạy máy chủ luôn truyền `chu_secret` đọc từ `~/.pixel-agents/standalone-token`), `src/ai_office/owner_telegram.py` (`OfficeApi` gửi kèm tiêu đề), `pixel-office/server/src/vnOfficeBridge.ts` (proxy chỉ thêm tiêu đề cho yêu cầu đã qua xác thực chủ), `src/ai_office/hooks/office_hook.py` + `src/ai_office/workspace_manager.py` (chặn lệnh shell nhắc `standalone-token`, `.pixel-agents`, `X-VanPhong-Chu`; settings deny Read tệp đó)
+- Test: `tests/test_53_chi_chu_duyet.py`, thêm vào test web của server nếu có
+
+**Interfaces:**
+- Tiêu đề `X-VanPhong-Chu: <standalone token>`; thiếu hoặc sai → 403 "Chỉ chủ shop bấm trên web mới duyệt được".
+- Đường của chủ: `POST /api/v5/chu/bai/{ma_bai}`, `POST /api/v5/chu/tam-dung`, `POST /api/v5/chu/anh`, `POST /api/decisions/verdict`, `POST /api/v4/wiki/approve`, `PUT /api/v4/wiki/page` khi `approve_immediately`, và các đường trả lời hoặc phán quyết câu hỏi từ web.
+
+- [ ] **Step 1: Viết test hỏng** — `create_app(chu_secret="s")`: POST `/api/v5/chu/bai/...` không tiêu đề → 403, đúng tiêu đề → như cũ; đường đọc (`GET /api/v5/chu/tuan-nay`) không cần tiêu đề; `create_app()` không có `chu_secret` giữ hành vi cũ (cho test cũ); đường chạy máy chủ của CLI truyền `chu_secret`; proxy TS thêm tiêu đề chỉ khi yêu cầu có phiên chủ hợp lệ; hook chặn `Get-Content $HOME\.pixel-agents\standalone-token`.
+- [ ] **Step 2–4: Hỏng → viết → đạt;** chạy lại test 44, 46, 29, 36, test web proxy.
+- [ ] **Step 5: Commit.**
+
 ### Task 8: Telegram cho chủ shop và kênh người cài đặt
 
 **Files:**
@@ -325,5 +341,6 @@ def test_api_week_approve_red_needs_price_check(client, company): ...
 
 ## Song song và thứ tự
 
+- Thứ tự chạy thật (08/12): 1 → 2 → 3 → 4 → 8 → 7 → 7b → 5 (skill Business Suite chờ cách gắn tệp đã thử của phiên phụ) → 6 → 9 → 10 → 11 → 12 → 13.
 - Task 1 → 2 → 3; Task 4 và Task 7, 8 làm song song sau Task 1; Task 5 sau Task 2 và 4; Task 6 sau Task 2, 3, 8; Task 9 → 10 → 11 sau Task 2, 3 (web chỉ cần API); Task 12 sau Task 10; Task 13 cuối.
 - Giai đoạn 0 (thử tay trên Trang phụ, 09–11/12) chạy song song từ đầu, cần chủ dự án đăng nhập Facebook trên hồ sơ Chrome riêng; kết quả có thể đổi Task 5 (nếu không tải được video qua Chrome thì đường "Gửi bài để tôi tự đăng" thành mặc định cho video).
