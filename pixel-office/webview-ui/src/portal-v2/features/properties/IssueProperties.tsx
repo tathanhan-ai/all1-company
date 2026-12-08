@@ -17,6 +17,7 @@ import {
 } from '../chat/chatApi.js';
 import { GoiYTuanNay } from '../chu/GoiYTuanNay.js';
 import { usePhieuCoBai } from '../chu/useMotChoDuyet.js';
+import { rejectClick, VERDICT_HINT, verdictAllowed } from './issueVerdict.js';
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -79,14 +80,21 @@ export function IssueProperties({
   const redLane = Boolean(task?.requires_ceo_approval ?? issue?.requires_ceo_approval);
   const budget = issue?.budget_vnd;
   const hasPosts = code !== '' && (phieu?.has(code) ?? false);
+  const decisionId = (task?.decision_id ?? issue?.decision_id ?? '').trim();
+  // Chỉ phiếu đang chờ chủ phán quyết mới bấm được Duyệt / Yêu cầu sửa / Bác bỏ (như trang Phiếu việc cũ).
+  const canVerdict = verdictAllowed(status);
 
   const [revise, setRevise] = useState('');
   const [evidence, setEvidence] = useState(task?.ops_evidence_url ?? issue?.ops_evidence_url ?? '');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [rejectArmed, setRejectArmed] = useState(false);
   const awaitingOps = status === 'awaiting_ops';
+  const rejectPending = rejectArmed && canVerdict;
 
   const verdict = async (v: 'DUYỆT' | 'SỬA' | 'BÁC BỎ') => {
+    setRejectArmed(false);
+    if (!canVerdict) return;
     if (v === 'SỬA' && !revise.trim()) {
       setError('Cần ghi chú để yêu cầu sửa.');
       return;
@@ -107,6 +115,12 @@ export function IssueProperties({
     } finally {
       setBusy(false);
     }
+  };
+
+  const onReject = () => {
+    const next = rejectClick(rejectPending);
+    setRejectArmed(next.armed);
+    if (next.send) void verdict('BÁC BỎ');
   };
 
   const handoffChrome = async () => {
@@ -156,6 +170,13 @@ export function IssueProperties({
           </span>
         </Row>
         <Row label="Mức ưu tiên / Làn Đỏ">{redLane ? 'Làn Đỏ' : 'Thường'}</Row>
+        {decisionId ? (
+          <Row label="Mã quyết định">
+            <span data-testid="issue-decision-id" className="font-mono text-xs">
+              {decisionId}
+            </span>
+          </Row>
+        ) : null}
         <Row label="Kỹ năng">{task?.skill_name ?? issue?.skill_name ?? 'Chưa có'}</Row>
         <Row label="Phụ trách">
           {assignee ? (
@@ -200,22 +221,36 @@ export function IssueProperties({
             size="sm"
             className="flex-1"
             data-testid="issue-action-approve"
-            disabled={busy}
+            disabled={busy || !canVerdict}
             onClick={() => void verdict('DUYỆT')}
           >
             Duyệt
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="destructive"
-            className="flex-1"
-            data-testid="issue-action-reject"
-            disabled={busy}
-            onClick={() => void verdict('BÁC BỎ')}
-          >
-            Bác bỏ
-          </Button>
+          {rejectPending ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              className="flex-1"
+              data-testid="issue-action-reject-confirm"
+              disabled={busy}
+              onClick={onReject}
+            >
+              Bấm lần nữa để bác bỏ
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              className="flex-1"
+              data-testid="issue-action-reject"
+              disabled={busy || !canVerdict}
+              onClick={onReject}
+            >
+              Bác bỏ
+            </Button>
+          )}
         </div>
         <Input
           data-testid="issue-revise-note"
@@ -232,11 +267,16 @@ export function IssueProperties({
           variant="outline"
           className="w-full"
           data-testid="issue-action-revise"
-          disabled={busy}
+          disabled={busy || !canVerdict}
           onClick={() => void verdict('SỬA')}
         >
           Yêu cầu sửa
         </Button>
+        {canVerdict ? null : (
+          <p data-testid="issue-verdict-hint" className="text-xs text-muted-foreground">
+            {VERDICT_HINT}
+          </p>
+        )}
       </div>
 
       <div className="space-y-1.5">

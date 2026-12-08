@@ -24,6 +24,23 @@ export const STREAM_IDLE_MS = 25_000;
 /** Chưa có tiêu đề phản hồi trong chừng này thì hủy kết nối, chuyển sang hỏi lại. */
 export const STREAM_HEADERS_MS = 10_000;
 
+/** Luồng SSE đưa tin mới vào luồng đang mở: đánh dấu đã đọc qua GET `/messages`, tối đa một lần mỗi chừng này. */
+export const MARK_READ_MIN_MS = 5000;
+
+/**
+ * Nhịp hãm của việc đánh dấu đã đọc: 0 = gọi ngay; số dương = hẹn gọi sau chừng ấy ms (lần gọi đuôi, để tin cuối
+ * của một loạt cũng được tính là đã đọc).
+ */
+export function markReadDelay(
+  lastAt: number | null,
+  now: number,
+  minMs: number = MARK_READ_MIN_MS,
+): number {
+  if (lastAt === null) return 0;
+  const wait = lastAt + minMs - now;
+  return wait > 0 ? wait : 0;
+}
+
 export type ConnectionState = 'live' | 'polling' | 'offline';
 export type ConnectionEvent = 'stream_data' | 'poll_ok' | 'poll_fail';
 
@@ -121,6 +138,22 @@ export function useChatThread(threadKey: string | null, initialPage?: ChatPage |
       const list = stateRef.current.messages;
       return list.length ? list[list.length - 1].id : undefined;
     };
+    // Đang xem luồng này: tin đến qua SSE không được làm số chưa đọc tăng (GET `/messages` tự đưa về 0).
+    let lastMarkAt: number | null = null;
+    let markTimer: ReturnType<typeof setTimeout> | undefined;
+    const markRead = () => {
+      markTimer = undefined;
+      if (signal.aborted) return;
+      lastMarkAt = Date.now();
+      void fetchChatPage(key, { afterId: lastId(), limit: 1 });
+    };
+    const scheduleMarkRead = () => {
+      if (markTimer !== undefined) return;
+      const wait = markReadDelay(lastMarkAt, Date.now());
+      if (wait === 0) markRead();
+      else markTimer = setTimeout(markRead, wait);
+    };
+    signal.addEventListener('abort', () => clearTimeout(markTimer));
     const poll = async () => {
       const page = await fetchChatPage(key, { afterId: lastId() });
       if (signal.aborted) return;
@@ -142,6 +175,7 @@ export function useChatThread(threadKey: string | null, initialPage?: ChatPage |
       if (ev.event === 'tin') {
         try {
           apply([JSON.parse(ev.data) as ChatMessage]);
+          scheduleMarkRead();
         } catch {
           /* khung hỏng: bỏ qua, lần hỏi lại sẽ bù */
         }

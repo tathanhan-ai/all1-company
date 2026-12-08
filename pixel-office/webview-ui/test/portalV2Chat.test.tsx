@@ -1,4 +1,7 @@
 // typescript ~5.9 / pixel-office/webview-ui/test/portalV2Chat.test.tsx / vitest
+import fs from 'node:fs';
+import path from 'node:path';
+
 import {
   type ChatMessage,
   type ChatPage,
@@ -11,11 +14,12 @@ import {
 } from '@v2/features/chat/chatApi.js';
 import { composerKeyAction, laneForSend, nextLaneChoice } from '@v2/features/chat/chatComposer.js';
 import { ChatThreadView } from '@v2/features/chat/ChatThreadView.js';
-import { nextConnectionState } from '@v2/features/chat/useChatThread.js';
+import { markReadDelay, nextConnectionState } from '@v2/features/chat/useChatThread.js';
 import { IssueDetailView } from '@v2/features/issues/IssueDetailView.js';
 import { issueTimeline } from '@v2/features/issues/issueTimeline.js';
 import { AgentProperties } from '@v2/features/properties/AgentProperties.js';
 import { IssueProperties } from '@v2/features/properties/IssueProperties.js';
+import { rejectClick, verdictAllowed } from '@v2/features/properties/issueVerdict.js';
 import { taskClickMode } from '@v2/features/tasks/taskClickMode.js';
 import { TasksPage } from '@v2/features/tasks/TasksPage.js';
 import type { PortalV2Context } from '@v2/PortalV2App.js';
@@ -98,6 +102,24 @@ describe('portal v2 chat api', () => {
     expect(nextConnectionState('offline', 'stream_data')).toBe('live');
     expect(nextConnectionState('live', 'poll_ok')).toBe('polling');
     expect(nextConnectionState('polling', 'poll_fail')).toBe('offline');
+  });
+
+  it('markReadDelay throttles mark-read to one GET per 5 s, with a trailing call', () => {
+    expect(markReadDelay(null, 1000)).toBe(0);
+    expect(markReadDelay(1000, 1000)).toBe(5000);
+    expect(markReadDelay(1000, 3000)).toBe(3000);
+    expect(markReadDelay(1000, 6000)).toBe(0);
+    expect(markReadDelay(1000, 9000)).toBe(0);
+    expect(markReadDelay(1000, 2000, 2000)).toBe(1000);
+  });
+
+  it('useChatThread marks the open thread read through the messages GET (limit 1)', () => {
+    const src = fs.readFileSync(
+      path.resolve(import.meta.dirname, '../src/portal-v2/features/chat/useChatThread.ts'),
+      'utf8',
+    );
+    expect(src).toMatch(/fetchChatPage\(key, \{ afterId: lastId\(\), limit: 1 \}\)/);
+    expect(src).toContain('markReadDelay(');
   });
 });
 
@@ -326,6 +348,89 @@ describe('issue detail and properties', () => {
     expect(render('awaiting_ops')).not.toMatch(/data-testid="issue-evidence-url"[^>]*disabled/);
   });
 
+  it('verdictAllowed only opens the buttons when the ticket awaits the owner', () => {
+    expect(verdictAllowed('awaiting_ceo')).toBe(true);
+    expect(verdictAllowed('review')).toBe(true);
+    expect(verdictAllowed(' AWAITING_CEO ')).toBe(true);
+    for (const s of ['in_progress', 'pending', 'done', 'awaiting_ops', 'needs_revision', 'blocked', '']) {
+      expect(verdictAllowed(s)).toBe(false);
+    }
+    expect(verdictAllowed(null)).toBe(false);
+    expect(verdictAllowed(undefined)).toBe(false);
+  });
+
+  it('rejectClick needs two clicks before sending', () => {
+    expect(rejectClick(false)).toEqual({ armed: true, send: false });
+    expect(rejectClick(true)).toEqual({ armed: false, send: true });
+  });
+
+  it('a ticket not awaiting the owner renders the verdict buttons disabled with a hint', () => {
+    const render = (status: string) =>
+      renderToStaticMarkup(
+        <IssueProperties
+          task={{ ...TASK, status }}
+          issue={null}
+          desktopOnline
+          onJumpToAgentDesk={NOOP}
+          onOpenAgent={NOOP}
+          onDone={NOOP}
+        />,
+      );
+    const idle = render('in_progress');
+    for (const t of ['issue-action-approve', 'issue-action-revise', 'issue-action-reject']) {
+      expect(idle).toMatch(new RegExp(`data-testid="${t}"[^>]*disabled`));
+    }
+    expect(idle).toContain('Phiếu chưa ở bước chờ chủ duyệt');
+    expect(idle).not.toContain('issue-action-reject-confirm');
+    const waiting = render('awaiting_ceo');
+    for (const t of ['issue-action-approve', 'issue-action-revise', 'issue-action-reject']) {
+      expect(waiting).not.toMatch(new RegExp(`data-testid="${t}"[^>]*disabled`));
+    }
+    expect(waiting).not.toContain('Phiếu chưa ở bước chờ chủ duyệt');
+    expect(waiting).not.toContain('issue-action-reject-confirm');
+    expect(waiting).not.toContain('Bấm lần nữa để bác bỏ');
+  });
+
+  it('IssueProperties uses an inline two-step reject, never window.confirm', () => {
+    const src = fs.readFileSync(
+      path.resolve(import.meta.dirname, '../src/portal-v2/features/properties/IssueProperties.tsx'),
+      'utf8',
+    );
+    expect(src).toContain('issue-action-reject-confirm');
+    expect(src).toContain('Bấm lần nữa để bác bỏ');
+    expect(src).toContain('rejectClick(');
+    expect(src).not.toMatch(/\bconfirm\(/);
+  });
+
+  it('shows the ticket decision id row only when the ticket has one', () => {
+    const render = (decision_id: string | null) =>
+      renderToStaticMarkup(
+        <IssueProperties
+          task={{ ...TASK, decision_id }}
+          issue={null}
+          desktopOnline
+          onJumpToAgentDesk={NOOP}
+          onOpenAgent={NOOP}
+          onDone={NOOP}
+        />,
+      );
+    const withId = render('D-7');
+    expect(withId).toContain('Mã quyết định');
+    expect(withId).toMatch(/data-testid="issue-decision-id"[^>]*>D-7</);
+    expect(render(null)).not.toContain('Mã quyết định');
+    const fromIssue = renderToStaticMarkup(
+      <IssueProperties
+        task={null}
+        issue={{ task_code: 'TSK-1', status: 'awaiting_ceo', decision_id: 'RED-TSK-1', peer_reviews: [] }}
+        desktopOnline
+        onJumpToAgentDesk={NOOP}
+        onOpenAgent={NOOP}
+        onDone={NOOP}
+      />,
+    );
+    expect(fromIssue).toMatch(/data-testid="issue-decision-id"[^>]*>RED-TSK-1</);
+  });
+
   it('a post ticket shows the Tuần này hint and keeps the verdict buttons, with no post approval', () => {
     const html = renderToStaticMarkup(
       <IssueProperties
@@ -357,6 +462,29 @@ describe('issue detail and properties', () => {
     const bare = issueTimeline(TASK, null);
     expect(bare.map((r) => r.testId)).toEqual(['issue-timeline-delegate', 'issue-timeline-selfcheck']);
     expect(bare[1].text).toBe('Tự chấm: Chưa chấm');
+  });
+
+  it('issueTimeline keeps ids unique when two reviews share a round', () => {
+    const base = issuePage().issue!;
+    const review = base.peer_reviews[0];
+    const rows = issueTimeline(TASK, {
+      ...base,
+      peer_reviews: [
+        review,
+        { ...review, reviewer_slug: 'seo-lead', total_score: 7, passed: 0 },
+        { ...review, review_round: 2 },
+      ],
+    });
+    const ids = rows.map((r) => r.testId);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toEqual([
+      'issue-timeline-delegate',
+      'issue-timeline-selfcheck',
+      'issue-timeline-review-1',
+      'issue-timeline-review-1-1',
+      'issue-timeline-review-2',
+    ]);
+    expect(rows[3].text).toBe('Chấm chéo vòng 1: seo-lead · 7/10 · Chưa đạt');
   });
 
   it('IssueDetailView renders review rows from the issue prop alone (shell passes no initialPage)', () => {

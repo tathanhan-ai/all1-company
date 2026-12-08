@@ -26,13 +26,18 @@ export function issueTimeline(
       }`,
     },
   ];
-  for (const r of issue?.peer_reviews ?? []) {
+  // Hai lần chấm cùng một vòng: lần đầu giữ `issue-timeline-review-<vòng>`, các lần sau thêm `-<chỉ số>` (khóa React duy nhất).
+  const seenRounds = new Set<string>();
+  (issue?.peer_reviews ?? []).forEach((r, i) => {
+    const base = `issue-timeline-review-${r.review_round}`;
+    const testId = seenRounds.has(base) ? `${base}-${i}` : base;
+    seenRounds.add(base);
     rows.push({
-      testId: `issue-timeline-review-${r.review_round}`,
+      testId,
       text: `Chấm chéo vòng ${r.review_round}: ${r.reviewer_slug} · ${r.total_score}/10 · ${
         r.passed ? 'Đạt' : 'Chưa đạt'
       }`,
     });
-  }
+  });
   return rows;
 }
