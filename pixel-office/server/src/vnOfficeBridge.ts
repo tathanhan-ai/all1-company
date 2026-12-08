@@ -1513,52 +1513,55 @@ export function registerVnOfficeBridgeRoutes(
           }
         }
 
-        // Aborted when the browser goes away, so an endless SSE upstream is released.
+        // Release the upstream only when the client is really gone: the response socket closed before the
+        // response finished. (`request.raw` 'close' fires once a request body is read, so it is not used.)
         const upstreamAbort = new AbortController();
-        const onBrowserClose = (): void => upstreamAbort.abort();
-        request.raw.on('close', onBrowserClose);
-        let upstream: Response;
-        try {
-          upstream = await fetch(targetUrl, {
-            method: request.method,
-            headers,
-            body: bodyPayload,
-            signal: upstreamAbort.signal,
-          });
-        } catch (fetchErr) {
-          request.raw.off('close', onBrowserClose);
-          throw fetchErr;
-        }
+        reply.raw.on('close', () => {
+          if (!reply.raw.writableFinished) upstreamAbort.abort();
+        });
+        const upstream = await fetch(targetUrl, {
+          method: request.method,
+          headers,
+          body: bodyPayload,
+          signal: upstreamAbort.signal,
+        });
         const upstreamCt =
           upstream.headers.get('content-type') ?? 'application/json; charset=utf-8';
         if (upstreamCt.toLowerCase().startsWith('text/event-stream') && upstream.body) {
           reply.hijack();
           const raw = reply.raw;
-          raw.writeHead(upstream.status, {
-            'content-type': upstreamCt,
-            'cache-control': 'no-cache',
-            'x-accel-buffering': 'no',
-            connection: 'keep-alive',
-          });
-          raw.flushHeaders();
           const reader = upstream.body.getReader();
           try {
+            raw.writeHead(upstream.status, {
+              'content-type': upstreamCt,
+              'cache-control': 'no-cache',
+              'x-accel-buffering': 'no',
+              connection: 'keep-alive',
+            });
+            raw.flushHeaders();
             for (;;) {
               const { done, value } = await reader.read();
-              if (done) break;
-              if (raw.destroyed) break;
-              raw.write(value);
+              if (done || raw.destroyed) break;
+              if (!raw.write(value)) {
+                await new Promise<void>((resolve) => {
+                  const finish = (): void => {
+                    raw.off('drain', finish);
+                    raw.off('close', finish);
+                    resolve();
+                  };
+                  raw.once('drain', finish);
+                  raw.once('close', finish);
+                });
+              }
             }
           } catch {
             // upstream dropped or the browser left: just end below
           } finally {
-            request.raw.off('close', onBrowserClose);
             upstreamAbort.abort();
             if (!raw.writableEnded) raw.end();
           }
           return;
         }
-        request.raw.off('close', onBrowserClose);
         const respBuf = Buffer.from(await upstream.arrayBuffer());
         const disp = upstream.headers.get('content-disposition');
         let rep = reply.code(upstream.status).header('content-type', upstreamCt);

@@ -137,4 +137,44 @@ describe('vnOfficeBridge SSE proxy', () => {
     expect(res.headers.get('content-type')).toContain('application/json');
     expect(await res.json()).toEqual({ ok: true, threads: [1, 2, 3] });
   });
+
+  it('does not abort a slow proxied POST once its body has been read', async () => {
+    const aborted: boolean[] = [];
+    const upstream = http.createServer((req, res) => {
+      req.resume();
+      req.on('end', () => {
+        res.on('close', () => aborted.push(!res.writableFinished));
+        setTimeout(() => {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end('{"ok":true,"slow":true}');
+        }, 300);
+      });
+    });
+    await new Promise<void>((r) => upstream.listen(0, '127.0.0.1', () => r()));
+    closers.push(
+      () =>
+        new Promise<void>((r) => {
+          upstream.closeAllConnections();
+          upstream.close(() => r());
+        }),
+    );
+    const app = Fastify();
+    registerVnOfficeBridgeRoutes(app, new AgentStateStore(), TOKEN, {
+      pythonBaseUrl: `http://127.0.0.1:${(upstream.address() as { port: number }).port}`,
+      workspaceRoot: '/tmp/co',
+    });
+    await app.ready();
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    closers.push(() => app.close());
+    const base = `http://127.0.0.1:${(app.server.address() as { port: number }).port}`;
+    const res = await fetch(`${base}/api/v5/chats/agent%3Aseo/gui`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ noi_dung: 'xin chao' }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, slow: true });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(aborted).toEqual([false]);
+  });
 });
