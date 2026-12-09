@@ -1,0 +1,263 @@
+"""Máy quảng cáo: một vòng lặp duy nhất trên máy, lo mọi công ty có kết nối quảng cáo.
+
+Mỗi vòng, với từng công ty: quyết đề nghị mới, thực hiện đề nghị chủ đã duyệt, áp lời chủ cho lên cấp,
+đối soát thao tác chưa rõ, (theo nhịp) thu số liệu, rồi chạy cầu chì tiền (mọi vòng: cầu chì chỉ đọc SQLite trừ
+khi có thứ phải tắt). Lỗi của một bước hay một công ty không làm dừng các bước/công ty khác. Mã truy cập chỉ đọc
+từ kho chìa khoá, không bao giờ vào log hay kết quả; log chỉ ghi tên loại lỗi, không ghi nội dung ngoại lệ.
+"""
+
+from __future__ import annotations
+
+import logging
+import logging.handlers
+import os
+import sqlite3
+import sys
+import time
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from ai_office.so_duyet import HOAN_TAC_GIAY as GIAY_HOAN_TAC
+from ai_office.so_duyet import bay_gio, ensure_so_duyet_schema, trang_thai_bai
+from ai_office.workspace_manager import list_registered_companies, resolve_registry_dir
+
+from . import cap, de_nghi, khoa, luat, so, so_lieu, thuc_hien
+from .nen_tang.chung import NenTang
+from .nen_tang.meta import Meta
+
+GOC_META = "https://graph.facebook.com"
+_LOG = logging.getLogger("ai_office.quang_cao.may")
+_LOG_GOC = "ai_office.quang_cao"  # log của mọi mô-đun phòng quảng cáo
+_TOI_DA_CHU = 300
+_LOG_TOI_DA_BYTE = 1024 * 1024
+_LOG_SO_BAN = 3
+
+
+def _duong_dan_db(workspace_path: object) -> Path:
+    return Path(str(workspace_path)) / ".memory" / "office_brain.db"
+
+
+def _mo(duong: Path) -> sqlite3.Connection:
+    conn = sqlite3.connect(duong, timeout=30)
+    conn.execute("PRAGMA busy_timeout = 30000")
+    return conn
+
+
+def _co_ket_noi(duong: Path) -> bool:
+    if not duong.is_file():
+        return False
+    try:
+        conn = _mo(duong)
+    except sqlite3.Error:
+        return False
+    try:
+        return conn.execute("SELECT 1 FROM qc_ket_noi WHERE trang_thai = 'hoat_dong' LIMIT 1").fetchone() is not None
+    except sqlite3.Error:
+        return False
+    finally:
+        conn.close()
+
+
+def cong_ty_co_ket_noi() -> list[tuple[str, Path]]:
+    """Các công ty trên máy có ít nhất một kết nối quảng cáo đang hoạt động."""
+    ra: list[tuple[str, Path]] = []
+    for slug, thong_tin in sorted((list_registered_companies().get("companies") or {}).items()):
+        wp = thong_tin.get("workspace_path") if isinstance(thong_tin, dict) else None
+        if not wp:
+            continue
+        duong = _duong_dan_db(wp)
+        if _co_ket_noi(duong):
+            ra.append((slug, duong))
+    return ra
+
+
+def nen_tang_cua(conn: sqlite3.Connection) -> Callable[[str], NenTang]:
+    """Tài khoản -> máy khách của đúng kết nối của nó. Nhớ máy khách trong phạm vi một vòng (một lần gọi hàm này)."""
+    nho: dict[int, NenTang] = {}
+
+    def lay(tai_khoan: str) -> NenTang:
+        h = conn.execute(
+            "SELECT k.id, k.trang_thai, k.tep_khoa, k.nen_tang FROM qc_tai_khoan t "
+            "JOIN qc_ket_noi k ON k.id = t.ket_noi_id WHERE t.ma = ?",
+            (tai_khoan,),
+        ).fetchone()
+        if h is None:
+            raise RuntimeError(f"Tài khoản quảng cáo {tai_khoan} chưa gắn với kết nối nào")
+        kn_id, trang_thai, tep_khoa, nen = h
+        if trang_thai != "hoat_dong":
+            raise RuntimeError(f"Kết nối {kn_id} không hoạt động")
+        if kn_id in nho:
+            return nho[kn_id]
+        if nen != "meta":
+            raise RuntimeError(f"Kết nối {kn_id}: nền tảng {nen} chưa hỗ trợ")
+        if not tep_khoa:
+            raise RuntimeError(f"Kết nối {kn_id} chưa có chìa khoá")
+        nho[kn_id] = Meta(khoa.doc_token(tep_khoa), goc=GOC_META)
+        return nho[kn_id]
+
+    return lay
+
+
+def _chu_loi(buoc: str, e: BaseException) -> str:
+    """Dòng lỗi cho kết quả trả về (người cài đặt xem khi chạy --mot-vong). Không dùng cho log."""
+    noi = " ".join(str(e).split())[:_TOI_DA_CHU]
+    return f"{buoc}: {type(e).__name__}: {noi}".rstrip(": ")
+
+
+def _ghi_loi(ket_qua: dict, buoc: str, e: BaseException) -> None:
+    """Ghi lỗi vào kết quả; log chỉ nhận bước và tên loại lỗi (lời của nền tảng không vào log)."""
+    ket_qua["loi"].append(_chu_loi(buoc, e))
+    ket_qua.setdefault("loai_loi", []).append(f"{buoc}: {type(e).__name__}")
+
+
+def _cho_phep_len_cap(conn: sqlite3.Connection, now: datetime) -> list[str]:
+    """Lời chủ cho lên Lv.4/Lv.5 (`QC-CAP-<vai>-<cấp>` đã đồng ý): áp khi vai chưa ở cấp đó. Trả các lần lên được."""
+    da_len: list[str] = []
+    for vai in luat.VAI_NEN_TANG:
+        for n in (4, 5):
+            ma_bai = f"QC-CAP-{vai}-{n}"
+            if cap.cap_hien_tai(conn, vai) >= n or trang_thai_bai(conn, ma_bai, "cap") != "dong_y":
+                continue
+            luc = conn.execute(
+                "SELECT luc FROM owner_approvals WHERE ma_bai = ? AND ma_bam = 'cap' AND hanh_dong = 'dong_y' "
+                "ORDER BY id DESC LIMIT 1",
+                (ma_bai,),
+            ).fetchone()
+            try:
+                t = datetime.fromisoformat(luc[0]) if luc else None
+            except ValueError:
+                t = None
+            if t is not None and t.tzinfo is None:
+                t = t.replace(tzinfo=now.tzinfo)
+            if t is not None and now - t > timedelta(seconds=GIAY_HOAN_TAC):  # qua 10 giây hoàn tác mới áp
+                kq = cap.len_cap_co_chu(conn, vai, n, now)
+                if kq.get("ok"):
+                    da_len.append(f"{vai}:{n}")
+    return da_len
+
+
+def _thu_so_lieu(conn: sqlite3.Connection, nt_cua: Callable[[str], NenTang], now: datetime, ket_qua: dict) -> int:
+    tong = 0
+    tai_khoan = conn.execute(
+        "SELECT t.ma FROM qc_tai_khoan t JOIN qc_ket_noi k ON k.id = t.ket_noi_id "
+        "WHERE t.bat = 1 AND k.trang_thai = 'hoat_dong' ORDER BY t.ma"
+    ).fetchall()
+    for (ma,) in tai_khoan:
+        try:
+            tong += so_lieu.thu(conn, nt_cua(ma), ma, now)
+        except Exception as e:  # noqa: BLE001 - mỗi tài khoản tự cô lập
+            _ghi_loi(ket_qua, f"thu số liệu {ma}", e)
+    return tong
+
+
+def _mot_cong_ty(duong: Path, now: datetime, thu_so: bool) -> dict:
+    ket_qua: dict = {"loi": []}
+    try:
+        conn = _mo(duong)
+    except Exception as e:  # noqa: BLE001
+        _ghi_loi(ket_qua, "mở sổ", e)
+        return ket_qua
+    try:
+        so.ensure_schema(conn)
+        ensure_so_duyet_schema(conn)
+        conn.commit()
+        nt_cua = nen_tang_cua(conn)
+
+        def buoc(ten: str, ham: Callable[[], object]) -> object:
+            try:
+                return ham()
+            except Exception as e:  # noqa: BLE001 - mỗi bước tự cô lập
+                _ghi_loi(ket_qua, ten, e)
+                try:
+                    conn.rollback()
+                except sqlite3.Error:
+                    pass
+                return None
+
+        ket_qua["moi"] = buoc("xử lý đề nghị mới", lambda: de_nghi.xu_ly_moi(conn, nt_cua, now))
+        ket_qua["duyet"] = buoc("thực hiện đề nghị đã duyệt", lambda: de_nghi.xu_ly_duyet(conn, nt_cua, now))
+        ket_qua["len_cap"] = buoc("lên cấp theo lời chủ", lambda: _cho_phep_len_cap(conn, now))
+        ket_qua["doi_soat"] = buoc("đối soát", lambda: thuc_hien.doi_soat(conn, nt_cua, now))
+        if thu_so:
+            ket_qua["thu"] = buoc("thu số liệu", lambda: _thu_so_lieu(conn, nt_cua, now, ket_qua))
+        # Cầu chì chạy mọi vòng: bỏ vòng nào là chậm tắt (và đối tượng vừa bị bật lại chạy thêm cả giờ).
+        ket_qua["cau_chi"] = buoc("cầu chì tiền", lambda: so_lieu.cau_chi(conn, nt_cua, now))
+    finally:
+        conn.close()
+    return ket_qua
+
+
+def mot_vong(now: datetime, *, thu_so: bool) -> dict:
+    """Một vòng cho mọi công ty có kết nối. Trả {"cong_ty": {slug: {"loi": [...], ...}}, "loi": [...]}."""
+    ra: dict = {"cong_ty": {}, "loi": []}
+    try:
+        ds = cong_ty_co_ket_noi()
+    except Exception as e:  # noqa: BLE001
+        ra["loi"].append(_chu_loi("đọc danh sách công ty", e))
+        _LOG.warning("đọc danh sách công ty: %s", type(e).__name__)
+        return ra
+    for slug, duong in ds:
+        try:
+            ra["cong_ty"][slug] = _mot_cong_ty(duong, now, thu_so)
+        except Exception as e:  # noqa: BLE001
+            ra["cong_ty"][slug] = {"loi": []}
+            _ghi_loi(ra["cong_ty"][slug], "công ty", e)
+        for dong in ra["cong_ty"][slug].get("loai_loi", []):
+            _LOG.warning("%s: %s", slug, dong)
+    return ra
+
+
+def _lay_khoa_mot_ban():
+    """Giữ khoá một bản của máy quảng cáo. Trả tệp đang giữ khoá, hoặc None nếu bản khác đang giữ."""
+    thu_muc = resolve_registry_dir() / "state"
+    thu_muc.mkdir(parents=True, exist_ok=True)
+    f = open(thu_muc / "quang-cao.lock", "a+b")  # noqa: SIM115 - giữ mở suốt đời tiến trình
+    try:
+        f.seek(0)
+        if sys.platform == "win32":
+            import msvcrt
+
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    return f
+
+
+def _cau_hinh_log() -> None:
+    """Log của máy (mọi mô-đun phòng quảng cáo) vào `logs/quang-cao.log`, xoay vòng 1 MB × 3, UTF-8."""
+    goc = logging.getLogger(_LOG_GOC)
+    thu_muc = resolve_registry_dir() / "logs"
+    thu_muc.mkdir(parents=True, exist_ok=True)
+    tep = os.path.abspath(thu_muc / "quang-cao.log")
+    for h in goc.handlers:
+        if isinstance(h, logging.handlers.RotatingFileHandler) and h.baseFilename == tep:
+            return
+    h = logging.handlers.RotatingFileHandler(tep, maxBytes=_LOG_TOI_DA_BYTE, backupCount=_LOG_SO_BAN, encoding="utf-8")
+    h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    goc.addHandler(h)
+    if goc.level == logging.NOTSET or goc.level > logging.INFO:
+        goc.setLevel(logging.INFO)
+
+
+def chay(*, vong_giay: int = 5, thu_so_phut: int = 60) -> None:
+    """Chạy mãi. Có bản khác đang chạy thì thoát ngay (mã 0)."""
+    giu = _lay_khoa_mot_ban()
+    if giu is None:
+        return
+    _cau_hinh_log()
+    lan_thu_cuoi: float | None = None
+    while True:
+        thu = lan_thu_cuoi is None or time.monotonic() - lan_thu_cuoi >= thu_so_phut * 60
+        try:
+            mot_vong(bay_gio(), thu_so=thu)
+        except Exception as e:  # noqa: BLE001 - vòng lặp không bao giờ chết vì một lỗi
+            _LOG.warning("vòng lỗi: %s", type(e).__name__)
+        if thu:
+            lan_thu_cuoi = time.monotonic()
+        time.sleep(max(1, vong_giay))
