@@ -4,6 +4,7 @@ Không import office_ops (tránh vòng nhập).
 """
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Mapping
 from pathlib import Path
@@ -28,6 +29,20 @@ TRANG_THAI_TEP: dict[str, str] = {
 }
 
 
+NHAT_KY_TAO_TREN_WEB = "tạo phiếu trên web."
+# Dòng nhật ký do máy chủ tự sinh (tác giả "chủ"): bước chuyển dữ liệu không biến chúng thành bình luận.
+DONG_NHAT_KY_MAY_CHU: frozenset[str] = frozenset({NHAT_KY_TAO_TREN_WEB})
+
+
+def khoa_dong_nhat_ky(ma: str, tac_gia_tho: str, noi_dung: str, gio_vn: str) -> str:
+    """Khoá nguồn của một dòng nhật ký `- <giờ VN> <tác giả>: <nội dung>`.
+
+    Dùng chung cho bình luận ghi từ web (dòng nó sinh ra trong tệp) và bước chuyển dữ liệu (đọc lại dòng đó),
+    nên chạy chuyển dữ liệu nhiều lần không nhân đôi bình luận.
+    """
+    return f"{ma}:{hashlib.sha1(nfc(f'{gio_vn}|{tac_gia_tho}|{noi_dung}').encode('utf-8')).hexdigest()[:16]}"
+
+
 def _gio_vn() -> str:
     from datetime import datetime
 
@@ -40,6 +55,61 @@ def _dir(office_root: Path) -> Path:
     return Path(office_root) / "tasks"
 
 
+_MA_HOP_LE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+_TEN_THIET_BI = re.compile(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?")
+
+
+def ma_phieu_hop_le(ma: Any) -> bool:
+    """Mã phiếu dùng được làm tên tệp `tasks/<mã>.md`: chữ số Latinh, `.`, `_`, `-`; không `..`, không tên thiết bị."""
+    s = str(ma or "")
+    return bool(_MA_HOP_LE.fullmatch(s)) and ".." not in s and not _TEN_THIET_BI.fullmatch(s)
+
+
+def duong_tep_phieu(office_root: Path, ma: str) -> Path:
+    """Đường dẫn duy nhất tới tệp của một phiếu. Mã lạ hoặc đường dẫn ra ngoài `tasks/` thì ValueError."""
+    s = nfc(str(ma or ""))
+    if not ma_phieu_hop_le(s):
+        raise ValueError(f"Mã phiếu không hợp lệ: {s!r}")
+    thu_muc = _dir(office_root).resolve()
+    tep = (thu_muc / f"{s}.md").resolve()
+    if not tep.is_relative_to(thu_muc) or tep.parent != thu_muc:
+        raise ValueError(f"Mã phiếu không hợp lệ: {s!r}")
+    return tep
+
+
+_O_MAU = re.compile(r"\[[^\]]*\]")
+
+
+def la_o_mau(v: Any) -> bool:
+    """Ô mẫu chưa điền: cả giá trị là `[...]` (giữ `[Gấp] Viết bài`, `Tăng 20% [FACT-012]`)."""
+    return bool(_O_MAU.fullmatch(nfc(str(v if v is not None else "")).strip()))
+
+
+_DONG_TRANG_THAI = re.compile(r"^trang_thai:(.*)$", re.M)
+_KET = re.compile(r"(?i)k[eẹ]t(?!\w)")
+
+
+def tach_trang_thai_ket(front_matter: str) -> tuple[str, bool, str | None]:
+    """Nhận dòng `trang_thai: KẸT …` trước khi đọc YAML → (front-matter đã làm sạch, có kẹt, lý do).
+
+    `KẸT THIEU_CONG_CU: x` viết không nháy làm YAML lỗi; viết có nháy thì không khớp bảng trạng thái.
+    Nhận cả `KET` không dấu, có hoặc không có nháy. Dòng được thay bằng `trang_thai: KẸT`;
+    lý do là phần sau chữ KẸT (bỏ dấu `:` hay `-` đứng đầu), rỗng thì None.
+    """
+    m = _DONG_TRANG_THAI.search(front_matter)
+    if m is None:
+        return front_matter, False, None
+    v = nfc(m.group(1)).strip()
+    if len(v) >= 2 and v[0] in "'\"" and v[-1] == v[0]:
+        v = v[1:-1].replace("''", "'") if v[0] == "'" else v[1:-1]
+    v = v.strip()
+    if not _KET.match(v):
+        return front_matter, False, None
+    ly_do = v[3:].lstrip(" \t:：-–—").strip() or None
+    sach = front_matter[: m.start()] + "trang_thai: KẸT" + front_matter[m.end():]
+    return sach, True, ly_do
+
+
 def _val(row: Mapping[str, Any], khoa: str) -> str:
     try:
         v = row[khoa]
@@ -50,7 +120,7 @@ def _val(row: Mapping[str, Any], khoa: str) -> str:
 
 def ghi_tep_phieu(office_root: Path, row: Mapping[str, Any], *, ten_phong: str = "") -> Path:
     ma = _val(row, "task_code")
-    tep = _dir(office_root) / f"{ma}.md"
+    tep = duong_tep_phieu(office_root, ma)
     if tep.exists():
         return tep
     tep.parent.mkdir(parents=True, exist_ok=True)
@@ -134,7 +204,7 @@ Không có.
 
 ## Nhật ký
 
-- {_gio_vn()} chủ: tạo phiếu trên web.
+- {_gio_vn()} chủ: {NHAT_KY_TAO_TREN_WEB}
 """
     tep.write_text(nfc(body), encoding="utf-8", newline="\n")
     return tep
@@ -144,7 +214,10 @@ _BOM = b"\xef\xbb\xbf"
 
 
 def _doc(office_root: Path, ma: str) -> tuple[Path, str, bool] | None:
-    tep = _dir(office_root) / f"{nfc(ma)}.md"
+    try:
+        tep = duong_tep_phieu(office_root, ma)
+    except ValueError:
+        return None  # mã lạ (ví dụ phiếu cũ đã vào bảng trước khi có kiểm mã): không đụng tệp nào
     if not tep.is_file():
         return None
     raw = tep.read_bytes()
@@ -185,7 +258,7 @@ def cap_nhat_than_tep(
     return da
 
 
-def cap_nhat_dong_tep(office_root: Path, ma: str, khoa: str, gia_tri: str) -> bool:
+def cap_nhat_dong_tep(office_root: Path, ma: str, khoa: str, gia_tri: str | int) -> bool:
     d = _doc(office_root, ma)
     if d is None:
         return False
@@ -198,9 +271,10 @@ def cap_nhat_dong_tep(office_root: Path, ma: str, khoa: str, gia_tri: str) -> bo
         if dong[i].rstrip("\r") == "---":
             return False
         if mau.match(dong[i]):
-            gon = " ".join(nfc(gia_tri).split())
+            gon: str | int = gia_tri if isinstance(gia_tri, int) else " ".join(nfc(str(gia_tri)).split())
             moi = yaml.safe_dump({khoa: gon}, allow_unicode=True, sort_keys=False, width=10000).rstrip("\n")
-            assert "\n" not in moi, "giá trị front-matter phải nằm trên một dòng"
+            if "\n" in moi:
+                raise ValueError("giá trị front-matter phải nằm trên một dòng")
             cr = "\r" if dong[i].endswith("\r") else ""
             dong[i] = moi + cr
             _ghi(tep, "\n".join(dong), bom)

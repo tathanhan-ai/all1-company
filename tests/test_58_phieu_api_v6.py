@@ -246,3 +246,52 @@ def test_patch_ghi_than_tep(env):
     txt = (ws / "tasks" / f"{ma}.md").read_text(encoding="utf-8")
     assert f"# {ma} Tên mới\n" in txt
     assert "- **Kết quả cần có:** Dòng một dòng hai\n" in txt
+
+
+def test_patch_trang_thai_la_400(env):
+    _, tc, _ = env
+    ma = _tao(tc)
+    for tt in ("xong", "DONE", "awaiting_ceo", ""):
+        r = tc.patch(f"/api/v6/phieu/{ma}", json={"trang_thai": tt}, headers=HDR)
+        assert r.status_code in (200, 400), (tt, r.status_code)
+        if tt:
+            assert r.status_code == 400, tt
+    assert tc.get(f"/api/v6/phieu/{ma}").json()["phieu"]["trang_thai"] == "todo"
+
+
+def test_loi_khoa_tep_tra_500_tieng_viet(env, monkeypatch):
+    from ai_office.webapp import phieu_routes
+
+    _, tc, _ = env
+    ma = _tao(tc)
+
+    def khoa(*a, **k):
+        raise PermissionError(13, "Permission denied", "tasks/x.md")
+
+    monkeypatch.setattr(phieu_routes, "cap_nhat_dong_tep", khoa)
+    r = tc.patch(f"/api/v6/phieu/{ma}", json={"tieu_de": "Tên mới"}, headers=HDR)
+    assert r.status_code == 500
+    chi_tiet = r.json()["detail"]
+    assert "Permission" not in chi_tiet and "Errno" not in chi_tiet
+    assert "tệp" in chi_tiet
+
+
+def test_buoc_khong_keo_tay_la_loi_rieng(env):
+    from ai_office.phieu_giao import BuocKhongHopLe
+
+    app, tc, _ = env
+    ma = _tao(tc)
+    app.state.store.conn.execute("UPDATE office_tasks SET status='in_progress' WHERE task_code=?", (ma,))
+    app.state.store.conn.commit()
+    from ai_office.phieu_giao import kiem_doi_trang_thai
+
+    row = app.state.store.conn.execute("SELECT * FROM office_tasks WHERE task_code=?", (ma,)).fetchone()
+    with pytest.raises(BuocKhongHopLe):
+        kiem_doi_trang_thai(row, "done")
+    assert issubclass(BuocKhongHopLe, PermissionError)
+
+
+def test_du_an_thu_muc_hai_cham_400(env):
+    _, tc, _ = env
+    r = tc.post("/api/v6/du-an", json={"ten": "A", "thu_muc": "campaigns/a:b"}, headers=HDR)
+    assert r.status_code == 400

@@ -128,6 +128,8 @@ def ensure_phieu_schema(conn: sqlite3.Connection) -> None:
         if ten not in cot_co:
             conn.execute(f"ALTER TABLE office_tasks ADD COLUMN {ten} {ddl}")
     conn.executescript(_SCHEMA)
+    # Dòng tác giả tạm chỉ sống trong một khối `tac_gia`; còn sót (tiến trình chết giữa khối) thì xoá khi khởi động.
+    conn.execute("DELETE FROM phieu_tac_gia_tam")
     if not conn.execute("SELECT 1 FROM du_an WHERE dac_biet='khoi_tao'").fetchone():
         conn.execute(
             "INSERT INTO du_an (ten, dac_biet, tao_luc) VALUES (?, 'khoi_tao', ?)",

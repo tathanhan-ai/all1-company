@@ -22,6 +22,7 @@ from ..du_an_muc_tieu import (
 )
 from ..memory_store import now_iso
 from ..phieu_giao import (
+    BuocKhongHopLe,
     doi_nguoi_nhan_cua_chu,
     doi_trang_thai_cua_chu,
     kiem_doi_trang_thai,
@@ -81,6 +82,9 @@ class TaoMucTieuRequest(BaseModel):
     mo_ta: str = ""
 
 
+CAU_LOI_TEP = "Máy chủ chưa ghi được tệp phiếu (tệp đang mở ở chương trình khác hoặc thiếu quyền). Thử lại sau ít phút."
+
+
 @contextmanager
 def _anh_xa_loi() -> Iterator[None]:
     try:
@@ -89,8 +93,14 @@ def _anh_xa_loi() -> Iterator[None]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc.args[0]) if exc.args else "Không tìm thấy") from exc
-    except PermissionError as exc:
+    except BuocKhongHopLe as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except OSError as exc:
+        if isinstance(exc, PermissionError) and exc.errno is None:
+            # Luật nghiệp vụ của chính máy chủ (ví dụ luật giao việc 2 tầng), câu tiếng Việt: giữ nguyên lời.
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        # Lỗi hệ điều hành (tệp bị khoá, thiếu quyền, đầy ổ): câu chung tiếng Việt, không lộ chữ tiếng Anh thô.
+        raise HTTPException(status_code=500, detail=CAU_LOI_TEP) from exc
 
 
 def _ten_vai(ops: Any) -> dict[str, str]:
@@ -306,6 +316,7 @@ def tao_du_an_api(request: Request, req: TaoDuAnRequest) -> dict[str, Any]:
                 mo_ta=req.mo_ta,
                 thu_muc=req.thu_muc,
                 trang_thai=req.trang_thai,
+                office_root=Path(_ops(request).office_root),
             ),
         }
 

@@ -11,9 +11,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .memory_store import now_iso
-from .phieu_kho import UU_TIEN, tac_gia, trang_thai_hien_thi
+from .phieu_kho import TRANG_THAI, UU_TIEN, tac_gia, trang_thai_hien_thi
 from .phieu_kho import tac_gia as _tac_gia
-from .phieu_tep import TRANG_THAI_TEP, cap_nhat_dong_tep, ghi_tep_phieu, them_nhat_ky_tep
+from .phieu_tep import TRANG_THAI_TEP, cap_nhat_dong_tep, ghi_tep_phieu, khoa_dong_nhat_ky, them_nhat_ky_tep
 from .text_vn import nfc
 
 if TYPE_CHECKING:
@@ -21,6 +21,13 @@ if TYPE_CHECKING:
 
 LY_DO_DANH_THUC: tuple[str, ...] = ("giao_viec", "binh_luan_chu", "giao_lai", "mo_lai")
 CAU_KHONG_KEO_TAY = "Bước này do nhân sự và người chấm làm, không kéo tay được."
+
+
+class BuocKhongHopLe(PermissionError):
+    """Chủ kéo phiếu sang bước chỉ nhân sự và người chấm được làm (API trả 409).
+
+    Lớp riêng để API phân biệt với PermissionError của hệ điều hành (tệp bị khoá).
+    """
 
 
 def _ma_phieu_con(ops: "OfficeOperationsEngine", cha: str) -> str:
@@ -154,7 +161,7 @@ def _gio_vn() -> str:
 
 
 def mo_lai_phieu(ops: "OfficeOperationsEngine", ma: str, *, tac_gia_ten: str = "chu") -> None:
-    """Đưa phiếu về MỚI. Người gọi bọc `tac_gia(...)` và lo commit."""
+    """Đưa phiếu về MỚI (chỉ ghi bảng). Người gọi bọc `tac_gia(...)`, lo commit, rồi gọi `ghi_tep_mo_lai`."""
     conn = ops.conn
     cu = _phieu(conn, ma)
     conn.execute(
@@ -173,7 +180,14 @@ def mo_lai_phieu(ops: "OfficeOperationsEngine", ma: str, *, tac_gia_ten: str = "
         "VALUES (?, 'mo_lai', ?, 'not_started', ?, ?, ?)",
         (ma, cu["status"], nfc(tac_gia_ten), chi_tiet, now_iso()),
     )
-    cap_nhat_dong_tep(Path(ops.office_root), ma, "trang_thai", TRANG_THAI_TEP["not_started"])
+
+
+def ghi_tep_mo_lai(ops: "OfficeOperationsEngine", ma: str) -> None:
+    """Sau commit của lần mở lại: tệp phiếu về MỚI, xoá vòng chấm và điểm cũ để lần sync sau không khôi phục chúng."""
+    goc = Path(ops.office_root)
+    cap_nhat_dong_tep(goc, ma, "trang_thai", TRANG_THAI_TEP["not_started"])
+    cap_nhat_dong_tep(goc, ma, "vong_cham", 0)
+    cap_nhat_dong_tep(goc, ma, "diem_cham_cheo", "")
 
 
 def them_binh_luan(
@@ -204,6 +218,20 @@ def them_binh_luan(
                 "trang_thai": trang_thai_hien_thi(row)["ma"],
             }
     ten_tg = nfc(tac_gia)
+    ghi_tep = hieu_ung and tac_gia_loai == "chu"
+    dong_tep: str | None = None
+    if ghi_tep:
+        gio = _gio_vn()
+        nd_dong = " ".join(nd.split())[:200].strip()
+        dong_tep = f"- {gio} chủ: {nd_dong}"
+        if not khoa_nguon:
+            # Cùng khoá với dòng nhật ký nó sinh ra (công thức của bước chuyển dữ liệu) để chạy chuyển lại không nhân đôi.
+            # Hai bình luận giống hệt trong cùng một phút: cái sau thêm hậu tố, dòng tệp vẫn khớp cái đầu.
+            goc_khoa = khoa_dong_nhat_ky(ma, "chủ", nd_dong, gio)
+            khoa_nguon, i = goc_khoa, 1
+            while conn.execute("SELECT 1 FROM phieu_binh_luan WHERE khoa_nguon = ?", (khoa_nguon,)).fetchone():
+                i += 1
+                khoa_nguon = f"{goc_khoa}#{i}"
     with _tac_gia(conn, ten_tg):
         cur = conn.execute(
             "INSERT INTO phieu_binh_luan (ma_phieu, tac_gia_loai, tac_gia, noi_dung, nguon, khoa_nguon, tao_luc) "
@@ -212,14 +240,16 @@ def them_binh_luan(
         )
         bl_id = int(cur.lastrowid)
         da_mo = False
-        if hieu_ung and tac_gia_loai == "chu":
+        if ghi_tep:
             if row["status"] == "blocked" or (row["status"] in ("done", "cancelled") and mo_lai):
                 mo_lai_phieu(ops, ma, tac_gia_ten=ten_tg)
                 da_mo = True
+    if da_mo:
+        ghi_tep_mo_lai(ops, ma)
     moi = _phieu(conn, ma)
     hien_thi = trang_thai_hien_thi(moi)["ma"]
-    if hieu_ung and tac_gia_loai == "chu":
-        them_nhat_ky_tep(Path(ops.office_root), ma, f"- {_gio_vn()} chủ: {' '.join(nd.split())[:200]}")
+    if ghi_tep and dong_tep is not None:
+        them_nhat_ky_tep(Path(ops.office_root), ma, dong_tep)
         if hien_thi != "backlog":
             bao_truc_ban(ops, ma, ly_do="mo_lai" if da_mo else "binh_luan_chu", noi_dung=nd)
     return {"ok": True, "id": bl_id, "mo_lai": da_mo, "trang_thai": hien_thi}
@@ -239,7 +269,12 @@ def liet_ke_hoat_dong(conn: Any, ma: str) -> list[dict[str, Any]]:
 
 
 def kiem_doi_trang_thai(row: Any, moi: str) -> tuple[str, str | None]:
-    """(trạng thái hiển thị cũ, trạng thái nội bộ đích hoặc None nếu không đổi). Không cho thì PermissionError."""
+    """(trạng thái hiển thị cũ, trạng thái nội bộ đích hoặc None nếu không đổi).
+
+    Mã không thuộc 7 trạng thái thì ValueError; bước chủ không kéo tay được thì BuocKhongHopLe.
+    """
+    if moi not in TRANG_THAI:
+        raise ValueError(f"Trạng thái không hợp lệ: {moi!r} (chỉ nhận {', '.join(TRANG_THAI)})")
     cu = trang_thai_hien_thi(row)["ma"]
     if cu == moi:
         return cu, None
@@ -253,7 +288,7 @@ def kiem_doi_trang_thai(row: Any, moi: str) -> tuple[str, str | None]:
     elif cu in ("done", "cancelled") and moi == "todo":
         dat = "mo_lai"
     if dat is None:
-        raise PermissionError(CAU_KHONG_KEO_TAY)
+        raise BuocKhongHopLe(CAU_KHONG_KEO_TAY)
     return cu, dat
 
 
@@ -270,7 +305,9 @@ def doi_trang_thai_cua_chu(ops: "OfficeOperationsEngine", ma: str, moi: str) -> 
             conn.execute(
                 "UPDATE office_tasks SET status = ?, updated_at = ? WHERE task_code = ?", (dat, now_iso(), ma)
             )
-    if dat != "mo_lai":
+    if dat == "mo_lai":
+        ghi_tep_mo_lai(ops, ma)
+    else:
         cap_nhat_dong_tep(Path(ops.office_root), ma, "trang_thai", TRANG_THAI_TEP[dat])
     if cu == "backlog" and moi == "todo":
         bao_truc_ban(ops, ma, ly_do="giao_viec")
@@ -292,11 +329,18 @@ def doi_nguoi_nhan_cua_chu(ops: "OfficeOperationsEngine", ma: str, nguoi_nhan: s
     hien_thi = trang_thai_hien_thi(row)["ma"]
     if slug == str(row["assignee_slug"]):
         return {"ok": True, "trang_thai": hien_thi, "assignee_slug": slug}
+    # Người chấm tính lại theo người nhận mới (như lúc tạo phiếu); người làm không bao giờ tự chấm mình.
+    loai = "phong" if str(row["ticket_type"] or "") == "phong" else "le"
+    nguoi_cham = ops._resolve_v5_reviewer(vai, ticket_type=loai, delegator_row=None)
+    if nguoi_cham == slug and slug != "ceo":
+        nguoi_cham = "ceo"
     with _tac_gia(conn, "chu"):
         conn.execute(
-            "UPDATE office_tasks SET assignee_slug = ?, updated_at = ? WHERE task_code = ?", (slug, now_iso(), ma)
+            "UPDATE office_tasks SET assignee_slug = ?, reviewer_slug = ?, updated_at = ? WHERE task_code = ?",
+            (slug, nguoi_cham, now_iso(), ma),
         )
     cap_nhat_dong_tep(Path(ops.office_root), ma, "nguoi_lam", slug)
+    cap_nhat_dong_tep(Path(ops.office_root), ma, "nguoi_cham", nguoi_cham)
     if hien_thi in ("todo", "in_progress"):
         bao_truc_ban(ops, ma, ly_do="giao_lai")
-    return {"ok": True, "trang_thai": hien_thi, "assignee_slug": slug}
+    return {"ok": True, "trang_thai": hien_thi, "assignee_slug": slug, "reviewer_slug": nguoi_cham}

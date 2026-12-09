@@ -77,3 +77,25 @@ def test_mau_du_an_phai_la_ma_hex(ops):
     with pytest.raises(ValueError):
         tao_du_an(ops.conn, ten="A", mau="đỏ")
     assert tao_du_an(ops.conn, ten="B", mau="#AbC123")["mau"] == "#AbC123"
+
+
+def test_thu_muc_chan_hai_cham_va_nul_moi_doan(ops, tmp_path):
+    for bad in ("campaigns/a:b", "campaigns/x:stream", "a/\x00b", "campaigns/tet\x00"):
+        with pytest.raises(ValueError):
+            tao_du_an(ops.conn, ten="X", thu_muc=bad, office_root=tmp_path)
+        with pytest.raises(ValueError):
+            tao_du_an(ops.conn, ten="X", thu_muc=bad)
+    assert tao_du_an(ops.conn, ten="Y", thu_muc="campaigns/tet", office_root=tmp_path)["thu_muc"] == "campaigns/tet"
+
+
+def test_thu_muc_lien_ket_ra_ngoai_bi_chan(ops, tmp_path):
+    import os
+
+    ngoai = tmp_path.parent / f"{tmp_path.name}-ngoai"
+    ngoai.mkdir()
+    try:
+        os.symlink(ngoai, tmp_path / "loi-tat", target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("máy không cho tạo liên kết thư mục")
+    with pytest.raises(ValueError):
+        tao_du_an(ops.conn, ten="X", thu_muc="loi-tat/con", office_root=tmp_path)

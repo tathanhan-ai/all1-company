@@ -4,6 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from ai_office.bridges.decision_writer import (
+    apply_ceo_decision_to_blackboard,
+    enqueue_decision_request,
+    list_decisions,
+)
 from ai_office.security import verify_red_lane_approval
 
 HEADER = (
@@ -62,6 +67,59 @@ def test_gach_noi_khong_khop(tmp_path: Path) -> None:
     assert verify_red_lane_approval("DEC-001", f) is False
 
 
-def test_chu_thuong_khong_khop(tmp_path: Path) -> None:
+def test_khong_phan_biet_hoa_thuong(tmp_path: Path) -> None:
+    # Hàm ghi viết hoa mã (RED-…-01A) còn bảng lưu mã phiếu con chữ thường (RED-…-01a): phải khớp nhau.
     f = _write(tmp_path, "| DEC-001 | marketing | 🔴 | Chạy Ads | A/B | DUYỆT |\n")
-    assert verify_red_lane_approval("dec-001", f) is False
+    assert verify_red_lane_approval("dec-001", f) is True
+    assert verify_red_lane_approval("dec-00", f) is False
+
+
+def _hang_doi(tmp_path: Path) -> Path:
+    f = tmp_path / "ops" / "DECISIONS.md"
+    for did, de_xuat in (
+        ("RED-261209-01", "[261209-01] Cha"),
+        ("RED-261209-01a", "[261209-01a] Con"),
+        ("D-90", "Khác"),
+        ("D-9", "Một"),
+    ):
+        enqueue_decision_request(f, decision_id=did, department="content", proposal=de_xuat)
+    return f
+
+
+def _trang_thai(f: Path) -> dict[str, str]:
+    return {x["raw_proposal"]: x["state"] for x in list_decisions(f)}
+
+
+def test_ghi_duyet_d9_khong_dong_d90(tmp_path: Path) -> None:
+    f = _hang_doi(tmp_path)
+    assert apply_ceo_decision_to_blackboard(f, decision_id="D-9", action="approve")["ok"]
+    tt = _trang_thai(f)
+    assert tt["`[D-9]` Một"] == "approved"
+    assert tt["`[D-90]` Khác"] == "pending"
+    assert verify_red_lane_approval("D-9", f) is True
+    assert verify_red_lane_approval("D-90", f) is False
+
+
+def test_ghi_duyet_cha_khong_dong_con(tmp_path: Path) -> None:
+    f = _hang_doi(tmp_path)
+    assert apply_ceo_decision_to_blackboard(f, decision_id="RED-261209-01", action="approve")["ok"]
+    tt = _trang_thai(f)
+    assert tt["`[RED-261209-01]` [261209-01] Cha"] == "approved"
+    assert tt["`[RED-261209-01A]` [261209-01a] Con"] == "pending"
+    assert verify_red_lane_approval("RED-261209-01", f) is True
+    assert verify_red_lane_approval("RED-261209-01a", f) is False
+    assert verify_red_lane_approval("RED-261209-01A", f) is False
+
+
+def test_phieu_con_da_duyet_thi_verify_true(tmp_path: Path) -> None:
+    f = _hang_doi(tmp_path)
+    # Mã trong bảng office_tasks là chữ thường (RED-261209-01a); hàm ghi viết hoa.
+    assert apply_ceo_decision_to_blackboard(f, decision_id="RED-261209-01a", action="approve")["ok"]
+    assert verify_red_lane_approval("RED-261209-01a", f) is True
+    assert verify_red_lane_approval("RED-261209-01", f) is False
+
+
+def test_ghi_khong_khop_ma_chi_o_o_phan_quyet(tmp_path: Path) -> None:
+    f = _write(tmp_path, "| `2026-12-09` | `content` | Làn Đỏ | Bài A | A/B | *(Chờ CEO duyệt)* xem DEC-777 |\n")
+    assert apply_ceo_decision_to_blackboard(f, decision_id="DEC-777", action="approve")["ok"] is False
+    assert verify_red_lane_approval("DEC-777", f) is False

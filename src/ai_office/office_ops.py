@@ -38,6 +38,7 @@ from .bridges.decision_writer import (
     list_decisions,
 )
 from .bridges.sepay_bridge import extract_order_code_from_transfer_content
+from .security import ma_quyet_dinh_re
 from .copy_qa import verify_vietnamese_copy
 from .finance_reconciliation import (
     ensure_finance_reconciliation_schema,
@@ -62,6 +63,7 @@ from .roster_catalog import (
 )
 from .bots_tables import sync_bots_tables
 from .phieu_kho import PHIEU_COT_MOI, ensure_phieu_schema
+from .phieu_tep import la_o_mau, ma_phieu_hop_le, tach_trang_thai_ket
 from .text_vn import fold_vn, nfc
 from .trust_exp import automatic_level, experience_by_role, role_progress
 
@@ -2916,6 +2918,35 @@ class OfficeOperationsEngine:
             (now, agent_slug, skill_name),
         )
 
+    def _ma_quyet_dinh_moi(self, goc: str, task_code: str, *, cu: Any, luon_hau_to: bool) -> str:
+        """Mã quyết định cho một chu kỳ duyệt; không bao giờ trùng mã đã dùng.
+
+        Mở lại phiếu đặt `decision_id = NULL`, `review_round = 0`, nên hậu tố không lấy theo vòng chấm
+        (sẽ ra lại đúng mã cũ, lời DUYỆT cũ mở cổng cho nội dung mới). Hậu tố lấy theo số lượt chấm chéo
+        của phiếu trong `peer_reviews` (bảng này không bị xoá khi mở lại; đã gồm lượt đang chấm); mã trùng mã
+        cũ của phiếu hoặc đã có trong `ops/DECISIONS.md` thì tăng tiếp.
+        """
+        n = max(
+            1,
+            int(self.conn.execute("SELECT COUNT(*) FROM peer_reviews WHERE task_code = ?", (task_code,)).fetchone()[0]),
+        )
+        ma = goc if (n == 1 and not luon_hau_to) else f"{goc}-R{n}"
+        while self._ma_quyet_dinh_da_dung(ma, cu):
+            n += 1
+            ma = f"{goc}-R{n}"
+        return ma
+
+    def _ma_quyet_dinh_da_dung(self, ma: str, cu: Any) -> bool:
+        if cu and str(cu).strip().upper() == ma.upper():
+            return True
+        if self.store.is_memory_db:
+            return False
+        tep = self.office_root / "ops" / "DECISIONS.md"
+        mau = ma_quyet_dinh_re(ma)
+        if mau is None or not tep.is_file():
+            return False
+        return mau.search(nfc(tep.read_text(encoding="utf-8", errors="replace"))) is not None
+
     def submit_peer_review(
         self,
         *,
@@ -3021,10 +3052,9 @@ class OfficeOperationsEngine:
                     int(row["budget_vnd"] or 0) > 0
                 )
                 prefix = "RED" if is_red else "DEC"
-                if decision_id or new_round > 1:
-                    decision_id = f"{prefix}-{task_code}-R{new_round}"
-                else:
-                    decision_id = f"{prefix}-{task_code}"
+                decision_id = self._ma_quyet_dinh_moi(
+                    f"{prefix}-{task_code}", task_code, cu=decision_id, luon_hau_to=bool(decision_id)
+                )
                 if not self.store.is_memory_db:
                     enqueue_decision_request(
                         self.office_root / "ops" / "DECISIONS.md",
@@ -3158,10 +3188,8 @@ class OfficeOperationsEngine:
 
         if new_round >= 2:
             existing_did = row["decision_id"] if "decision_id" in row.keys() else None
-            esc_did = (
-                f"RED-ESC-{task_code}-R{new_round}"
-                if (existing_did or new_round > 1)
-                else f"RED-ESC-{task_code}"
+            esc_did = self._ma_quyet_dinh_moi(
+                f"RED-ESC-{task_code}", task_code, cu=existing_did, luon_hau_to=True
             )
             veto_suffix = f" [PHỦ QUYẾT: {', '.join(veto_reasons)}]" if veto_reasons else ""
             self.conn.execute(
@@ -3858,25 +3886,34 @@ class OfficeOperationsEngine:
             return None
         try:
             raw = nfc(md_path.read_text(encoding="utf-8-sig").replace("\r\n", "\n").replace("\r", "\n"))
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             return None
         if not raw.startswith("---\n"):
             return None
         parts = raw.split("---\n", 2)
         if len(parts) < 3:
             return None
+        # `trang_thai: KẸT THIEU_CONG_CU: …` (luật chung dặn viết vậy) làm YAML lỗi nếu không có nháy: tách trước.
+        fm_txt, co_ket, ly_do_ket = tach_trang_thai_ket(parts[1])
         try:
             import yaml
 
-            fm = yaml.safe_load(parts[1])
+            fm = yaml.safe_load(fm_txt)
         except Exception:  # noqa: BLE001
             return None
         if not isinstance(fm, dict):
             return None
 
+        def _gt(v: Any, mac_dinh: str = "") -> str:
+            """Giá trị một ô; ô mẫu chưa điền (cả giá trị là `[...]`, hoặc YAML đọc thành danh sách) thì `mac_dinh`."""
+            if v is None or isinstance(v, (list, dict)):
+                return mac_dinh
+            s = nfc(str(v)).strip()
+            return mac_dinh if (not s or la_o_mau(s)) else s
+
         ma = nfc(str(fm.get("ma") or "")).strip()
-        if not ma or "[" in ma or ma.lower() == "chưa có dữ liệu":
-            return None
+        if not ma_phieu_hop_le(ma):
+            return None  # mã lạ (rỗng, ô mẫu, `..\CLAUDE`, `a/b`…) không bao giờ thành phiếu hay đường dẫn tệp
 
         raw_status = fold_vn(nfc(str(fm.get("trang_thai") or "MỚI")).strip()).lower()
         status_map = {
@@ -3906,26 +3943,21 @@ class OfficeOperationsEngine:
             "huy": "cancelled",
             "cancelled": "cancelled",
         }
-        mapped_status = status_map.get(raw_status, "in_progress")
+        mapped_status = "blocked" if co_ket else status_map.get(raw_status, "in_progress")
 
         loai_raw = nfc(str(fm.get("loai_phieu") or "le")).strip().lower()
         ticket_type = loai_raw if loai_raw in {"phong", "con", "le"} else "le"
 
-        parent_raw = nfc(str(fm.get("phieu_phong") or "")).strip()
-        parent_code = parent_raw if (parent_raw and "[" not in parent_raw) else None
-
-        assignee_raw = nfc(str(fm.get("nguoi_lam") or "content")).strip()
-        assignee_slug = resolve_canonical_slug(assignee_raw) if "[" not in assignee_raw else "content"
-
-        reviewer_raw = nfc(str(fm.get("nguoi_cham") or "leader")).strip()
-        reviewer_slug = resolve_canonical_slug(reviewer_raw) if "[" not in reviewer_raw else "leader"
+        parent_code = _gt(fm.get("phieu_phong")) or None
+        assignee_slug = resolve_canonical_slug(_gt(fm.get("nguoi_lam"), "content"))
+        reviewer_slug = resolve_canonical_slug(_gt(fm.get("nguoi_cham"), "leader"))
 
         deps_raw = fm.get("phu_thuoc")
         depends_on: str | None = None
         if isinstance(deps_raw, list):
             for item in deps_raw:
-                cand = nfc(str(item or "")).strip()
-                if cand and "[" not in cand:
+                cand = _gt(item)
+                if cand:
                     depends_on = cand
                     break
         elif isinstance(deps_raw, str):
@@ -3936,8 +3968,7 @@ class OfficeOperationsEngine:
         can_duyet_fold = fold_vn(nfc(str(fm.get("can_chu_duyet") or "")).strip()).lower()
         requires_ceo = can_duyet_fold in {"co", "yes", "true", "1"}
 
-        score_raw = str(fm.get("diem_cham_cheo") or "").strip()
-        score_match = re.search(r"\d+", score_raw)
+        score_match = re.search(r"\d+", _gt(fm.get("diem_cham_cheo")))
         review_score = int(score_match.group(0)) if score_match else None
 
         try:
@@ -3950,15 +3981,14 @@ class OfficeOperationsEngine:
         skill_match = re.search(r"\*\*Skill dùng:\*\*\s*([^\n]+)", body)
         if skill_match:
             sk_cand = nfc(skill_match.group(1)).strip().strip("`")
-            if sk_cand and "[" not in sk_cand and sk_cand.lower() not in {"không có", "chưa có dữ liệu"}:
+            if sk_cand and not la_o_mau(sk_cand) and sk_cand.lower() not in {"không có", "chưa có dữ liệu"}:
                 skill_name = sk_cand
 
-        ten_raw = nfc(str(fm.get("ten") or ma)).strip()
-        title = ten_raw if "[" not in ten_raw else ma
-        muc_tieu_raw = nfc(str(fm.get("muc_tieu") or "Phiếu việc Claude Cowork")).strip()
-        goal_title = muc_tieu_raw if "[" not in muc_tieu_raw else "Phiếu việc Claude Cowork"
-        han_raw = nfc(str(fm.get("han") or "")).strip()
-        deadline_str = han_raw if "[" not in han_raw else None
+        title = _gt(fm.get("ten"), ma)
+        goal_title = _gt(fm.get("muc_tieu"), "Phiếu việc Claude Cowork")
+        han_tho = fm.get("han")
+        han_raw = nfc(str(han_tho or "")).strip()
+        deadline_str = None if (isinstance(han_tho, (list, dict)) or la_o_mau(han_raw)) else han_raw
 
         return {
             "task_code": ma,
@@ -3977,6 +4007,7 @@ class OfficeOperationsEngine:
             "ticket_type": ticket_type,
             "parent_task_code": parent_code,
             "skill_name": skill_name,
+            "blocked_reason": ly_do_ket if co_ket else None,
         }
 
     def upsert_markdown_task_file(self, md_path: Path, *, commit: bool = True) -> dict[str, Any] | None:
@@ -3990,9 +4021,10 @@ class OfficeOperationsEngine:
                 task_code, goal_title, title, assignee_slug, reviewer_slug, delegated_by,
                 delegation_depth, depends_on_code, status, requires_ceo_approval, action_type,
                 deadline_str, budget_vnd, review_score, review_round, ticket_type,
-                parent_task_code, skill_name, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'standard_work', ?, 0, ?, ?, ?, ?, ?, ?, ?)
+                parent_task_code, skill_name, blocked_reason, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'standard_work', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(task_code) DO UPDATE SET
+                blocked_reason = COALESCE(excluded.blocked_reason, office_tasks.blocked_reason),
                 goal_title = excluded.goal_title,
                 title = excluded.title,
                 assignee_slug = excluded.assignee_slug,
@@ -4025,6 +4057,7 @@ class OfficeOperationsEngine:
                 parsed["ticket_type"],
                 parsed["parent_task_code"],
                 parsed["skill_name"],
+                parsed["blocked_reason"],
                 now,
                 now,
             ),

@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import datetime as dt
-import hashlib
 import re
 import shutil
 from pathlib import Path, PurePosixPath
@@ -13,6 +12,7 @@ from ai_office.du_an_muc_tieu import _GOAL_KHONG_GAN, muc_tieu_theo_goal_title, 
 from ai_office.memory_store import now_iso
 from ai_office.phieu_giao import them_binh_luan
 from ai_office.phieu_kho import tac_gia
+from ai_office.phieu_tep import DONG_NHAT_KY_MAY_CHU, khoa_dong_nhat_ky, la_o_mau, tach_trang_thai_ket
 from ai_office.text_vn import fold_vn, nfc
 
 if TYPE_CHECKING:
@@ -24,7 +24,7 @@ _TEN_CHUYEN = "chuyen_du_lieu"
 
 def _sach(v: Any) -> str:
     s = nfc(str(v if v is not None else "")).strip()
-    return "" if (not s or re.fullmatch(r"\[[^\]]*\]", s)) else s
+    return "" if (not s or la_o_mau(s)) else s
 
 
 def doc_phieu_tep(md_path: Path) -> dict[str, Any] | None:
@@ -37,7 +37,7 @@ def doc_phieu_tep(md_path: Path) -> dict[str, Any] | None:
 
     raw = nfc(Path(md_path).read_text(encoding="utf-8-sig").replace("\r\n", "\n").replace("\r", "\n"))
     parts = raw.split("---\n", 2)
-    fm = yaml.safe_load(parts[1]) or {}
+    fm = yaml.safe_load(tach_trang_thai_ket(parts[1])[0]) or {}
     body = parts[2]
     out = dict(base)
     nq = re.search(r"\d+", _sach(fm.get("nac_quyen")))
@@ -51,6 +51,7 @@ def doc_phieu_tep(md_path: Path) -> dict[str, Any] | None:
     out["campaign_shared_brief_path"] = out["ban_chung"] or None
     m = re.search(r"^- \*\*Kết quả cần có:\*\*[ \t]*(.*)$", body, re.M)
     out["mo_ta"] = _sach(m.group(1)) if m else ""
+    out["tao_luc_utc"] = _tao_luc_fm(fm.get("tao_luc"))
     nhat_ky: list[tuple[str, str, str]] = []
     in_nk = False
     for dong in body.split("\n"):
@@ -64,7 +65,10 @@ def doc_phieu_tep(md_path: Path) -> dict[str, Any] | None:
                     _tao_luc(k.group(1))
                 except ValueError:
                     continue  # ngày giờ không có thật: bỏ dòng này, không làm hỏng cả phiếu
-                nhat_ky.append((k.group(1), k.group(2).strip(), k.group(3).strip()))
+                tg, nd = k.group(2).strip(), k.group(3).strip()
+                if tg == "chủ" and nd in DONG_NHAT_KY_MAY_CHU:
+                    continue  # dòng máy chủ tự sinh (ví dụ "tạo phiếu trên web."), không phải lời chủ
+                nhat_ky.append((k.group(1), tg, nd))
     out["nhat_ky"] = nhat_ky
     return out
 
@@ -96,8 +100,28 @@ def _tao_luc(gio_vn: str) -> str:
     return t.astimezone(dt.timezone.utc).replace(microsecond=0).isoformat()
 
 
+def _tao_luc_fm(v: Any) -> str | None:
+    """`tao_luc` trong front-matter (giờ Việt Nam) sang UTC ISO; trống, ô mẫu hay sai dạng thì None."""
+    if isinstance(v, dt.datetime):
+        t = v if v.tzinfo else v.replace(tzinfo=VN_TZ)
+    elif isinstance(v, dt.date):
+        t = dt.datetime(v.year, v.month, v.day, tzinfo=VN_TZ)
+    else:
+        s = _sach(v)
+        t = None
+        for dang in ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
+            try:
+                t = dt.datetime.strptime(s, dang).replace(tzinfo=VN_TZ)
+                break
+            except ValueError:
+                continue
+        if t is None:
+            return None
+    return t.astimezone(dt.timezone.utc).replace(microsecond=0).isoformat()
+
+
 def _khoa(ma: str, tg: str, noi_dung: str, gio: str) -> str:
-    return f"{ma}:{hashlib.sha1(nfc(f'{gio}|{tg}|{noi_dung}').encode('utf-8')).hexdigest()[:16]}"
+    return khoa_dong_nhat_ky(ma, tg, noi_dung, gio)
 
 
 def _thu_muc_chung(brief: str | None) -> str:
@@ -176,6 +200,9 @@ def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) ->
     for p, d in phieu:
         ma = d["task_code"]
         try:
+            # Mục tiêu tạo hoặc lấy TRƯỚC khối tác giả: tao_muc_tieu tự commit, không được commit giữa khối.
+            r0 = conn.execute("SELECT muc_tieu_id FROM office_tasks WHERE task_code = ?", (ma,)).fetchone()
+            mt = muc_tieu_theo_goal_title(conn, d["goal_title"]) if (r0 is None or r0[0] is None) else None
             # tac_gia() chốt giao dịch; bình luận có khối tác giả riêng nên chạy sau, không lồng nhau.
             with tac_gia(conn, _TEN_CHUYEN):
                 ops.upsert_markdown_task_file(p, commit=False)
@@ -192,9 +219,23 @@ def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) ->
                         "UPDATE office_tasks SET mo_ta = ? WHERE task_code = ? AND COALESCE(mo_ta, '') = ''",
                         (d["mo_ta"], ma),
                     )
-                if conn.execute("SELECT muc_tieu_id FROM office_tasks WHERE task_code = ?", (ma,)).fetchone()[0] is None:
-                    mt = muc_tieu_theo_goal_title(conn, d["goal_title"])
-                    conn.execute("UPDATE office_tasks SET muc_tieu_id = ? WHERE task_code = ?", (mt, ma))
+                if mt is not None:
+                    conn.execute(
+                        "UPDATE office_tasks SET muc_tieu_id = ? WHERE task_code = ? AND muc_tieu_id IS NULL", (mt, ma)
+                    )
+                t = d["tao_luc_utc"]
+                if t:
+                    # Giờ tạo thật từ tệp (biểu đồ 14 ngày không dồn vào ngày nâng cấp); chỉ lùi về trước, giữ giây của phiếu web.
+                    conn.execute(
+                        "UPDATE office_tasks SET created_at = ? WHERE task_code = ? "
+                        "AND (COALESCE(created_at, '') = '' OR substr(created_at, 1, 16) > substr(?, 1, 16))",
+                        (t, ma, t),
+                    )
+                    conn.execute(
+                        "UPDATE phieu_hoat_dong SET tao_luc = ? WHERE ma_phieu = ? AND loai = 'tao' "
+                        "AND substr(tao_luc, 1, 16) > substr(?, 1, 16)",
+                        (t, ma, t),
+                    )
             for gio_vn, tg_tho, nd in d["nhat_ky"]:
                 loai, ten = _tac_gia_dong(tg_tho, vai)
                 them_binh_luan(
@@ -230,10 +271,11 @@ def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) ->
         "WHERE ticket_type = 'phong' AND du_an_id IS NULL"
     ).fetchall():
         ma = r[0]
-        da = tao_du_an(
-            conn, ten=" ".join(str(r[1] or ma).split())[:120] or ma,
-            thu_muc=_thu_muc_chung(ban_file.get(ma) or r[2]),
-        )
+        ten_da = " ".join(str(r[1] or ma).split())[:120] or ma
+        try:
+            da = tao_du_an(conn, ten=ten_da, thu_muc=_thu_muc_chung(ban_file.get(ma) or r[2]), office_root=goc)
+        except ValueError:  # thư mục bản chung trỏ ra ngoài công ty: tạo dự án không có thư mục
+            da = tao_du_an(conn, ten=ten_da, office_root=goc)
         with tac_gia(conn, _TEN_CHUYEN):
             conn.execute("UPDATE office_tasks SET du_an_id = ? WHERE task_code = ?", (da["id"], ma))
     with tac_gia(conn, _TEN_CHUYEN):

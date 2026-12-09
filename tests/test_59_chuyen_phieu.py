@@ -260,3 +260,153 @@ def test_cli_loi_khong_traceback(tmp_path, capsys, monkeypatch):
     assert cli.main(["phieu", "chuyen-du-lieu", "--root", str(ws)]) == 1
     kq = json.loads(capsys.readouterr().out)
     assert kq["ok"] is False and "loi" in kq
+
+
+# ---- Đợt sửa sau lượt kiểm cả nhánh ----
+@pytest.mark.parametrize("dong", [
+    "trang_thai: KẸT THIEU_CONG_CU: lemo-opuscar",
+    "trang_thai: 'KẸT THIEU_CONG_CU: lemo-opuscar'",
+    'trang_thai: "KET THIEU_CONG_CU: lemo-opuscar"',
+])
+def test_ket_thieu_cong_cu(ops, tmp_path, dong):
+    p = tmp_path / "tasks" / "261208-03.md"
+    p.write_text(_tep(ma="261208-03", nk="- 2026-12-08 09:00 san-xuat: Máy thiếu công cụ.").replace("trang_thai: MỚI", dong),
+                 encoding="utf-8", newline="\n")
+    base = OfficeOperationsEngine._parse_markdown_task_ticket(p)
+    assert base is not None and base["status"] == "blocked"
+    assert base["blocked_reason"] == "THIEU_CONG_CU: lemo-opuscar"
+    d = doc_phieu_tep(p)
+    assert d is not None and d["status"] == "blocked" and len(d["nhat_ky"]) == 1
+    ops.sync_markdown_task_tickets()
+    r = _dong(ops, "261208-03")
+    assert r["status"] == "blocked" and r["blocked_reason"] == "THIEU_CONG_CU: lemo-opuscar"
+    kq = chuyen_du_lieu_phieu(ops)
+    assert "261208-03.md" not in kq["khong_doc_duoc"]
+    assert _dong(ops, "261208-03")["blocked_reason"] == "THIEU_CONG_CU: lemo-opuscar"
+
+
+@pytest.mark.parametrize("dong,ly_do", [
+    ("trang_thai: KẸT", None),
+    ("trang_thai: KẸT: thiếu bảng giá", "thiếu bảng giá"),
+    ("trang_thai: KẸT CHO_CHU", "CHO_CHU"),
+])
+def test_ket_cac_dang_khac(ops, tmp_path, dong, ly_do):
+    p = tmp_path / "tasks" / "261208-04.md"
+    p.write_text(_tep(ma="261208-04").replace("trang_thai: MỚI", dong), encoding="utf-8", newline="\n")
+    base = OfficeOperationsEngine._parse_markdown_task_ticket(p)
+    assert base["status"] == "blocked" and base["blocked_reason"] == ly_do
+
+
+@pytest.mark.parametrize("ma_tho", ["ma: ..\\CLAUDE",'ma: "a/b"', "ma: ..", 'ma: "x..y"', 'ma: "-x"'])
+def test_ma_phieu_la_bi_tu_choi(ops, tmp_path, ma_tho):
+    from ai_office.phieu_tep import cap_nhat_dong_tep, them_nhat_ky_tep
+
+    claude = tmp_path / "CLAUDE.md"
+    claude.write_text("---\ntrang_thai: giữ\n---\n# Hiến pháp\n\n## Nhật ký\n", encoding="utf-8", newline="\n")
+    goc = claude.read_bytes()
+    p = tmp_path / "tasks" / "la.md"
+    p.write_text(_tep(ma="X").replace('ma: "X"', ma_tho), encoding="utf-8", newline="\n")
+    assert OfficeOperationsEngine._parse_markdown_task_ticket(p) is None
+    assert doc_phieu_tep(p) is None
+    ops.sync_markdown_task_tickets()
+    assert ops.conn.execute("SELECT COUNT(*) FROM office_tasks WHERE task_code NOT IN "
+                            "('261206-05','261207-03','261207-03a')").fetchone()[0] == 0
+    kq = chuyen_du_lieu_phieu(ops)
+    assert "la.md" in kq["khong_doc_duoc"] and _dong(ops, "la")["status"] == "blocked"
+    ma_la = ("..\\CLAUDE","../CLAUDE", "a/b", "..", "x..y", "-x", "", "a" * 65)
+    for ma in ma_la:
+        assert cap_nhat_dong_tep(tmp_path, ma, "trang_thai", "XONG") is False
+        assert them_nhat_ky_tep(tmp_path, ma, "- chèn") is False
+    assert claude.read_bytes() == goc
+    from ai_office.phieu_tep import duong_tep_phieu
+
+    for ma in ma_la:
+        with pytest.raises(ValueError):
+            duong_tep_phieu(tmp_path, ma)
+    assert duong_tep_phieu(tmp_path, "261209-01a") == (tmp_path / "tasks" / "261209-01a.md").resolve()
+
+
+@pytest.mark.parametrize("noi_dung", [
+    "Nhớ ghi rõ giá",
+    "Giá: 50k, hạn: thứ Sáu",
+    "Dòng một\nDòng hai   có  khoảng trắng",
+    "Viết dài " * 40,
+])
+def test_binh_luan_web_khong_nhan_doi_khi_chuyen_lai(ops, noi_dung):
+    from ai_office.phieu_giao import tao_phieu_cua_chu, them_binh_luan
+
+    ma = tao_phieu_cua_chu(ops, tieu_de="Viết bài", nguoi_nhan="content")["task_code"]
+    them_binh_luan(ops, ma, noi_dung=noi_dung)
+    chuyen_du_lieu_phieu(ops)
+    kq = chuyen_du_lieu_phieu(ops)
+    bl = _bl(ops, ma)
+    assert len(bl) == 1 and bl[0]["nguon"] == "web"
+    assert kq["binh_luan_moi"] == 0
+    assert chuyen_du_lieu_phieu(ops, thu=True)["binh_luan_moi"] == 0
+
+
+def test_hai_binh_luan_giong_nhau_cung_phut_van_hai(ops):
+    from ai_office.phieu_giao import tao_phieu_cua_chu, them_binh_luan
+
+    ma = tao_phieu_cua_chu(ops, tieu_de="Viết bài", nguoi_nhan="content")["task_code"]
+    a = them_binh_luan(ops, ma, noi_dung="OK")
+    b = them_binh_luan(ops, ma, noi_dung="OK")
+    assert a["id"] != b["id"]
+    chuyen_du_lieu_phieu(ops)
+    assert len(_bl(ops, ma)) == 2
+
+
+def test_dong_tao_phieu_tren_web_khong_thanh_binh_luan(ops):
+    from ai_office.phieu_giao import tao_phieu_cua_chu
+
+    ma = tao_phieu_cua_chu(ops, tieu_de="Viết bài", nguoi_nhan="content")["task_code"]
+    assert chuyen_du_lieu_phieu(ops, thu=True)["binh_luan_moi"] == 3  # chỉ 3 dòng của 261206-05
+    chuyen_du_lieu_phieu(ops)
+    assert _bl(ops, ma) == []
+
+
+def test_khong_commit_trong_khoi_tac_gia(ops):
+    class _Dem:
+        def __init__(self, conn):
+            self._c = conn
+            self.trong_khoi = 0
+
+        def __getattr__(self, k):
+            return getattr(self._c, k)
+
+        def commit(self):
+            if self._c.execute("SELECT COUNT(*) FROM phieu_tac_gia_tam").fetchone()[0]:
+                self.trong_khoi += 1
+            return self._c.commit()
+
+    dem = _Dem(ops.conn)
+    ops.conn = dem
+    chuyen_du_lieu_phieu(ops)
+    ops.conn = dem._c
+    assert ops.conn.execute("SELECT COUNT(*) FROM muc_tieu").fetchone()[0] >= 1  # có tạo mục tiêu
+    assert _dong(ops, "261206-05")["muc_tieu_id"] is not None
+    assert dem.trong_khoi == 0
+
+
+def test_created_at_lay_tu_tao_luc(ops, tmp_path):
+    from ai_office.phieu_giao import tao_phieu_cua_chu
+
+    t = tmp_path / "tasks"
+    (t / "261201-02.md").write_text(_tep(ma="261201-02").replace('tao_luc: ""', 'tao_luc: "2026-12-01 09:30"'),
+                                    encoding="utf-8", newline="\n")
+    (t / "261201-03.md").write_text(_tep(ma="261201-03").replace('tao_luc: ""', "tao_luc: 2026-12-02"),
+                                    encoding="utf-8", newline="\n")
+    (t / "261201-04.md").write_text(_tep(ma="261201-04").replace('tao_luc: ""', 'tao_luc: "[YYYY-MM-DD HH:mm]"'),
+                                    encoding="utf-8", newline="\n")
+    ops.sync_markdown_task_tickets()  # sync thường chạy trước: created_at đang là giờ sync
+    truoc_04 = _dong(ops, "261201-04")["created_at"]
+    ma_web = tao_phieu_cua_chu(ops, tieu_de="Viết bài", nguoi_nhan="content")["task_code"]
+    truoc_web = _dong(ops, ma_web)["created_at"]
+    chuyen_du_lieu_phieu(ops)
+    assert _dong(ops, "261201-02")["created_at"] == "2026-12-01T02:30:00+00:00"
+    tao = ops.conn.execute(
+        "SELECT tao_luc FROM phieu_hoat_dong WHERE ma_phieu = '261201-02' AND loai = 'tao'").fetchone()[0]
+    assert tao == "2026-12-01T02:30:00+00:00"
+    assert _dong(ops, "261201-03")["created_at"] == "2026-12-01T17:00:00+00:00"
+    assert _dong(ops, "261201-04")["created_at"] == truoc_04
+    assert _dong(ops, ma_web)["created_at"] == truoc_web  # phiếu web: giữ giờ chính xác tới giây
