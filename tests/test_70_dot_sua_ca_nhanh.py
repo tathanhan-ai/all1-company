@@ -214,3 +214,41 @@ def test_chu_dan_link_tren_web_luc_vai_dang_nop_van_danh_thuc(ops, tmp_path, mon
         assert _hoat_dong(ops, x, "doi_trang_thai")[-1]["tac_gia"] == "content"
     finally:
         store_web.close()
+
+
+# --- Mục 3 (R16): phiếu chủ giao thẳng CEO ----------------------------------------------------------------
+
+
+def test_phieu_chu_giao_ceo_dat_thi_vao_hop_thu(ops):
+    ma = _tao(ops, tieu_de="Báo cáo tuần", nguoi_nhan="ceo")
+    assert _phieu(ops, ma)["reviewer_slug"] == "ceo" and _phieu(ops, ma)["requires_ceo_approval"] == 0
+    assert ccp.nhan_phieu(ops, vai="ceo", ma=ma)["ok"] is True
+    assert _nop(ops, ma, vai="ceo")["ok"] is True
+    r = ccp.cham_cheo(ops, vai="ceo", ma=ma, **DAT)
+    assert r["ok"] is True and r["dat"] is True
+    assert r["trang_thai"] == "in_review" and r["buoc_con"] == "Chờ anh/chị duyệt"
+    row = _phieu(ops, ma)
+    assert row["status"] == "awaiting_ceo" and row["requires_ceo_approval"] == 1
+    assert ops.apply_ceo_approval_to_task(ma, verdict="approved")["status"] == "done"
+    assert _phieu(ops, ma)["status"] == "done"
+
+
+def test_phieu_chu_giao_ceo_truot_thi_tra_ve_ceo(ops):
+    ma = _tao(ops, tieu_de="Báo cáo tuần", nguoi_nhan="ceo")
+    ccp.nhan_phieu(ops, vai="ceo", ma=ma)
+    assert _nop(ops, ma, vai="ceo")["ok"] is True
+    r = ccp.cham_cheo(ops, vai="ceo", ma=ma, **TRUOT, diem_sua=["Thêm số liệu", "Gọn lại", "Sửa câu mở"])
+    assert r["ok"] is True and r["dat"] is False and r["bi_tra_ve"] is True
+    row = _phieu(ops, ma)
+    assert row["status"] == "needs_revision" and row["assignee_slug"] == "ceo"
+    # Nộp lại rồi đạt: vẫn chờ chủ duyệt, không bao giờ thẳng Xong.
+    assert _nop(ops, ma, vai="ceo")["ok"] is True
+    assert ccp.cham_cheo(ops, vai="ceo", ma=ma, **DAT)["ok"] is True
+    assert _phieu(ops, ma)["status"] == "awaiting_ceo"
+
+    # Vai khác vẫn không tự chấm phiếu của mình.
+    khac = _tao(ops, tieu_de="Bài tự chấm")
+    _dat(ops, khac, reviewer_slug="content", status="review")
+    r = ccp.cham_cheo(ops, vai="content", ma=khac, **DAT)
+    assert r["ok"] is False and _phieu(ops, khac)["status"] == "review"
+

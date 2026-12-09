@@ -468,7 +468,10 @@ def cham_cheo(
     if row is None:
         return _khong_co(ma)
     nguoi_lam, nguoi_cham = str(row["assignee_slug"] or ""), str(row["reviewer_slug"] or "")
-    if vai == nguoi_lam:
+    # Phiếu chủ giao thẳng CEO (người làm = người chấm = ceo): không ai trên CEO để chấm chéo, nên CEO tự chấm và
+    # phiếu luôn cần chủ duyệt (đạt thì vào Hộp thư, không bao giờ thẳng Xong).
+    ceo_tu_cham = vai == nguoi_lam == nguoi_cham == "ceo"
+    if vai == nguoi_lam and not ceo_tu_cham:
         return _loi("Người làm không tự chấm chéo phiếu của mình")
     if vai != nguoi_cham:
         return _loi(f"Chỉ người chấm ({nguoi_cham}) được chấm chéo phiếu này")
@@ -488,6 +491,11 @@ def cham_cheo(
     if isinstance(diem_sua, str):
         diem_sua = [diem_sua]
     sua = [_sach(x) for x in (diem_sua or []) if _sach(x)]
+    if ceo_tu_cham and not int(row["requires_ceo_approval"] or 0):
+        ops.conn.execute(
+            "UPDATE office_tasks SET requires_ceo_approval = 1, updated_at = ? WHERE task_code = ?", (now_iso(), ma)
+        )
+        ops.conn.commit()
     moc = _moc_hoat_dong(ops)
     with _huy_khi_loi(ops.conn):  # tự commit: ngoài `tac_gia`
         kq = ops.submit_peer_review(task_code=ma, **diem, three_fixes=sua or None)
@@ -695,7 +703,8 @@ MCP_CONG_CU_PHIEU: list[dict[str, Any]] = [
     _luoc_do(
         "cham_cheo",
         "Người chấm chấm chéo phiếu đang chờ chấm (5 trục, mỗi trục 0-2). Đạt khi tổng từ 8 và du_kien, "
-        "trong_quyen_han lớn hơn 0; trượt thì ghi diem_sua (3 điểm cần sửa), phiếu trả về người làm.",
+        "trong_quyen_han lớn hơn 0; trượt thì ghi diem_sua (3 điểm cần sửa), phiếu trả về người làm. Phiếu chủ "
+        "giao thẳng ceo thì ceo tự chấm; đạt thì phiếu chờ chủ duyệt ở Hộp thư.",
         {
             "ma": _MA,
             **{k: _DIEM for k in TRUC_CHAM},
