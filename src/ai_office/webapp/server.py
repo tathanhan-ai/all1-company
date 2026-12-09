@@ -1582,7 +1582,7 @@ def create_app(
             "pixel_sync_sent": pixel_sync_sent,
         }
 
-    @app.post("/api/v4/tasks/{task_code}/complete-ops")
+    @app.post("/api/v4/tasks/{task_code}/complete-ops", dependencies=[Depends(chi_chu)])
     def api_v4_complete_ops_handoff(
         task_code: str,
         req: CompleteOpsHandoffRequest,
@@ -2279,7 +2279,7 @@ def create_app(
     def api_v4_submit_goal(req: SixLineGoalRequest) -> dict[str, Any]:
         return giao_muc_tieu_6_dong(ops_engine, store.conn, req)
 
-    @app.post("/api/v4/tasks/submit-draft")
+    @app.post("/api/v4/tasks/submit-draft", dependencies=[Depends(chi_chu)])
     def api_v4_submit_draft(req: TaskDraftSubmitRequest) -> dict[str, Any]:
         try:
             return ops_engine.submit_task_draft_and_self_check(
@@ -2310,7 +2310,7 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    @app.post("/api/v4/tasks/scan-3h")
+    @app.post("/api/v4/tasks/scan-3h", dependencies=[Depends(chi_chu)])
     def api_v4_scan_3h() -> dict[str, Any]:
         return ops_engine.scan_stuck_tasks_3h()
 

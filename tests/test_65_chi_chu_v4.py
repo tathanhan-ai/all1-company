@@ -1,0 +1,45 @@
+"""Ba đường /api/v4/tasks ghi từ web đòi mã chủ (X-VanPhong-Chu)."""
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+SECRET = "chu-secret-0123456789abcdef"
+HDR = {"X-VanPhong-Chu": SECRET}
+
+
+@pytest.fixture()
+def tc(tmp_path, monkeypatch):
+    monkeypatch.setenv("AI_OFFICE_DISABLE_HTTP_PUSH", "1")
+    from ai_office.webapp.server import create_app
+
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    app = create_app(
+        office_root=ws, enable_neural=False, seed_if_empty=False, roster_preset="modular_v5", chu_secret=SECRET
+    )
+    with TestClient(app) as client:
+        yield client
+
+
+def test_ba_duong_can_ma_chu(tc):
+    cac_duong = [
+        ("/api/v4/tasks/MA-KHONG-CO/complete-ops", {"evidence_url": "https://example.com/bang-chung"}),
+        ("/api/v4/tasks/submit-draft", {"task_code": "MA-KHONG-CO", "draft_text": "Nháp thử."}),
+        ("/api/v4/tasks/scan-3h", None),
+    ]
+    # Không có tiêu đề chủ thì cả ba đường đều 403.
+    for url, body in cac_duong:
+        res = tc.post(url, json=body) if body is not None else tc.post(url)
+        assert res.status_code == 403, url
+
+    # Có mã chủ: scan-3h đi qua và trả khoá ok.
+    res = tc.post("/api/v4/tasks/scan-3h", headers=HDR)
+    assert res.status_code == 200
+    assert res.json()["ok"] is True
+
+    # Có mã chủ: submit-draft với mã phiếu không tồn tại là 404 (không phải 403).
+    res = tc.post(
+        "/api/v4/tasks/submit-draft", headers=HDR, json={"task_code": "MA-KHONG-CO", "draft_text": "Nháp thử."}
+    )
+    assert res.status_code == 404
