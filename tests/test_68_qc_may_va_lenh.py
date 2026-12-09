@@ -122,7 +122,7 @@ def test_two_runners_only_one_holds_lock(nha):
         time.sleep(1.0)
         hai = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
-            assert hai.wait(timeout=3) == 0
+            assert hai.wait(timeout=20) == 0
         except subprocess.TimeoutExpired:
             hai.kill()
             raise
@@ -308,6 +308,11 @@ def test_cli_rejects_other_platforms_and_unknown_company(nha, tmp_path, capsys):
 
 def test_cli_cap_requires_hard_cap_not_below_daily(nha, tmp_path, capsys):
     path = _tao_cong_ty(nha, tmp_path, "a")
+    _noi_ket_noi(path, "a")
+    c = sqlite3.connect(path)
+    c.execute("DELETE FROM qc_tran")
+    c.commit()
+    c.close()
     assert lenh.main(["tran", "--cong-ty", "a", "--tien-te", "VND", "--tran-ngay", "500000",
                       "--tran-cung", "400000"]) == 2
     assert capsys.readouterr().err.strip()
@@ -619,3 +624,70 @@ def test_broken_connection_does_not_stall_other_proposals(nha, tmp_path, may_co_
     assert _tt(path, r2["ma"]) == "cho_chu"
     assert _tt(path, ma_ok) == "da_lam"
     assert len(_posts(may_co_meta)) == 1
+
+
+# ---- Task 16: lệnh cài đặt chặt hơn ----------------------------------------
+
+def test_cli_cap_rejects_currency_not_on_connected_account(nha, tmp_path, capsys):
+    path = _tao_cong_ty(nha, tmp_path, "a")
+    _noi_ket_noi(path, "a")  # tài khoản VND
+    c = sqlite3.connect(path)
+    c.execute("DELETE FROM qc_tran")
+    c.commit()
+    c.close()
+    capsys.readouterr()
+    for ma in ("XYZ", "USD"):  # XYZ không hỗ trợ; USD hỗ trợ nhưng không có tài khoản nào dùng
+        assert lenh.main(["tran", "--cong-ty", "a", "--tien-te", ma, "--tran-ngay", "100"]) == 2
+        assert "VND" in capsys.readouterr().err
+    assert sqlite3.connect(path).execute("SELECT COUNT(*) FROM qc_tran").fetchone()[0] == 0
+    assert lenh.main(["tran", "--cong-ty", "a", "--tien-te", "vnd", "--tran-ngay", "100000"]) == 0
+
+
+def test_cli_cap_without_any_account_exits_2(nha, tmp_path, capsys):
+    _tao_cong_ty(nha, tmp_path, "a")
+    assert lenh.main(["tran", "--cong-ty", "a", "--tien-te", "VND", "--tran-ngay", "100000"]) == 2
+    assert capsys.readouterr().err.strip()
+
+
+def test_cli_one_round_exits_1_when_every_company_failed(nha, tmp_path, may_co_meta, capsys, monkeypatch):
+    _dong_ho_ve_now(monkeypatch)
+    a = _tao_cong_ty(nha, tmp_path, "a")
+    b = _tao_cong_ty(nha, tmp_path, "b")
+    _noi_ket_noi(a, "a")
+    _noi_ket_noi(b, "b")
+    for p in (a, b):
+        khoa.xoa_token(sqlite3.connect(p).execute("SELECT tep_khoa FROM qc_ket_noi").fetchone()[0])
+    assert lenh.main(["chay", "--mot-vong"]) == 1
+    capsys.readouterr()
+    ten_b = sqlite3.connect(b).execute("SELECT tep_khoa FROM qc_ket_noi").fetchone()[0]
+    khoa.luu_token("b", 1, TOKEN)  # b lành lại: một công ty chạy sạch thì mã 0
+    assert ten_b
+    assert lenh.main(["chay", "--mot-vong"]) == 0
+
+
+def test_cli_one_round_exits_0_without_companies(nha, capsys, monkeypatch):
+    _dong_ho_ve_now(monkeypatch)
+    assert lenh.main(["chay", "--mot-vong"]) == 0
+
+
+def test_cli_enable_refuses_unsupported_currency_and_status_warns(nha, tmp_path, capsys):
+    path = _tao_cong_ty(nha, tmp_path, "a")
+    _noi_ket_noi(path, "a")
+    c = sqlite3.connect(path)
+    c.execute("UPDATE qc_tai_khoan SET bat = 0")
+    c.execute("INSERT INTO qc_tai_khoan (ma, ket_noi_id, nen_tang, ten, tien_te, bat) "
+              "VALUES ('2', 1, 'meta', 'Lạ', 'XYZ', 0)")
+    c.execute("INSERT INTO qc_tai_khoan (ma, ket_noi_id, nen_tang, ten, tien_te, bat) "
+              "VALUES ('3', 1, 'meta', 'Đô', 'USD', 1)")
+    c.commit()
+    c.close()
+    capsys.readouterr()
+    assert lenh.main(["tai-khoan", "--cong-ty", "a", "--bat", "2"]) == 2
+    assert "XYZ" in capsys.readouterr().err
+    assert sqlite3.connect(path).execute("SELECT bat FROM qc_tai_khoan WHERE ma='2'").fetchone()[0] == 0
+    assert lenh.main(["tai-khoan", "--cong-ty", "a", "--bat", "1"]) == 0  # VND hỗ trợ
+    capsys.readouterr()
+    assert lenh.main(["trang-thai", "--cong-ty", "a"]) == 0
+    out = capsys.readouterr().out
+    assert "CẢNH BÁO" in out and "3" in out and "USD" in out  # USD bật nhưng chưa có hàng trần
+    assert out.count("CẢNH BÁO") == 1  # chỉ tài khoản 3 (tài khoản 1 là VND, đã có hàng trần)

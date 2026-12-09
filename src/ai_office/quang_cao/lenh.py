@@ -18,7 +18,7 @@ from ai_office.workspace_manager import list_registered_companies
 
 from . import cap, khoa, luat, may, so, tien
 from .nen_tang.chung import LoiNenTang
-from .nen_tang.meta import Meta
+from .nen_tang.meta import META_OFFSET, Meta
 
 VAI_META = "facebook-ads"
 LOAI_KET_QUA = ("tin_nhan", "don_hang", "khach_tiem_nang")
@@ -191,6 +191,10 @@ def _tai_khoan(conn: sqlite3.Connection, slug: str, a: argparse.Namespace, now: 
     if set(a.bat) & set(a.tat):
         raise _Loi("Một tài khoản không thể vừa bật vừa tắt.")
     for ma in a.bat:
+        tt = (conn.execute("SELECT tien_te FROM qc_tai_khoan WHERE ma = ?", (ma,)).fetchone()[0] or "").upper()
+        if tt not in tien.SO_MU or tt not in META_OFFSET:
+            raise _Loi(f"Tài khoản {ma} dùng tiền tệ {tt or '(chưa rõ)'}, văn phòng chưa hỗ trợ nên không bật.")
+    for ma in a.bat:
         conn.execute("UPDATE qc_tai_khoan SET bat = 1 WHERE ma = ?", (ma,))
     for ma in a.tat:
         conn.execute("UPDATE qc_tai_khoan SET bat = 0 WHERE ma = ?", (ma,))
@@ -240,6 +244,14 @@ def _tran(conn: sqlite3.Connection, slug: str, a: argparse.Namespace, now: datet
     tien_te = a.tien_te.strip().upper()
     if not tien_te.isalpha() or len(tien_te) != 3:
         raise _Loi("Tiền tệ phải là mã 3 chữ cái, ví dụ VND.")
+    if tien_te not in tien.SO_MU:
+        raise _Loi(f"Tiền tệ {tien_te} chưa được hỗ trợ. Hỗ trợ: {', '.join(sorted(tien.SO_MU))}.")
+    co = sorted({r[0].upper() for r in conn.execute("SELECT tien_te FROM qc_tai_khoan WHERE tien_te IS NOT NULL")})
+    if tien_te not in co:
+        raise _Loi(
+            f"Chưa có tài khoản quảng cáo nào dùng tiền tệ {tien_te}. Tiền tệ của các tài khoản đã nối: "
+            f"{', '.join(co) if co else '(chưa nối tài khoản nào, chạy ket-noi trước)'}."
+        )
     tran_cung = a.tran_cung if a.tran_cung is not None else a.tran_ngay
     if tran_cung < a.tran_ngay:
         raise _Loi("Trần cứng không được nhỏ hơn trần ngày.")
@@ -280,6 +292,9 @@ def _trang_thai(conn: sqlite3.Connection, slug: str, a: argparse.Namespace, now:
         canh_bao = _canh_bao_mui_gio(ma, lech)
         if canh_bao:
             _in(canh_bao)
+        if bat and not conn.execute("SELECT 1 FROM qc_tran WHERE tien_te = ?", ((tien_te or "").upper(),)).fetchone():
+            _in(f"CẢNH BÁO: tài khoản {ma} đang BẬT nhưng chưa có trần chi tiền cho {tien_te or '(chưa rõ)'}. "
+                f"Đặt bằng lệnh tran.")
     if not tk:
         _in("  (chưa có)")
     _in("Trần chi tiền:")
@@ -326,7 +341,9 @@ def _chay_lenh(a: argparse.Namespace) -> int:
             tong += 1
             _in(dong)
         _in(f"Đã chạy một vòng cho {len(kq['cong_ty'])} công ty, {tong} lỗi.")
-        return 0
+        ds = kq["cong_ty"].values()
+        hong_het = bool(ds) and all(r["loi"] for r in ds)
+        return 1 if hong_het or (not ds and kq["loi"]) else 0
     may.chay()
     return 0
 
