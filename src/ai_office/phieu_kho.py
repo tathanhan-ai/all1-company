@@ -4,6 +4,7 @@ Không import office_ops (office_ops import module này).
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from collections.abc import Iterator, Mapping
@@ -45,7 +46,12 @@ PHIEU_COT_MOI: tuple[tuple[str, str], ...] = (
     ("diem_tu_cham", "INTEGER"),
     ("bat_dau_luc", "TEXT"),
     ("xong_luc", "TEXT"),
+    ("tu_cham_json", "TEXT NOT NULL DEFAULT ''"),
+    ("gui_vai_ke_tiep", "TEXT NOT NULL DEFAULT ''"),
+    ("dau_vao", "TEXT NOT NULL DEFAULT ''"),
 )
+
+MOC_DA_CHUYEN = "chuyen_du_lieu_luc"
 
 _NOW = "strftime('%Y-%m-%dT%H:%M:%S+00:00','now')"
 
@@ -69,6 +75,15 @@ CREATE TABLE IF NOT EXISTS phieu_hoat_dong (
     tac_gia TEXT NOT NULL DEFAULT '',
     chi_tiet TEXT NOT NULL DEFAULT '',
     tao_luc TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS phieu_tep_bam (
+    ma_phieu TEXT PRIMARY KEY,
+    bam TEXT NOT NULL,
+    ghi_luc TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS phieu_moc (
+    khoa TEXT PRIMARY KEY,
+    gia_tri TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS phieu_tac_gia_tam (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -136,6 +151,45 @@ def ensure_phieu_schema(conn: sqlite3.Connection) -> None:
             (nfc("Khởi tạo công ty"), now_iso()),
         )
     conn.commit()
+
+
+def doc_moc(conn: sqlite3.Connection, khoa: str) -> str | None:
+    r = conn.execute("SELECT gia_tri FROM phieu_moc WHERE khoa = ?", (khoa,)).fetchone()
+    return None if r is None else str(r[0])
+
+
+def dat_moc(conn: sqlite3.Connection, khoa: str, gia_tri: str) -> None:
+    conn.execute("INSERT OR REPLACE INTO phieu_moc (khoa, gia_tri) VALUES (?, ?)", (khoa, nfc(str(gia_tri))))
+    conn.commit()
+
+
+def ghi_hoat_dong(
+    conn: sqlite3.Connection,
+    ma: str,
+    loai: str,
+    *,
+    tac_gia: str = "",
+    tu: str | None = None,
+    den: str | None = None,
+    chi_tiet: Mapping[str, Any] | str = "",
+) -> None:
+    """Thêm một dòng vào `phieu_hoat_dong`. Không commit."""
+    if isinstance(chi_tiet, Mapping):
+        ct = json.dumps(chi_tiet, ensure_ascii=False)
+    else:
+        ct = str(chi_tiet or "")
+    conn.execute(
+        "INSERT INTO phieu_hoat_dong (ma_phieu, loai, tu, den, tac_gia, chi_tiet, tao_luc) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            nfc(ma),
+            nfc(loai),
+            None if tu is None else nfc(str(tu)),
+            None if den is None else nfc(str(den)),
+            nfc(tac_gia),
+            nfc(ct),
+            now_iso(),
+        ),
+    )
 
 
 def _get(row: Mapping[str, Any], key: str, default: Any = None) -> Any:

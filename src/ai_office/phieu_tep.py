@@ -5,15 +5,20 @@ Không import office_ops (tránh vòng nhập).
 from __future__ import annotations
 
 import hashlib
+import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
 from .memory_store import now_iso
 from .text_vn import nfc
+
+if TYPE_CHECKING:
+    from .office_ops import OfficeOperationsEngine
 
 TRANG_THAI_TEP: dict[str, str] = {
     "backlog": "CHỜ XẾP",
@@ -303,3 +308,418 @@ def them_nhat_ky_tep(office_root: Path, ma: str, dong: str) -> bool:
         out = "\n".join(lines)
     _ghi(tep, out, bom)
     return True
+
+
+# ---------------------------------------------------------------------------
+# Tệp sao: `tasks/<mã>.md` sinh lại từ bảng `office_tasks`, chỉ để đọc.
+# ---------------------------------------------------------------------------
+
+CAU_TEP_SAO = (
+    "Bản sao do máy chủ sinh lại sau mỗi thay đổi. Đừng sửa tệp này: sửa sẽ bị khôi phục. "
+    "Đổi phiếu bằng công cụ phiếu của ai-office-memory."
+)
+KHOA_TEP_SAO: tuple[str, ...] = (
+    "ban_sao", "ma", "ten", "trang_thai", "hien_thi", "uu_tien", "loai_phieu", "phong", "phieu_phong",
+    "nguoi_lam", "nguoi_cham", "nguoi_tao", "loai_viec", "nac_quyen", "duong_dung", "han", "muc_tieu",
+    "du_an", "phu_thuoc", "can_chu_duyet", "decision_id", "diem_tu_cham", "diem_cham_cheo", "vong_cham",
+    "tao_luc", "cap_nhat",
+)
+DAU_MUC_TEP_SAO: tuple[str, ...] = (
+    "Mô tả", "Yêu cầu", "Đầu vào", "Phiếu con", "Kết quả", "Gửi vai kế tiếp", "Tự chấm", "Chấm chéo",
+    "Chủ duyệt", "Nhật ký",
+)
+_TRUC_TU_CHAM: tuple[tuple[str, str], ...] = (
+    ("Đúng đề", "yeu_cau"),
+    ("Đúng dữ kiện", "du_kien"),
+    ("Đúng thương hiệu", "thuong_hieu"),
+    ("Dùng được ngay", "dung_duoc_ngay"),
+    ("Đúng quyền hạn", "trong_quyen_han"),
+)
+_CAT_NHAT_KY = 500
+
+
+def _mot_dong(v: Any) -> str:
+    return " ".join(nfc(str(v if v is not None else "")).split())
+
+
+def _o_bang(v: Any) -> str:
+    return _mot_dong(v).replace("|", "/")
+
+
+def _thoi_diem(v: Any) -> datetime | None:
+    try:
+        t = datetime.fromisoformat(str(v or "").strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t.replace(tzinfo=timezone.utc) if t.tzinfo is None else t
+
+
+def _gio_vn_tu(v: Any) -> str:
+    from .bai_tuan import VN_TZ
+
+    t = _thoi_diem(v)
+    return _mot_dong(v) if t is None else t.astimezone(VN_TZ).strftime("%Y-%m-%d %H:%M")
+
+
+def _json_dict(v: Any) -> dict[str, Any] | None:
+    if isinstance(v, Mapping):
+        return dict(v)
+    try:
+        d = json.loads(str(v or ""))
+    except ValueError:
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def _tu_cham(row: Mapping[str, Any]) -> tuple[dict[str, int], str] | None:
+    d = _json_dict(_val(row, "tu_cham_json"))
+    if not d:
+        return None
+    diem: dict[str, int] = {}
+    for _, khoa in _TRUC_TU_CHAM:
+        try:
+            diem[khoa] = int(d.get(khoa) or 0)
+        except (TypeError, ValueError):
+            diem[khoa] = 0
+    return diem, _mot_dong(d.get("bang_chung") or "")
+
+
+def _nhan_buoc(ma_goc: Any) -> str:
+    from .phieu_kho import trang_thai_hien_thi
+
+    s = nfc(str(ma_goc or ""))
+    return trang_thai_hien_thi({"status": s})["nhan"] if s else ""
+
+
+def _noi_dung_hoat_dong(h: Mapping[str, Any]) -> str:
+    loai = _val(h, "loai")
+    tu, den = _val(h, "tu"), _val(h, "den")
+    ct_tho = _val(h, "chi_tiet")
+    ct = _json_dict(ct_tho) or {}
+
+    def lay(*khoa: str) -> str:
+        for k in khoa:
+            if ct.get(k) not in (None, ""):
+                return _mot_dong(ct[k])
+        return ""
+
+    if loai == "tao":
+        return "tạo phiếu"
+    if loai == "doi_trang_thai":
+        return f"đổi trạng thái {_nhan_buoc(tu)} → {_nhan_buoc(den)}"
+    if loai == "giao_lai":
+        return f"giao lại {tu} → {den}"
+    if loai == "mo_lai":
+        return "mở lại phiếu"
+    if loai == "tu_cham":
+        return f"tự chấm {lay('tong', 'tong_diem', 'total') or _mot_dong(ct_tho)}/10"
+    if loai == "cham_cheo":
+        dat = ct.get("dat", ct.get("passed"))
+        kq = "" if dat is None else (", đạt" if dat in (True, 1, "1", "có") else ", trượt")
+        return f"chấm chéo vòng {lay('vong', 'review_round')}: {lay('tong', 'tong_diem', 'total')}/10{kq}"
+    if loai == "duyet":
+        return f"chủ {lay('ket_luan', 'ket_qua') or _mot_dong(ct_tho)}".rstrip()
+    if loai == "luot_chay":
+        return f"lượt chạy: {lay('nhan', 'ket_qua') or _mot_dong(ct_tho) or den}".rstrip(": ")
+    if loai == "tep_bi_sua":
+        return "tệp phiếu bị sửa ngoài, đã khôi phục"
+    if loai == "chua_ai_nhan":
+        return "chưa ai nhận"
+    return loai
+
+
+def _tac_gia_binh_luan(b: Mapping[str, Any]) -> str:
+    if _val(b, "tac_gia_loai") == "chu":
+        return "chủ"
+    return _val(b, "tac_gia")
+
+
+def _khoa_sap(v: Mapping[str, Any]) -> tuple[float, int]:
+    t = _thoi_diem(_val(v, "tao_luc"))
+    try:
+        i = int(v["id"])
+    except (KeyError, TypeError, ValueError):
+        i = 0
+    return (t.timestamp() if t else 0.0, i)
+
+
+def _muc(ten: str, noi: str) -> str:
+    return f"## {ten}\n\n{noi}\n"
+
+
+def sinh_tep_sao(
+    row: Mapping[str, Any],
+    *,
+    ten_vai: Mapping[str, str],
+    binh_luan: Sequence[Mapping[str, Any]],
+    hoat_dong: Sequence[Mapping[str, Any]],
+    viec_con: Sequence[Mapping[str, Any]],
+    cham_cheo: Sequence[Mapping[str, Any]],
+    ten_du_an: str = "",
+) -> str:
+    """Nội dung tệp sao của một phiếu. Hàm thuần: cùng dữ liệu thì cùng chữ, không đọc giờ hiện tại."""
+    from .phieu_kho import NHAN_UU_TIEN, trang_thai_hien_thi
+
+    ma = _val(row, "task_code")
+    ten = _val(row, "title")
+    ht = trang_thai_hien_thi(row)
+    hien_thi = ht["nhan"]
+    if ht["buoc_con"]:
+        hien_thi += f" · {ht['buoc_con']}"
+    if ht["bi_tra_ve"]:
+        hien_thi += " · Bị trả về"
+    if ht["ma"] == "blocked":
+        ly_do = _mot_dong(_val(row, "blocked_reason"))
+        if ly_do:
+            hien_thi += f": {ly_do}"
+    phu_thuoc = _val(row, "depends_on_code")
+    diem_tc = _tu_cham(row)
+    fm: dict[str, Any] = {
+        "ban_sao": "có",
+        "ma": ma,
+        "ten": ten,
+        "trang_thai": TRANG_THAI_TEP.get(_val(row, "status"), "MỚI"),
+        "hien_thi": hien_thi,
+        "uu_tien": NHAN_UU_TIEN.get(_val(row, "uu_tien") or "medium", "Vừa"),
+        "loai_phieu": _val(row, "ticket_type") or "le",
+        "phong": _val(row, "phong"),
+        "phieu_phong": _val(row, "parent_task_code"),
+        "nguoi_lam": _val(row, "assignee_slug"),
+        "nguoi_cham": _val(row, "reviewer_slug"),
+        "nguoi_tao": _val(row, "delegated_by"),
+        "loai_viec": _val(row, "loai_viec"),
+        "nac_quyen": _val(row, "nac_quyen"),
+        "duong_dung": _val(row, "duong_dung"),
+        "han": _val(row, "deadline_str"),
+        "muc_tieu": _val(row, "goal_title") or "việc lẻ",
+        "du_an": nfc(ten_du_an),
+        "phu_thuoc": [phu_thuoc] if phu_thuoc else [],
+        "can_chu_duyet": "có" if int(row["requires_ceo_approval"] or 0) else "không",
+        "decision_id": _val(row, "decision_id"),
+        "diem_tu_cham": _val(row, "diem_tu_cham"),
+        "diem_cham_cheo": _val(row, "review_score"),
+        "vong_cham": int(row["review_round"] or 0),
+        "tao_luc": _gio_vn_tu(_val(row, "created_at")),
+        "cap_nhat": _gio_vn_tu(_val(row, "updated_at")),
+    }
+    assert tuple(fm) == KHOA_TEP_SAO
+    dau = yaml.safe_dump(fm, allow_unicode=True, sort_keys=False, width=10000)
+
+    # Mô tả
+    mo_ta = _val(row, "mo_ta").strip()
+    # Yêu cầu
+    yeu_cau = (
+        f"- **Ràng buộc:** {_mot_dong(_val(row, 'constraints_text'))}".rstrip()
+        + f"\n- **Xong khi:** {_mot_dong(_val(row, 'done_criteria'))}".rstrip()
+        + f"\n- **Skill dùng:** {_mot_dong(_val(row, 'skill_name')) or 'Không có'}"
+    )
+    # Đầu vào
+    dong_vao = [_mot_dong(x) for x in _val(row, "dau_vao").split("\n") if x.strip()]
+    dau_vao = "\n".join(f"- {x}" for x in dong_vao) if dong_vao else "- Không có"
+    # Phiếu con
+    if viec_con:
+        hang = [
+            "| Mã phiếu con | Người làm | Trạng thái | Điểm chấm chéo |",
+            "|---|---|---|---|",
+        ]
+        for c in viec_con:
+            nl = _val(c, "assignee_slug")
+            hang.append(
+                f"| {_o_bang(_val(c, 'task_code'))} | {_o_bang(ten_vai.get(nl, nl))} "
+                f"| {trang_thai_hien_thi(c)['nhan']} | {_o_bang(_val(c, 'review_score'))} |"
+            )
+        phieu_con = "\n".join(hang)
+    else:
+        phieu_con = "Không có."
+    # Kết quả
+    kq: list[str] = []
+    if _val(row, "draft_output").strip():
+        kq.append(_val(row, "draft_output").strip())
+    if _val(row, "ops_evidence_url").strip():
+        kq.append(f"Link vận hành: {_mot_dong(_val(row, 'ops_evidence_url'))}")
+    ket_qua = "\n\n".join(kq) if kq else "Chưa nộp."
+    # Gửi vai kế tiếp
+    gui = _val(row, "gui_vai_ke_tiep").strip() or "Không có."
+    # Tự chấm
+    if diem_tc is None:
+        tu_cham = "Chưa tự chấm."
+    else:
+        diem, chung = diem_tc
+        hang = ["| Trục | Điểm |", "|---|---|"]
+        hang += [f"| {ten_truc} | {diem[k]} |" for ten_truc, k in _TRUC_TU_CHAM]
+        hang.append(f"| **Tổng** | {sum(diem.values())} |")
+        tu_cham = "\n".join(hang) + (f"\n\nBằng chứng: {chung}" if chung else "\n\nBằng chứng:")
+    # Chấm chéo
+    if cham_cheo:
+        hang = ["| Vòng | Người chấm | Điểm | Điểm sửa |", "|---|---|---|---|"]
+        for r in sorted(cham_cheo, key=lambda x: (int(x["review_round"] or 0), int(x["id"] or 0) if "id" in x.keys() else 0)):
+            sua = _json_dict_hoac_ds(_val(r, "three_fixes_json"))
+            hang.append(
+                f"| {int(r['review_round'] or 0)} | {_o_bang(_val(r, 'reviewer_slug'))} "
+                f"| {_o_bang(_val(r, 'total_score'))} | {_o_bang('; '.join(sua))} |"
+            )
+        cheo = "\n".join(hang)
+    else:
+        cheo = "Chưa chấm."
+    # Chủ duyệt
+    def dong_nk(gio: Any, tg: str, nd: str) -> str:
+        return f"- {_gio_vn_tu(gio)} {tg}: {_mot_dong(nd)[:_CAT_NHAT_KY]}"
+
+    duyet: list[str] = []
+    if _val(row, "decision_id"):
+        duyet.append(f"- Mã quyết định: {_val(row, 'decision_id')}")
+    for h in sorted((x for x in hoat_dong if _val(x, "loai") == "duyet"), key=_khoa_sap):
+        duyet.append(dong_nk(_val(h, "tao_luc"), _val(h, "tac_gia") or "hệ thống", _noi_dung_hoat_dong(h)))
+    chu_duyet = "\n".join(duyet) if duyet else "Chưa có."
+    # Nhật ký
+    moi: list[tuple[tuple[float, int, int], str]] = []
+    for b in binh_luan:
+        k = _khoa_sap(b)
+        moi.append(((k[0], k[1], 0), dong_nk(_val(b, "tao_luc"), _tac_gia_binh_luan(b), _val(b, "noi_dung"))))
+    for h in hoat_dong:
+        k = _khoa_sap(h)
+        moi.append(((k[0], k[1], 1), dong_nk(_val(h, "tao_luc"), _val(h, "tac_gia") or "hệ thống", _noi_dung_hoat_dong(h))))
+    moi.sort(key=lambda x: x[0])
+    nhat_ky = "\n".join(d for _, d in moi) if moi else "Chưa có."
+
+    cac_muc = {
+        "Mô tả": mo_ta or "Không có.",
+        "Yêu cầu": yeu_cau,
+        "Đầu vào": dau_vao,
+        "Phiếu con": phieu_con,
+        "Kết quả": ket_qua,
+        "Gửi vai kế tiếp": gui,
+        "Tự chấm": tu_cham,
+        "Chấm chéo": cheo,
+        "Chủ duyệt": chu_duyet,
+        "Nhật ký": nhat_ky,
+    }
+    than = "\n".join(_muc(t, cac_muc[t]) for t in DAU_MUC_TEP_SAO)
+    van_ban = f"---\n{dau}---\n\n# {ma} {_mot_dong(ten)}\n\n> {CAU_TEP_SAO}\n\n{than}"
+    return nfc(van_ban.replace("\r\n", "\n").replace("\r", "\n"))
+
+
+def _json_dict_hoac_ds(v: str) -> list[str]:
+    try:
+        d = json.loads(v or "[]")
+    except ValueError:
+        return [_mot_dong(v)] if v else []
+    if isinstance(d, list):
+        return [_mot_dong(x if not isinstance(x, (dict, list)) else json.dumps(x, ensure_ascii=False)) for x in d]
+    return [_mot_dong(d)]
+
+
+def _tach_front_matter(van_ban: str) -> str | None:
+    dong = van_ban.lstrip("\ufeff").split("\n")
+    if not dong or dong[0].rstrip("\r") != "---":
+        return None
+    for i in range(1, len(dong)):
+        if dong[i].rstrip("\r") == "---":
+            return "\n".join(dong[1:i])
+    return None
+
+
+def la_tep_sao(van_ban: str) -> bool:
+    """Front-matter có khoá `ban_sao`."""
+    fm = _tach_front_matter(van_ban)
+    if fm is None:
+        return False
+    try:
+        d = yaml.safe_load(fm)
+    except yaml.YAMLError:
+        return False
+    return isinstance(d, dict) and "ban_sao" in d
+
+
+def co_tep_cu(office_root: Path) -> bool:
+    """Còn tệp `tasks/*.md` (trừ README.md) không phải tệp sao."""
+    thu_muc = _dir(office_root)
+    if not thu_muc.is_dir():
+        return False
+    for tep in sorted(thu_muc.glob("*.md")):
+        if tep.name.lower() == "readme.md" or not tep.is_file():
+            continue
+        if not la_tep_sao(tep.read_bytes().decode("utf-8", errors="replace")):
+            return True
+    return False
+
+
+def _dong_bang(conn: Any, sql: str, args: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
+    cur = conn.execute(sql, args)
+    cot = [c[0] for c in cur.description]
+    return [dict(zip(cot, tuple(r))) for r in cur.fetchall()]
+
+
+def dong_bo_tep_phieu(
+    ops: "OfficeOperationsEngine", *, ma: str | None = None, chi_kiem: bool = False
+) -> dict[str, Any]:
+    """Sinh lại tệp sao từ bảng. Chưa có mốc chuyển dữ liệu (hoặc DB trong bộ nhớ) thì không ghi gì."""
+    from . import phieu_giao, thong_bao
+    from .phieu_kho import MOC_DA_CHUYEN, doc_moc, ghi_hoat_dong
+
+    ket: dict[str, Any] = {"bo_qua": False, "da_ghi": [], "bi_sua": []}
+    conn = ops.conn
+    if ops.store.is_memory_db or doc_moc(conn, MOC_DA_CHUYEN) is None:
+        ket["bo_qua"] = True
+        return ket
+    office_root = Path(ops.office_root)
+    if ma is None:
+        rows = _dong_bang(conn, "SELECT * FROM office_tasks ORDER BY id")
+    else:
+        ma = nfc(str(ma))
+        rows = _dong_bang(conn, "SELECT * FROM office_tasks WHERE task_code = ?", (ma,))
+        if rows and rows[0].get("parent_task_code"):
+            rows += _dong_bang(
+                conn, "SELECT * FROM office_tasks WHERE task_code = ?", (rows[0]["parent_task_code"],)
+            )
+    ten_vai = {str(v["slug"]): str(v["display_name"] or v["slug"]) for v in ops.get_roster(active_only=False)}
+    for row in rows:
+        ma_p = str(row["task_code"])
+        try:
+            tep = duong_tep_phieu(office_root, ma_p)
+        except ValueError:
+            continue
+        cu = tep.read_bytes() if tep.is_file() else None
+        r = conn.execute("SELECT bam FROM phieu_tep_bam WHERE ma_phieu = ?", (ma_p,)).fetchone()
+        bam_cu = None if r is None else str(r[0])
+        bi_sua = bam_cu is not None and (cu is None or hashlib.sha256(cu).hexdigest() != bam_cu)
+        if bi_sua:
+            ket["bi_sua"].append(ma_p)
+            ghi_hoat_dong(conn, ma_p, "tep_bi_sua", tac_gia="hệ thống", chi_tiet="tệp phiếu bị sửa ngoài, đã khôi phục")
+        if chi_kiem and not (bi_sua or cu is None or bam_cu is None):
+            continue
+        du_an = ""
+        if row.get("du_an_id") is not None:
+            d = conn.execute("SELECT ten FROM du_an WHERE id = ?", (row["du_an_id"],)).fetchone()
+            du_an = "" if d is None else str(d[0])
+        van_ban = sinh_tep_sao(
+            row,
+            ten_vai=ten_vai,
+            binh_luan=phieu_giao.liet_ke_binh_luan(conn, ma_p),
+            hoat_dong=phieu_giao.liet_ke_hoat_dong(conn, ma_p),
+            viec_con=_dong_bang(
+                conn, "SELECT * FROM office_tasks WHERE parent_task_code = ? ORDER BY id", (ma_p,)
+            ),
+            cham_cheo=_dong_bang(
+                conn, "SELECT * FROM peer_reviews WHERE task_code = ? ORDER BY review_round, id", (ma_p,)
+            ),
+            ten_du_an=du_an,
+        )
+        moi = van_ban.encode("utf-8")
+        if moi != cu:
+            tep.parent.mkdir(parents=True, exist_ok=True)
+            tep.write_bytes(moi)
+            ket["da_ghi"].append(ma_p)
+        bam_moi = hashlib.sha256(moi).hexdigest()
+        if bam_cu != bam_moi:
+            conn.execute(
+                "INSERT OR REPLACE INTO phieu_tep_bam (ma_phieu, bam, ghi_luc) VALUES (?, ?, ?)",
+                (ma_p, bam_moi, now_iso()),
+            )
+    conn.commit()
+    if ket["bi_sua"]:
+        try:
+            thong_bao.gui_nguoi_cai_dat("Tệp phiếu bị sửa từ ngoài, đã khôi phục: " + ", ".join(ket["bi_sua"]))
+        except Exception:
+            pass
+    return ket
