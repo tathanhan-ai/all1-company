@@ -1,6 +1,5 @@
 // Chuyển thể từ paperclipai/paperclip (MIT) ui/src/components/IssuesList.tsx@e77fbbee
 // typescript ~5.9 / pixel-office/webview-ui/src/portal-v2/features/issues/IssuesPage.tsx / Danh sách phiếu: tìm, lọc, sắp xếp, gom nhóm
-import { postJson } from '@v2/api/portalApi.js';
 import { Button } from '@v2/components/ui/button.js';
 import { Checkbox } from '@v2/components/ui/checkbox.js';
 import { Input } from '@v2/components/ui/input.js';
@@ -17,7 +16,7 @@ import {
   type TrangThai,
   type UuTien,
 } from '../../api/phieuApi.js';
-import { lamMoiV6, useV6 } from '../../api/useV6.js';
+import { useV6 } from '../../api/useV6.js';
 import { IssueRow } from '../../components/phieu/IssueRow.js';
 import { KhoiBaiChoDuyet } from '../chu/KhoiBaiChoDuyet.js';
 import { moTuanNay, useChoDuyet, usePhieuCoBai } from '../chu/useMotChoDuyet.js';
@@ -32,6 +31,7 @@ import {
   sapXepPhieu,
 } from '../phieu/locPhieu.js';
 import { COT_BANG, NHAN_TRANG_THAI, NHAN_UU_TIEN, THU_TU_UU_TIEN } from '../phieu/trangThai.js';
+import { quetPhieuKet } from './quetPhieuKet.js';
 
 export interface IssuesPageProps {
   phieu: readonly PhieuDto[];
@@ -136,6 +136,7 @@ export function IssuesPage({
 }: IssuesPageProps) {
   const [xem, datXem] = useState<CheDoXem>(() => xemBanDau ?? docCheDoXem(luuTru()));
   const [dangQuet, setDangQuet] = useState(false);
+  const [thongBaoQuet, setThongBaoQuet] = useState<{ ok: boolean; cau: string } | null>(null);
 
   const doi = (moi: CheDoXem): void => {
     datXem(moi);
@@ -162,9 +163,9 @@ export function IssuesPage({
   const quetKet = async (): Promise<void> => {
     setDangQuet(true);
     try {
-      await postJson('/api/v4/tasks/scan-3h', {});
-      lamMoiV6();
-      onDaGhi?.();
+      const kq = await quetPhieuKet();
+      setThongBaoQuet(kq);
+      if (kq.ok) onDaGhi?.();
     } finally {
       setDangQuet(false);
     }
@@ -354,6 +355,18 @@ export function IssuesPage({
           Giao việc mới
         </Button>
       </div>
+
+      {thongBaoQuet ? (
+        <p
+          role='status'
+          data-testid='issues-quet-ket-thong-bao'
+          className={`rounded-md border px-3 py-1.5 text-xs ${
+            thongBaoQuet.ok ? 'text-muted-foreground' : 'border-red-500/40 text-red-600 dark:text-red-400'
+          }`}
+        >
+          {thongBaoQuet.cau}
+        </p>
+      ) : null}
 
       <div className='space-y-2'>{noiDung}</div>
     </div>

@@ -1,6 +1,8 @@
 // typescript ~5.9 / pixel-office/webview-ui/test/portalV2DanhSachPhieu.test.tsx / vitest
 import type { DuAn, PhieuDto } from '@v2/api/phieuApi.js';
+import { dangKyLamMoi } from '@v2/api/useV6.js';
 import { IssuesPage } from '@v2/features/issues/IssuesPage.js';
+import { quetPhieuKet } from '@v2/features/issues/quetPhieuKet.js';
 import {
   type CheDoXem,
   docCheDoXem,
@@ -249,5 +251,47 @@ describe('trang danh sách phiếu', () => {
     expect(chu(renderToStaticMarkup(<IssuesPage {...base} trang='dang_tai' phieu={[]} />))).toContain(
       'Đang tải…',
     );
+  });
+});
+
+describe('nút quét phiếu kẹt', () => {
+  const giaFetch = (status: number, than: unknown = {}) =>
+    vi.fn(async () => ({
+      ok: status >= 200 && status < 300,
+      status,
+      json: async () => than,
+    })) as unknown as typeof fetch;
+
+  it('quet_thanh_cong_lam_moi_dung_mot_lan', async () => {
+    const f = giaFetch(200, { ok: true });
+    const lamMoi = vi.fn();
+    const huy = dangKyLamMoi(lamMoi);
+    const kq = await quetPhieuKet(f);
+    huy();
+    expect(kq).toEqual({ ok: true, cau: 'Đã quét phiếu kẹt quá 3 giờ.' });
+    expect(lamMoi).toHaveBeenCalledTimes(1);
+    const [url, init] = (f as unknown as ReturnType<typeof vi.fn>).mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('/api/v4/tasks/scan-3h');
+    expect(init.method).toBe('POST');
+  });
+
+  it('quet_bi_403_bao_cau_cua_chu', async () => {
+    const lamMoi = vi.fn();
+    const huy = dangKyLamMoi(lamMoi);
+    const kq = await quetPhieuKet(giaFetch(403));
+    huy();
+    expect(kq).toEqual({
+      ok: false,
+      cau: 'Chỉ chủ mới làm được việc này. Mở lại trang bằng đường dẫn có mã của chủ.',
+    });
+    expect(lamMoi).not.toHaveBeenCalled();
+  });
+
+  it('quet_mat_ket_noi', async () => {
+    const hong = vi.fn(async () => {
+      throw new Error('mạng');
+    }) as unknown as typeof fetch;
+    const kq = await quetPhieuKet(hong);
+    expect(kq).toEqual({ ok: false, cau: 'Không kết nối được máy chủ.' });
   });
 });
