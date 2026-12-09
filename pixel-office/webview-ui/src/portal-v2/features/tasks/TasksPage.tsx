@@ -1,6 +1,6 @@
 // typescript ~5.9 / src/portal-v2/features/tasks/TasksPage.tsx / Guided 6-Line Goal Intake + Guarded AI Pipeline Kanban
 import type { ColumnDef } from '@tanstack/react-table';
-import { formatVnd, normalizeNfc, postJson } from '@v2/api/portalApi.js';
+import { normalizeNfc, postJson } from '@v2/api/portalApi.js';
 import { EnterpriseDataTable } from '@v2/components/data-table/EnterpriseDataTable.js';
 import {
   KanbanBoard,
@@ -37,7 +37,6 @@ import {
   Radar,
   RotateCcw,
   ShieldAlert,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -56,50 +55,7 @@ const QUICK_REVISION_CHIPS = [
   'Đối chiếu đúng bảng giá & quy chuẩn nhận diện thương hiệu',
 ] as const;
 
-const GOAL_TEMPLATES = [
-  {
-    label: 'Chiến dịch Video ngắn TikTok/Reels',
-    mucTieu:
-      'Sản xuất 5 kịch bản video ngắn 45 giây thu hút khách mới và chuyển đổi tin nhắn tư vấn',
-    han: '3 ngày',
-    nganSach: '1000000',
-    rangBuoc: 'Đúng bảng giá công ty, câu mở đầu tự nhiên, không dùng từ phóng đại',
-    xongKhi: 'Đạt từ 8/10 điểm chấm chéo và có link bài đăng thực tế',
-    canDuyet: 'Kịch bản chốt cuối và ngân sách chạy thử trước khi bật',
-  },
-  {
-    label: 'Chuỗi bài mở bán & trang VietQR',
-    mucTieu:
-      'Lên chuỗi 4 bài giới thiệu sản phẩm chủ lực trên Fanpage kèm trang đặt hàng thanh toán VietQR',
-    han: '5 ngày',
-    nganSach: '2000000',
-    rangBuoc: 'Bám sát ưu đãi thật của tháng này, kiểm tra kỹ mã QR trước khi lên bài',
-    xongKhi: 'Trang bán hoạt động mượt và 4 bài viết đạt chuẩn kiểm duyệt',
-    canDuyet: 'Mức ưu đãi, bài đăng công khai và ngân sách quảng cáo',
-  },
-  {
-    label: 'Quét vấn đề khách & tối ưu Quảng cáo',
-    mucTieu:
-      'Tổng hợp 5 câu hỏi khách hay băn khoăn nhất để làm bộ câu trả lời mẫu và bài quảng cáo tin nhắn',
-    han: 'Trong ngày',
-    nganSach: '500000',
-    rangBuoc: 'Chỉ trích dẫn phản hồi thực tế của khách, giọng tư vấn chân thành',
-    xongKhi: 'Có bảng câu trả lời mẫu cho Sale và 1 mẫu quảng cáo đạt điểm duyệt',
-    canDuyet: 'Ngân sách chạy thử 500.000đ và nội dung tin nhắn mẫu',
-  },
-] as const;
-
-const DEADLINE_CHIPS = ['Trong ngày', '3 ngày', '5 ngày', '7 ngày', '14 ngày'] as const;
-const BUDGET_CHIPS = [
-  { label: '0đ (Nội bộ)', value: '0' },
-  { label: '500k', value: '500000' },
-  { label: '1 triệu', value: '1000000' },
-  { label: '2 triệu', value: '2000000' },
-  { label: '5 triệu', value: '5000000' },
-] as const;
-
 export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
-  const [goalDrawerOpen, setGoalDrawerOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState<OfficeTaskItem | null>(null);
   const [gateFocus, setGateFocus] = useState<'inspect' | 'ops_url' | 'ceo_verdict' | 'ceo_override'>(
     'inspect',
@@ -108,16 +64,6 @@ export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
   const [revisionNote, setRevisionNote] = useState('');
   const [guardBanner, setGuardBanner] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-
-  // 6-line Goal Intake state
-  const [mucTieu, setMucTieu] = useState('');
-  const [han, setHan] = useState('3 ngày');
-  const [nganSach, setNganSach] = useState('1000000');
-  const [rangBuoc, setRangBuoc] = useState(
-    'Đúng sự thật bảng giá công ty, không dùng từ sáo rỗng',
-  );
-  const [xongKhi, setXongKhi] = useState('Đạt từ 8/10 điểm chấm chéo và có link nghiệm thu thật');
-  const [canDuyet, setCanDuyet] = useState('Bài chốt cuối và ngân sách chạy thử');
 
   // Task inspection & gate state
   const [liveUrl, setLiveUrl] = useState('');
@@ -146,42 +92,6 @@ export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
     setGateFocus(focus);
     setLiveUrl(task.ops_evidence_url || '');
     setCeoNote('');
-  };
-
-  const applyGoalTemplate = (tpl: (typeof GOAL_TEMPLATES)[number]) => {
-    setMucTieu(tpl.mucTieu);
-    setHan(tpl.han);
-    setNganSach(tpl.nganSach);
-    setRangBuoc(tpl.rangBuoc);
-    setXongKhi(tpl.xongKhi);
-    setCanDuyet(tpl.canDuyet);
-  };
-
-  const handleSubmitSixLineGoal = async () => {
-    if (!mucTieu.trim()) return;
-    setSubmitting(true);
-    try {
-      const res = await postJson<{ ok?: boolean; ceo_copy_command?: string }>(
-        '/api/v4/goals/submit',
-        {
-          muc_tieu: normalizeNfc(mucTieu),
-          han: normalizeNfc(han),
-          ngan_sach_vnd: Number(nganSach) || 0,
-          rang_buoc: normalizeNfc(rangBuoc),
-          xong_khi: normalizeNfc(xongKhi),
-          can_toi_duyet: normalizeNfc(canDuyet),
-        },
-      );
-      setGoalDrawerOpen(false);
-      setMucTieu('');
-      ctx.onNotifyCeoCommand(
-        res.data.ceo_copy_command || `＠[CEO] Triển khai mục tiêu 6 dòng: ${mucTieu}`,
-        '01. CEO đã tự động chia việc cho các phòng ban & gửi thông báo thực thi',
-      );
-      await ctx.onRefresh();
-    } finally {
-      setSubmitting(false);
-    }
   };
 
   const handleCeoVerdict = async (
@@ -475,11 +385,11 @@ export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
               type="button"
               size="sm"
               className="h-8 gap-1.5 text-xs"
-              data-testid="btn-open-6line-goal"
-              onClick={() => setGoalDrawerOpen(true)}
+              data-testid="tasks-new-issue"
+              onClick={() => ctx.onNewIssue?.()}
             >
               <Plus className="size-3.5" aria-hidden="true" />
-              Giao mục tiêu 6 dòng cho 01. CEO
+              Giao việc mới
             </Button>
           </div>
         </div>
@@ -552,133 +462,6 @@ export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
           />
         </TabsContent>
       </Tabs>
-
-      {/* 1. Guided 6-Line Goal Intake -> 01. CEO Auto-Delegation */}
-      <Credenza desktopVariant="sheet" open={goalDrawerOpen} onOpenChange={setGoalDrawerOpen}>
-        <CredenzaContent className="sm:max-w-lg" data-testid="six-line-goal-drawer">
-          <CredenzaHeader>
-            <CredenzaTitle>Giao Việc Mới (01. CEO Tự Động Phân Phòng Ban)</CredenzaTitle>
-            <CredenzaDescription>
-              Chọn nhanh 1 mẫu gợi ý bên dưới hoặc nhập yêu cầu của bạn — 01. CEO sẽ tự tách thành
-              các đầu việc cụ thể cho từng nhân sự AI.
-            </CredenzaDescription>
-          </CredenzaHeader>
-
-          <CredenzaBody className="space-y-3.5 px-4">
-            {/* 1-Tap Non-Tech Templates */}
-            <div className="space-y-1.5 rounded-lg border bg-muted/25 p-2.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground">
-                <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
-                <span>Điền nhanh bằng mẫu có sẵn (1 chạm):</span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {GOAL_TEMPLATES.map((tpl) => (
-                  <button
-                    key={tpl.label}
-                    type="button"
-                    onClick={() => applyGoalTemplate(tpl)}
-                    className="rounded-full border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:border-primary/50 hover:bg-primary/8"
-                  >
-                    + {tpl.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <Label className="text-xs font-medium">1. Bạn muốn đội AI làm gì?</Label>
-              <Textarea
-                value={mucTieu}
-                onChange={(e) => setMucTieu(e.target.value)}
-                placeholder="VD: Làm 5 bài giới thiệu Hộp Quà Tết Doanh Nghiệp trên Fanpage kèm trang đặt hàng VietQR"
-                className="min-h-18 text-sm"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium">2. Thời hạn mong muốn</Label>
-                <Input value={han} onChange={(e) => setHan(e.target.value)} className="h-9 text-sm" />
-                <div className="flex flex-wrap gap-1">
-                  {DEADLINE_CHIPS.map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => setHan(d)}
-                      className="rounded border bg-muted/40 px-2 py-0.5 text-[10px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
-                    >
-                      {d}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-1">
-                  <Label className="text-xs font-medium">3. Ngân sách tối đa</Label>
-                  <span className="text-[11px] font-semibold text-primary">
-                    {formatVnd(Number(nganSach) || 0)}
-                  </span>
-                </div>
-                <Input
-                  type="number"
-                  value={nganSach}
-                  onChange={(e) => setNganSach(e.target.value)}
-                  className="h-9 text-sm"
-                />
-                <div className="flex flex-wrap gap-1">
-                  {BUDGET_CHIPS.map((b) => (
-                    <button
-                      key={b.value}
-                      type="button"
-                      onClick={() => setNganSach(b.value)}
-                      className="rounded border bg-muted/40 px-2 py-0.5 text-[10px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
-                    >
-                      {b.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <Label className="text-xs font-medium">4. Lưu ý bắt buộc (Giá bán &amp; Thương hiệu)</Label>
-              <Input
-                value={rangBuoc}
-                onChange={(e) => setRangBuoc(e.target.value)}
-                className="h-9 text-sm"
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs font-medium">5. Kết quả bàn giao cần đạt</Label>
-              <Input
-                value={xongKhi}
-                onChange={(e) => setXongKhi(e.target.value)}
-                className="h-9 text-sm"
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs font-medium">6. Khoản nào cần hỏi ý kiến bạn trước?</Label>
-              <Input
-                value={canDuyet}
-                onChange={(e) => setCanDuyet(e.target.value)}
-                className="h-9 text-sm"
-              />
-            </div>
-          </CredenzaBody>
-
-          <CredenzaFooter>
-            <Button
-              type="button"
-              className="min-h-10 w-full text-xs sm:w-auto sm:text-sm"
-              disabled={submitting || !mucTieu.trim()}
-              onClick={() => void handleSubmitSixLineGoal()}
-            >
-              Giao 01. CEO chia việc &amp; Bắt đầu
-            </Button>
-          </CredenzaFooter>
-        </CredenzaContent>
-      </Credenza>
 
       {/* 2. Controlled CEO Pullback Modal ("Trả bài bắt AI sửa lại") */}
       <Credenza

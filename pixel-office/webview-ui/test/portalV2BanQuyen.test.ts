@@ -11,6 +11,9 @@ export const TEP_CHUYEN_THE: Record<string, string[]> = {
     'ui/src/components/StatusGlyph.tsx',
   ],
   'components/phieu/PriorityIcon.tsx': ['ui/src/components/PriorityIcon.tsx'],
+  'features/giao-viec/GiaoViecDialog.tsx': ['ui/src/components/NewIssueDialog.tsx'],
+  'lib/phimTat.ts': ['ui/src/lib/keyboardShortcuts.ts'],
+  'hooks/usePhimTat.ts': ['ui/src/hooks/useKeyboardShortcuts.ts'],
 };
 
 const GOC = path.resolve(__dirname, '../src/portal-v2');

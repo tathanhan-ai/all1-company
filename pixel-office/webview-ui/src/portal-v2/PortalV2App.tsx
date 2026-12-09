@@ -2,6 +2,7 @@
 // typescript ~5.9 / src/portal-v2/PortalV2App.tsx / Main Enterprise AI CRM v2 Shell (shadcn-admin + paperclip + kaneo)
 import './styles/portal-v2.css';
 
+import { danhSach, type DuAn, layDuAn, layNhanSu, type NhanSu } from '@v2/api/phieuApi.js';
 import {
   answerPendingQuestionApi,
   fetchBackupHubStatus,
@@ -17,6 +18,7 @@ import {
   type SkillOverlayProposalItem,
   switchWorkspaceApi,
 } from '@v2/api/portalApi.js';
+import { useV6 } from '@v2/api/useV6.js';
 import { DecisionResolverCard } from '@v2/components/decisions/DecisionResolverCard.js';
 import { DesktopWaitBanner } from '@v2/components/decisions/DesktopWaitBanner.js';
 import { BreadcrumbBar } from '@v2/components/layout/BreadcrumbBar.js';
@@ -49,6 +51,8 @@ import { cauHoiBatLen, hienKhoiTao } from '@v2/features/chu/cauHoiChu.js';
 import { ChuHomePage } from '@v2/features/chu/ChuHomePage.js';
 import { moTuanNay } from '@v2/features/chu/useMotChoDuyet.js';
 import { FinanceReportsPage } from '@v2/features/finance/FinanceReportsPage.js';
+import type { MauGiaoViec } from '@v2/features/giao-viec/giaoViec.js';
+import { GiaoViecDialog } from '@v2/features/giao-viec/GiaoViecDialog.js';
 import { GoalsPage } from '@v2/features/goals/GoalsPage.js';
 import { inboxCountOf,InboxPage } from '@v2/features/inbox/InboxPage.js';
 import { IssueDetailView } from '@v2/features/issues/IssueDetailView.js';
@@ -68,6 +72,8 @@ import {
   useAdaptiveViewport,
   type ViewportTier,
 } from '@v2/hooks/useAdaptiveViewport.js';
+import { usePhimTat } from '@v2/hooks/usePhimTat.js';
+import { phimTatBat } from '@v2/lib/phimTat.js';
 import {
   breadcrumbsFor,
   type Crumb,
@@ -156,6 +162,10 @@ export interface PortalV2Context {
   onOpenIssue?: (taskCode: string) => void;
   /** Mở đoạn chat 1-1 với một nhân sự AI ở cột giữa (có khi vỏ cung cấp). */
   onOpenAgentChat?: (roleSlug: string) => void;
+  /** Mở hộp Giao việc mới (có khi vỏ cung cấp). */
+  onNewIssue?: (mau?: MauGiaoViec) => void;
+  nhanSu?: readonly NhanSu[];
+  duAn?: readonly DuAn[];
   onAnswerQuestion: (
     questionId: string,
     action: 'answer' | 'delegate_to_claude' | 'claude_tu_quyet' | 'skip',
@@ -671,6 +681,14 @@ export function PortalV2App({
     [v4State?.wiki_status],
   );
 
+  // Hộp Giao việc mới: mở từ thanh bên, phím C, trang Phiếu việc và Mục tiêu.
+  const [giaoViec, setGiaoViec] = useState<MauGiaoViec | null>(null);
+  const [thongBaoGiao, setThongBaoGiao] = useState<{ dong: string[]; ma: string | null } | null>(null);
+  const nhanSuV6 = danhSach(useV6('giao-viec-nhan-su', (f) => layNhanSu(f)));
+  const duAnV6 = danhSach(useV6('giao-viec-du-an', (f) => layDuAn(f)));
+  const moGiaoViec = (mau?: MauGiaoViec): void => setGiaoViec(mau ?? {});
+  usePhimTat({ bat: phimTatBat(activeSection, viewLayout), onGiaoViec: () => moGiaoViec() });
+
   const ctx: PortalV2Context = {
     v4State,
     overview,
@@ -694,6 +712,9 @@ export function PortalV2App({
     onOpenIssue: (code) => navigate({ kind: 'issue', taskCode: code }),
     onOpenAgentChat: (slug) => navigate({ kind: 'agent', roleSlug: slug }),
     onAnswerQuestion: handleAnswerQuestion,
+    onNewIssue: moGiaoViec,
+    nhanSu: nhanSuV6,
+    duAn: duAnV6,
   };
 
   const crumbs = breadcrumbsFor(view, {
@@ -766,7 +787,7 @@ export function PortalV2App({
           <PortalSidebar
             activeView={view}
             onNavigate={navigate}
-            onNewIssue={() => navigate({ kind: 'page', page: 'issues' })}
+            onNewIssue={() => moGiaoViec()}
             onOpenCommand={() => setCommandOpen(true)}
             viewLayout={viewLayout}
             onViewLayoutChange={onViewLayoutChange}
@@ -822,6 +843,48 @@ export function PortalV2App({
               <div className="mx-auto w-full max-w-380">
                 <TeamOpenBanner />
                 <DesktopWaitBanner />
+                {thongBaoGiao ? (
+                  <div
+                    className="mb-3.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/8 px-4 py-2.5 text-sm"
+                    data-testid="giao-viec-thong-bao"
+                  >
+                    <div className="min-w-0 flex-1">
+                      {thongBaoGiao.dong.map((d, i) => (
+                        <div key={d} className={i === 0 ? 'font-semibold text-foreground' : 'text-xs text-muted-foreground'}>
+                          {d}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {thongBaoGiao.ma ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-8 text-xs"
+                          data-testid="giao-viec-mo-phieu"
+                          onClick={() => {
+                            const ma = thongBaoGiao.ma;
+                            setThongBaoGiao(null);
+                            if (ma) navigate({ kind: 'issue', taskCode: ma });
+                          }}
+                        >
+                          Mở phiếu {thongBaoGiao.ma}
+                        </Button>
+                      ) : null}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-8"
+                        aria-label="Đóng thông báo"
+                        onClick={() => setThongBaoGiao(null)}
+                      >
+                        <X className="size-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
                 {ceoCommandNotice ? (
                   <div
                     className="mb-3.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/8 px-4 py-2.5 text-sm"
@@ -912,6 +975,17 @@ export function PortalV2App({
           >
             {propertiesContent}
           </PropertiesPanel>
+          <GiaoViecDialog
+            mau={giaoViec}
+            roster={effectiveRoster}
+            duAn={duAnV6}
+            nhanSu={nhanSuV6}
+            onClose={() => setGiaoViec(null)}
+            onDaGiao={(dong, ma) => {
+              setThongBaoGiao({ dong, ma });
+              void refreshAll();
+            }}
+          />
         </SidebarProvider>
       )}
 

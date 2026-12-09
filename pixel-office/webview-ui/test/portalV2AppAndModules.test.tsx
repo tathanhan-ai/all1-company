@@ -259,7 +259,7 @@ describe('PortalV2App & 6 Enterprise AI-Workforce Modules', () => {
 
     const tasksHtml = renderToStaticMarkup(<TasksPage ctx={ctx} />);
     expect(tasksHtml).toContain('TSK-201');
-    expect(tasksHtml).toContain('Giao mục tiêu 6 dòng');
+    expect(tasksHtml).toContain('Giao việc mới');
 
     const approvalsHtml = renderToStaticMarkup(<ApprovalsPage ctx={ctx} />);
     expect(approvalsHtml).toContain('Tặng kèm hộp trà dùng thử hay miễn phí vận chuyển?');

@@ -12,7 +12,7 @@ export function GoalsPage({ ctx }: { ctx: PortalV2Context }) {
     <div data-testid="goals-page" className="flex flex-col gap-4">
       <header className="flex items-center justify-between gap-2">
         <h1 className="text-lg font-semibold">Mục tiêu</h1>
-        <Button type="button" size="sm" onClick={() => ctx.onNavigateSection('tasks')}>
+        <Button type="button" size="sm" onClick={() => ctx.onNewIssue?.({ nguoiNhan: 'ceo', moSauDong: true })}>
           Giao mục tiêu 6 dòng
         </Button>
       </header>
