@@ -4,19 +4,23 @@ Không import office_ops lúc nạp (office_ops là bên gọi); `ops` truyền 
 """
 from __future__ import annotations
 
+import json
 import string
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .memory_store import now_iso
-from .phieu_kho import UU_TIEN, tac_gia
-from .phieu_tep import ghi_tep_phieu
+from .phieu_kho import UU_TIEN, tac_gia, trang_thai_hien_thi
+from .phieu_kho import tac_gia as _tac_gia
+from .phieu_tep import TRANG_THAI_TEP, cap_nhat_dong_tep, ghi_tep_phieu, them_nhat_ky_tep
 from .text_vn import nfc
 
 if TYPE_CHECKING:
     from .office_ops import OfficeOperationsEngine
 
 LY_DO_DANH_THUC: tuple[str, ...] = ("giao_viec", "binh_luan_chu", "giao_lai", "mo_lai")
+CAU_KHONG_KEO_TAY = "Bước này do nhân sự và người chấm làm, không kéo tay được."
 
 
 def _ma_phieu_con(ops: "OfficeOperationsEngine", cha: str) -> str:
@@ -56,9 +60,11 @@ def tao_phieu_cua_chu(
             f"Vai '{nguoi_nhan}' đang TẮT hoặc chưa có — hãy bật bằng lệnh "
             f"/them-nhan-su {nguoi_nhan} hoặc ai-office enable-role {nguoi_nhan}"
         )
-    ten = nfc(str(tieu_de or "")).strip()
+    ten = " ".join(nfc(str(tieu_de or "")).split())
     if not 1 <= len(ten) <= 200:
         raise ValueError("Tiêu đề phải dài 1 đến 200 ký tự")
+    if int(ngan_sach_vnd) < 0:
+        raise ValueError("Ngân sách không được âm")
     if uu_tien not in UU_TIEN:
         raise ValueError(f"Mức ưu tiên không hợp lệ: {uu_tien}")
     if trang_thai not in ("todo", "backlog"):
@@ -132,3 +138,157 @@ def bao_truc_ban(ops: "OfficeOperationsEngine", ma: str, *, ly_do: str, noi_dung
     else:
         text = f"＠[{ten}] chủ vừa bình luận phiếu {ma}: {nfc(noi_dung)[:300]}"
     return enqueue_web_instruction(conn, text, kind="chi_dao", meta={"ma_phieu": ma, "ly_do": ly_do})
+
+
+def _phieu(conn: Any, ma: str) -> Any:
+    row = conn.execute("SELECT * FROM office_tasks WHERE task_code = ?", (ma,)).fetchone()
+    if row is None:
+        raise KeyError(f"Không có phiếu {ma}")
+    return row
+
+
+def _gio_vn() -> str:
+    from .bai_tuan import VN_TZ
+
+    return datetime.now(VN_TZ).strftime("%Y-%m-%d %H:%M")
+
+
+def mo_lai_phieu(ops: "OfficeOperationsEngine", ma: str, *, tac_gia_ten: str = "chu") -> None:
+    """Đưa phiếu về MỚI. Người gọi bọc `tac_gia(...)` và lo commit."""
+    conn = ops.conn
+    cu = _phieu(conn, ma)
+    conn.execute(
+        """
+        UPDATE office_tasks SET status = 'not_started', decision_id = NULL, review_score = NULL,
+               review_round = 0, self_check_passed = 0, blocked_reason = NULL, updated_at = ?
+         WHERE task_code = ?
+        """,
+        (now_iso(), ma),
+    )
+    chi_tiet = json.dumps(
+        {"decision_id": cu["decision_id"], "review_score": cu["review_score"]}, ensure_ascii=False
+    )
+    conn.execute(
+        "INSERT INTO phieu_hoat_dong (ma_phieu, loai, tu, den, tac_gia, chi_tiet, tao_luc) "
+        "VALUES (?, 'mo_lai', ?, 'not_started', ?, ?, ?)",
+        (ma, cu["status"], nfc(tac_gia_ten), chi_tiet, now_iso()),
+    )
+    cap_nhat_dong_tep(Path(ops.office_root), ma, "trang_thai", TRANG_THAI_TEP["not_started"])
+
+
+def them_binh_luan(
+    ops: "OfficeOperationsEngine",
+    ma: str,
+    *,
+    noi_dung: str,
+    tac_gia_loai: str = "chu",
+    tac_gia: str = "chu",  # noqa: F811 - tên theo hợp đồng
+    mo_lai: bool = False,
+    nguon: str = "web",
+    khoa_nguon: str | None = None,
+    tao_luc: str | None = None,
+    hieu_ung: bool = True,
+) -> dict[str, Any]:
+    conn = ops.conn
+    row = _phieu(conn, ma)
+    nd = nfc(str(noi_dung or "")).strip()
+    if not 1 <= len(nd) <= 10000:
+        raise ValueError("Bình luận phải dài 1 đến 10.000 ký tự")
+    if khoa_nguon:
+        cu = conn.execute("SELECT id FROM phieu_binh_luan WHERE khoa_nguon = ?", (khoa_nguon,)).fetchone()
+        if cu is not None:
+            return {
+                "ok": True,
+                "id": int(cu[0]),
+                "mo_lai": False,
+                "trang_thai": trang_thai_hien_thi(row)["ma"],
+            }
+    ten_tg = nfc(tac_gia)
+    with _tac_gia(conn, ten_tg):
+        cur = conn.execute(
+            "INSERT INTO phieu_binh_luan (ma_phieu, tac_gia_loai, tac_gia, noi_dung, nguon, khoa_nguon, tao_luc) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (ma, tac_gia_loai, ten_tg, nd, nguon, khoa_nguon, tao_luc or now_iso()),
+        )
+        bl_id = int(cur.lastrowid)
+        da_mo = False
+        if hieu_ung and tac_gia_loai == "chu":
+            if row["status"] == "blocked" or (row["status"] in ("done", "cancelled") and mo_lai):
+                mo_lai_phieu(ops, ma, tac_gia_ten=ten_tg)
+                da_mo = True
+    moi = _phieu(conn, ma)
+    hien_thi = trang_thai_hien_thi(moi)["ma"]
+    if hieu_ung and tac_gia_loai == "chu":
+        them_nhat_ky_tep(Path(ops.office_root), ma, f"- {_gio_vn()} chủ: {' '.join(nd.split())[:200]}")
+        if hien_thi != "backlog":
+            bao_truc_ban(ops, ma, ly_do="mo_lai" if da_mo else "binh_luan_chu", noi_dung=nd)
+    return {"ok": True, "id": bl_id, "mo_lai": da_mo, "trang_thai": hien_thi}
+
+
+def _liet_ke(conn: Any, bang: str, ma: str) -> list[dict[str, Any]]:
+    rows = conn.execute(f"SELECT * FROM {bang} WHERE ma_phieu = ? ORDER BY tao_luc, id", (ma,)).fetchall()
+    return [dict(zip(r.keys(), tuple(r))) for r in rows]
+
+
+def liet_ke_binh_luan(conn: Any, ma: str) -> list[dict[str, Any]]:
+    return _liet_ke(conn, "phieu_binh_luan", ma)
+
+
+def liet_ke_hoat_dong(conn: Any, ma: str) -> list[dict[str, Any]]:
+    return _liet_ke(conn, "phieu_hoat_dong", ma)
+
+
+def doi_trang_thai_cua_chu(ops: "OfficeOperationsEngine", ma: str, moi: str) -> dict[str, Any]:
+    conn = ops.conn
+    row = _phieu(conn, ma)
+    cu = trang_thai_hien_thi(row)["ma"]
+    if cu == moi:
+        return {"ok": True, "trang_thai": cu}
+    dat: str | None = None
+    if cu == "backlog" and moi == "todo":
+        dat = "not_started"
+    elif cu == "todo" and moi == "backlog":
+        dat = "backlog"
+    elif moi == "cancelled" and cu not in ("done", "cancelled"):
+        dat = "cancelled"
+    elif cu in ("done", "cancelled") and moi == "todo":
+        dat = "mo_lai"
+    if dat is None:
+        raise PermissionError(CAU_KHONG_KEO_TAY)
+    with _tac_gia(conn, "chu"):
+        if dat == "mo_lai":
+            mo_lai_phieu(ops, ma)
+        else:
+            conn.execute(
+                "UPDATE office_tasks SET status = ?, updated_at = ? WHERE task_code = ?", (dat, now_iso(), ma)
+            )
+    if dat != "mo_lai":
+        cap_nhat_dong_tep(Path(ops.office_root), ma, "trang_thai", TRANG_THAI_TEP[dat])
+    if cu == "backlog" and moi == "todo":
+        bao_truc_ban(ops, ma, ly_do="giao_viec")
+    elif dat == "mo_lai":
+        bao_truc_ban(ops, ma, ly_do="mo_lai")
+    return {"ok": True, "trang_thai": trang_thai_hien_thi(_phieu(conn, ma))["ma"]}
+
+
+def doi_nguoi_nhan_cua_chu(ops: "OfficeOperationsEngine", ma: str, nguoi_nhan: str) -> dict[str, Any]:
+    conn = ops.conn
+    row = _phieu(conn, ma)
+    vai = ops._find_roster_row(nguoi_nhan)
+    if vai is None or int(vai["active"]) == 0:
+        raise ValueError(
+            f"Vai '{nguoi_nhan}' đang TẮT hoặc chưa có — hãy bật bằng lệnh "
+            f"/them-nhan-su {nguoi_nhan} hoặc ai-office enable-role {nguoi_nhan}"
+        )
+    slug = str(vai["slug"])
+    hien_thi = trang_thai_hien_thi(row)["ma"]
+    if slug == str(row["assignee_slug"]):
+        return {"ok": True, "trang_thai": hien_thi, "assignee_slug": slug}
+    with _tac_gia(conn, "chu"):
+        conn.execute(
+            "UPDATE office_tasks SET assignee_slug = ?, updated_at = ? WHERE task_code = ?", (slug, now_iso(), ma)
+        )
+    cap_nhat_dong_tep(Path(ops.office_root), ma, "nguoi_lam", slug)
+    if hien_thi in ("todo", "in_progress"):
+        bao_truc_ban(ops, ma, ly_do="giao_lai")
+    return {"ok": True, "trang_thai": hien_thi, "assignee_slug": slug}

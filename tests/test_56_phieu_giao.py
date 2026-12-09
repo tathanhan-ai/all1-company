@@ -10,7 +10,15 @@ import pytest
 
 from ai_office.memory_store import OfficeMemoryStore
 from ai_office.office_ops import OfficeOperationsEngine
-from ai_office.phieu_giao import tao_phieu_cua_chu
+from ai_office.phieu_giao import (
+    CAU_KHONG_KEO_TAY,
+    doi_nguoi_nhan_cua_chu,
+    doi_trang_thai_cua_chu,
+    liet_ke_binh_luan,
+    liet_ke_hoat_dong,
+    them_binh_luan,
+    tao_phieu_cua_chu,
+)
 from ai_office.phieu_tep import cap_nhat_dong_tep, them_nhat_ky_tep
 from ai_office.text_vn import nfc
 
@@ -151,3 +159,152 @@ def test_them_nhat_ky_tep(ops, tmp_path):
     assert t2.index("- dòng hai") < t2.index("## Phụ lục")
     assert t2.endswith("## Phụ lục\n\nNội dung phụ\n")
     assert them_nhat_ky_tep(tmp_path, "999999-99", "x") is False
+
+
+# ---- Task 3 ----
+def _tao(ops, **kw):
+    kw.setdefault("tieu_de", "Việc thử")
+    kw.setdefault("nguoi_nhan", "content")
+    return tao_phieu_cua_chu(ops, **kw)["task_code"]
+
+
+def _dat(ops, ma, **cot):
+    for k, v in cot.items():
+        ops.conn.execute(f"UPDATE office_tasks SET {k} = ? WHERE task_code = ?", (v, ma))
+    ops.conn.commit()
+
+
+def _cau(ops):
+    return [r["content_text"] for r in _hang_doi(ops)]
+
+
+def test_binh_luan_danh_thuc_nguoi_nhan(ops, tmp_path):
+    ma = _tao(ops)
+    ops.conn.execute("DELETE FROM channel_outbox")
+    r = them_binh_luan(ops, ma, noi_dung="Nhớ thêm giá nhé")
+    assert r["ok"] and r["mo_lai"] is False and r["trang_thai"] == "todo"
+    assert len(liet_ke_binh_luan(ops.conn, ma)) == 1
+    assert any("chủ vừa bình luận phiếu" in c for c in _cau(ops))
+    assert "chủ: Nhớ thêm giá nhé" in (tmp_path / "tasks" / f"{ma}.md").read_text(encoding="utf-8")
+
+
+def test_binh_luan_phieu_ket_mo_lai(ops):
+    ma = _tao(ops)
+    _dat(ops, ma, status="blocked", blocked_reason="thiếu dữ liệu")
+    r = them_binh_luan(ops, ma, noi_dung="Đã có dữ liệu")
+    assert r["mo_lai"] is True
+    d = _dong(ops, ma)
+    assert d["status"] == "not_started" and d["blocked_reason"] is None
+
+
+def _phieu_xong(ops):
+    ma = _tao(ops)
+    _dat(ops, ma, status="done", requires_ceo_approval=1, decision_id="RED-261209-01", review_score=90, review_round=2)
+    ops.conn.execute("DELETE FROM channel_outbox")
+    ops.conn.commit()
+    return ma
+
+
+def test_binh_luan_phieu_xong_khong_tu_mo_lai(ops):
+    ma = _phieu_xong(ops)
+    r = them_binh_luan(ops, ma, noi_dung="Cảm ơn")
+    assert r["mo_lai"] is False
+    d = _dong(ops, ma)
+    assert d["status"] == "done" and d["decision_id"] == "RED-261209-01"
+    assert any("chủ vừa bình luận phiếu" in c for c in _cau(ops))
+
+
+def test_mo_lai_tach_decision_id(ops, tmp_path):
+    ma = _phieu_xong(ops)
+    r = them_binh_luan(ops, ma, noi_dung="Làm lại giúp", mo_lai=True)
+    assert r["mo_lai"] is True and r["trang_thai"] == "todo"
+    d = _dong(ops, ma)
+    assert d["status"] == "not_started" and d["decision_id"] is None and d["review_round"] == 0
+    hd = [h for h in liet_ke_hoat_dong(ops.conn, ma) if h["loai"] == "mo_lai"]
+    assert len(hd) == 1 and "RED-261209-01" in hd[0]["chi_tiet"]
+    assert any("được chủ mở lại" in c for c in _cau(ops))
+    assert "trang_thai: MỚI" in (tmp_path / "tasks" / f"{ma}.md").read_text(encoding="utf-8")
+
+
+def test_khoa_nguon_khong_nhan_doi(ops):
+    ma = _tao(ops)
+    a = them_binh_luan(ops, ma, noi_dung="a", khoa_nguon="x:1")
+    b = them_binh_luan(ops, ma, noi_dung="a", khoa_nguon="x:1")
+    assert a["id"] == b["id"] and b["mo_lai"] is False
+    assert len(liet_ke_binh_luan(ops.conn, ma)) == 1
+
+
+def test_binh_luan_loi_dau_vao(ops):
+    with pytest.raises(KeyError):
+        them_binh_luan(ops, "999999-99", noi_dung="x")
+    ma = _tao(ops)
+    with pytest.raises(ValueError):
+        them_binh_luan(ops, ma, noi_dung="   ")
+
+
+def test_doi_trang_thai_cua_chu(ops):
+    ma = _tao(ops, trang_thai="backlog")
+    ops.conn.execute("DELETE FROM channel_outbox") if _hang_doi(ops) else None
+    assert doi_trang_thai_cua_chu(ops, ma, "todo")["trang_thai"] == "todo"
+    assert any(f"nhận phiếu {ma}" in c for c in _cau(ops))
+    assert doi_trang_thai_cua_chu(ops, ma, "backlog")["trang_thai"] == "backlog"
+    assert _dong(ops, ma)["status"] == "backlog"
+    _dat(ops, ma, status="in_progress")
+    with pytest.raises(PermissionError) as e:
+        doi_trang_thai_cua_chu(ops, ma, "done")
+    assert str(e.value) == CAU_KHONG_KEO_TAY
+    assert doi_trang_thai_cua_chu(ops, ma, "cancelled")["ok"]
+    assert _dong(ops, ma)["status"] == "cancelled"
+    assert doi_trang_thai_cua_chu(ops, ma, "cancelled")["ok"]
+    hd = [h for h in liet_ke_hoat_dong(ops.conn, ma) if h["loai"] == "doi_trang_thai"]
+    chu = [h for h in hd if h["den"] in ("not_started", "backlog", "cancelled")]
+    assert chu and all(h["tac_gia"] == "chu" for h in chu)
+    assert doi_trang_thai_cua_chu(ops, ma, "todo")["trang_thai"] == "todo"
+    assert _dong(ops, ma)["status"] == "not_started"
+
+
+def test_doi_nguoi_nhan(ops, tmp_path):
+    ops.enable_role("social")
+    ma = _tao(ops)
+    ops.conn.execute("DELETE FROM channel_outbox")
+    ops.conn.commit()
+    doi_nguoi_nhan_cua_chu(ops, ma, "social")
+    hd = [h for h in liet_ke_hoat_dong(ops.conn, ma) if h["loai"] == "giao_lai"]
+    assert len(hd) == 1 and hd[0]["tac_gia"] == "chu"
+    assert any("được giao lại" in c for c in _cau(ops))
+    assert "nguoi_lam: social" in (tmp_path / "tasks" / f"{ma}.md").read_text(encoding="utf-8")
+    with pytest.raises(ValueError, match="đang TẮT"):
+        doi_nguoi_nhan_cua_chu(ops, ma, "seo")
+
+
+# ---- Ruling 5 ----
+def test_tieu_de_gom_mot_dong(ops, tmp_path):
+    r = tao_phieu_cua_chu(ops, tieu_de="  Viết \n\n bài\t\t  hay  ", nguoi_nhan="content")
+    ma = r["task_code"]
+    assert _dong(ops, ma)["title"] == "Viết bài hay"
+    assert "ten: Viết bài hay\n" in (tmp_path / "tasks" / f"{ma}.md").read_text(encoding="utf-8")
+
+
+def test_cap_nhat_dong_gom_xuong_dong(ops, tmp_path):
+    ma = _tao(ops)
+    assert cap_nhat_dong_tep(tmp_path, ma, "ten", "a\nb \r\n  c")
+    assert "ten: a b c\n" in (tmp_path / "tasks" / f"{ma}.md").read_text(encoding="utf-8")
+
+
+def test_bom_va_crlf_duoc_giu(ops, tmp_path):
+    ma = _tao(ops)
+    tep = tmp_path / "tasks" / f"{ma}.md"
+    goc = tep.read_bytes().decode("utf-8").replace("\n", "\r\n")
+    tep.write_bytes(b"\xef\xbb\xbf" + goc.encode("utf-8"))
+    assert cap_nhat_dong_tep(tmp_path, ma, "trang_thai", "XONG")
+    assert tep.read_bytes().startswith(b"\xef\xbb\xbf")
+    assert them_nhat_ky_tep(tmp_path, ma, "- dòng mới")
+    b = tep.read_bytes()
+    assert b.startswith(b"\xef\xbb\xbf") and b.count(b"\xef\xbb\xbf") == 1
+    assert "- dòng mới\r\n".encode() in b
+    assert b.replace(b"\r\n", b"").count(b"\n") == 0
+
+
+def test_ngan_sach_am_bi_tu_choi(ops):
+    with pytest.raises(ValueError):
+        tao_phieu_cua_chu(ops, tieu_de="Việc", nguoi_nhan="content", ngan_sach_vnd=-1)

@@ -140,18 +140,26 @@ Không có.
     return tep
 
 
-def _doc(office_root: Path, ma: str) -> tuple[Path, str] | None:
+_BOM = b"\xef\xbb\xbf"
+
+
+def _doc(office_root: Path, ma: str) -> tuple[Path, str, bool] | None:
     tep = _dir(office_root) / f"{nfc(ma)}.md"
     if not tep.is_file():
         return None
-    return tep, tep.read_bytes().decode("utf-8-sig")
+    raw = tep.read_bytes()
+    return tep, raw.decode("utf-8-sig"), raw.startswith(_BOM)
+
+
+def _ghi(tep: Path, txt: str, bom: bool) -> None:
+    tep.write_bytes((_BOM if bom else b"") + txt.encode("utf-8"))
 
 
 def cap_nhat_dong_tep(office_root: Path, ma: str, khoa: str, gia_tri: str) -> bool:
     d = _doc(office_root, ma)
     if d is None:
         return False
-    tep, txt = d
+    tep, txt, bom = d
     dong = txt.split("\n")
     if not dong or dong[0].rstrip("\r") != "---":
         return False
@@ -160,10 +168,12 @@ def cap_nhat_dong_tep(office_root: Path, ma: str, khoa: str, gia_tri: str) -> bo
         if dong[i].rstrip("\r") == "---":
             return False
         if mau.match(dong[i]):
-            moi = yaml.safe_dump({khoa: nfc(gia_tri)}, allow_unicode=True, sort_keys=False, width=10000).rstrip("\n")
+            gon = " ".join(nfc(gia_tri).split())
+            moi = yaml.safe_dump({khoa: gon}, allow_unicode=True, sort_keys=False, width=10000).rstrip("\n")
+            assert "\n" not in moi, "giá trị front-matter phải nằm trên một dòng"
             cr = "\r" if dong[i].endswith("\r") else ""
             dong[i] = moi + cr
-            tep.write_bytes("\n".join(dong).encode("utf-8"))
+            _ghi(tep, "\n".join(dong), bom)
             return True
     return False
 
@@ -172,19 +182,20 @@ def them_nhat_ky_tep(office_root: Path, ma: str, dong: str) -> bool:
     d = _doc(office_root, ma)
     if d is None:
         return False
-    tep, txt = d
-    moi = nfc(dong).rstrip("\n")
+    tep, txt, bom = d
+    eol = "\r\n" if "\r\n" in txt else "\n"
+    moi = nfc(dong).rstrip("\r\n")
     lines = txt.split("\n")
     bat_dau = next((i for i, l in enumerate(lines) if l.rstrip("\r") == "## Nhật ký"), None)
     if bat_dau is None:
-        out = txt.rstrip("\n") + "\n\n## Nhật ký\n\n" + moi + "\n"
+        out = txt.rstrip("\r\n") + eol + eol + "## Nhật ký" + eol + eol + moi + eol
     else:
         ket = next((i for i in range(bat_dau + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
         # lùi qua các dòng trống cuối mục
         chen = ket
         while chen > bat_dau + 1 and lines[chen - 1].strip() == "":
             chen -= 1
-        lines[chen:chen] = [moi]
+        lines[chen:chen] = [moi + ("\r" if eol == "\r\n" else "")]
         out = "\n".join(lines)
-    tep.write_bytes(out.encode("utf-8"))
+    _ghi(tep, out, bom)
     return True
