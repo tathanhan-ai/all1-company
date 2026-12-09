@@ -670,6 +670,26 @@ def plan_company_upgrade(workspace_path: Path, engine_root: Path) -> dict[str, A
     }
 
 
+def _chuyen_phieu_khi_nang_cap(ws_root: Path) -> dict | None:
+    """Chuyển phiếu cũ một lần; lỗi thì trả {"ok": False, "loi": ...}, phần nâng cấp vẫn ok."""
+    store = None
+    try:
+        from .chuyen_phieu import chuyen_neu_can
+        from .memory_store import OfficeMemoryStore
+        from .office_ops import OfficeOperationsEngine
+
+        store = OfficeMemoryStore(db_path=ws_root / ".memory" / "office_brain.db", office_root=ws_root, enable_neural=False)
+        return chuyen_neu_can(OfficeOperationsEngine(store))
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "loi": f"Chuyển phiếu cũ lỗi ({type(exc).__name__}). Chạy tay: ai-office phieu chuyen-du-lieu."}
+    finally:
+        if store is not None:
+            try:
+                store.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+
 def apply_company_upgrade(
     workspace_path: Path,
     engine_root: Path,
@@ -756,6 +776,8 @@ def apply_company_upgrade(
     except OSError:
         settings_merged = False
 
+    chuyen_phieu = _chuyen_phieu_khi_nang_cap(ws_root)
+
     _update_phien_ban_md(
         ws_root,
         timestamp_iso=now.isoformat(),
@@ -774,6 +796,7 @@ def apply_company_upgrade(
         "applied": applied,
         "skipped": skipped,
         "settings_merged": settings_merged,
+        "chuyen_phieu": chuyen_phieu,
         "preserved_models": preserved_models,
         "fixed_models": fixed_models,
         "counts": plan["counts"],

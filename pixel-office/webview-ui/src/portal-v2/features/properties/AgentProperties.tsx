@@ -55,7 +55,7 @@ export function AgentProperties({
     <div data-testid="agent-properties" className="space-y-3 p-3">
       <dl className="divide-y">
         <Row label="Trạng thái trực">{runStatusLabel(thread?.run_status)}</Row>
-        <Row label="Kết nối Claude Desktop">{desktopOnline ? 'Online' : 'Chờ bật'}</Row>
+        <Row label="Kết nối Claude Desktop">{desktopOnline ? 'Đang mở' : 'Chờ bật'}</Row>
         <Row label="Phòng ban">{role?.department_name || 'Chưa rõ'}</Row>
         <Row label="Mô hình">{modelLabel(role?.model)}</Row>
         <Row label="Thang tin cậy">

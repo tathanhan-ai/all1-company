@@ -38,6 +38,7 @@ from .bridges.decision_writer import (
     list_decisions,
 )
 from .bridges.sepay_bridge import extract_order_code_from_transfer_content
+from .security import ma_quyet_dinh_re
 from .copy_qa import verify_vietnamese_copy
 from .finance_reconciliation import (
     ensure_finance_reconciliation_schema,
@@ -61,6 +62,9 @@ from .roster_catalog import (
     resolve_canonical_slug,
 )
 from .bots_tables import sync_bots_tables
+from .phieu_kho import PHIEU_COT_MOI, ensure_phieu_schema, ghi_hoat_dong
+from .phieu_giao import _ma_phieu_con
+from .phieu_tep import dong_bo_tep_phieu, la_o_mau, ma_phieu_hop_le, tach_trang_thai_ket
 from .text_vn import fold_vn, nfc
 from .trust_exp import automatic_level, experience_by_role, role_progress
 
@@ -136,6 +140,7 @@ _OFFICE_TASKS_MIGRATION_COLUMNS: tuple[tuple[str, str], ...] = (
     ("decision_id", "TEXT"),
     ("model_used", "TEXT"),
 )
+_OFFICE_TASKS_MIGRATION_COLUMNS = _OFFICE_TASKS_MIGRATION_COLUMNS + PHIEU_COT_MOI
 
 
 def _ky_nang_chi_tien() -> str:
@@ -714,6 +719,19 @@ class OfficeOperationsEngine:
         ensure_finance_reconciliation_schema(self.conn)
         ensure_skill_evolution_schema(self.conn)
         self.conn.commit()
+        ensure_phieu_schema(self.conn)
+        # Công ty mới (không tệp phiếu cũ, không dòng phiếu nào) không có gì để chuyển: đặt mốc ngay.
+        from .phieu_kho import MOC_DA_CHUYEN, dat_moc, doc_moc
+        from .phieu_tep import co_tep_cu
+
+        if doc_moc(self.conn, MOC_DA_CHUYEN) is None and (
+            getattr(self.store, "is_memory_db", False)
+            or (
+                not co_tep_cu(self.office_root)
+                and int(self.conn.execute("SELECT COUNT(*) FROM office_tasks").fetchone()[0]) == 0
+            )
+        ):
+            dat_moc(self.conn, MOC_DA_CHUYEN, now_iso())
 
     def _seed_nine_staff_trust_ladder(self) -> None:
         now = now_iso()
@@ -2022,6 +2040,10 @@ class OfficeOperationsEngine:
             (f"{date_prefix}-%",),
         ).fetchall()
         existing = {str(r["task_code"]) for r in rows}
+        if not self.store.is_memory_db:
+            tasks_dir = self.office_root / "tasks"
+            if tasks_dir.is_dir():
+                existing.update(nfc(f.stem) for f in tasks_dir.glob(f"{date_prefix}-*.md"))
         seq = 1
         while f"{date_prefix}-{seq:02d}" in existing:
             seq += 1
@@ -2124,13 +2146,19 @@ class OfficeOperationsEngine:
         campaign_shared_brief_path: str | None = None,
         auto_queue_on_wip_cap: bool = False,
         max_concurrent_wip: int = 2,
+        initial_status: str | None = None,
     ) -> dict[str, Any]:
         """
         Enforces Delegation Laws:
         - `legacy_9_elite`: Max 2 layers (`chief-of-staff`/`ceo` -> specialist -> STOP) + no loops.
         - `modular_v5`: 3-tier decision structure (`CEO -> dept_head [phong] -> same-dept member [con]`,
           or `CEO -> active role [le]`), blocking disabled roles, cross-department delegation, and member-to-member delegation.
+
+        `initial_status`: None giữ cách cũ (không phụ thuộc thì `in_progress`); `"not_started"` thì phiếu mới
+        luôn ở `not_started` (vai tự nhận bằng `nhan_phieu`).
         """
+        if initial_status not in (None, "not_started"):
+            raise ValueError(f"initial_status không hợp lệ: {initial_status!r} (chỉ nhận None hoặc 'not_started')")
         ticket_type_clean = nfc(ticket_type).strip().lower()
         if ticket_type_clean not in VALID_TICKET_TYPES:
             raise ValueError(
@@ -2357,7 +2385,7 @@ class OfficeOperationsEngine:
                     queued_by_wip_cap = True
 
         now = now_iso()
-        status = "not_started" if clean_depends_on else "in_progress"
+        status = "not_started" if (clean_depends_on or initial_status == "not_started") else "in_progress"
         self.conn.execute(
             """
             INSERT INTO office_tasks (
@@ -2458,48 +2486,38 @@ class OfficeOperationsEngine:
                 "error": f"Thiếu dòng bắt buộc trong mục tiêu 6 dòng: {', '.join(missing)}",
             }
 
-        base_num = int(dt.datetime.now(dt.timezone.utc).timestamp()) % 100000
-        prefix = f"T{base_num:05d}"
-        while self.conn.execute(
-            "SELECT 1 FROM office_tasks WHERE task_code LIKE ? LIMIT 1",
-            (f"{prefix}-%",),
-        ).fetchone():
-            base_num = (base_num + 1) % 100000
-            prefix = f"T{base_num:05d}"
-
         if preset_type == "hierarchical_3tier" and self.roster_preset == "modular_v5":
             return self._submit_hierarchical_3tier_goal(
                 fields=fields,
-                prefix=prefix,
                 ngan_sach_vnd=ngan_sach_vnd,
             )
 
         if preset_type == "core_6_video_chain":
-            raw_steps: list[tuple[str, str, str, str | None, bool]] = [
+            raw_steps: list[tuple[str, str, str, int | None, bool]] = [
                 ("nghien-cuu", "Chọn 3 nỗi đau nguyên văn có link nguồn (không trùng 30 ngày)", "standard_work", None, False),
-                ("content", "Viết kịch bản 45–60s bảng 4 cột (3 Hook) + caption 4 kênh", "standard_work", f"{prefix}-1", False),
-                ("media", "Xuất video faceless 1080x1920 chuẩn safe-zone TikTok/Reels", "standard_work", f"{prefix}-2", False),
-                ("social", "Đóng gói bàn giao & đăng bài đa kênh kèm link bằng chứng", "publish_live_production", f"{prefix}-3", True),
+                ("content", "Viết kịch bản 45–60s bảng 4 cột (3 Hook) + caption 4 kênh", "standard_work", 1, False),
+                ("media", "Xuất video faceless 1080x1920 chuẩn safe-zone TikTok/Reels", "standard_work", 2, False),
+                ("social", "Đóng gói bàn giao & đăng bài đa kênh kèm link bằng chứng", "publish_live_production", 3, True),
             ]
         elif preset_type == "product_launch":
             raw_steps = [
                 ("market-researcher", "Quét 3 nỗi đau thật có link nguồn & đối chiếu đối thủ", "standard_work", None, False),
-                ("offer-sales-copywriter", "Đóng gói khung sản phẩm mồi & viết Sales Page 9 phần", "standard_work", f"{prefix}-1", False),
-                ("tech-payment-guardian", "Gắn mã VietQR + webhook SePay & chạy test 4 dấu hiệu", "publish_live_production", f"{prefix}-2", False),
-                ("content-studio-writer", "Viết kịch bản Hook-Story-Offer & gói caption 4 kênh", "standard_work", f"{prefix}-2", False),
-                ("creative-media-producer", "Dựng video faceless một khung hình 1080x1920 đúng nhận diện", "standard_work", f"{prefix}-4", False),
+                ("offer-sales-copywriter", "Đóng gói khung sản phẩm mồi & viết Sales Page 9 phần", "standard_work", 1, False),
+                ("tech-payment-guardian", "Gắn mã VietQR + webhook SePay & chạy test 4 dấu hiệu", "publish_live_production", 2, False),
+                ("content-studio-writer", "Viết kịch bản Hook-Story-Offer & gói caption 4 kênh", "standard_work", 2, False),
+                ("creative-media-producer", "Dựng video faceless một khung hình 1080x1920 đúng nhận diện", "standard_work", 4, False),
             ]
         else:
             raw_steps = [
                 ("market-researcher", "Chọn 3 nỗi đau nguyên văn có link nguồn (không trùng 30 ngày)", "standard_work", None, False),
-                ("content-studio-writer", "Viết kịch bản 45–60s bảng 4 cột (3 Hook) + caption 4 kênh", "standard_work", f"{prefix}-1", False),
-                ("creative-media-producer", "Xuất video faceless 1080x1920 chuẩn safe-zone TikTok/Reels", "standard_work", f"{prefix}-2", False),
-                ("ads-growth-optimizer", "Đo tỷ lệ xem hết sau 24–48h & đề xuất 1 video kèm ngưỡng cắt lỗ", "spend_money" if ngan_sach_vnd > 0 else "standard_work", f"{prefix}-3", False),
+                ("content-studio-writer", "Viết kịch bản 45–60s bảng 4 cột (3 Hook) + caption 4 kênh", "standard_work", 1, False),
+                ("creative-media-producer", "Xuất video faceless 1080x1920 chuẩn safe-zone TikTok/Reels", "standard_work", 2, False),
+                ("ads-growth-optimizer", "Đo tỷ lệ xem hết sau 24–48h & đề xuất 1 video kèm ngưỡng cắt lỗ", "spend_money" if ngan_sach_vnd > 0 else "standard_work", 3, False),
             ]
 
         # Pre-flight validation BEFORE creating any tasks (fail fast, zero orphan tasks!)
-        resolved_steps: list[tuple[str, str, str, str, str | None, bool]] = []
-        for raw_slug, step_title, act_type, dep_code, step_ops_handoff in raw_steps:
+        resolved_steps: list[tuple[str, str, str, str, int | None, bool]] = []
+        for raw_slug, step_title, act_type, dep_step, step_ops_handoff in raw_steps:
             if self.roster_preset == "modular_v5":
                 canonical_slug = resolve_canonical_slug(raw_slug)
                 r_row = self._find_roster_row(canonical_slug)
@@ -2514,7 +2532,7 @@ class OfficeOperationsEngine:
                         str(r_row["display_name"]),
                         step_title,
                         act_type,
-                        dep_code,
+                        dep_step,
                         step_ops_handoff,
                     )
                 )
@@ -2526,7 +2544,7 @@ class OfficeOperationsEngine:
                             str(STAFF_BY_SLUG[raw_slug]["display_name"]),
                             step_title,
                             act_type,
-                            dep_code,
+                            dep_step,
                             step_ops_handoff,
                         )
                     )
@@ -2543,7 +2561,7 @@ class OfficeOperationsEngine:
                             str(r_row["display_name"]),
                             step_title,
                             act_type,
-                            dep_code,
+                            dep_step,
                             step_ops_handoff,
                         )
                     )
@@ -2551,10 +2569,10 @@ class OfficeOperationsEngine:
         delegator = "chief-of-staff" if self.roster_preset == "legacy_9_elite" else "ceo"
         created_tasks: list[dict[str, Any]] = []
         meeting_round: list[dict[str, str]] = []
-        for idx, (slug, speaker_name, step_title, act_type, dep_code, step_ops_handoff) in enumerate(
-            resolved_steps, start=1
-        ):
-            t_code = f"{prefix}-{idx}"
+        step_codes: list[str] = []
+        for slug, speaker_name, step_title, act_type, dep_step, step_ops_handoff in resolved_steps:
+            t_code = self._generate_task_code()
+            dep_code = step_codes[dep_step - 1] if dep_step else None
             t_res = self.create_delegated_task(
                 task_code=t_code,
                 goal_title=fields["MỤC TIÊU"],
@@ -2571,6 +2589,7 @@ class OfficeOperationsEngine:
                 requires_ops_handoff=step_ops_handoff,
             )
             created_tasks.append(t_res)
+            step_codes.append(t_code)
             meeting_round.append(
                 {
                     "speaker": speaker_name,
@@ -2604,7 +2623,6 @@ class OfficeOperationsEngine:
         self,
         *,
         fields: dict[str, str],
-        prefix: str,
         ngan_sach_vnd: int,
     ) -> dict[str, Any]:
         """
@@ -2712,14 +2730,12 @@ class OfficeOperationsEngine:
 
         created_tasks: list[dict[str, Any]] = []
         meeting_round: list[dict[str, str]] = []
-        phong_seq = 0
 
         for dept_name, dept_slugs in steps_per_dept.items():
             head_slug = dept_active_head.get(dept_name)
             non_head_slugs = [s for s in dept_slugs if s != head_slug]
             if head_slug and len(non_head_slugs) > 0:
-                phong_seq += 1
-                p_code = f"{prefix}-P{phong_seq}"
+                p_code = self._generate_task_code()
                 p_res = self.create_delegated_task(
                     task_code=p_code,
                     goal_title=fields["MỤC TIÊU"],
@@ -2738,15 +2754,15 @@ class OfficeOperationsEngine:
                 created_tasks.append(p_res)
 
         prev_exec_code: str | None = None
-        for idx, (slug, step_title, act_type, step_ops_handoff) in enumerate(planned_steps, start=1):
+        for slug, step_title, act_type, step_ops_handoff in planned_steps:
             r_row = role_rows[slug]
             dept_name = nfc(str(r_row["department_name"])).strip()
             speaker_name = self._humanize_roster_display_name(slug, str(r_row["display_name"] or ""))
             head_slug = dept_active_head.get(dept_name)
             umbrella_code = dept_umbrella_code.get(dept_name)
-            t_code = f"{prefix}-{idx}"
 
             if umbrella_code and head_slug and slug != head_slug:
+                t_code = _ma_phieu_con(self, umbrella_code)
                 t_res = self.create_delegated_task(
                     task_code=t_code,
                     goal_title=fields["MỤC TIÊU"],
@@ -2765,6 +2781,7 @@ class OfficeOperationsEngine:
                     auto_queue_on_wip_cap=True,
                 )
             elif head_slug and slug == head_slug:
+                t_code = self._generate_task_code()
                 t_res = self.create_delegated_task(
                     task_code=t_code,
                     goal_title=fields["MỤC TIÊU"],
@@ -2783,6 +2800,7 @@ class OfficeOperationsEngine:
                 )
             else:
                 # Headless department safe fallback: CEO issues `le`, reviewed by active dept reviewer / leader
+                t_code = self._generate_task_code()
                 t_res = self.create_delegated_task(
                     task_code=t_code,
                     goal_title=fields["MỤC TIÊU"],
@@ -2938,6 +2956,35 @@ class OfficeOperationsEngine:
             (now, agent_slug, skill_name),
         )
 
+    def _ma_quyet_dinh_moi(self, goc: str, task_code: str, *, cu: Any, luon_hau_to: bool) -> str:
+        """Mã quyết định cho một chu kỳ duyệt; không bao giờ trùng mã đã dùng.
+
+        Mở lại phiếu đặt `decision_id = NULL`, `review_round = 0`, nên hậu tố không lấy theo vòng chấm
+        (sẽ ra lại đúng mã cũ, lời DUYỆT cũ mở cổng cho nội dung mới). Hậu tố lấy theo số lượt chấm chéo
+        của phiếu trong `peer_reviews` (bảng này không bị xoá khi mở lại; đã gồm lượt đang chấm); mã trùng mã
+        cũ của phiếu hoặc đã có trong `ops/DECISIONS.md` thì tăng tiếp.
+        """
+        n = max(
+            1,
+            int(self.conn.execute("SELECT COUNT(*) FROM peer_reviews WHERE task_code = ?", (task_code,)).fetchone()[0]),
+        )
+        ma = goc if (n == 1 and not luon_hau_to) else f"{goc}-R{n}"
+        while self._ma_quyet_dinh_da_dung(ma, cu):
+            n += 1
+            ma = f"{goc}-R{n}"
+        return ma
+
+    def _ma_quyet_dinh_da_dung(self, ma: str, cu: Any) -> bool:
+        if cu and str(cu).strip().upper() == ma.upper():
+            return True
+        if self.store.is_memory_db:
+            return False
+        tep = self.office_root / "ops" / "DECISIONS.md"
+        mau = ma_quyet_dinh_re(ma)
+        if mau is None or not tep.is_file():
+            return False
+        return mau.search(nfc(tep.read_text(encoding="utf-8", errors="replace"))) is not None
+
     def submit_peer_review(
         self,
         *,
@@ -3025,6 +3072,14 @@ class OfficeOperationsEngine:
                 now,
             ),
         )
+        # Dòng hoạt động của lượt chấm; cả ba nhánh dưới đều commit cùng nó.
+        ghi_hoat_dong(
+            self.conn,
+            task_code,
+            "cham_cheo",
+            tac_gia=reviewer,
+            chi_tiet={"vong": new_round, "tong": total, "dat": passed, "diem_sua": fixes},
+        )
 
         if passed:
             needs_ceo = bool(row["requires_ceo_approval"])
@@ -3043,10 +3098,9 @@ class OfficeOperationsEngine:
                     int(row["budget_vnd"] or 0) > 0
                 )
                 prefix = "RED" if is_red else "DEC"
-                if decision_id or new_round > 1:
-                    decision_id = f"{prefix}-{task_code}-R{new_round}"
-                else:
-                    decision_id = f"{prefix}-{task_code}"
+                decision_id = self._ma_quyet_dinh_moi(
+                    f"{prefix}-{task_code}", task_code, cu=decision_id, luon_hau_to=bool(decision_id)
+                )
                 if not self.store.is_memory_db:
                     enqueue_decision_request(
                         self.office_root / "ops" / "DECISIONS.md",
@@ -3180,10 +3234,8 @@ class OfficeOperationsEngine:
 
         if new_round >= 2:
             existing_did = row["decision_id"] if "decision_id" in row.keys() else None
-            esc_did = (
-                f"RED-ESC-{task_code}-R{new_round}"
-                if (existing_did or new_round > 1)
-                else f"RED-ESC-{task_code}"
+            esc_did = self._ma_quyet_dinh_moi(
+                f"RED-ESC-{task_code}", task_code, cu=existing_did, luon_hau_to=True
             )
             veto_suffix = f" [PHỦ QUYẾT: {', '.join(veto_reasons)}]" if veto_reasons else ""
             self.conn.execute(
@@ -3451,6 +3503,17 @@ class OfficeOperationsEngine:
                 (clean_note or "CEO bác bỏ / hủy phiếu", now, clean_task_code),
             )
 
+        ghi_hoat_dong(
+            self.conn,
+            clean_task_code,
+            "duyet",
+            tac_gia="chu",
+            den=next_status,
+            chi_tiet={
+                "ket_luan": {"approved": "duyệt", "revision": "yêu cầu sửa"}.get(outcome, "bác bỏ"),
+                "ghi_chu": clean_note,
+            },
+        )
         self.conn.commit()
 
         existing_did = row["decision_id"] if "decision_id" in row.keys() else None
@@ -3778,7 +3841,9 @@ class OfficeOperationsEngine:
         )
         unlocked = int(cur.rowcount or 0)
 
-        # Auto-rollup parent `phong` coordination ticket when 100% of its `con` children reach `done`
+        # Auto-rollup parent ticket when 100% of its `con` children reach `done` — only when the parent is the CEO's
+        # own ticket. A department head's `phong` ticket stays open: the trigger wakes the head with `viec_con_xong`,
+        # the head writes `ban-gop.md`, calls `nop_ket_qua`, and the reviewer cross-checks it like any ticket (R15).
         comp_row = self.conn.execute(
             "SELECT parent_task_code FROM office_tasks WHERE task_code = ?",
             (completed_code,),
@@ -3805,6 +3870,7 @@ class OfficeOperationsEngine:
                 ).fetchone()
                 if (
                     parent_row is not None
+                    and str(parent_row["assignee_slug"]) == "ceo"
                     and str(parent_row["status"]) not in ("done", "cancelled", "awaiting_ceo", "awaiting_ops")
                     and not bool(parent_row["requires_ceo_approval"])
                     and not bool(parent_row["requires_ops_handoff"])
@@ -3880,28 +3946,39 @@ class OfficeOperationsEngine:
             return None
         try:
             raw = nfc(md_path.read_text(encoding="utf-8-sig").replace("\r\n", "\n").replace("\r", "\n"))
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             return None
         if not raw.startswith("---\n"):
             return None
         parts = raw.split("---\n", 2)
         if len(parts) < 3:
             return None
+        # `trang_thai: KẸT THIEU_CONG_CU: …` (luật chung dặn viết vậy) làm YAML lỗi nếu không có nháy: tách trước.
+        fm_txt, co_ket, ly_do_ket = tach_trang_thai_ket(parts[1])
         try:
             import yaml
 
-            fm = yaml.safe_load(parts[1])
+            fm = yaml.safe_load(fm_txt)
         except Exception:  # noqa: BLE001
             return None
         if not isinstance(fm, dict):
             return None
 
+        def _gt(v: Any, mac_dinh: str = "") -> str:
+            """Giá trị một ô; ô mẫu chưa điền (cả giá trị là `[...]`, hoặc YAML đọc thành danh sách) thì `mac_dinh`."""
+            if v is None or isinstance(v, (list, dict)):
+                return mac_dinh
+            s = nfc(str(v)).strip()
+            return mac_dinh if (not s or la_o_mau(s)) else s
+
         ma = nfc(str(fm.get("ma") or "")).strip()
-        if not ma or "[" in ma or ma.lower() == "chưa có dữ liệu":
-            return None
+        if not ma_phieu_hop_le(ma):
+            return None  # mã lạ (rỗng, ô mẫu, `..\CLAUDE`, `a/b`…) không bao giờ thành phiếu hay đường dẫn tệp
 
         raw_status = fold_vn(nfc(str(fm.get("trang_thai") or "MỚI")).strip()).lower()
         status_map = {
+            "cho xep": "backlog",
+            "backlog": "backlog",
             "moi": "not_started",
             "new": "not_started",
             "not_started": "not_started",
@@ -3926,26 +4003,21 @@ class OfficeOperationsEngine:
             "huy": "cancelled",
             "cancelled": "cancelled",
         }
-        mapped_status = status_map.get(raw_status, "in_progress")
+        mapped_status = "blocked" if co_ket else status_map.get(raw_status, "in_progress")
 
         loai_raw = nfc(str(fm.get("loai_phieu") or "le")).strip().lower()
         ticket_type = loai_raw if loai_raw in {"phong", "con", "le"} else "le"
 
-        parent_raw = nfc(str(fm.get("phieu_phong") or "")).strip()
-        parent_code = parent_raw if (parent_raw and "[" not in parent_raw) else None
-
-        assignee_raw = nfc(str(fm.get("nguoi_lam") or "content")).strip()
-        assignee_slug = resolve_canonical_slug(assignee_raw) if "[" not in assignee_raw else "content"
-
-        reviewer_raw = nfc(str(fm.get("nguoi_cham") or "leader")).strip()
-        reviewer_slug = resolve_canonical_slug(reviewer_raw) if "[" not in reviewer_raw else "leader"
+        parent_code = _gt(fm.get("phieu_phong")) or None
+        assignee_slug = resolve_canonical_slug(_gt(fm.get("nguoi_lam"), "content"))
+        reviewer_slug = resolve_canonical_slug(_gt(fm.get("nguoi_cham"), "leader"))
 
         deps_raw = fm.get("phu_thuoc")
         depends_on: str | None = None
         if isinstance(deps_raw, list):
             for item in deps_raw:
-                cand = nfc(str(item or "")).strip()
-                if cand and "[" not in cand:
+                cand = _gt(item)
+                if cand:
                     depends_on = cand
                     break
         elif isinstance(deps_raw, str):
@@ -3956,8 +4028,7 @@ class OfficeOperationsEngine:
         can_duyet_fold = fold_vn(nfc(str(fm.get("can_chu_duyet") or "")).strip()).lower()
         requires_ceo = can_duyet_fold in {"co", "yes", "true", "1"}
 
-        score_raw = str(fm.get("diem_cham_cheo") or "").strip()
-        score_match = re.search(r"\d+", score_raw)
+        score_match = re.search(r"\d+", _gt(fm.get("diem_cham_cheo")))
         review_score = int(score_match.group(0)) if score_match else None
 
         try:
@@ -3970,15 +4041,14 @@ class OfficeOperationsEngine:
         skill_match = re.search(r"\*\*Skill dùng:\*\*\s*([^\n]+)", body)
         if skill_match:
             sk_cand = nfc(skill_match.group(1)).strip().strip("`")
-            if sk_cand and "[" not in sk_cand and sk_cand.lower() not in {"không có", "chưa có dữ liệu"}:
+            if sk_cand and not la_o_mau(sk_cand) and sk_cand.lower() not in {"không có", "chưa có dữ liệu"}:
                 skill_name = sk_cand
 
-        ten_raw = nfc(str(fm.get("ten") or ma)).strip()
-        title = ten_raw if "[" not in ten_raw else ma
-        muc_tieu_raw = nfc(str(fm.get("muc_tieu") or "Phiếu việc Claude Cowork")).strip()
-        goal_title = muc_tieu_raw if "[" not in muc_tieu_raw else "Phiếu việc Claude Cowork"
-        han_raw = nfc(str(fm.get("han") or "")).strip()
-        deadline_str = han_raw if "[" not in han_raw else None
+        title = _gt(fm.get("ten"), ma)
+        goal_title = _gt(fm.get("muc_tieu"), "Phiếu việc Claude Cowork")
+        han_tho = fm.get("han")
+        han_raw = nfc(str(han_tho or "")).strip()
+        deadline_str = None if (isinstance(han_tho, (list, dict)) or la_o_mau(han_raw)) else han_raw
 
         return {
             "task_code": ma,
@@ -3997,9 +4067,11 @@ class OfficeOperationsEngine:
             "ticket_type": ticket_type,
             "parent_task_code": parent_code,
             "skill_name": skill_name,
+            "blocked_reason": ly_do_ket if co_ket else None,
         }
 
     def upsert_markdown_task_file(self, md_path: Path, *, commit: bool = True) -> dict[str, Any] | None:
+        """Đọc một tệp phiếu kiểu cũ vào bảng. Chỉ lần chuyển dữ liệu (`chuyen_phieu`) dùng: bảng là nguồn duy nhất."""
         parsed = self._parse_markdown_task_ticket(md_path)
         if parsed is None:
             return None
@@ -4010,9 +4082,10 @@ class OfficeOperationsEngine:
                 task_code, goal_title, title, assignee_slug, reviewer_slug, delegated_by,
                 delegation_depth, depends_on_code, status, requires_ceo_approval, action_type,
                 deadline_str, budget_vnd, review_score, review_round, ticket_type,
-                parent_task_code, skill_name, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'standard_work', ?, 0, ?, ?, ?, ?, ?, ?, ?)
+                parent_task_code, skill_name, blocked_reason, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'standard_work', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(task_code) DO UPDATE SET
+                blocked_reason = COALESCE(excluded.blocked_reason, office_tasks.blocked_reason),
                 goal_title = excluded.goal_title,
                 title = excluded.title,
                 assignee_slug = excluded.assignee_slug,
@@ -4045,6 +4118,7 @@ class OfficeOperationsEngine:
                 parsed["ticket_type"],
                 parsed["parent_task_code"],
                 parsed["skill_name"],
+                parsed["blocked_reason"],
                 now,
                 now,
             ),
@@ -4054,19 +4128,19 @@ class OfficeOperationsEngine:
         return parsed
 
     def sync_markdown_task_tickets(self) -> int:
+        """Bảng là nguồn duy nhất: không đọc `tasks/*.md` vào bảng nữa (chỉ lần chuyển dữ liệu đọc tệp cũ).
+
+        Chỉ kiểm tệp sao (tệp bị sửa từ ngoài hay bị xoá thì sinh lại, ghi hoạt động, báo người cài đặt), rồi xét
+        lên cấp. Luôn trả 0: không còn phiếu nào được đọc từ tệp.
+        """
         if self.store.is_memory_db:
             return 0
-        tasks_dir = self.office_root / "tasks"
-        if not tasks_dir.is_dir():
-            return 0
-        synced = 0
-        for md_path in sorted(tasks_dir.glob("*.md")):
-            if self.upsert_markdown_task_file(md_path, commit=False) is not None:
-                synced += 1
-        if synced > 0:
-            self.conn.commit()
-            self.apply_experience_level_ups()
-        return synced
+        try:
+            dong_bo_tep_phieu(self, chi_kiem=True)
+        except Exception:  # noqa: BLE001 - tệp đang bị khoá: đọc bảng vẫn phải chạy, lần sau kiểm lại
+            logger.warning("Không kiểm được tệp sao của phiếu", exc_info=True)
+        self.apply_experience_level_ups()
+        return 0
 
     def apply_experience_level_ups(self) -> list[dict[str, Any]]:
         """Roles that earned Lv.2/Lv.3 from graded tickets go up on their own; Lv.4/5 are only marked eligible
@@ -4134,7 +4208,9 @@ class OfficeOperationsEngine:
             out.append(d)
         return out
 
-    def _sync_tasks_markdown(self) -> None:
+    def _sync_tasks_markdown(self, *, ma: str | None = None) -> None:
+        """Bảng công việc, tệp sao rồi định tuyến lời đánh thức. `ma`: chỉ sinh lại tệp sao của phiếu đó (và phiếu cha),
+        cho đường đã biết đúng phiếu vừa đổi (công cụ phiếu, chủ tạo phiếu); mặc định sinh lại mọi phiếu."""
         if self.store.is_memory_db:
             return
         ops_dir = self.office_root / "ops"
@@ -4163,6 +4239,18 @@ class OfficeOperationsEngine:
             )
         lines.append("")
         (ops_dir / "TASKS_BOARD.md").write_text(nfc("\n".join(lines)), encoding="utf-8")
+        # Tệp sao `tasks/<mã>.md` sinh lại từ bảng TRƯỚC khi đánh thức, để vai thức dậy đọc đúng bản mới.
+        try:
+            dong_bo_tep_phieu(self, ma=ma)
+        except Exception:  # noqa: BLE001 - tệp bị khoá không được làm hỏng việc vừa ghi; lần đồng bộ sau sinh lại
+            logger.warning("Không sinh lại được tệp sao của phiếu", exc_info=True)
+        # Lời đánh thức do trigger ghi khi đổi trạng thái phiếu: định tuyến ngay sau mỗi thay đổi.
+        try:
+            from .hang_viec import dinh_tuyen_danh_thuc
+
+            dinh_tuyen_danh_thuc(self)
+        except Exception:  # noqa: BLE001 - định tuyến lỗi không được làm hỏng việc vừa ghi
+            logger.warning("Không định tuyến được lời đánh thức", exc_info=True)
 
     # ── 2B. 10-Step Business Onboarding Progress Sync (Spec §5.3.B) ──────────
 

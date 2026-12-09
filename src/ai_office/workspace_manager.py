@@ -938,6 +938,11 @@ DANG_BAI_GHI_SO_MATCHER = "mcp__ai-office-memory__dang_bai_(ghi_so|canh_bao)"
 DANG_BAI_CAM_MATCHER = "WebSearch|WebFetch|NotebookEdit|mcp__terminal__.*|mcp__tta-videoflow__.*"
 # Đề nghị quảng cáo: chỉ phiên mang đúng vai được gửi cho chính mình (office_hook.handle_qc_de_nghi).
 QC_DE_NGHI_MATCHER = "mcp__ai-office-memory__qc_de_nghi"
+# Tám công cụ phiếu: hook chốt `ma_phien` đúng là mã phiên của đoạn chat gọi (office_hook.handle_cong_cu_phieu).
+CONG_CU_PHIEU_MATCHER = (
+    "mcp__ai-office-memory__(phieu_cua_toi|nhan_phieu|binh_luan|doi_trang_thai|nop_ket_qua|cham_cheo|tao_viec_con|"
+    "dan_link_van_hanh)"
+)
 # Notification types meaning "something waits for the owner inside Claude Desktop" (hooks/cho_chu.py).
 NOTIFICATION_MATCHER = "agent_needs_input|elicitation_dialog|elicitation_url_dialog|permission_prompt"
 
@@ -996,6 +1001,8 @@ def secrets_deny_rules() -> list[str]:
 
 
 def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str, Any]:
+    from .cong_cu_phieu import CONG_CU_PHIEU
+
     launcher = _engine_python_launcher(engine_root)
     hook_script = engine_root / "src" / "ai_office" / "hooks" / "office_hook.py"
     hook_cmd = f'"{launcher}" "{hook_script}"'
@@ -1025,7 +1032,7 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 "Edit(.claude/settings.json)",
                 "Write(.claude/settings.json)",
             ],
-            "allow": [f"mcp__ai-office-memory__{tool}" for tool in TRUC_BAN_MCP_TOOLS],
+            "allow": [f"mcp__ai-office-memory__{tool}" for tool in (*TRUC_BAN_MCP_TOOLS, *CONG_CU_PHIEU)],
             "deny": [
                 "Bash(rm -rf *)",
                 "Bash(git push --force*)",
@@ -1034,6 +1041,9 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 # .memory/ do Python giữ (lượt hẹn giờ, cảnh báo Facebook, khoá Chrome): AI không tự ghi.
                 "Write(./.memory/**)",
                 "Edit(./.memory/**)",
+                # tasks/<mã>.md là bản sao chỉ đọc do máy chủ sinh từ bảng: AI đổi phiếu bằng công cụ phiếu.
+                "Write(./tasks/**)",
+                "Edit(./tasks/**)",
                 *chu_token_deny_rules(),
                 *secrets_deny_rules(),
             ],
@@ -1101,6 +1111,11 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 },
                 {
                     "matcher": QC_DE_NGHI_MATCHER,
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                },
+                # Công cụ phiếu: `ma_phien` phải là mã phiên của chính đoạn chat gọi, và phiên đó có vai.
+                {
+                    "matcher": CONG_CU_PHIEU_MATCHER,
                     "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
                 },
             ],

@@ -221,6 +221,23 @@ def sanitize_mcp_payload(payload: dict[str, Any]) -> dict[str, Any]:
     return cleaned
 
 
+def ma_quyet_dinh_re(decision_id: str | None) -> re.Pattern[str] | None:
+    """Regex khớp đúng một mã quyết định: ranh giới Unicode (`\\w` và `-`), không phân biệt hoa thường.
+
+    `D-9` không khớp `D-90`, `RED-261209-01` không khớp `RED-261209-01A`. Mã rỗng thì None (không khớp gì).
+    """
+    did = nfc(str(decision_id or "")).strip()
+    if not did:
+        return None
+    return re.compile(r"(?<![\w-])" + re.escape(did) + r"(?![\w-])", re.IGNORECASE)
+
+
+def o_co_ma_quyet_dinh(decision_id: str | None, cells: Any) -> bool:
+    """Mã quyết định có nằm trọn trong một trong các ô `cells` không (dùng chung cho hàm ghi và hàm kiểm Làn Đỏ)."""
+    pat = ma_quyet_dinh_re(decision_id)
+    return pat is not None and any(pat.search(nfc(str(c))) for c in cells)
+
+
 def verify_red_lane_approval(decision_id: str, decisions_file: Path) -> bool:
     """
     Verify that `ops/DECISIONS.md` contains an explicit row matching `decision_id`
@@ -228,13 +245,17 @@ def verify_red_lane_approval(decision_id: str, decisions_file: Path) -> bool:
     """
     if not decision_id or not decisions_file.exists():
         return False
-    did = nfc(decision_id).strip()
+    if ma_quyet_dinh_re(decision_id) is None:
+        return False
     for raw_line in decisions_file.read_text(encoding="utf-8").splitlines():
         line = nfc(raw_line)
-        if not line.strip().startswith("|") or did not in line:
+        if not line.strip().startswith("|"):
             continue
         cols = [c.strip() for c in line.strip().strip("|").split("|")]
         if not cols:
+            continue
+        # Mã phải nằm trong một ô không phải ô phán quyết (ô cuối).
+        if not o_co_ma_quyet_dinh(decision_id, cols[:-1]):
             continue
         ceo_col = cols[-1].upper()
         if ("DUYỆT" in ceo_col or "APPROVED" in ceo_col) and "CHỜ" not in ceo_col and "KHÔNG" not in ceo_col:

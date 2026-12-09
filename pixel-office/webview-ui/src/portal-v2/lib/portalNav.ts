@@ -6,6 +6,8 @@ export type PortalPageId =
   | 'issues'
   | 'routines'
   | 'goals'
+  | 'projects'
+  | 'agents'
   | 'org'
   | 'skills'
   | 'costs'
@@ -16,7 +18,8 @@ export type PortalView =
   | { kind: 'page'; page: PortalPageId }
   | { kind: 'issue'; taskCode: string }
   | { kind: 'agent'; roleSlug: string }
-  | { kind: 'project'; taskCode: string };
+  | { kind: 'project'; duAnId: number }
+  | { kind: 'goal'; mucTieuId: number };
 
 export const PAGE_TITLES: Record<PortalPageId, string> = {
   overview: 'Tổng quan',
@@ -24,11 +27,13 @@ export const PAGE_TITLES: Record<PortalPageId, string> = {
   issues: 'Phiếu việc',
   routines: 'Lịch tự chạy',
   goals: 'Mục tiêu',
+  projects: 'Dự án',
+  agents: 'Nhân sự AI',
   org: 'Sơ đồ tổ chức',
   skills: 'Kỹ năng',
-  costs: 'Chi phí & SePay',
+  costs: 'Chi phí',
   activity: 'Nhật ký',
-  settings: 'Bộ não & Cài đặt',
+  settings: 'Cài đặt',
 };
 
 const page = (p: PortalPageId): PortalView => ({ kind: 'page', page: p });
@@ -57,18 +62,21 @@ export function sectionForView(view: PortalView): CrmSectionId {
       return 'departments';
     case 'issue':
     case 'project':
+    case 'goal':
       return 'tasks';
     case 'page':
       switch (view.page) {
         case 'overview':
         case 'activity':
           return 'overview';
+        case 'agents':
         case 'org':
         case 'skills':
           return 'departments';
         case 'issues':
         case 'routines':
         case 'goals':
+        case 'projects':
           return 'tasks';
         case 'inbox':
           return 'approvals';
@@ -86,8 +94,11 @@ export function sameView(a: PortalView, b: PortalView): boolean {
     case 'page':
       return b.kind === 'page' && a.page === b.page;
     case 'issue':
+      return b.kind === 'issue' && a.taskCode === b.taskCode;
     case 'project':
-      return b.kind === a.kind && a.taskCode === (b as { taskCode: string }).taskCode;
+      return b.kind === 'project' && a.duAnId === b.duAnId;
+    case 'goal':
+      return b.kind === 'goal' && a.mucTieuId === b.mucTieuId;
     case 'agent':
       return b.kind === 'agent' && a.roleSlug === b.roleSlug;
   }
@@ -101,6 +112,8 @@ export interface Crumb {
 export interface CrumbLookup {
   taskTitle(code: string): string | undefined;
   roleName(slug: string): string | undefined;
+  projectName?(id: number): string | undefined;
+  goalName?(id: number): string | undefined;
 }
 
 function codeLabel(code: string, title: string | undefined): string {
@@ -118,13 +131,18 @@ export function breadcrumbsFor(view: PortalView, lookup: CrumbLookup): Crumb[] {
       ];
     case 'agent':
       return [
-        { label: 'Nhân sự AI', view: page('org') },
+        { label: 'Nhân sự AI', view: page('agents') },
         { label: lookup.roleName(view.roleSlug) ?? view.roleSlug },
       ];
     case 'project':
       return [
-        { label: 'Dự án', view: page('issues') },
-        { label: codeLabel(view.taskCode, lookup.taskTitle(view.taskCode)) },
+        { label: 'Dự án', view: page('projects') },
+        { label: lookup.projectName?.(view.duAnId) ?? `Dự án ${view.duAnId}` },
+      ];
+    case 'goal':
+      return [
+        { label: 'Mục tiêu', view: page('goals') },
+        { label: lookup.goalName?.(view.mucTieuId) ?? `Mục tiêu ${view.mucTieuId}` },
       ];
   }
 }

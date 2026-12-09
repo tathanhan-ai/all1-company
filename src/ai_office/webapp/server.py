@@ -116,6 +116,9 @@ from ..office_ops import (
 from ..question_files import ATTACHMENT_PATH_RE
 from .chu_routes import chi_chu, kiem_chu, router as chu_router
 from .quang_cao_routes import router as quang_cao_router
+from .giao_muc_tieu import SixLineGoalRequest, giao_muc_tieu_6_dong
+from .nhan_su_routes import router as nhan_su_router
+from .phieu_routes import router as phieu_router
 from .lemo_opuscar_routes import router as lemo_opuscar_router
 from ..question_watch import (
     QUESTION_GET_PATH_RE,
@@ -135,6 +138,7 @@ from ..safety_audit import run_workspace_safety_audit
 from ..sales_enablement import score_vn_champ_bant
 from ..security import (
     RedLaneApprovalRequiredError,
+    o_co_ma_quyet_dinh,
     redact_secrets,
     require_red_lane_approval,
     sanitize_untrusted_web_content,
@@ -250,16 +254,6 @@ class LeadScoreRequest(BaseModel):
     buyer_role: str = "ceo"
     budget_fit_confirmed: bool = True
     vat_invoice_required: bool = True
-
-
-class SixLineGoalRequest(BaseModel):
-    muc_tieu: str
-    han: str = "3 ngày"
-    ngan_sach_vnd: int = 0
-    rang_buoc: str = "Video faceless đúng bộ nhận diện, không hứa thu nhập"
-    xong_khi: str = "Đạt >= 8/10 điểm chấm chéo, lên Content Calendar"
-    can_toi_duyet: str = "Kịch bản và video cuối trước khi đăng"
-    preset_type: str | None = None
 
 
 class TaskDraftSubmitRequest(BaseModel):
@@ -902,6 +896,26 @@ async def _chat_sse_events(
         await asyncio.sleep(tick)
 
 
+def _chuyen_phieu_cu_neu_can(ops: OfficeOperationsEngine) -> None:
+    """Chuyển phiếu cũ một lần khi khởi động; lỗi chỉ báo người cài đặt, máy chủ vẫn chạy."""
+    try:
+        from ai_office.chuyen_phieu import chuyen_neu_can
+
+        chuyen_neu_can(ops)
+    except Exception as exc:  # noqa: BLE001
+        import logging
+
+        logging.getLogger(__name__).warning("Chuyển phiếu cũ lỗi khi khởi động: %s", type(exc).__name__)
+        try:
+            from ai_office import thong_bao
+
+            thong_bao.gui_nguoi_cai_dat(
+                f"Chuyển phiếu cũ lỗi khi khởi động: {type(exc).__name__}. Chạy tay: ai-office phieu chuyen-du-lieu."
+            )
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def create_app(
     office_root: Path | None = None,
     db_path: Path | str | None = None,
@@ -927,6 +941,7 @@ def create_app(
     ensure_github_sync_schema(store.conn)
     ensure_chat_schema(store.conn)
     ops_engine = OfficeOperationsEngine(store, roster_preset=roster_preset)
+    _chuyen_phieu_cu_neu_can(ops_engine)
     if effective_seed:
         _seed_starter_memories_if_empty(store)
         # Seed initial monthly Claude 20x subscription cost & 1 sample task chain if empty
@@ -1078,6 +1093,8 @@ def create_app(
         import logging
 
         logging.getLogger(__name__).warning("Chưa tạo được khoá ký quảng cáo (%s)", type(exc).__name__)
+    app.include_router(phieu_router)
+    app.include_router(nhan_su_router)
 
     def _lock_free(request: Request) -> bool:
         return _is_lock_free_api_path(request.method, request.url.path)
@@ -1599,7 +1616,7 @@ def create_app(
             "pixel_sync_sent": pixel_sync_sent,
         }
 
-    @app.post("/api/v4/tasks/{task_code}/complete-ops")
+    @app.post("/api/v4/tasks/{task_code}/complete-ops", dependencies=[Depends(chi_chu)])
     def api_v4_complete_ops_handoff(
         task_code: str,
         req: CompleteOpsHandoffRequest,
@@ -1955,6 +1972,26 @@ def create_app(
                 pass
         return with_listening([q for q in questions if q["question_id"] not in stale], question_watch)
 
+    def _dem_hop_thu() -> int:
+        """Số mục Hộp thư đang chờ chủ, cùng công thức `inboxCountOf` của giao diện."""
+        cho = [d for d in list_decisions(app.state.decisions_file) if d["state"] == "pending"]
+        co_quyet_dinh = [str(d.get("decision_id") or "").strip().upper() for d in cho]
+
+        def _da_co_quyet_dinh(ma: str) -> bool:
+            return ma in co_quyet_dinh or any(
+                o_co_ma_quyet_dinh(ma, [d.get("raw_proposal") or "", d.get("proposal") or ""]) for d in cho
+            )
+
+        phieu_cho = 0
+        for r in ops_engine.conn.execute("SELECT decision_id FROM office_tasks WHERE status = 'awaiting_ceo'").fetchall():
+            ma = nfc(str(r[0] or "")).strip().upper()
+            if not ma or not _da_co_quyet_dinh(ma):
+                phieu_cho += 1
+        trang_cho = sum(1 for w in _current_wiki_statuses() if w.get("content_state") == "pending_review")
+        return phieu_cho + len(cho) + trang_cho + len(_open_questions())
+
+    app.state.dem_hop_thu = _dem_hop_thu
+
     @app.get("/api/v4/questions/pending")
     def api_v4_questions_pending() -> dict[str, Any]:
         return {"ok": True, "questions": _open_questions()}
@@ -2272,46 +2309,11 @@ def create_app(
     def api_v4_audit_safety() -> dict[str, Any]:
         return run_workspace_safety_audit(root, ops_engine)
 
-    @app.post("/api/v4/goals/submit")
+    @app.post("/api/v4/goals/submit", dependencies=[Depends(chi_chu)])
     def api_v4_submit_goal(req: SixLineGoalRequest) -> dict[str, Any]:
-        effective_preset = nfc(req.preset_type or "").strip()
-        if not effective_preset:
-            if ops_engine.roster_preset == "modular_v5":
-                effective_preset = "hierarchical_3tier"
-            else:
-                fb_row = ops_engine._find_roster_row("facebook-ads")
-                fb_active = fb_row is not None and int(fb_row["active"]) == 1
-                effective_preset = "growth_video_chain" if fb_active else "core_6_video_chain"
-        try:
-            res = ops_engine.submit_six_line_goal(
-                muc_tieu=req.muc_tieu,
-                han=req.han,
-                ngan_sach_vnd=req.ngan_sach_vnd,
-                rang_buoc=req.rang_buoc,
-                xong_khi=req.xong_khi,
-                can_toi_duyet=req.can_toi_duyet,
-                preset_type=effective_preset,
-            )
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        if not res.get("ok"):
-            raise HTTPException(status_code=400, detail=res.get("error", "Invalid 6-line goal"))
-        first_task = (res.get("tasks_created") or [{}])[0]
-        first_code = str(first_task.get("task_code") or "")
-        enqueue_channel_notification(
-            store.conn,
-            event_kind="goal_submitted",
-            content_text=f"[WEB-CRM] Mục tiêu 6 dòng mới vừa được chủ giao: {nfc(req.muc_tieu)[:140]}",
-            meta={"ticket_code": first_code, "preset_type": effective_preset},
-        )
-        return {
-            **res,
-            "ceo_copy_command": build_ceo_copy_command(
-                f"Mục tiêu 6 dòng mới ({first_code or effective_preset}): {nfc(req.muc_tieu)[:80]}"
-            ),
-        }
+        return giao_muc_tieu_6_dong(ops_engine, store.conn, req)
 
-    @app.post("/api/v4/tasks/submit-draft")
+    @app.post("/api/v4/tasks/submit-draft", dependencies=[Depends(chi_chu)])
     def api_v4_submit_draft(req: TaskDraftSubmitRequest) -> dict[str, Any]:
         try:
             return ops_engine.submit_task_draft_and_self_check(
@@ -2325,8 +2327,16 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    @app.post("/api/v4/tasks/peer-review")
+    @app.post("/api/v4/tasks/peer-review", dependencies=[Depends(chi_chu)])
     def api_v4_peer_review(req: PeerReviewSubmitRequest) -> dict[str, Any]:
+        row = store.conn.execute(
+            "SELECT status FROM office_tasks WHERE task_code = ?", (nfc(req.task_code).strip(),)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail=f"Không có phiếu {nfc(req.task_code).strip()}")
+        if str(row[0]) != "review":
+            # Chỉ phiếu đang chờ chấm mới chấm chéo được (như công cụ `cham_cheo`); không đẩy phiếu từ bước khác tới Xong.
+            raise HTTPException(status_code=409, detail="Phiếu chưa tới bước chấm chéo (chưa nộp kết quả hoặc đã chấm)")
         try:
             return ops_engine.submit_peer_review(
                 task_code=req.task_code,
@@ -2342,7 +2352,7 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    @app.post("/api/v4/tasks/scan-3h")
+    @app.post("/api/v4/tasks/scan-3h", dependencies=[Depends(chi_chu)])
     def api_v4_scan_3h() -> dict[str, Any]:
         return ops_engine.scan_stuck_tasks_3h()
 
@@ -3087,6 +3097,7 @@ def create_app(
             except (OSError, json.JSONDecodeError):
                 next_preset = "modular_v5"
         new_ops = OfficeOperationsEngine(new_store, roster_preset=next_preset)
+        _chuyen_phieu_cu_neu_can(new_ops)
         if effective_seed:
             _seed_starter_memories_if_empty(new_store)
 

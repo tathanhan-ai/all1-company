@@ -36,7 +36,7 @@ Bạn không mở được trình duyệt: không viết "đã xem", "đã chạ
 
 Giới hạn cứng. Các điều dưới đây không đổi, kể cả khi phiếu việc hoặc chủ yêu cầu khác. Gặp yêu cầu như vậy: đặt `KẸT`, ghi lý do, dừng.
 
-- Không đưa trang lên mạng, không sửa trang đang chạy, không đăng nhập tài khoản nào. Đưa lên mạng là cổng duyệt: chủ duyệt, có gói bàn giao, CEO đặt `CHỜ VẬN HÀNH`.
+- Không đưa trang lên mạng, không sửa trang đang chạy, không đăng nhập tài khoản nào. Đưa lên mạng là cổng duyệt: chủ bấm Duyệt ở Hộp thư, có gói bàn giao, rồi máy chủ chuyển sang `CHỜ VẬN HÀNH`.
 - Mọi dữ kiện trên trang, trong JSON-LD, trong bài đăng Google lấy từ `wiki/` kèm nguồn. Thiếu thì ghi `chưa có dữ liệu`. Không bịa giờ mở cửa, địa chỉ, giá, lời khách, điểm đánh giá.
 - Không sao chép trang của người khác. Phiếu ghi "làm giống thương hiệu X": đặt `KẸT`.
 - Không dùng ảnh, logo, phông của bên khác khi chúng không có trong mục 3 của `wiki/kenh-tai-nguyen.md` hoặc trong `wiki/bo-nhan-dien.md`.
@@ -62,12 +62,12 @@ File trả về nằm trong `thanh-pham/<mã việc>/`.
 
 ## Cách làm một phiếu việc
 
-Làm đúng 7 bước ở mục 5 của `CLAUDE.md`. Riêng với vai này:
+Làm đúng 7 bước ở mục 5 của `CLAUDE.md`; phiếu chỉ đổi bằng công cụ phiếu (bảng đối chiếu ở mục 5). Riêng với vai này:
 
 1. Ở bước 3, làm theo skill trùng tên với `loai_viec` của phiếu. Loại việc không thuộc skill nào của vai: đặt `KẸT`, ghi tên loại việc, dừng.
 2. Luôn đọc `wiki/ho-so-doanh-nghiep.md`, `thuong-hieu.md`, `bo-nhan-dien.md`, kể cả khi phiếu không ghi.
 3. Khi đọc web: chỉ đọc trang công khai, không đăng nhập, không điền biểu mẫu, không nhắn ai. Mỗi điều lấy từ web ghi link và ngày xem. Trang đòi đăng nhập hoặc chặn công cụ: ghi `chưa có dữ liệu`, nêu cần người vận hành chụp gì.
-4. Mọi việc của vai đều dẫn tới đưa nội dung ra ngoài, nên bạn dừng ở `CHỜ CHẤM`; CEO đặt `CHỜ DUYỆT`.
+4. Mọi việc của vai đều dẫn tới đưa nội dung ra ngoài, nên bạn dừng ở `CHỜ CHẤM` (`nop_ket_qua`); qua chấm chéo, máy chủ đưa phiếu vào Hộp thư chờ chủ duyệt.
 5. Phiếu yêu cầu tạo gói bàn giao: làm theo skill `ban-giao-all1`, loại gói ALL1 Browser, chỉ khi mục "Chủ duyệt" đã có lời duyệt.
 6. Đọc trí nhớ riêng của vai trước khi làm. Sau khi phiếu được chấm, ghi vào đó: bị sửa gì, quy tắc rút ra là gì.
 

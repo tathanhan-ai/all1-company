@@ -25,8 +25,7 @@ File này đi kèm mọi bản sao của gói và mọi công ty được dựng
 | [thedaviddias/Front-End-Checklist](https://github.com/thedaviddias/Front-End-Checklist) | MIT | Theo file giấy phép của kho |
 | [zeroweight-ai/ZeroTTS](https://github.com/zeroweight-ai/ZeroTTS) | MIT | Theo file giấy phép của kho |
 | [satnaing/shadcn-admin](https://github.com/satnaing/shadcn-admin) | MIT | Copyright (c) 2024 Sat Naing. Giao diện khung vỏ `portal-v2` (Sidebar, CompanySwitcher, DataTable, UI primitives) |
-| [paperclipai/paperclip](https://github.com/paperclipai/paperclip) | MIT | Copyright (c) 2025 Paperclip AI. Cụm giao diện Sơ đồ cây `OrgChart`, `OrgOutlineTree`, hộp quyết định `DecisionResolver`, thẻ duyệt `ApprovalCard` và cây tệp `FileTree` trong `portal-v2`. Thêm từ đợt giao diện 3 cột (12/2026): bố cục 3 cột (thanh bên 5 khối, thanh breadcrumb mảnh, cột thuộc tính 320px có nút đóng) và bảng màu tối của `portal-v2`, cách đọc `stream-json` của Claude CLI và mẫu nhận biết phiên `--resume` hết hạn trong `src/ai_office/chat_router.py` (đọc ở commit `e77fbbe`, viết lại, không chép nguyên văn; xem `docs/30-giao-dien-3-cot-va-chat-2-lan.md`) |
-| [usekaneo/kaneo](https://github.com/usekaneo/kaneo) | MIT | Copyright (c) 2024 Andrej Acevski. Bảng kéo thả `kanban-board` (`@dnd-kit`) trong `portal-v2` |
+| [paperclipai/paperclip](https://github.com/paperclipai/paperclip) | MIT | Copyright (c) 2025 Paperclip AI. Cụm giao diện Sơ đồ cây `OrgChart`, `OrgOutlineTree`, hộp quyết định `DecisionResolver`, thẻ duyệt `ApprovalCard` và cây tệp `FileTree` trong `portal-v2`. Thêm từ đợt giao diện 3 cột (12/2026): bố cục 3 cột (thanh bên 5 khối, thanh breadcrumb mảnh, cột thuộc tính 320px có nút đóng) và bảng màu tối của `portal-v2`, cách đọc `stream-json` của Claude CLI và mẫu nhận biết phiên `--resume` hết hạn trong `src/ai_office/chat_router.py` (đọc ở commit `e77fbbe`, viết lại, không chép nguyên văn; xem `docs/30-giao-dien-3-cot-va-chat-2-lan.md`). Thêm từ đợt giao việc kiểu Paperclip (12/2026, commit `e77fbbee`): biểu tượng trạng thái và ưu tiên, hộp Giao việc mới, phím tắt `C`, danh sách và bảng kéo thả phiếu, trang một phiếu và khung bình luận, cột thuộc tính, trang nhân sự và 4 biểu đồ 14 ngày, ô số Tổng quan, sơ đồ tổ chức, trang Dự án và Mục tiêu, thanh bên, thanh dưới điện thoại trong `portal-v2`; mỗi tệp ghi nguồn ở dòng đầu |
 | [bvaughn/react-resizable-panels](https://github.com/bvaughn/react-resizable-panels) | MIT | Copyright (c) 2022 Brian Vaughn. Hệ thống chia khung co giãn `Group` / `Panel` / `Separator` cho cửa sổ thu nhỏ & chia đôi màn hình trong `portal-v2` |
 | [emilkowalski/vaul](https://github.com/emilkowalski/vaul) | MIT | Copyright (c) 2023 Emil Kowalski. Ngăn kéo đáy di động có đa nấc dừng (`snapPoints`) trong `portal-v2` |
 | [redpangilinan/credenza](https://github.com/redpangilinan/credenza) | MIT | Copyright (c) 2024 Red Pangilinan. Thành phần hộp thoại tự thích ứng `<Credenza />` (`Dialog` ↔ `Vaul Drawer`) trong `portal-v2` |
@@ -221,32 +220,6 @@ SOFTWARE.
 MIT License
 
 Copyright (c) 2025 Paperclip AI
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-### MIT, kho usekaneo/kaneo
-
-```
-MIT License
-
-Copyright (c) 2024 Andrej Acevski
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

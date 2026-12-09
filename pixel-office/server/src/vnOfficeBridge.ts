@@ -1092,6 +1092,8 @@ const PROXIED_PREFIXES = [
   '/api/v4/',
   // v5: web ↔ Claude Desktop Trực ban bridge + Claude-led onboarding interview (docs/21).
   '/api/v5/',
+  // v6: phiếu việc kiểu Paperclip (GET/POST/PATCH).
+  '/api/v6/',
   '/api/overview',
   '/api/decisions',
   '/api/memory/',
@@ -1622,7 +1624,7 @@ export function registerVnOfficeBridgeRoutes(
       handler: chuyenTiep,
     });
     proxyScope.route({
-      method: ['GET', 'POST', 'PUT', 'DELETE'],
+      method: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
       url: '/api/*',
       handler: chuyenTiep,
     });

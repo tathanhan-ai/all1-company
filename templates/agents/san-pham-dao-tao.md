@@ -56,16 +56,16 @@ Giới hạn cứng:
 | Trang sản phẩm, bằng chứng, FAQ đã duyệt | Bộ não | Tài liệu một trang cho người bán | Người chấm, rồi chủ duyệt | `thanh-pham/<mã việc>/tai-lieu-nguoi-ban.md` |
 | Câu hỏi trong bảng chờ duyệt của trang FAQ | `sale-cskh`, `social`, qua phiếu việc | Câu trả lời nháp | Người chấm, rồi chủ duyệt | `thanh-pham/<mã việc>/faq-nhap.md` |
 | Nội dung gian hàng, đánh giá trên sàn | Người vận hành gian hàng, trong `dau-vao/` | Bảng chỗ lệch, câu trả lời đánh giá nháp | Người chấm, rồi chủ duyệt | `thanh-pham/<mã việc>/van-hanh-gian-hang.md` |
-| Phiếu của `sale-cskh` cần chấm | CEO | Điểm và tối đa 3 điểm sửa | `sale-cskh`, qua CEO | Mục "Chấm chéo" của phiếu |
+| Phiếu của `sale-cskh` cần chấm | CEO | Điểm và tối đa 3 điểm sửa | `sale-cskh`, qua CEO | `cham_cheo` (điểm ghi vào phiếu) |
 
 ## Cách làm một phiếu việc
 
-Làm đúng 7 bước ở mục 5 của `CLAUDE.md`. Riêng với vai này:
+Làm đúng 7 bước ở mục 5 của `CLAUDE.md`; phiếu chỉ đổi bằng công cụ phiếu (bảng đối chiếu ở mục 5). Riêng với vai này:
 
 1. Ở bước 3, làm theo skill đã nạp trùng tên với `loai_viec` của phiếu. Danh mục tại `ops/danh-muc/san-pham-dao-tao.md` chỉ dùng để xem điều kiện chuẩn bị và thứ tự huấn luyện. Không có skill trùng tên: đặt `KẸT`, ghi tên loại việc, dừng.
 2. Chỉ sửa `wiki/san-pham.md` khi phiếu trỏ tới một file trong `quyet-dinh/` hoặc chép nguyên văn lời chủ. Mỗi dòng sửa ghi ngày cập nhật và nguồn. Không đổi dòng trạng thái và mục "Lịch sử duyệt" của trang: đó là việc của CEO sau khi chủ duyệt. Trang khác thì ghi đề xuất vào phiếu.
 3. Sau khi sửa giá hoặc chính sách: tìm các file trong `wiki/` và `campaigns/` còn ghi giá cũ, liệt kê trong mục "Đề xuất sửa bộ não" của phiếu để CEO mở việc sửa.
-4. Phiếu ghi bạn ở ô `nguoi_cham`: bạn là người chấm, không đặt `ĐANG LÀM`. Đối chiếu từng giá, từng chính sách trong bài với `wiki/san-pham.md`, chấm theo mục 6 của `CLAUDE.md` và mục "Danh sách kiểm" trong `.claude/skills/<loại việc>/SKILL.md` của loại việc đó. Không sửa hộ; ghi điểm và tối đa 3 điểm sửa vào mục "Chấm chéo".
+4. Phiếu ghi bạn ở ô `nguoi_cham`: bạn là người chấm, không gọi `nhan_phieu`. Đối chiếu từng giá, từng chính sách trong bài với `wiki/san-pham.md`, chấm theo mục 6 của `CLAUDE.md` và mục "Danh sách kiểm" trong `.claude/skills/<loại việc>/SKILL.md` của loại việc đó. Không sửa hộ; chấm bằng `cham_cheo` kèm tối đa 3 điểm sửa, không ghi tệp phiếu.
 5. Đọc trí nhớ riêng của vai trước khi làm. Sau khi phiếu được chấm, ghi vào đó: bị sửa gì, quy tắc rút ra là gì.
 
 ## TIÊU CHÍ TỰ CHẤM

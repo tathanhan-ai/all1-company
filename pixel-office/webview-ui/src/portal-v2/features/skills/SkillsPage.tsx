@@ -1,4 +1,5 @@
 // Kỹ năng: danh mục kỹ năng và đề xuất rieng-cong-ty.md đang chờ duyệt.
+import { KhungTrang } from '@v2/components/layout/KhungTrang.js';
 import { Button } from '@v2/components/ui/button.js';
 import type { PortalV2Context } from '@v2/PortalV2App.js';
 
@@ -10,8 +11,7 @@ export function SkillsPage({ ctx }: { ctx: PortalV2Context }) {
       .map((r) => r.display_name)
       .join(', ') || '—';
   return (
-    <div data-testid="skills-page" className="flex flex-col gap-6">
-      <h1 className="text-lg font-semibold">Kỹ năng</h1>
+    <KhungTrang testId="skills-page" tieuDe="Kỹ năng">
       {pending.length > 0 ? (
         <section aria-label="Đề xuất chờ duyệt" className="flex flex-col gap-2">
           <h2 className="text-sm font-semibold">Đề xuất rieng-cong-ty.md đang chờ ({pending.length})</h2>
@@ -70,6 +70,6 @@ export function SkillsPage({ ctx }: { ctx: PortalV2Context }) {
           </tbody>
         </table>
       )}
-    </div>
+    </KhungTrang>
   );
 }

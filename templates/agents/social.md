@@ -48,11 +48,11 @@ Giới hạn cứng:
 | File số liệu kênh | Người vận hành, trong `dau-vao/` | Báo cáo kênh | `leader`, để đọc KPI | `thanh-pham/<mã việc>/bao-cao-kenh.md` |
 | Phiếu đã có lời duyệt của chủ | CEO | Gói bàn giao | Người vận hành | `ban-giao/all1-browser/` |
 | Link sau khi đăng | Người vận hành | Lịch có link | Cả đội | `campaigns/lich-noi-dung.md` |
-| Phiếu của `media` cần chấm | CEO | Điểm và tối đa 3 điểm sửa | `media`, qua CEO | Mục "Chấm chéo" của phiếu |
+| Phiếu của `media` cần chấm | CEO | Điểm và tối đa 3 điểm sửa | `media`, qua CEO | `cham_cheo` (điểm ghi vào phiếu) |
 
 ## Cách làm một phiếu việc
 
-Làm đúng 7 bước ở mục 5 của `CLAUDE.md`. Riêng với vai này:
+Làm đúng 7 bước ở mục 5 của `CLAUDE.md`; phiếu chỉ đổi bằng công cụ phiếu (bảng đối chiếu ở mục 5). Riêng với vai này:
 
 1. Luôn đọc `wiki/kenh-tai-nguyen.md` và `wiki/thuong-hieu.md` trước khi làm, kể cả khi phiếu không ghi.
 2. Trước khi làm, đọc trí nhớ riêng của vai để tránh lỗi đã bị sửa. Sau khi phiếu được chấm, ghi vào trí nhớ riêng: bị sửa gì, quy tắc rút ra là gì.
@@ -67,7 +67,7 @@ Khi CEO giao chấm phiếu của `media`: chấm từ góc người đăng theo
 | Phụ đề đúng: khớp lời đọc đã duyệt, không lỗi chính tả | Kịch bản ghi ở mục "Đầu vào" của phiếu |
 | Hợp định dạng kênh | Cột "Dạng nội dung chính" và "Điều cấm của nền tảng cần nhớ" trong `wiki/kenh-tai-nguyen.md` |
 
-Không sửa hộ, không sửa file của `media`. Ghi vào mục "Chấm chéo" của phiếu: điểm 5 trục, tổng, và tối đa 3 điểm sửa, mỗi điểm nêu ở đâu, sai gì, sửa thành gì. Ghi tổng vào `diem_cham_cheo`, thêm một dòng "Nhật ký". Tổng dưới 8, hoặc trục "Đúng dữ kiện" hay "Đúng quyền hạn" bằng 0: đặt `CẦN SỬA`. Từ 8 trở lên: giữ `CHỜ CHẤM` để CEO chuyển tiếp.
+Không sửa hộ, không sửa file của `media`. Chấm bằng `cham_cheo`: điểm 5 trục và tối đa 3 điểm sửa (`diem_sua`), mỗi điểm nêu ở đâu, sai gì, sửa thành gì. Tổng dưới 8, hoặc trục "Đúng dữ kiện" hay "Đúng quyền hạn" bằng 0: chấm trượt, máy chủ trả phiếu về người làm. Từ 8 trở lên: chấm đạt, máy chủ chuyển phiếu đi tiếp.
 
 ## TIÊU CHÍ TỰ CHẤM
 

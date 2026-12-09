@@ -717,105 +717,41 @@ def test_bidirectional_red_skill_decision_and_proposal_verdict_is_idempotent(
 def test_claude_desktop_markdown_tasks_sync_live_into_sqlite_and_hook_choreography(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # Sau khi lật chiều (bảng là nguồn duy nhất, `tasks/<mã>.md` là bản sao chỉ đọc), phiếu của đoạn chat Desktop
+    # đi vào bảng bằng công cụ phiếu, không bằng tệp: dựng phiếu bằng bảng rồi xem /api/v4/state thấy ngay.
     from fastapi.testclient import TestClient
-    from ai_office.hooks.office_hook import process_hook_event
     from ai_office.webapp.server import create_app
 
     monkeypatch.setenv("AI_OFFICE_DISABLE_HTTP_PUSH", "1")
     ws = tmp_path / "ws-live-flow"
-    tasks_dir = ws / "tasks"
-    tasks_dir.mkdir(parents=True, exist_ok=True)
+    (ws / "tasks").mkdir(parents=True, exist_ok=True)
 
-    # 1. CEO writes umbrella `phong` ticket `tasks/261203-01.md` in Claude Desktop
-    phong_file = tasks_dir / "261203-01.md"
-    phong_file.write_text(
-        "---\n"
-        "ma: 261203-01\n"
-        "ten: Triển khai chiến dịch nội dung Tết\n"
-        "trang_thai: ĐANG LÀM\n"
-        "loai_phieu: phong\n"
-        "phong: Chiến lược & Nội dung\n"
-        "phieu_phong: \"\"\n"
-        "nguoi_lam: leader\n"
-        "nguoi_cham: ceo\n"
-        "muc_tieu: Ra mắt hộp trà Tết\n"
-        "phu_thuoc: []\n"
-        "can_chu_duyet: không\n"
-        "---\n\n"
-        "# 261203-01 Triển khai chiến dịch nội dung Tết\n",
-        encoding="utf-8",
-    )
-    process_hook_event(
-        {
-            "hook_event_name": "PostToolUse",
-            "session_id": "sess-ceo",
-            "tool_name": "Write",
-            "tool_input": {"file_path": str(phong_file)},
-        },
-        ws,
-        pixel_url="http://127.0.0.1:59999",
-    )
+    store = OfficeMemoryStore(db_path=ws / ".memory" / "office_brain.db", office_root=ws, enable_neural=False)
+    ops = OfficeOperationsEngine(store, roster_preset="modular_v5")
 
-    # 2. Department Head writes child `con` tickets `261203-01a` (working) and `261203-01b` (depends on 01a)
-    con_a = tasks_dir / "261203-01a.md"
-    con_a.write_text(
-        "---\n"
-        "ma: 261203-01a\n"
-        "ten: Viết bài mở bán hộp trà Tết\n"
-        "trang_thai: ĐANG LÀM\n"
-        "loai_phieu: con\n"
-        "phong: Chiến lược & Nội dung\n"
-        "phieu_phong: 261203-01\n"
-        "nguoi_lam: content\n"
-        "nguoi_cham: leader\n"
-        "muc_tieu: Ra mắt hộp trà Tết\n"
-        "phu_thuoc: []\n"
-        "can_chu_duyet: có\n"
-        "---\n\n"
-        "## Yêu cầu\n"
-        "- **Skill dùng:** bai-dang-mang-xa-hoi\n",
-        encoding="utf-8",
-    )
-    process_hook_event(
-        {
-            "hook_event_name": "PostToolUse",
-            "session_id": "sess-leader",
-            "tool_name": "Write",
-            "tool_input": {"file_path": str(con_a)},
-        },
-        ws,
-        pixel_url="http://127.0.0.1:59999",
-    )
+    def _phieu(code: str, title: str, who: str, **cot: object) -> None:
+        ops.create_delegated_task(
+            title=title, assignee_slug=who, delegated_by="ceo", task_code=code, ticket_type="le",
+            goal_title="Ra mắt hộp trà Tết",
+        )
+        gan = ", ".join(f"{k} = ?" for k in cot)
+        ops.conn.execute(f"UPDATE office_tasks SET {gan} WHERE task_code = ?", (*cot.values(), code))
+        ops.conn.commit()
 
-    con_b = tasks_dir / "261203-01b.md"
-    con_b.write_text(
-        "---\n"
-        "ma: 261203-01b\n"
-        "ten: Đăng lịch bài lên fanpage\n"
-        "trang_thai: MỚI\n"
-        "loai_phieu: con\n"
-        "phong: Chiến lược & Nội dung\n"
-        "phieu_phong: 261203-01\n"
-        "nguoi_lam: social\n"
-        "nguoi_cham: leader\n"
-        "muc_tieu: Ra mắt hộp trà Tết\n"
-        "phu_thuoc: [261203-01a]\n"
-        "can_chu_duyet: có\n"
-        "---\n\n"
-        "## Yêu cầu\n"
-        "- **Skill dùng:** lich-dang-bai\n",
-        encoding="utf-8",
-    )
-    process_hook_event(
-        {
-            "hook_event_name": "PostToolUse",
-            "session_id": "sess-leader",
-            "tool_name": "Write",
-            "tool_input": {"file_path": str(con_b)},
-        },
-        ws,
-        pixel_url="http://127.0.0.1:59999",
-    )
+    try:
+        # 1. CEO tạo phiếu phòng `261203-01` cho leader
+        _phieu("261203-01", "Triển khai chiến dịch nội dung Tết", "leader",
+               ticket_type="phong", reviewer_slug="ceo", status="in_progress")
+        # 2. Trưởng phòng chia phiếu con `261203-01a` (đang làm) và `261203-01b` (phụ thuộc 01a)
+        _phieu("261203-01a", "Viết bài mở bán hộp trà Tết", "content",
+               ticket_type="con", parent_task_code="261203-01", delegated_by="leader", reviewer_slug="leader",
+               requires_ceo_approval=1, skill_name="bai-dang-mang-xa-hoi", status="in_progress")
+        _phieu("261203-01b", "Đăng lịch bài lên fanpage", "social",
+               ticket_type="con", parent_task_code="261203-01", delegated_by="leader", reviewer_slug="leader",
+               requires_ceo_approval=1, skill_name="lich-dang-bai", depends_on_code="261203-01a",
+               status="not_started")
+    finally:
+        store.close()
 
     app = create_app(office_root=ws, enable_neural=False, roster_preset="modular_v5")
     with TestClient(app) as client:
@@ -830,40 +766,15 @@ def test_claude_desktop_markdown_tasks_sync_live_into_sqlite_and_hook_choreograp
         assert by_code["261203-01b"]["depends_on_code"] == "261203-01a"
         assert by_code["261203-01b"]["status"] == "not_started"
 
-        # 3. Content hits KẸT (blocked) then XONG (done) in Claude Desktop -> OrgChart state updates live!
-        con_a.write_text(
-            con_a.read_text(encoding="utf-8").replace("trang_thai: ĐANG LÀM", "trang_thai: KẸT"),
-            encoding="utf-8",
-        )
-        process_hook_event(
-            {
-                "hook_event_name": "PostToolUse",
-                "session_id": "sess-content",
-                "tool_name": "Edit",
-                "tool_input": {"file_path": str(con_a)},
-            },
-            ws,
-            pixel_url="http://127.0.0.1:59999",
-        )
+        # 3. Content hits KẸT (blocked) then XONG (done) -> OrgChart state updates live!
+        conn = app.state.store.conn
+        conn.execute("UPDATE office_tasks SET status = 'blocked' WHERE task_code = '261203-01a'")
+        conn.commit()
         st_blocked = client.get("/api/v4/state").json()
         assert {t["task_code"]: t for t in st_blocked["tasks"]}["261203-01a"]["status"] == "blocked"
 
-        con_a.write_text(
-            con_a.read_text(encoding="utf-8")
-            .replace("trang_thai: KẸT", "trang_thai: XONG")
-            .replace("phu_thuoc: []", "phu_thuoc: []\ndiem_cham_cheo: 9"),
-            encoding="utf-8",
-        )
-        process_hook_event(
-            {
-                "hook_event_name": "PostToolUse",
-                "session_id": "sess-ceo",
-                "tool_name": "Edit",
-                "tool_input": {"file_path": str(con_a)},
-            },
-            ws,
-            pixel_url="http://127.0.0.1:59999",
-        )
+        conn.execute("UPDATE office_tasks SET status = 'done', review_score = 9 WHERE task_code = '261203-01a'")
+        conn.commit()
         st_done = client.get("/api/v4/state").json()
         done_item = {t["task_code"]: t for t in st_done["tasks"]}["261203-01a"]
         assert done_item["status"] == "done"

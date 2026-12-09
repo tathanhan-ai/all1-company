@@ -14,7 +14,8 @@ Single zero-bash Python hook engine for Windows, Linux, and macOS handling all
    sessions, logs `sinh_tac_vu`, pushes `handoff_walk`.
 4. `PostToolUse` (`Edit` | `Write`): Normalizes `.md`/`.mdx`/`.txt` files to
    BOM-free Unicode NFC, appends WAL, resets canonical `wiki/*.md` edits to
-   `CHƯA DUYỆT` + re-ingests as `HYPOTHESIS` in `office_brain.db`.
+   `CHƯA DUYỆT` + re-ingests as `HYPOTHESIS` in `office_brain.db`, and restores a
+   ticket copy `tasks/<mã>.md` edited from outside (never read back into the table).
 5. `SubagentStart`: Logs `subagent_start`, pushes `subagent_active`.
 6. `SubagentStop`: Logs `subagent_stop` (metadata + transcript path only),
    pushes `subagent_idle`.
@@ -621,7 +622,7 @@ def handle_post_tool_use(
     with (state_dir / f"wal_{safe_sid}.jsonl").open("a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
-    # Live sync `tasks/<ma>.md` written by Claude Desktop agents into SQLite `office_tasks` + WebSocket flow pulse
+    # `tasks/<mã>.md` là bản sao chỉ đọc: sửa từ ngoài thì máy chủ khôi phục từ bảng, không bao giờ đọc vào bảng.
     try:
         tasks_dir_resolved = (root / "tasks").resolve()
         is_task_md = (
@@ -634,9 +635,9 @@ def handle_post_tool_use(
 
     if is_task_md:
         task_store: OfficeMemoryStore | None = None
-        synced_ticket: dict[str, Any] | None = None
         try:
-            from ..office_ops import OfficeOperationsEngine
+            from ai_office.office_ops import OfficeOperationsEngine
+            from ai_office.phieu_tep import dong_bo_tep_phieu
 
             task_store = OfficeMemoryStore(
                 db_path=root / ".memory" / "office_brain.db",
@@ -644,39 +645,21 @@ def handle_post_tool_use(
                 enable_neural=False,
             )
             ops_eng = OfficeOperationsEngine(task_store, roster_preset="modular_v5")
-            synced_ticket = ops_eng.upsert_markdown_task_file(p, commit=True)
-        except Exception:  # noqa: BLE001
-            synced_ticket = None
+            dong_bo_tep_phieu(ops_eng, ma=p.stem, chi_kiem=True)
+        except Exception:  # noqa: BLE001 - lỗi ở đây không được làm hỏng đoạn chat; lần đồng bộ sau sinh lại
+            pass
         finally:
             if task_store is not None:
                 try:
                     task_store.close()
                 except Exception:  # noqa: BLE001
                     pass
-
-        if synced_ticket is not None and pixel_url:
-            st = str(synced_ticket.get("status") or "in_progress")
-            assignee = str(synced_ticket.get("assignee_slug") or "content")
-            delegator = str(synced_ticket.get("delegated_by") or "ceo")
-            t_code = str(synced_ticket.get("task_code") or "")
-            evt_type = (
-                "ceo_red_lane_alert"
-                if st in {"blocked", "awaiting_ceo", "needs_revision"}
-                else "peer_review_walk"
-                if st == "review"
-                else "handoff_walk"
-            )
-            _push_choreography(
-                pixel_url,
-                _build_choreography_event(
-                    event_type=evt_type,
-                    from_slug=delegator,
-                    to_slug=assignee,
-                    bubble_text=f"Cập nhật phiếu [{t_code}] → {st}",
-                    badge_tone="warning" if st in {"blocked", "needs_revision"} else "info",
-                    payload={"ma_phieu": t_code, "status": st, "session_id": safe_sid},
-                ),
-            )
+        return {
+            "hookSpecificOutput": {
+                "hookEventName": "PostToolUse",
+                "additionalContext": CAU_TEP_PHIEU_CHI_DOC,
+            }
+        }
 
     if (
         os.environ.get("AI_OFFICE_SKIP_WIKI_RESET") != "1"
@@ -865,6 +848,17 @@ def handle_post_compact(
     )
 
 
+CAU_NHAC_CONG_CU_PHIEU = (
+    "Phiếu việc: tasks/<mã>.md là bản sao chỉ đọc. Đổi phiếu bằng công cụ phiếu của ai-office-memory "
+    "(phieu_cua_toi, nhan_phieu, binh_luan, doi_trang_thai, nop_ket_qua, cham_cheo, tao_viec_con, dan_link_van_hanh), "
+    "luôn truyền ma_phien=<mã phiên này>."
+)
+CAU_TEP_PHIEU_CHI_DOC = (
+    "tasks/ chỉ chứa bản sao chỉ đọc do máy chủ sinh từ bảng: thay đổi vừa ghi không được đọc vào phiếu (bản sao bị "
+    "sửa đã được khôi phục). Đổi phiếu bằng công cụ phiếu của ai-office-memory; tạo phiếu bằng tao_viec_con."
+)
+
+
 def handle_session_start(
     data: dict[str, Any],
     project_root: Path,
@@ -892,6 +886,7 @@ def handle_session_start(
         session_meta = (
             f"Mã phiên này: {safe_sid}. Giờ hiện tại: {now_hm}. Sổ phiên: ops/so-phien.md."
         )
+    session_meta = f"{session_meta} {CAU_NHAC_CONG_CU_PHIEU}"
 
     if source in ("compact", "resume") and handover_file.is_file():
         body = handover_file.read_text(encoding="utf-8", errors="replace").strip()
@@ -2458,6 +2453,41 @@ def handle_qc_de_nghi(data: dict[str, Any], project_root: Path) -> dict[str, Any
         return _chrome_quyet_dinh("allow", "Đúng vai gửi đề nghị quảng cáo")
     except Exception:  # noqa: BLE001 - a broken gate must close, never open
         return _chrome_quyet_dinh("deny", "Chốt đề nghị quảng cáo gặp lỗi nên tạm chặn để an toàn.")
+_CONG_CU_PHIEU_TIEN_TO = "mcp__ai-office-memory__"
+CAU_SAI_MA_PHIEN = "ma_phien phải là mã phiên của chính đoạn chat này (dòng 'Mã phiên này' do hook in ra)."
+_PHIEU_LOI_HOOK = "Chốt công cụ phiếu gặp lỗi nên tạm chặn để an toàn; thử lại, lặp lại thì báo người cài đặt."
+
+
+def _la_cong_cu_phieu(tool_name: Any) -> bool:
+    ten = str(tool_name or "")
+    if not ten.startswith(_CONG_CU_PHIEU_TIEN_TO):
+        return False
+    from ai_office.cong_cu_phieu import CONG_CU_PHIEU
+
+    return ten[len(_CONG_CU_PHIEU_TIEN_TO):] in CONG_CU_PHIEU
+
+
+def handle_cong_cu_phieu(data: dict[str, Any], project_root: Path) -> dict[str, Any]:
+    """PreToolUse của 8 công cụ phiếu: `ma_phien` phải là mã phiên của chính đoạn chat gọi, và phiên đó có vai.
+
+    Công cụ phiếu xác định vai qua `ma_phien` (sổ phiên): đây là chốt chống một đoạn chat mượn mã phiên vai khác.
+    Lỗi bất kỳ thì chặn (chốt đóng).
+    """
+    try:
+        from ai_office.cong_cu_phieu import CAU_CHUA_NHAN_VAI
+        from ai_office.hang_viec import vai_cua_phien
+
+        tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+        ma_phien = nfc(str(tool_input.get("ma_phien") or "")).strip()
+        sid = nfc(str(data.get("session_id") or "")).strip()
+        if not sid or ma_phien not in (sid, sanitize_session_id(sid)):
+            return _chrome_quyet_dinh("deny", CAU_SAI_MA_PHIEN)
+        vai = vai_cua_phien(Path(project_root), ma_phien)
+        if vai is None:
+            return _chrome_quyet_dinh("deny", CAU_CHUA_NHAN_VAI)
+        return _chrome_quyet_dinh("allow", f"Công cụ phiếu của vai {vai}")
+    except Exception:  # noqa: BLE001 - a broken gate must close, never open
+        return _chrome_quyet_dinh("deny", _PHIEU_LOI_HOOK)
 
 
 def handle_pre_tool_use(
@@ -2509,6 +2539,8 @@ def handle_pre_tool_use(
         # Terminal của Claude Desktop cũng là shell: cùng hai chốt chuỗi như Bash/PowerShell, cho mọi vai. Không chạm
         # chuỗi nào thì như trước (không quyết, ứng dụng tự hỏi) — không bao giờ tự cho phép.
         return handle_chan_ma_chu(data) or handle_chan_quang_cao(data)
+    if _la_cong_cu_phieu(tool_name):
+        return handle_cong_cu_phieu(data, project_root)
     if tool_name not in ("Agent", "Task"):
         return None
 
@@ -2691,6 +2723,16 @@ def _is_chrome_pre_tool(data: Any) -> bool:
     return ten.startswith("mcp__claude-in-chrome__") or ten in _DANG_BAI_CONG_CU_GATE or ten == QC_DE_NGHI_TOOL
 
 
+def _is_phieu_pre_tool(data: Any) -> bool:
+    """PreToolUse của 8 công cụ phiếu: cũng luôn trả quyết định, lỗi thì chặn."""
+    if not (isinstance(data, dict) and str(data.get("hook_event_name") or "") == "PreToolUse"):
+        return False
+    try:
+        return _la_cong_cu_phieu(data.get("tool_name"))
+    except Exception:  # noqa: BLE001 - không nhận ra được thì coi như công cụ phiếu: chốt đóng
+        return str(data.get("tool_name") or "").startswith(_CONG_CU_PHIEU_TIEN_TO)
+
+
 _CHROME_LOI_HOOK = "Chốt Chrome gặp lỗi nên tạm chặn để an toàn; báo người quản trị nếu lặp lại."
 
 
@@ -2703,15 +2745,16 @@ def process_hook_event(
 ) -> dict[str, Any] | None:
     """Dispatch any of the 9 Claude Code lifecycle hook events cleanly across platforms.
 
-    A Chrome PreToolUse always gets a decision: any error on the way (even before dispatch) becomes `deny`.
+    A Chrome or ticket-tool PreToolUse always gets a decision: any error on the way (even before dispatch) is `deny`.
     """
-    if _is_chrome_pre_tool(data):
+    if _is_chrome_pre_tool(data) or _is_phieu_pre_tool(data):
+        loi = _PHIEU_LOI_HOOK if _is_phieu_pre_tool(data) else _CHROME_LOI_HOOK
         try:
             return _process_hook_event(data, project_root, pixel_url=pixel_url, core_url=core_url) or _chrome_quyet_dinh(
-                "deny", _CHROME_LOI_HOOK
+                "deny", loi
             )
         except Exception:  # noqa: BLE001 - the gate fails closed
-            return _chrome_quyet_dinh("deny", _CHROME_LOI_HOOK)
+            return _chrome_quyet_dinh("deny", loi)
     return _process_hook_event(data, project_root, pixel_url=pixel_url, core_url=core_url)
 
 
@@ -2799,8 +2842,9 @@ def main() -> None:
             sys.stdout.write(json.dumps(result, ensure_ascii=True) + "\n")
             sys.stdout.flush()
     except Exception:  # noqa: BLE001
-        if _is_chrome_pre_tool(data):
-            sys.stdout.write(json.dumps(_chrome_quyet_dinh("deny", _CHROME_LOI_HOOK), ensure_ascii=True) + "\n")
+        if _is_chrome_pre_tool(data) or _is_phieu_pre_tool(data):
+            loi = _PHIEU_LOI_HOOK if _is_phieu_pre_tool(data) else _CHROME_LOI_HOOK
+            sys.stdout.write(json.dumps(_chrome_quyet_dinh("deny", loi), ensure_ascii=True) + "\n")
             sys.stdout.flush()
     sys.exit(0)
 

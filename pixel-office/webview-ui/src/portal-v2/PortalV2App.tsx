@@ -1,7 +1,16 @@
 /* eslint-disable react-refresh/only-export-components */
-// typescript ~5.9 / src/portal-v2/PortalV2App.tsx / Main Enterprise AI CRM v2 Shell (shadcn-admin + paperclip + kaneo)
+// typescript ~5.9 / src/portal-v2/PortalV2App.tsx / Main Enterprise AI CRM v2 Shell (shadcn-admin + paperclip)
 import './styles/portal-v2.css';
 
+import {
+  danhSach,
+  type DuAn,
+  layDuAn,
+  layMucTieu,
+  layNhanSu,
+  type MucTieu,
+  type NhanSu,
+} from '@v2/api/phieuApi.js';
 import {
   answerPendingQuestionApi,
   fetchBackupHubStatus,
@@ -17,11 +26,13 @@ import {
   type SkillOverlayProposalItem,
   switchWorkspaceApi,
 } from '@v2/api/portalApi.js';
+import { lamMoiV6, useV6 } from '@v2/api/useV6.js';
 import { DecisionResolverCard } from '@v2/components/decisions/DecisionResolverCard.js';
 import { DesktopWaitBanner } from '@v2/components/decisions/DesktopWaitBanner.js';
 import { BreadcrumbBar } from '@v2/components/layout/BreadcrumbBar.js';
 import type { WorkspaceSummaryItem } from '@v2/components/layout/CompanySwitcher.js';
 import { CreateCompanyModal } from '@v2/components/layout/CreateCompanyModal.js';
+import { KhungTrang } from '@v2/components/layout/KhungTrang.js';
 import { MobileBottomNav } from '@v2/components/layout/MobileBottomNav.js';
 import { PortalSidebar } from '@v2/components/layout/PortalSidebar.js';
 import { PropertiesPanel } from '@v2/components/layout/PropertiesPanel.js';
@@ -37,42 +48,49 @@ import {
 } from '@v2/components/ui/credenza.js';
 import { SidebarInset, SidebarProvider } from '@v2/components/ui/sidebar.js';
 import { ActivityPage } from '@v2/features/activity/ActivityPage.js';
-import { AgentChatView } from '@v2/features/chat/AgentChatView.js';
+import { AgentPageLive } from '@v2/features/agents/AgentPage.js';
+import { AgentsPage } from '@v2/features/agents/AgentsPage.js';
+import { dangChayVai, nhanSuHienCo } from '@v2/features/agents/nhanSu.js';
 import {
   agentThreadKey,
   type ChatThread,
   fetchChatThreads,
   type IssueMeta,
-  issueThreadKey,
 } from '@v2/features/chat/chatApi.js';
 import { cauHoiBatLen, hienKhoiTao } from '@v2/features/chu/cauHoiChu.js';
 import { ChuHomePage } from '@v2/features/chu/ChuHomePage.js';
 import { moTuanNay } from '@v2/features/chu/useMotChoDuyet.js';
 import { FinanceReportsPage } from '@v2/features/finance/FinanceReportsPage.js';
+import type { MauGiaoViec } from '@v2/features/giao-viec/giaoViec.js';
+import { GiaoViecDialog } from '@v2/features/giao-viec/GiaoViecDialog.js';
 import { GoalsPage } from '@v2/features/goals/GoalsPage.js';
+import { GoalViewLive } from '@v2/features/goals/GoalView.js';
 import { inboxCountOf,InboxPage } from '@v2/features/inbox/InboxPage.js';
-import { IssueDetailView } from '@v2/features/issues/IssueDetailView.js';
+import { IssueDetailLive } from '@v2/features/issues/IssueDetailView.js';
+import { IssuesPageLive } from '@v2/features/issues/IssuesPage.js';
 import { useIssueMeta } from '@v2/features/issues/useIssueMeta.js';
+import { type KetQuaPhieu, usePhieu } from '@v2/features/issues/usePhieu.js';
 import { KnowledgeBackupPage } from '@v2/features/knowledge-backup/KnowledgeBackupPage.js';
-import { OverviewPage } from '@v2/features/overview/OverviewPage.js';
-import { ProjectView } from '@v2/features/projects/ProjectView.js';
+import { SoDoToChucPage, type TheSoDo } from '@v2/features/org/SoDoToChucPage.js';
+import { TongQuanLive } from '@v2/features/overview/TongQuanPage.js';
+import { ProjectsPage } from '@v2/features/projects/ProjectsPage.js';
+import { ProjectViewLive } from '@v2/features/projects/ProjectView.js';
+import { type LoaiTaoNhanh, TaoNhanhDialog } from '@v2/features/projects/TaoNhanhDialog.js';
 import { AgentProperties } from '@v2/features/properties/AgentProperties.js';
 import { IssuePropertiesLive } from '@v2/features/properties/IssueProperties.js';
 import { RoutinesPage } from '@v2/features/routines/RoutinesPage.js';
 import { SkillsPage } from '@v2/features/skills/SkillsPage.js';
-import { TasksPage } from '@v2/features/tasks/TasksPage.js';
-import { WorkforcePage } from '@v2/features/workforce/WorkforcePage.js';
 import {
   classifyViewportTier,
   resolveAutoSidebarOpen,
   useAdaptiveViewport,
   type ViewportTier,
 } from '@v2/hooks/useAdaptiveViewport.js';
+import { usePhimTat } from '@v2/hooks/usePhimTat.js';
+import { phimTatBat } from '@v2/lib/phimTat.js';
 import {
   breadcrumbsFor,
-  type Crumb,
   DESKTOP_MIN_WIDTH,
-  PAGE_TITLES,
   type PortalView,
   readThemePref,
   sectionForView,
@@ -156,6 +174,17 @@ export interface PortalV2Context {
   onOpenIssue?: (taskCode: string) => void;
   /** Mở đoạn chat 1-1 với một nhân sự AI ở cột giữa (có khi vỏ cung cấp). */
   onOpenAgentChat?: (roleSlug: string) => void;
+  /** Mở hộp Giao việc mới (có khi vỏ cung cấp). */
+  onNewIssue?: (mau?: MauGiaoViec) => void;
+  nhanSu?: readonly NhanSu[];
+  duAn?: readonly DuAn[];
+  mucTieu?: readonly MucTieu[];
+  /** Mở hộp Khởi tạo công ty (có khi vỏ cung cấp). */
+  onOpenOnboarding?: () => void;
+  onOpenProject?: (id: number) => void;
+  onOpenGoal?: (id: number) => void;
+  /** Mở hộp tạo nhanh một dự án hoặc một mục tiêu. */
+  onTaoNhanh?: (loai: LoaiTaoNhanh) => void;
   onAnswerQuestion: (
     questionId: string,
     action: 'answer' | 'delegate_to_claude' | 'claude_tu_quyet' | 'skip',
@@ -195,81 +224,104 @@ interface ChatSnapshot {
 
 const EMPTY_CHAT: ChatSnapshot = { threads: {}, desktopOnline: false };
 
-/** Nội dung cột giữa theo view. Trang cũ dùng lại component cũ; view chưa có màn hiện khối chờ. */
+/** Nội dung cột giữa theo view. Trang cũ dùng lại component cũ. */
 function renderPortalView(
   view: PortalView,
   ctx: PortalV2Context,
-  crumbs: readonly Crumb[],
   onNavigate: (view: PortalView) => void,
   chatThreads: Readonly<Record<string, ChatThread>>,
   issueMeta: IssueMeta | null,
+  phieuKq: KetQuaPhieu,
+  orgThe: TheSoDo | null,
 ): ReactNode {
   if (view.kind === 'agent') {
     return (
-      <AgentChatView
-        roleSlug={view.roleSlug}
-        role={ctx.fullRoster.find((r) => r.slug === view.roleSlug)}
+      <AgentPageLive
+        key={view.roleSlug}
+        slug={view.roleSlug}
+        ctx={ctx}
         thread={chatThreads[agentThreadKey(view.roleSlug)] ?? null}
       />
     );
   }
   if (view.kind === 'issue') {
     return (
-      <IssueDetailView
+      <IssueDetailLive
         key={view.taskCode}
-        taskCode={view.taskCode}
-        issue={issueMeta}
-        task={(ctx.v4State?.tasks ?? []).find((t) => t.task_code === view.taskCode) ?? null}
+        ma={view.taskCode}
+        ctx={ctx}
+        phieu={phieuKq.phieu}
+        viecCon={phieuKq.viecCon}
+        issueMeta={issueMeta}
       />
     );
   }
   if (view.kind === 'project') {
-    return <ProjectView key={view.taskCode} ctx={ctx} taskCode={view.taskCode} />;
+    return <ProjectViewLive key={view.duAnId} duAnId={view.duAnId} ctx={ctx} />;
+  }
+  if (view.kind === 'goal') {
+    return <GoalViewLive key={view.mucTieuId} mucTieuId={view.mucTieuId} ctx={ctx} />;
   }
   if (view.kind === 'page') {
     switch (view.page) {
       case 'overview':
-        return <OverviewPage ctx={ctx} />;
+        return <TongQuanLive ctx={ctx} />;
+      case 'agents':
+        return (
+          <AgentsPage
+            nhanSu={ctx.nhanSu ?? []}
+            onOpenAgent={(slug) => onNavigate({ kind: 'agent', roleSlug: slug })}
+            onNewIssue={() => ctx.onNewIssue?.()}
+          />
+        );
       case 'org':
-        return <WorkforcePage ctx={ctx} />;
+        return <SoDoToChucPage key={orgThe ?? 'mac-dinh'} ctx={ctx} theMacDinh={orgThe} />;
       case 'issues':
-        return <TasksPage ctx={ctx} />;
+        return <IssuesPageLive ctx={ctx} />;
       case 'inbox':
         return <InboxPage ctx={ctx} />;
       case 'routines':
         return <RoutinesPage ctx={ctx} />;
       case 'goals':
-        return <GoalsPage ctx={ctx} />;
+        return (
+          <GoalsPage
+            mucTieu={ctx.mucTieu ?? []}
+            onOpenGoal={(id) => onNavigate({ kind: 'goal', mucTieuId: id })}
+            onTaoMucTieu={() => ctx.onTaoNhanh?.('muc_tieu')}
+            onGiaoCeo={() => ctx.onNewIssue?.({ nguoiNhan: 'ceo', moSauDong: true })}
+          />
+        );
+      case 'projects':
+        return (
+          <ProjectsPage
+            duAn={ctx.duAn ?? []}
+            soBuocKhoiTao={(ctx.v4State?.onboarding ?? []).filter((s) => s.status === 'done').length}
+            onOpenProject={(id) => onNavigate({ kind: 'project', duAnId: id })}
+            onOpenOnboarding={() => ctx.onOpenOnboarding?.()}
+            onTaoDuAn={() => ctx.onTaoNhanh?.('du_an')}
+          />
+        );
       case 'activity':
         return <ActivityPage ctx={ctx} />;
       case 'skills':
         return <SkillsPage ctx={ctx} />;
       case 'costs':
-        return <FinanceReportsPage ctx={ctx} />;
+        return (
+          <KhungTrang tieuDe="Chi phí" moTa="Chi tiêu, doanh thu và đối soát SePay">
+            <FinanceReportsPage ctx={ctx} />
+          </KhungTrang>
+        );
       case 'settings':
-        return <KnowledgeBackupPage ctx={ctx} />;
+        return (
+          <KhungTrang tieuDe="Cài đặt" moTa="Bộ não công ty, sao lưu và kết nối">
+            <KnowledgeBackupPage ctx={ctx} />
+          </KhungTrang>
+        );
       default:
         break;
     }
   }
-  const fallback = viewFromSection(sectionForView(view));
-  const fallbackTitle = fallback.kind === 'page' ? PAGE_TITLES[fallback.page] : '';
-  return (
-    <div
-      data-testid="portal-view-pending"
-      className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-6 py-10 text-center"
-    >
-      <h2 className="text-base font-semibold text-foreground">
-        {crumbs[crumbs.length - 1]?.label ?? ''}
-      </h2>
-      <p className="max-w-md text-sm text-muted-foreground">
-        Màn này đang được hoàn thiện. Tạm thời xem ở trang “{fallbackTitle}”.
-      </p>
-      <Button type="button" variant="outline" size="sm" onClick={() => onNavigate(fallback)}>
-        Mở trang {fallbackTitle}
-      </Button>
-    </div>
-  );
+  return null;
 }
 
 export function PortalV2App({
@@ -297,6 +349,8 @@ export function PortalV2App({
 
   // Màn đang xem trong khung 3 cột. Mục cũ (CrmSectionId) vẫn là nguồn cho App/CrmAppShell.
   const [view, setView] = useState<PortalView>(() => viewFromSection(activeSection));
+  // Thẻ mở sẵn của trang Sơ đồ tổ chức (nút + của NHÂN SỰ AI); mọi lần điều hướng khác đặt lại null.
+  const [orgThe, setOrgThe] = useState<TheSoDo | null>(null);
   const [propertiesOpen, setPropertiesOpen] = useState(true);
   const [propertiesSheetOpen, setPropertiesSheetOpen] = useState(false);
   // Mục đổi từ ngoài (App, `?the=`): kéo view về trang chính của mục khi view đang xem không thuộc mục đó.
@@ -307,11 +361,13 @@ export function PortalV2App({
     if (sectionForView(view) !== activeSection) {
       setView(viewFromSection(activeSection));
       setPropertiesSheetOpen(false);
+      setOrgThe(null);
     }
   }
   const navigate = useCallback(
     (next: PortalView) => {
       setView(next);
+      setOrgThe(null);
       setPropertiesSheetOpen(false);
       const nextSection = sectionForView(next);
       if (nextSection !== activeSection) setActiveSection(nextSection);
@@ -322,6 +378,7 @@ export function PortalV2App({
   const navigateSection = useCallback(
     (section: CrmSectionId) => {
       setView(viewFromSection(section));
+      setOrgThe(null);
       setPropertiesSheetOpen(false);
       setActiveSection(section);
     },
@@ -381,6 +438,7 @@ export function PortalV2App({
   const [retrospective, setRetrospective] = useState<WorkflowRetrospectivePayload | null>(null);
   const [chat, setChat] = useState<ChatSnapshot>(EMPTY_CHAT);
   const issueCode = view.kind === 'issue' ? view.taskCode : null;
+  const phieuKq = usePhieu(issueCode);
   const issueMeta = useIssueMeta(
     issueCode,
     (v4State?.tasks ?? []).find((t) => t.task_code === issueCode)?.status,
@@ -661,7 +719,6 @@ export function PortalV2App({
   );
 
   const effectiveRoster = fullRoster.length > 0 ? fullRoster : (v4State?.roster ?? []);
-  const activeRolesCount = effectiveRoster.filter((r) => r.active !== false).length;
   const openTasksCount = (v4State?.tasks ?? []).filter((t) => t.status !== 'done').length;
   const pendingDecisionsCount = v4State?.pending_decisions_count ?? 0;
   const pendingWikiReviewCount = useMemo(
@@ -670,6 +727,21 @@ export function PortalV2App({
         .length,
     [v4State?.wiki_status],
   );
+
+  // Hộp Giao việc mới: mở từ thanh bên, phím C, trang Phiếu việc và Mục tiêu.
+  const [giaoViec, setGiaoViec] = useState<MauGiaoViec | null>(null);
+  const [thongBaoGiao, setThongBaoGiao] = useState<{ dong: string[]; ma: string | null } | null>(null);
+  const refreshSauGhi = useCallback(async () => {
+    lamMoiV6();
+    await refreshAll();
+  }, [refreshAll]);
+  const nhanSuKq = useV6(activeSection === 'chu' ? null : 'giao-viec-nhan-su', (f) => layNhanSu(f));
+  const duAnV6 = danhSach(useV6(activeSection === 'chu' ? null : 'giao-viec-du-an', (f) => layDuAn(f)));
+  const mucTieuV6 = danhSach(useV6(activeSection === 'chu' ? null : 'giao-viec-muc-tieu', (f) => layMucTieu(f)));
+  const nhanSuV6 = nhanSuHienCo(nhanSuKq, effectiveRoster, chat.threads);
+  const [taoNhanh, setTaoNhanh] = useState<LoaiTaoNhanh | null>(null);
+  const moGiaoViec = (mau?: MauGiaoViec): void => setGiaoViec(mau ?? {});
+  usePhimTat({ bat: phimTatBat(activeSection, viewLayout), onGiaoViec: () => moGiaoViec() });
 
   const ctx: PortalV2Context = {
     v4State,
@@ -685,7 +757,7 @@ export function PortalV2App({
     retrospective,
     dispatchedSlugs,
     dispatchPulseSeq,
-    onRefresh: refreshAll,
+    onRefresh: refreshSauGhi,
     onNotifyCeoCommand: notifyCeoCommand,
     onNavigateSection: navigateSection,
     onOpenSkillDoc: handleOpenSkillDoc,
@@ -694,11 +766,21 @@ export function PortalV2App({
     onOpenIssue: (code) => navigate({ kind: 'issue', taskCode: code }),
     onOpenAgentChat: (slug) => navigate({ kind: 'agent', roleSlug: slug }),
     onAnswerQuestion: handleAnswerQuestion,
+    onNewIssue: moGiaoViec,
+    nhanSu: nhanSuV6,
+    duAn: duAnV6,
+    mucTieu: mucTieuV6,
+    onOpenOnboarding: () => setShowOnboarding(true),
+    onOpenProject: (id) => navigate({ kind: 'project', duAnId: id }),
+    onOpenGoal: (id) => navigate({ kind: 'goal', mucTieuId: id }),
+    onTaoNhanh: setTaoNhanh,
   };
 
   const crumbs = breadcrumbsFor(view, {
     taskTitle: (code) => (v4State?.tasks ?? []).find((t) => t.task_code === code)?.title,
     roleName: (slug) => effectiveRoster.find((r) => r.slug === slug)?.display_name,
+    projectName: (id) => duAnV6.find((d) => d.id === id)?.ten,
+    goalName: (id) => mucTieuV6.find((m) => m.id === id)?.ten,
   });
 
   // Cột Thuộc tính: cố định 320px trên máy tính, ngăn trượt Sheet trên màn hẹp (mặc định đóng để không che bài).
@@ -720,19 +802,19 @@ export function PortalV2App({
     ) : view.kind === 'issue' ? (
       <IssuePropertiesLive
         key={view.taskCode}
+        ma={view.taskCode}
+        phieu={phieuKq.phieu}
         issue={issueMeta}
-        taskCode={view.taskCode}
-        task={(v4State?.tasks ?? []).find((t) => t.task_code === view.taskCode) ?? null}
-        role={effectiveRoster.find(
-          (r) =>
-            r.slug === (v4State?.tasks ?? []).find((t) => t.task_code === view.taskCode)?.assignee_slug,
-        )}
-        thread={chat.threads[issueThreadKey(view.taskCode)] ?? null}
+        roster={effectiveRoster}
+        duAn={duAnV6}
+        mucTieu={mucTieuV6}
+        role={effectiveRoster.find((r) => r.slug === phieuKq.phieu?.nguoi_nhan)}
         desktopOnline={chat.desktopOnline}
         onOpenTuanNay={() => moTuanNay(navigateSection)}
         onJumpToAgentDesk={onJumpToAgentDesk}
         onOpenAgent={(slug) => navigate({ kind: 'agent', roleSlug: slug })}
-        onDone={() => void refreshAll()}
+        onOpenIssue={(code) => navigate({ kind: 'issue', taskCode: code })}
+        onDone={() => void refreshSauGhi()}
       />
     ) : null;
 
@@ -766,7 +848,7 @@ export function PortalV2App({
           <PortalSidebar
             activeView={view}
             onNavigate={navigate}
-            onNewIssue={() => navigate({ kind: 'page', page: 'issues' })}
+            onNewIssue={() => moGiaoViec()}
             onOpenCommand={() => setCommandOpen(true)}
             viewLayout={viewLayout}
             onViewLayoutChange={onViewLayoutChange}
@@ -777,14 +859,19 @@ export function PortalV2App({
             switchingCompany={switchingCompany}
             onSwitchCompany={(slug) => void handleSwitchCompany(slug)}
             roster={effectiveRoster}
-            projects={(v4State?.tasks ?? []).filter((t) => t.ticket_type === 'phong')}
+            duAn={duAnV6}
             onboarding={v4State?.onboarding}
             chatThreads={chat.threads}
-            onAddAgent={() => navigate({ kind: 'page', page: 'org' })}
-            onAddProject={() => navigate({ kind: 'page', page: 'issues' })}
+            onAddAgent={() => {
+              navigate({ kind: 'page', page: 'org' });
+              setOrgThe('them_vai');
+            }}
+            onAddProject={() => setTaoNhanh('du_an')}
+            nhanSu={nhanSuV6}
             badges={{
               inboxCount: inboxCountOf(ctx),
               openTasksCount,
+              dangChay: nhanSuV6.filter((n) => dangChayVai(n.slug, nhanSuV6, chat.threads[agentThreadKey(n.slug)])).length,
             }}
           />
 
@@ -822,6 +909,48 @@ export function PortalV2App({
               <div className="mx-auto w-full max-w-380">
                 <TeamOpenBanner />
                 <DesktopWaitBanner />
+                {thongBaoGiao ? (
+                  <div
+                    className="mb-3.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/8 px-4 py-2.5 text-sm"
+                    data-testid="giao-viec-thong-bao"
+                  >
+                    <div className="min-w-0 flex-1">
+                      {thongBaoGiao.dong.map((d, i) => (
+                        <div key={d} className={i === 0 ? 'font-semibold text-foreground' : 'text-xs text-muted-foreground'}>
+                          {d}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {thongBaoGiao.ma ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-8 text-xs"
+                          data-testid="giao-viec-mo-phieu"
+                          onClick={() => {
+                            const ma = thongBaoGiao.ma;
+                            setThongBaoGiao(null);
+                            if (ma) navigate({ kind: 'issue', taskCode: ma });
+                          }}
+                        >
+                          Mở phiếu {thongBaoGiao.ma}
+                        </Button>
+                      ) : null}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-8"
+                        aria-label="Đóng thông báo"
+                        onClick={() => setThongBaoGiao(null)}
+                      >
+                        <X className="size-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
                 {ceoCommandNotice ? (
                   <div
                     className="mb-3.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/8 px-4 py-2.5 text-sm"
@@ -842,6 +971,7 @@ export function PortalV2App({
                         data-testid="crm-jump-org-flow-btn"
                         onClick={() => {
                           navigateSection('departments');
+                          setOrgThe('luong');
                           if (lastDispatchedSlugsRef.current.size > 0) {
                             triggerDispatchBurst(lastDispatchedSlugsRef.current);
                           } else {
@@ -887,19 +1017,17 @@ export function PortalV2App({
                   </div>
                 ) : null}
 
-                {renderPortalView(view, ctx, crumbs, navigate, chat.threads, issueMeta)}
+                {renderPortalView(view, ctx, navigate, chat.threads, issueMeta, phieuKq, orgThe)}
               </div>
             </main>
 
             <MobileBottomNav
+              activeView={view}
               activeSection={activeSection}
+              onNavigate={navigate}
               onSelectSection={navigateSection}
-              onOpenSpatialFull={() => onViewLayoutChange('spatial')}
-              badges={{
-                activeRolesCount,
-                openTasksCount,
-                attentionCount: pendingDecisionsCount + mergedPendingQuestions.length,
-              }}
+              onNewIssue={() => moGiaoViec()}
+              badges={{ inboxCount: inboxCountOf(ctx), openTasksCount }}
             />
           </SidebarInset>
 
@@ -912,6 +1040,17 @@ export function PortalV2App({
           >
             {propertiesContent}
           </PropertiesPanel>
+          <GiaoViecDialog
+            mau={giaoViec}
+            roster={effectiveRoster}
+            duAn={duAnV6}
+            nhanSu={nhanSuV6}
+            onClose={() => setGiaoViec(null)}
+            onDaGiao={(dong, ma) => {
+              setThongBaoGiao({ dong, ma });
+              void refreshSauGhi();
+            }}
+          />
         </SidebarProvider>
       )}
 
@@ -945,6 +1084,17 @@ export function PortalV2App({
           ) : null}
         </CredenzaContent>
       </Credenza>
+
+      <TaoNhanhDialog
+        loai={taoNhanh}
+        onClose={() => setTaoNhanh(null)}
+        onRefresh={refreshSauGhi}
+        onDaTao={(id) => {
+          const loai = taoNhanh;
+          setTaoNhanh(null);
+          navigate(loai === 'muc_tieu' ? { kind: 'goal', mucTieuId: id } : { kind: 'project', duAnId: id });
+        }}
+      />
 
       <OnboardingModalV2
         open={hienKhoiTao(showOnboarding, activeSection)}

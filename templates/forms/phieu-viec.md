@@ -1,79 +1,76 @@
+Máy chủ sinh tệp này; không viết tay. Đây là khuôn của bản sao `tasks/<mã>.md`: phiếu sống trong bảng của máy chủ, bản sao sinh lại sau mỗi thay đổi, sửa tay sẽ bị khôi phục. Tạo và đổi phiếu bằng công cụ phiếu của `ai-office-memory` (mục 5 của `CLAUDE.md`), không bằng tệp.
+
 ---
-ma: "[YYMMDD-NN cho phiếu phong và le; <mã phiếu phòng><a-z> cho phiếu con, ví dụ 261130-09a]"
-ten: "[Tên việc, một dòng, bắt đầu bằng động từ]"
-trang_thai: MỚI
+ban_sao: có
+ma: "[YYMMDD-NN do máy chủ cấp; phiếu con là <mã phiếu phòng><a-z>, ví dụ 261130-09a]"
+ten: "[tiêu đề phiếu, một dòng]"
+trang_thai: "[CHỜ XẾP | MỚI | ĐANG LÀM | CẦN SỬA | CHỜ CHẤM | CHỜ DUYỆT | CHỜ VẬN HÀNH | KẸT | XONG | HUỶ]"
+hien_thi: "[trạng thái tiếng Việt kèm bước con, ví dụ: Chờ xem lại · Đang chấm chéo vòng 1]"
+uu_tien: "[Khẩn | Cao | Vừa | Thấp]"
 loai_phieu: "[phong | con | le]"
 phong: "[tên phòng trong ops/bots.md]"
-phieu_phong: "[mã phiếu phòng cha, chỉ với phiếu con; còn lại để trống]"
-nguoi_lam: "[tên vai, ví dụ content. Phiếu phòng: trưởng phòng]"
+phieu_phong: "[mã phiếu phòng cha, chỉ với phiếu con]"
+nguoi_lam: "[tên vai, ví dụ content]"
 nguoi_cham: "[tên vai, ví dụ leader]"
+nguoi_tao: "[chu, hoặc tên vai đã tạo phiếu]"
 loai_viec: "[loại việc đúng như ghi trong ops/bots.md]"
-nac_quyen: "[1-5, lấy từ ops/bots.md]"
+nac_quyen: "[1-5]"
+duong_dung: "[khung-doc | flow, chỉ với việc dựng video]"
 han: "[YYYY-MM-DD HH:mm]"
-muc_tieu: "[mã mục tiêu hoặc tên chiến dịch, hoặc: việc lẻ]"
+muc_tieu: "[tên mục tiêu, hoặc: việc lẻ]"
+du_an: "[tên dự án, nếu có]"
 phu_thuoc: []
 can_chu_duyet: "[có | không]"
-diem_tu_cham: ""
-diem_cham_cheo: ""
+decision_id: "[mã quyết định Làn Đỏ, nếu có]"
+diem_tu_cham: "[tổng điểm tự chấm]"
+diem_cham_cheo: "[điểm chấm chéo]"
 vong_cham: 0
-tao_luc: "[YYYY-MM-DD HH:mm]"
-cap_nhat: "[YYYY-MM-DD HH:mm]"
+tao_luc: "[YYYY-MM-DD HH:mm, giờ Việt Nam]"
+cap_nhat: "[YYYY-MM-DD HH:mm, giờ Việt Nam]"
 ---
 
-# [Mã việc] [Tên việc]
+# [mã] [tiêu đề]
+
+> Bản sao do máy chủ sinh lại sau mỗi thay đổi. Đừng sửa tệp này: sửa sẽ bị khôi phục. Đổi phiếu bằng công cụ phiếu của ai-office-memory.
+
+## Mô tả
+
+[Mô tả của phiếu, giữ nguyên các dòng như người tạo phiếu viết (`mo_ta` của `tao_viec_con`, hoặc ô mô tả trên web).]
 
 ## Yêu cầu
 
-- **Kết quả cần có:** [một câu, đo được]
-- **Ràng buộc:** [ví dụ: không lộ mặt, dưới 60 giây, đúng bộ nhận diện]
-- **Xong khi:** [điều kiện kiểm được]
-- **Skill dùng:** [tên skill]
+- **Ràng buộc:** [`rang_buoc`]
+- **Xong khi:** [`xong_khi`: điều kiện người chấm sẽ kiểm]
+- **Skill dùng:** [`skill`, hoặc "Không có"]
 
 ## Đầu vào
 
-- [đường dẫn trang bộ não hoặc thành phẩm của việc trước, mỗi dòng một file]
+- [mỗi dòng một tệp hoặc nguồn đầu vào (`dau_vao`)]
 
 ## Phiếu con
 
-[Chỉ phiếu phòng. Trưởng phòng ghi mỗi dòng một phiếu con. Phiếu khác ghi "Không có".]
-
-| Mã phiếu con | Người làm | Trạng thái | Điểm trưởng phòng chấm |
-|---|---|---|---|
+[Chỉ phiếu phòng: bảng Mã phiếu con, Người làm, Trạng thái, Điểm chấm chéo, máy chủ tự điền. Phiếu khác ghi "Không có."]
 
 ## Kết quả
 
-[Người làm ghi: file nào, ở đâu, tóm tắt 3 dòng. Phiếu phòng: bản gộp của trưởng phòng.]
+[Kết quả người làm nộp bằng `nop_ket_qua`, rồi "Link vận hành: …" khi đã dán bằng `dan_link_van_hanh`. Chưa nộp thì ghi "Chưa nộp."]
 
 ## Gửi vai kế tiếp
 
-[Người làm ghi: giữ nguyên gì, vai sau được đổi gì, còn hỏi vai nào điều gì. Không có thì ghi "Không có".]
+[`gui_vai_ke_tiep` của lần nộp: giữ nguyên gì, vai sau được đổi gì, còn hỏi vai nào điều gì. Không có thì ghi "Không có."]
 
 ## Tự chấm
 
-| Trục | Điểm | Bằng chứng |
-|---|---|---|
-| Đúng đề | | |
-| Đúng dữ kiện | | |
-| Đúng thương hiệu | | |
-| Dùng được ngay | | |
-| Đúng quyền hạn | | |
-| **Tổng** | | |
+[Bảng 5 trục (Đúng đề, Đúng dữ kiện, Đúng thương hiệu, Dùng được ngay, Đúng quyền hạn) và Tổng, kèm "Bằng chứng:", từ `tu_cham` của `nop_ket_qua`. Chưa có thì ghi "Chưa tự chấm."]
 
 ## Chấm chéo
 
-| Vòng | Người chấm | Điểm | Điểm sửa, tối đa 3: ở đâu, sai gì, sửa thành gì |
-|---|---|---|---|
-| 1 | | | |
-| 2 | | | |
+[Mỗi vòng một dòng: Vòng, Người chấm, Điểm, Điểm sửa, từ `cham_cheo`. Chưa có thì ghi "Chưa chấm."]
 
 ## Chủ duyệt
 
-[CEO ghi: sẽ làm gì, ở kênh nào, bao nhiêu tiền, nội dung cuối cùng ở file nào. Sau đó ghi nguyên văn lời duyệt của chủ và thời điểm.]
-
-## Đề xuất sửa bộ não
-
-[Người làm hoặc người chấm ghi: trang nào, nên thêm hoặc sửa gì, nguồn ở đâu. Không có thì ghi "Không có".]
+[Mã quyết định Làn Đỏ và các lần chủ duyệt, yêu cầu sửa hay bác bỏ. Chưa có thì ghi "Chưa có."]
 
 ## Nhật ký
 
-- [YYYY-MM-DD HH:mm] ceo: tạo phiếu.
+[Bình luận (`binh_luan`, lời chủ trên web) và hoạt động của phiếu theo giờ, mỗi dòng `- YYYY-MM-DD HH:mm <tác giả>: <nội dung>`.]

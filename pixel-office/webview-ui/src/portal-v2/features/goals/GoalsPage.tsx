@@ -1,65 +1,73 @@
-// Mục tiêu: gom phiếu theo tên mục tiêu, kèm thanh tiến độ done/tổng.
+// Chuyển thể từ paperclipai/paperclip (MIT) ui/src/pages/Goals.tsx@e77fbbee
+// typescript ~5.9 / pixel-office/webview-ui/src/portal-v2/features/goals/GoalsPage.tsx / Danh sách mục tiêu kèm tiến độ
+import { DongThucThe } from '@v2/components/phieu/DongThucThe.js';
+import { NhanTrangThai } from '@v2/components/phieu/NhanTrangThai.js';
+import { ThanhTienDo } from '@v2/components/phieu/ThanhTienDo.js';
+import { TrangThaiRong } from '@v2/components/phieu/TrangThaiRong.js';
 import { Button } from '@v2/components/ui/button.js';
-import type { PortalV2Context } from '@v2/PortalV2App.js';
+import { Plus, Target } from 'lucide-react';
 
-export function GoalsPage({ ctx }: { ctx: PortalV2Context }) {
-  const groups = new Map<string, NonNullable<PortalV2Context['v4State']>['tasks']>();
-  for (const t of ctx.v4State?.tasks ?? []) {
-    const key = t.goal_title?.trim() || 'Chưa gắn mục tiêu';
-    groups.set(key, [...(groups.get(key) ?? []), t]);
-  }
+import type { MucTieu } from '../../api/phieuApi.js';
+import { NHAN_TRANG_THAI_MUC_TIEU, tienDo } from '../projects/duAn.js';
+
+export interface GoalsPageProps {
+  mucTieu: readonly MucTieu[];
+  onOpenGoal: (id: number) => void;
+  onTaoMucTieu: () => void;
+  onGiaoCeo: () => void;
+}
+
+export function GoalsPage({ mucTieu, onOpenGoal, onTaoMucTieu, onGiaoCeo }: GoalsPageProps) {
   return (
-    <div data-testid="goals-page" className="flex flex-col gap-4">
-      <header className="flex items-center justify-between gap-2">
-        <h1 className="text-lg font-semibold">Mục tiêu</h1>
-        <Button type="button" size="sm" onClick={() => ctx.onNavigateSection('tasks')}>
-          Giao mục tiêu 6 dòng
-        </Button>
-      </header>
-      {groups.size === 0 ? (
-        <p className="text-sm text-muted-foreground">Chưa có mục tiêu nào.</p>
+    <div data-testid='goals-page' className='space-y-4'>
+      {mucTieu.length === 0 ? (
+        <TrangThaiRong
+          testId='goals-rong'
+          icon={Target}
+          message='Chưa có mục tiêu nào.'
+          action='Thêm mục tiêu'
+          onAction={onTaoMucTieu}
+        />
       ) : (
-        [...groups.entries()].map(([title, tasks], i) => {
-          const done = tasks.filter((t) => t.status === 'done').length;
-          const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
-          return (
-            <section
-              key={title}
-              data-testid={`goal-${i}`}
-              className="flex flex-col gap-2 rounded-xl border p-3"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold">{title}</h2>
-                <span className="text-xs text-muted-foreground">
-                  {done}/{tasks.length}
-                </span>
-              </div>
-              <div
-                role="progressbar"
-                aria-valuenow={pct}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                className="h-1.5 overflow-hidden rounded-full bg-muted"
-              >
-                <div className="h-full bg-primary" style={{ width: `${pct}%` }} />
-              </div>
-              <ul className="flex flex-col gap-1">
-                {tasks.map((t) => (
-                  <li key={t.task_code}>
-                    <button
-                      type="button"
-                      onClick={() => ctx.onOpenIssue?.(t.task_code)}
-                      className="w-full truncate rounded px-2 py-1 text-left text-sm hover:bg-accent"
-                    >
-                      [{t.task_code}] {t.title}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })
+        <div className='flex flex-wrap items-center justify-start gap-2'>
+          <Button type='button' size='sm' variant='outline' data-testid='goals-tao' onClick={onTaoMucTieu}>
+            <Plus className='mr-1.5 size-3.5' />
+            Mục tiêu mới
+          </Button>
+        </div>
       )}
+      <div>
+        <Button type='button' size='sm' data-testid='goals-giao-ceo' onClick={onGiaoCeo}>
+          Giao việc cho CEO kèm mục tiêu 6 dòng
+        </Button>
+      </div>
+      {mucTieu.length > 0 ? (
+        <div className='overflow-hidden rounded-lg border border-border'>
+          {mucTieu.map((m) => (
+            <DongThucThe
+              key={m.id}
+              testId={`goal-${m.id}`}
+              title={m.ten}
+              subtitle={m.mo_ta.trim() || undefined}
+              onClick={() => onOpenGoal(m.id)}
+              trailing={
+                <>
+                  <NhanTrangThai
+                    trangThai={m.trang_thai}
+                    nhan={NHAN_TRANG_THAI_MUC_TIEU[m.trang_thai] ?? m.trang_thai}
+                  />
+                  <span className='text-xs tabular-nums text-muted-foreground'>
+                    {m.so_xong ?? 0}/{m.so_phieu ?? 0}
+                  </span>
+                  <span className='hidden w-28 sm:block'>
+                    <ThanhTienDo phanTram={tienDo(m.so_xong, m.so_phieu)} />
+                  </span>
+                </>
+              }
+            />
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 // typescript ~5.9 / pixel-office/webview-ui/test/portalV2MotChoDuyet.test.tsx / vitest
-import { classifyKanbanDropIntent } from '@v2/components/kanban/KanbanBoard.js';
+import type { PhieuDto } from '@v2/api/phieuApi.js';
 import { ApprovalsPage } from '@v2/features/approvals/ApprovalsPage.js';
 import type { TuanNay } from '@v2/features/chu/chuApi.js';
 import {
@@ -9,7 +9,7 @@ import {
   phieuCoBai,
   phieuCoBaiDang,
 } from '@v2/features/chu/useMotChoDuyet.js';
-import { TasksPage } from '@v2/features/tasks/TasksPage.js';
+import { IssuesPage } from '@v2/features/issues/IssuesPage.js';
 import type { PortalV2Context } from '@v2/PortalV2App.js';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -57,6 +57,32 @@ const ctx = {
   onAnswerQuestion: vi.fn(),
 } as unknown as PortalV2Context;
 
+const propsTrang = {
+  phieu: ['CT-07', 'CT-08'].map(
+    (ma) =>
+      ({
+        ma,
+        tieu_de: `Phiếu ${ma}`,
+        trang_thai: 'in_review',
+        uu_tien: 'medium',
+        nguoi_nhan: 'content',
+        ten_nguoi_nhan: 'Content',
+        du_an_id: null,
+        cap_nhat_luc: null,
+        buoc_con: null,
+        bi_tra_ve: false,
+        dang_chay: false,
+      }) as unknown as PhieuDto,
+  ),
+  trang: 'co' as const,
+  duAn: [],
+  coBai: new Map<string, string>(),
+  soBaiChoDuyet: 0,
+  onOpenIssue: vi.fn(),
+  onNewIssue: vi.fn(),
+  onMoTuanNay: vi.fn(),
+};
+
 function chu(html: string): string {
   return html.replace(/<!-- -->/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 }
@@ -68,7 +94,7 @@ describe('Một chỗ duyệt trên các trang cũ (Task 12)', () => {
 
   it('trang Cần duyệt và Kanban hiện cùng số bài chờ, kèm nút mở Tuần này', () => {
     const duyet = chu(renderToStaticMarkup(<ApprovalsPage ctx={ctx} />));
-    const bang = chu(renderToStaticMarkup(<TasksPage ctx={ctx} />));
+    const bang = chu(renderToStaticMarkup(<IssuesPage {...propsTrang} soBaiChoDuyet={2} />));
     for (const trang of [duyet, bang]) {
       expect(trang).toContain(CAU);
       expect(trang).toContain('Mở Tuần này');
@@ -77,13 +103,13 @@ describe('Một chỗ duyệt trên các trang cũ (Task 12)', () => {
     expect(duyet).toContain('Cần Bạn Quyết Định (2)');
   });
 
-  it('phiếu có bài đăng vẫn có nút Duyệt như mọi phiếu, kèm lời nhắc xem bài ở Tuần này', () => {
-    const html = renderToStaticMarkup(<TasksPage ctx={ctx} />);
-    expect(html).toContain('data-testid="kanban-action-approve-CT-07"');
-    expect(html).toContain('data-testid="kanban-goi-y-tuan-nay-CT-07"');
-    expect(chu(html)).toContain(GOI_Y_TUAN_NAY);
-    expect(html).toContain('data-testid="kanban-action-approve-CT-08"');
-    expect(html).not.toContain('data-testid="kanban-goi-y-tuan-nay-CT-08"');
+  it('phiếu có bài đăng có chip nhắc xem bài ở Tuần này, phiếu khác thì không', () => {
+    const lo = { bai: [{ ma_bai: 'T1214-01', ma_phieu: 'CT-07' }] } as unknown as TuanNay;
+    const coBai = phieuCoBai(lo);
+    const html = renderToStaticMarkup(<IssuesPage {...propsTrang} coBai={coBai} />);
+    expect(html).toContain('data-testid="issue-row-tuan-nay-CT-07"');
+    expect(html).toContain('data-testid="issue-row-CT-08"');
+    expect(html).not.toContain('data-testid="issue-row-tuan-nay-CT-08"');
   });
 
   it('phiếu nối với bài qua mã phiếu trong lô tuần', () => {
@@ -182,20 +208,5 @@ describe('Một chỗ duyệt trên các trang cũ (Task 12)', () => {
     expect(daGoi).toHaveLength(3);
     const hong = vi.fn(async () => ({ ok: false })) as unknown as typeof fetch;
     expect(await fetchPhieuBaTuan(hong)).toBeNull();
-  });
-
-  it('phiếu có bài đăng đang chấm vẫn có nút Trả AI sửa, kéo về Đang làm như mọi phiếu', () => {
-    const tasks = [viec({ status: 'review' }), viec({ task_code: 'CT-08', status: 'review' })];
-    const html = renderToStaticMarkup(
-      <TasksPage ctx={{ ...ctx, v4State: { tasks } } as unknown as PortalV2Context} />,
-    );
-    expect(html).toContain('data-testid="kanban-action-revise-CT-07"');
-    expect(html).toContain('data-testid="kanban-goi-y-tuan-nay-CT-07"');
-    expect(html).toContain('data-testid="kanban-action-revise-CT-08"');
-    for (const cot of ['peer_reviewed', 'awaiting_approval'] as const) {
-      expect(classifyKanbanDropIntent(viec({}), cot, 'in_progress', tasks).kind).toBe(
-        'request_revision',
-      );
-    }
   });
 });

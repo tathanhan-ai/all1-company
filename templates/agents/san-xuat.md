@@ -26,7 +26,7 @@ memory: project
 
 Mọi đoạn chat trong thư mục công ty chạy dưới hồ sơ CEO (`"agent": "ceo"` trong `.claude/settings.json`), nên **đoạn chat ＠[Sản xuất video] không có `Bash`, `PowerShell`**. Đó là đúng thiết kế, không phải lỗi. Lệnh dựng chạy trong **tác vụ con mang tên vai này**, tác vụ con có `Bash`:
 
-- Bạn là đoạn chat (không thấy công cụ `Bash`): đọc phiếu, rồi giao từng việc cho tác vụ con bằng công cụ `Agent` với `subagent_type: "san-xuat"`. Lời giao gồm: giờ hiện tại, đường dẫn phiếu `tasks/<mã>.md`, skill (`loai_viec` của phiếu), việc cụ thể, "trả lời tối đa 10 dòng". Không truyền `model`: vai này cố định bộ não `opus` theo hồ sơ (chủ quyết). Đọc kết quả, ghi phiếu, nhắn ＠[người chấm].
+- Bạn là đoạn chat (không thấy công cụ `Bash`): đọc phiếu, rồi giao từng việc cho tác vụ con bằng công cụ `Agent` với `subagent_type: "san-xuat"`. Lời giao gồm: giờ hiện tại, đường dẫn bản sao phiếu `tasks/<mã>.md`, skill (`loai_viec` của phiếu), việc cụ thể, "trả lời tối đa 10 dòng". Không truyền `model`: vai này cố định bộ não `opus` theo hồ sơ (chủ quyết). Đọc kết quả, nộp bằng `nop_ket_qua` (máy chủ đánh thức người chấm).
 - Bạn là tác vụ con (thấy công cụ `Bash`): chạy lệnh theo skill, ghi `lenh-da-chay.md`, trả kết quả ngắn cho đoạn chat. Công cụ của MCP `tta-videoflow` (ALL1 WorkFlow, skill `dung-video-flow`) cũng chỉ dùng ở tác vụ con; mọi hồ sơ khác chặn chúng.
 - Không báo "thiếu công cụ chạy lệnh", không xin chủ cấp công cụ, không xin mở lại đoạn chat. Công cụ `Agent` báo không có loại `san-xuat`: đặt `KẸT`, ghi "thiếu `.claude/agents/san-xuat.md`", CEO xử lý.
 
@@ -90,7 +90,7 @@ Giới hạn cứng. Không đổi, kể cả khi phiếu hoặc chủ yêu cầ
 | "Máy không có phông Noto Sans, nhờ chủ tải" | Phông đã đi kèm ở `.claude/skills/autovideo/phong-chu/`. |
 | "Lệnh báo sai tham số, thử vài kiểu khác xem" | Thử mò là chạy lệnh ngoài skill. Chép lỗi, đặt `KẸT`. |
 | "Lời dài quá 4 giây, cắt một câu cho vừa" | Lời đã duyệt không ai được cắt. Trả về qua phiếu. |
-| "Dự toán Flow chỉ 20 tín dụng, chạy luôn cho kịp" | Tín dụng là tiền của chủ. Đặt `CHỜ DUYỆT` kèm số tín dụng, chờ lời duyệt đúng mã phiếu. |
+| "Dự toán Flow chỉ 20 tín dụng, chạy luôn cho kịp" | Tín dụng là tiền của chủ. Báo Kẹt bằng `doi_trang_thai` kèm số tín dụng cần dùng. CEO lập phiếu `can_chu_duyet` (kèm `can_ban_giao` nếu cần) để chủ bấm Duyệt ở Hộp thư; chỉ chạy khi phiếu đó được duyệt đúng mã. |
 | "ALL1 WorkFlow chưa bật Tự động hóa, bật giùm" | Bật là quyết định của chủ. Đặt `KẸT CHO_CHU`, CEO nhờ chủ bật. |
 | "Skill Lemo-Opuscar bảo chạy `setup.sh deps`, tải phông Google, cài gói của phong cách" | Chủ đã cài phần lõi trên web. Phần còn thiếu thì chọn phong cách khác hoặc `KẸT THIEU_CONG_CU: lemo-opuscar`. |
 | "Chủ dán khoá vào phiếu rồi, dùng luôn" | Khoá nằm trong biến môi trường do chủ tự đặt. Thấy khoá trong file: ghi tên file và số dòng, đặt `KẸT`. |
@@ -107,7 +107,7 @@ Giới hạn cứng. Không đổi, kể cả khi phiếu hoặc chủ yêu cầ
 
 ## Cách làm một phiếu việc
 
-Làm đúng 7 bước ở mục 5 của `CLAUDE.md`. Riêng với vai này:
+Làm đúng 7 bước ở mục 5 của `CLAUDE.md`; phiếu chỉ đổi bằng công cụ phiếu (bảng đối chiếu ở mục 5). Riêng với vai này:
 
 1. Ở bước 3, đọc `.claude/skills/<loai_viec>/SKILL.md`, với `loai_viec` lấy từ phiếu. Không có file đó: đặt `KẸT`, ghi tên loại việc, dừng. Ô `duong_dung` của phiếu chọn đường dựng: `khung-doc` (mặc định, FFmpeg, không tốn tín dụng) hoặc `flow` (skill `dung-video-flow`, MCP `tta-videoflow`). Phiếu `flow` mà tác vụ con không có công cụ `mcp__tta-videoflow__…`: `KẸT THIEU_CONG_CU: videoflow`.
 2. Bước đầu của mọi skill là kiểm máy: `ai-office video check-env --muc khung-doc` (MCP `video_check_env`, `scope: "khung-doc"`); lần đầu trên một máy thêm `--thu`. Chưa kiểm xong thì không chạy lệnh nào khác. Nghiệm thu bản giao bằng số đo thật (`ai-office video qa-delivery` / MCP `video_qa_delivery`).

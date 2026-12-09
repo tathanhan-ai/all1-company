@@ -205,3 +205,114 @@ Tạo module `src/ai_office/chat_router.py` quản lý 2 bảng:
 2. Bảo toàn toàn bộ `data-testid` hiện hữu (`v2-portal-sidebar`, `mobile-sidebar-close-btn`, `crm-pending-questions-btn`, `ceo-chat-msg-owner`, `ceo-chat-msg-ceo`, `ceo-chat-msg-system`) và giao diện di động `360px` (`MobileBottomNav.tsx`).
 3. Viết thêm `tests/test_35_dual_lane_chat_router.py` (dùng mock subprocess) kiểm chứng đủ: tách biệt `claude_session_id` giữa nhiều Agent ở Làn 1 (`--no-chrome`), tự khôi phục khi session hết hạn, chặn Làn 2 (`desktop_chrome`) khi chưa duyệt Làn Đỏ, đồng bộ ngược `desktop_bridge.post_reply` vào `chat_messages`, lọc `redact_secrets` và SSE không gây deadlock SQLite.
 4. Chạy `pytest` cho toàn bộ test suite Python và chạy `npm run build` trong `pixel-office/` xác nhận `0` lỗi TypeScript / bundler trước khi kết thúc.
+
+---
+
+## C. Giao diện kiểu Paperclip (kế hoạch 3)
+
+Ngày: 09/12/2026. Nhánh `giao-viec-paperclip-ui`. Kế hoạch 3 dựng lại giao diện quản trị `portal-v2` theo giao diện của Paperclip
+(MIT, commit `e77fbbee`). Chỉ sửa `pixel-office/`, `THIRD-PARTY-NOTICES.md` và `docs/`; không sửa Python.
+Phần dữ liệu do kế hoạch 1 (`/api/v6` phiếu, dự án, mục tiêu) và kế hoạch 2 (lượt chạy, nhân sự, tổng quan) làm.
+
+### C1. Bản đồ trang và nguồn Paperclip
+
+Đường tệp tính từ `pixel-office/webview-ui/src/portal-v2/`. Nguồn là tệp trong `ui/src/` của Paperclip.
+Mỗi tệp ghi nguồn ở dòng đầu, đúng mẫu `// Chuyển thể từ paperclipai/paperclip (MIT) ui/src/<đường gốc>@e77fbbee`.
+Test `portalV2BanQuyen.test.ts` giữ hai điều: tệp trong bảng phải mở đầu đúng mẫu, tệp có dòng ghi nguồn phải nằm trong bảng.
+
+| Tệp trong `portal-v2` | Nguồn Paperclip |
+|---|---|
+| `components/phieu/StatusIcon.tsx` | `ui/src/components/StatusIcon.tsx`, `ui/src/components/StatusGlyph.tsx` |
+| `components/phieu/PriorityIcon.tsx` | `ui/src/components/PriorityIcon.tsx` |
+| `features/giao-viec/GiaoViecDialog.tsx` | `ui/src/components/NewIssueDialog.tsx` |
+| `components/phieu/IssueRow.tsx` | `ui/src/components/IssueRow.tsx` |
+| `features/issues/IssuesPage.tsx` | `ui/src/components/IssuesList.tsx` |
+| `components/phieu/BangKeoTha.tsx` | `ui/src/components/KanbanBoard.tsx` |
+| `lib/phimTat.ts` | `ui/src/lib/keyboardShortcuts.ts` |
+| `hooks/usePhimTat.ts` | `ui/src/hooks/useKeyboardShortcuts.ts` |
+| `features/issues/BinhLuanTab.tsx` | `ui/src/components/CommentThread.tsx` |
+| `features/issues/IssueDetailView.tsx` | `ui/src/pages/IssueDetail.tsx` |
+| `features/properties/IssueProperties.tsx` | `ui/src/components/issue-properties/IssueProperties.tsx` |
+| `components/phieu/BieuDo14Ngay.tsx` | `ui/src/components/ActivityCharts.tsx` |
+| `components/phieu/MetricCard.tsx` | `ui/src/components/MetricCard.tsx` |
+| `features/overview/TongQuanPage.tsx` | `ui/src/pages/Dashboard.tsx` |
+| `features/agents/AgentsPage.tsx` | `ui/src/pages/Agents.tsx` |
+| `features/agents/AgentPage.tsx` | `ui/src/pages/AgentDetail.tsx` |
+| `features/org/soDoLayout.ts` | `ui/src/pages/org-chart/layout.ts` |
+| `components/org-chart/OrgChartControls.tsx` | `ui/src/components/OrgChartControls.tsx` |
+| `features/org/SoDoToChucPage.tsx` | `ui/src/pages/OrgChart.tsx` |
+| `features/projects/ProjectsPage.tsx` | `ui/src/pages/Projects.tsx`, `ui/src/components/ProjectsToolbar.tsx` |
+| `components/phieu/DongThucThe.tsx` | `ui/src/components/EntityRow.tsx` |
+| `components/phieu/TrangThaiRong.tsx` | `ui/src/components/EmptyState.tsx` |
+| `components/phieu/NhanTrangThai.tsx` | `ui/src/components/StatusBadge.tsx` |
+| `features/projects/ProjectView.tsx` | `ui/src/pages/ProjectDetail.tsx` |
+| `features/goals/GoalsPage.tsx` | `ui/src/pages/Goals.tsx` |
+| `features/goals/GoalView.tsx` | `ui/src/pages/GoalDetail.tsx` |
+| `components/layout/PortalSidebar.tsx` | `ui/src/components/Sidebar.production.tsx` |
+| `components/layout/MobileBottomNav.tsx` | `ui/src/components/MobileBottomNav.tsx` |
+
+Tệp nào cũng bỏ lớp API, `react-router`, i18n, TanStack Query, cờ tính năng và kiểu `@paperclipai/shared` của Paperclip.
+Không thêm gói npm.
+
+### C2. Quyết định của người lập kế hoạch
+
+- Proxy cổng 3100 trước đây chưa chuyển `/api/v6/` và `PATCH`. Nay đã chuyển cả hai, nếu không web không gọi được API của kế hoạch 1.
+- Không thêm TanStack Query hay react-router. Hook `useV6` hỏi lại mỗi 8 giây, cùng nhịp với vỏ hiện có. Sau mỗi lần ghi gọi `lamMoiV6()` và `ctx.onRefresh()`.
+- Tệp đính kèm trong hộp Giao việc: hoãn. Máy chủ chưa có đường tải tệp lên. Trang phiếu vẫn hiện tệp từ `/api/v5/phieu/{mã}/tep`.
+- Hạn và ngân sách chỉ gửi được trong phần 6 dòng của CEO, vì `TaoPhieuRequest` không có hai trường này.
+  Mở phần 6 dòng thì các ô điền sẵn giá trị đầu của hộp 6 dòng cũ, trừ ngân sách: mặc định 0.
+  Điền sẵn 1.000.000 đ thì mọi việc giao CEO thành Làn Đỏ ngoài ý chủ. Ngân sách lớn hơn 0 thì phiếu có nhãn `giao-viec-lan-do`.
+  Phần mô tả ẩn đi, vì `SixLineGoalRequest` không có mô tả.
+- Trang phiếu có thẻ thứ tư "Trò chuyện" (luồng `issue:<mã>` đang có), vì nút "Giao Claude Desktop đăng qua Chrome" trả lời vào luồng này.
+- Kéo thả đổi trạng thái theo luật của `PATCH /api/v6/phieu` (`kiem_doi_trang_thai` của kế hoạch 1), không theo `move_task_kanban_status`.
+- Đã bỏ: nút duyệt trên từng thẻ của bảng 5 cột cũ và chấm chéo tay của chủ trên web. Duyệt nằm ở cột Thuộc tính và Hộp thư; chấm chéo do AI. Giữ nút "Quét phiếu kẹt quá 3 giờ".
+- Sơ đồ tổ chức kiểu Paperclip là thẻ mặc định. Trang `WorkforcePage` cũ (luồng giao việc, đoạn chat Desktop, bật/tắt vai, kho vai) giữ nguyên ở thẻ "Luồng giao việc".
+- Tổng quan mới (4 ô số, 4 biểu đồ, phiếu gần đây) nằm trên `OverviewPage` cũ (bản tin 21:00, trò chuyện CEO).
+- Lượt chạy lỗi hiện trong Hộp thư nhưng không cộng vào số chờ duyệt.
+- Trang dự án chỉ hiện đường dẫn thư mục, chưa liệt kê tệp, vì chưa có đường API đọc thư mục. Dự án thuộc một mục tiêu được suy từ các phiếu của mục tiêu đó.
+- Loại hoạt động mà kế hoạch 2 có thể thêm (ví dụ nộp kết quả) hiện dạng chung "<tác giả>: <loại>". Nên thêm tên loại vào hợp đồng.
+- Thanh dưới điện thoại bỏ nút 2D/3D (vẫn có ở chân thanh bên, mở qua "Thêm") để có chỗ cho nút Giao việc.
+- Nút `+` của mục NHÂN SỰ AI mở Sơ đồ tổ chức ở bảng bật/tắt vai cũ (`WorkforcePage`, thẻ "Danh bạ"), vì trang mới không làm lại phần bật/tắt vai.
+
+Các điều chỉnh khi làm, ảnh hưởng cách chạy:
+
+- Test nào nhập mã trong `src` thì đặt tên `.tsx`, không phải `.ts` (cấu hình kiểm kiểu của test không có thư viện DOM).
+- Phím `C` mở hộp Giao việc không chạy khi đang mở danh sách chọn hoặc menu (vai `listbox`, `menu`), ngoài các trường hợp đang gõ chữ, đang mở hộp thoại, ở trang chủ shop hay ở Văn phòng 2D/3D toàn màn.
+- Test web không dùng jsdom. Luật thuần test trực tiếp, thành phần test bằng `renderToStaticMarkup`. Phần tương tác (thu gọn, lọc) được kiểm khi chạy thử bằng mắt; việc quét phiếu kẹt tách thành hàm `quetPhieuKet(fetchImpl)` để test bằng `fetch` giả.
+- Nút ở dải CEO trên Sơ đồ tổ chức mở thẻ "Luồng giao việc" sau khi chuyển trang.
+- Thanh bên giữ thêm mục "Tất cả dự án" ở cuối khối DỰ ÁN, vì trang danh sách dự án cần một lối vào.
+- Mục "Khởi tạo công ty" luôn hiện, đếm `<n>/10` từ các bước khởi tạo, không phụ thuộc dòng `khoi_tao` của `/api/v6/du-an`, để công ty mới luôn vào được.
+
+### C3. Các đường API mà web dùng
+
+Mọi đường ghi đi qua `postJson` và `patchJson` của `portal-v2`; chữ gửi lên chuẩn hoá NFC. Proxy cổng 3100 tự thêm tiêu đề chủ khi yêu cầu mang mã chủ; web không tự đặt tiêu đề đó.
+Lớp gọi nằm ở `src/portal-v2/api/phieuApi.ts`. Lỗi 404 coi là chưa có dữ liệu, không báo lỗi.
+
+Kế hoạch 1 (đã có):
+
+| Đường | Dùng để |
+|---|---|
+| `GET/POST /api/v6/phieu`, `GET/PATCH /api/v6/phieu/{mã}` | danh sách, tạo, đọc, sửa phiếu (kéo thả, thuộc tính) |
+| `GET/POST /api/v6/phieu/{mã}/binh-luan` | bình luận |
+| `GET /api/v6/phieu/{mã}/hoat-dong` | nhật ký hoạt động |
+| `GET/POST /api/v6/du-an`, `GET /api/v6/du-an/{id}` | dự án |
+| `GET/POST /api/v6/muc-tieu` | mục tiêu |
+| `GET /api/v6/thong-ke?vai=` | số liệu 14 ngày cho biểu đồ |
+
+Kế hoạch 2 (có thể trả 404 tới khi kế hoạch 2 được gộp; web hiện trạng thái rỗng, ví dụ "Chưa có lượt chạy nào."):
+
+| Đường | Dùng để |
+|---|---|
+| `GET /api/v6/luot-chay?vai=&ma_phieu=&gioi_han=` | lượt chạy của AI, thẻ trên trang phiếu và trang nhân sự, mục lỗi ở Hộp thư |
+| `GET /api/v6/nhan-su`, `GET /api/v6/nhan-su/{slug}` | danh sách và trang một nhân sự, sơ đồ tổ chức |
+| `POST /api/v6/nhan-su/{slug}/tam-dung` | tạm dừng hoặc bật lại (thân `{"tam_dung": bool}`) |
+| `POST /api/v6/nhan-su/{slug}/chay-ngay` | chạy ngay một lượt (409 khi vai đang tạm dừng) |
+| `GET /api/v6/tong-quan` | 4 ô số của Tổng quan; thiếu thì dùng số dự phòng tính từ danh sách phiếu |
+
+`/api/v6/thong-ke` sau kế hoạch 2 có thêm `luot_chay` ở mỗi ngày; ô "Tỉ lệ thành công" do web tự tính.
+
+Đường cũ vẫn dùng: `POST /api/v4/tasks/scan-3h` (quét phiếu kẹt quá 3 giờ), `POST /api/v4/tasks/{mã}/ceo-verdict` (phán quyết của CEO ở cột Thuộc tính), `/api/v5/phieu/{mã}/tep` (tệp của phiếu) và các đường `/api/v4` khác của các trang cũ.
+
+### C4. Bản quyền
+
+Phạm vi chép mới ghi ở `THIRD-PARTY-NOTICES.md`, dòng `paperclipai/paperclip`, kèm commit `e77fbbee`. Bảng kéo thả không còn dùng mã của `usekaneo/kaneo`; dòng và đoạn giấy phép của kho đó đã bỏ.

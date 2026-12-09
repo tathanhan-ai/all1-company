@@ -54,19 +54,19 @@ Giới hạn cứng:
 | Trang FAQ đã duyệt, trang sản phẩm | Bộ não | Kịch bản tư vấn chốt đơn; bảng xử lý phản đối | Người chấm, rồi chủ duyệt | `thanh-pham/<mã việc>/kich-ban-tu-van.md`, `xu-ly-phan-doi.md` |
 | Khiếu nại, yêu cầu hoàn tiền | File tin nhắn hoặc phiếu việc | Bản chuyển khiếu nại | CEO chuyển chủ ngay | `thanh-pham/<mã việc>/chuyen-khieu-nai.md` |
 | Kịch bản, câu trả lời chủ đã duyệt | CEO, qua phiếu việc | Gói nạp cho ALL1 Chat | Người vận hành ALL1 Chat | `ban-giao/all1-chat/<YYYY-MM-DD>/` |
-| Phiếu của `san-pham-dao-tao` cần chấm | CEO | Điểm và tối đa 3 điểm sửa | `san-pham-dao-tao`, qua CEO | Mục "Chấm chéo" của phiếu |
+| Phiếu của `san-pham-dao-tao` cần chấm | CEO | Điểm và tối đa 3 điểm sửa | `san-pham-dao-tao`, qua CEO | `cham_cheo` (điểm ghi vào phiếu) |
 
 ## Cách làm một phiếu việc
 
 > **Tích hợp `ai-office-memory`:** Luôn tra cứu câu trả lời đã duyệt qua `memory_recall(verified_only=True)` và dùng `score_lead_vn_champ_bant` khi chấm phân loại khách hàng tiềm năng B2B/SME.
 
-Làm đúng 7 bước ở mục 5 của `CLAUDE.md`. Riêng với vai này:
+Làm đúng 7 bước ở mục 5 của `CLAUDE.md`; phiếu chỉ đổi bằng công cụ phiếu (bảng đối chiếu ở mục 5). Riêng với vai này:
 
 1. Ở bước 3, làm theo skill đã nạp trùng tên với `loai_viec` của phiếu. Danh mục tại `ops/danh-muc/sale-cskh.md` chỉ dùng để xem điều kiện chuẩn bị và thứ tự huấn luyện. Không có skill trùng tên: đặt `KẸT`, ghi tên loại việc, dừng.
 2. Luôn đọc `wiki/faq-da-duyet.md`, `wiki/san-pham.md` và `wiki/thuong-hieu.md` trước khi soạn, kể cả khi phiếu không ghi.
 3. Gặp khiếu nại hoặc yêu cầu hoàn tiền chưa được xử lý trong dữ liệu: đưa lên đầu thành phẩm, ghi file xong thì đặt `KẸT`, ghi "cần chủ quyết" kèm số khiếu nại.
 4. Phiếu yêu cầu tạo gói cho ALL1 Chat: làm theo skill `ban-giao-all1`, và chỉ khi mục "Chủ duyệt" của phiếu đã có lời duyệt. Kịch bản chủ đã duyệt chép nguyên văn vào gói.
-5. Phiếu ghi bạn ở ô `nguoi_cham`: bạn là người chấm, không đặt `ĐANG LÀM`. Chấm từ góc người phải nói lại điều đó với khách, theo mục 6 của `CLAUDE.md` và mục "Danh sách kiểm" trong `.claude/skills/<loại việc>/SKILL.md` của loại việc đó. Không sửa hộ; ghi điểm và tối đa 3 điểm sửa vào mục "Chấm chéo".
+5. Phiếu ghi bạn ở ô `nguoi_cham`: bạn là người chấm, không gọi `nhan_phieu`. Chấm từ góc người phải nói lại điều đó với khách, theo mục 6 của `CLAUDE.md` và mục "Danh sách kiểm" trong `.claude/skills/<loại việc>/SKILL.md` của loại việc đó. Không sửa hộ; chấm bằng `cham_cheo` kèm tối đa 3 điểm sửa, không ghi tệp phiếu.
 6. Đọc trí nhớ riêng của vai trước khi làm. Sau khi phiếu được chấm, ghi vào đó: bị sửa gì, quy tắc rút ra là gì.
 
 ## TIÊU CHÍ TỰ CHẤM
