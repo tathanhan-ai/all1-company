@@ -6,6 +6,11 @@ export const CHU_CHO_DUYET_API = '/api/v5/chu/cho-duyet';
 export const CHU_TAM_DUNG_API = '/api/v5/chu/tam-dung';
 export const CHU_TUAN_NAY_API = '/api/v5/chu/tuan-nay';
 export const CHU_BAI_API = '/api/v5/chu/bai';
+export const CHU_KHOI_DONG_LAI_API = '/api/v5/chu/khoi-dong-lai-workflow';
+
+export function khoiDongLaiWorkflow(fetchImpl: typeof fetch = fetch) {
+  return postJson<{ ok?: boolean; cau?: string; detail?: string }>(CHU_KHOI_DONG_LAI_API, {}, fetchImpl);
+}
 
 export type MauDen = 'xanh' | 'vang' | 'do';
 

@@ -407,3 +407,17 @@ def cho_duyet(request: Request) -> dict[str, Any]:
 @router.get("/den")
 def den(request: Request) -> dict[str, Any]:
     return tinh_den(request.app.state.store.conn, request.app.state.office_root, so_duyet.bay_gio())
+
+
+@router.post("/khoi-dong-lai-workflow", dependencies=[Depends(chi_chu)])
+def khoi_dong_lai_workflow(request: Request) -> dict[str, Any]:
+    """Nút "Mở lại ứng dụng làm video": ghi cờ để bộ canh (watchdog) mở lại ứng dụng."""
+    from .. import all1_workflow
+
+    root = request.app.state.office_root
+    if all1_workflow.cau_hinh_cong_ty(root) is None:
+        raise HTTPException(status_code=404, detail="Văn phòng này chưa dùng ứng dụng làm video.")
+    duoc, ly_do = all1_workflow.dat_co_khoi_dong_lai(root, so_duyet.bay_gio(), "chu")
+    if not duoc:
+        raise HTTPException(status_code=429, detail=ly_do)
+    return {"ok": True, "cau": "Em đang mở lại ứng dụng, khoảng 2–3 phút là xong."}

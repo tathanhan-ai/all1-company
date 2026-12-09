@@ -12,6 +12,7 @@ import {
   type DenViec,
   fetchChoDuyet,
   fetchDen,
+  khoiDongLaiWorkflow,
   type NguoiGoi,
 } from './chuApi.js';
 import { DenTrangThai } from './DenTrangThai.js';
@@ -72,6 +73,15 @@ export function ChuHomePage({ ctx, denBanDau, choDuyetBanDau }: ChuHomePageProps
     const hanhDong = hanhDongTuViec(viec.the);
     if (hanhDong.loai === 'mo-the') {
       chonThe(hanhDong.the);
+      return;
+    }
+    if (hanhDong.loai === 'khoi-dong-lai') {
+      setDangBan(true);
+      setGhiChu('');
+      const kq = await khoiDongLaiWorkflow();
+      setGhiChu(kq.ok ? (kq.data.cau ?? '') : kq.data.detail || 'Chưa mở lại được, anh/chị bấm lại giúp em.');
+      await taiLai();
+      setDangBan(false);
       return;
     }
     setDangBan(true);
