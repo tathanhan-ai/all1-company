@@ -6,6 +6,12 @@ import type { ChoDuyet } from './chuApi.js';
 export const QC_CHO_DUYET_API = '/api/v5/qc/cho-duyet';
 export const QC_TONG_QUAN_API = '/api/v5/qc/tong-quan';
 export const QC_DE_NGHI_API = '/api/v5/qc/de-nghi';
+export const QC_DUNG_API = '/api/v5/qc/dung';
+export const QC_TAT_HET_API = '/api/v5/qc/tat-het';
+
+/** Cụm chủ phải gõ đúng mới tắt hết được (máy chủ cũng kiểm lại). */
+export const CAU_TAT_HET = 'TẮT HẾT';
+export const LY_DO_DUNG_WEB = 'Anh/chị bấm Dừng';
 
 /** Hoàn tác trong 10 giây, như bài đăng (baiLogic.HOAN_TAC_MS). */
 export const QC_HOAN_TAC_MS = 10_000;
@@ -45,12 +51,20 @@ export interface QcNhanSu {
   tien_do: QcTienDo;
 }
 
+export interface QcDungKhanCap {
+  bat: boolean;
+  ly_do: string;
+  luc: string | null;
+}
+
 export interface QcTongQuan {
   ngay: string;
   tien_te: QcTienTe[];
   nhan_su: QcNhanSu[];
   so_viec_tu_lam_hom_nay: number;
   so_cho_duyet: number;
+  /** Máy văn phòng cũ chưa gửi trường này thì coi là chưa dừng. */
+  dung_khan_cap?: QcDungKhanCap;
 }
 
 export type QcHanhDong = 'dong_y' | 'bo' | 'hoan_tac' | 'sua';
@@ -64,7 +78,13 @@ export interface QcLoiGui {
 export interface QcKetQua {
   ok: boolean;
   status: number;
-  data: { ma_moi?: string; ma_bam_moi?: string; detail?: unknown };
+  data: {
+    ma_moi?: string;
+    ma_bam_moi?: string;
+    detail?: unknown;
+    so_luong?: number;
+    de_nghi?: { ma: string; ma_bam: string }[];
+  };
   loi?: string;
 }
 
@@ -101,16 +121,16 @@ function loiTuMayChu(status: number, detail: unknown): string {
   return LOI_CHUNG;
 }
 
-export async function guiHanhDongQc(
+export function guiHanhDongQc(
   ma: string,
   loi: QcLoiGui,
   fetchImpl: typeof fetch = fetch,
 ): Promise<QcKetQua> {
-  const res = await postJson<QcKetQua['data']>(
-    `${QC_DE_NGHI_API}/${encodeURIComponent(ma)}`,
-    loi,
-    fetchImpl,
-  );
+  return guiQc(`${QC_DE_NGHI_API}/${encodeURIComponent(ma)}`, loi, fetchImpl);
+}
+
+async function guiQc(duong: string, than: unknown, fetchImpl: typeof fetch): Promise<QcKetQua> {
+  const res = await postJson<QcKetQua['data']>(duong, than, fetchImpl);
   return res.ok
     ? { ok: true, status: res.status, data: res.data }
     : { ok: false, status: res.status, data: res.data, loi: loiTuMayChu(res.status, res.data?.detail) };
@@ -238,4 +258,131 @@ export function taoMayGui(fetchImpl: typeof fetch = fetch) {
       }
     },
   };
+}
+
+
+// ---- Dừng AI quảng cáo, Cho chạy lại, Tắt hết quảng cáo (Task 16b) -------------------------------------------
+
+export const HOI_DUNG =
+  'Em sẽ dừng mọi việc em tự làm với quảng cáo. Quảng cáo đang chạy vẫn chạy. Anh/chị chắc chứ?';
+
+/** Thân yêu cầu của nút Dừng (bat=true) và Cho chạy lại (bat=false). */
+export function thanDung(bat: boolean): { bat: boolean; ly_do: string } {
+  return { bat, ly_do: bat ? LY_DO_DUNG_WEB : '' };
+}
+
+export function guiDung(bat: boolean, fetchImpl: typeof fetch = fetch): Promise<QcKetQua> {
+  return guiQc(QC_DUNG_API, thanDung(bat), fetchImpl);
+}
+
+/** Chỉ khi chủ gõ đúng cụm (không phân biệt hoa thường, bỏ khoảng thừa đầu cuối) mới đủ điều kiện gửi. */
+export function gonDungCauTatHet(go: string): boolean {
+  return go.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleUpperCase('vi') === CAU_TAT_HET;
+}
+
+/** Gửi "Tắt hết": gõ sai thì trả null, không gửi gì. */
+export async function guiTatHet(go: string, fetchImpl: typeof fetch = fetch): Promise<QcKetQua | null> {
+  if (!gonDungCauTatHet(go)) return null;
+  return guiQc(QC_TAT_HET_API, { xac_nhan: CAU_TAT_HET }, fetchImpl);
+}
+
+/** "Em đang tắt N mục" còn trong 10 giây Hoàn tác: mỗi mục một cặp mã và mã kiểm. */
+export interface QcDaTatHet {
+  deNghi: readonly { ma: string; ma_bam: string }[];
+  het_luc: number;
+}
+
+/** Giờ dừng hiện cho chủ: "08:30 ngày 09/12" từ mốc ISO (đọc thẳng từ chuỗi, không đổi múi giờ). */
+export function gioDung(luc: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(luc ?? '');
+  return m ? `${m[4]}:${m[5]} ngày ${m[3]}/${m[2]}` : '';
+}
+
+export function cauDangDung(dk: QcDungKhanCap): string {
+  const gio = gioDung(dk.luc);
+  return `Em đang dừng mọi việc tự làm với quảng cáo${gio ? ` (từ ${gio})` : ''}`;
+}
+
+/** Trạng thái các nút điều khiển. Mọi đổi đều qua hàm thuần dưới đây. */
+export interface QcDieuKhien {
+  hoi: 'khong' | 'dung' | 'tat_het';
+  go: string;
+  dangGui: boolean;
+  loi: string;
+  tatHet: QcDaTatHet | null;
+  /** Lời báo sau khi làm xong (ví dụ "Em đang tắt 2 mục"), tách khỏi lỗi. */
+  bao: string;
+}
+
+export const QC_DIEU_KHIEN_DAU: QcDieuKhien = { hoi: 'khong', go: '', dangGui: false, loi: '', tatHet: null, bao: '' };
+
+export function moHoi(st: QcDieuKhien, hoi: 'dung' | 'tat_het'): QcDieuKhien {
+  return { ...st, hoi, go: '', loi: '', bao: '' };
+}
+
+export function dongHoi(st: QcDieuKhien): QcDieuKhien {
+  return { ...st, hoi: 'khong', go: '', loi: '' };
+}
+
+export function goCau(st: QcDieuKhien, go: string): QcDieuKhien {
+  return { ...st, go };
+}
+
+export function batDauDieuKhien(st: QcDieuKhien): QcDieuKhien {
+  return { ...st, dangGui: true, loi: '' };
+}
+
+/** Kết quả Dừng hay Cho chạy lại. Lỗi thì giữ câu hỏi mở để chủ thấy lời; luôn nên tải lại sau đó. */
+export function xongDung(st: QcDieuKhien, kq: QcKetQua): QcDieuKhien {
+  if (!kq.ok) return { ...st, dangGui: false, hoi: 'khong', loi: kq.loi ?? '' };
+  return { ...st, dangGui: false, hoi: 'khong', go: '', loi: '', bao: '' };
+}
+
+/** Kết quả Tắt hết: thành công thì mở 10 giây Hoàn tác cho từng mục; lỗi thì giữ ô gõ để chủ thấy lời. */
+export function xongTatHet(st: QcDieuKhien, kq: QcKetQua, bayGioMs: number): QcDieuKhien {
+  if (!kq.ok) return { ...st, dangGui: false, loi: kq.loi ?? '' };
+  const ds = kq.data.de_nghi ?? [];
+  const n = kq.data.so_luong ?? ds.length;
+  return {
+    ...st,
+    dangGui: false,
+    hoi: 'khong',
+    go: '',
+    loi: '',
+    bao: n > 0 ? `Em đang tắt ${n} mục` : 'Hiện không có quảng cáo nào em quản lý để tắt',
+    tatHet: ds.length ? { deNghi: ds, het_luc: bayGioMs + QC_HOAN_TAC_MS } : null,
+  };
+}
+
+export function coTheHoanTacTatHet(st: QcDieuKhien, bayGioMs: number): boolean {
+  return st.tatHet !== null && bayGioMs < st.tatHet.het_luc;
+}
+
+/** Hết 10 giây thì bỏ nút Hoàn tác (lời báo giữ nguyên). */
+export function hetHanTatHet(st: QcDieuKhien, bayGioMs: number): QcDieuKhien {
+  return st.tatHet && bayGioMs >= st.tatHet.het_luc ? { ...st, tatHet: null } : st;
+}
+
+export function mocHetHanTatHet(st: QcDieuKhien): number | null {
+  return st.tatHet ? st.tatHet.het_luc : null;
+}
+
+/** Hoàn tác tắt hết: gửi `hoan_tac` cho từng mục, lần lượt. Trả kết quả đầu tiên bị lỗi (nếu có). */
+export async function hoanTacTatHet(
+  tat: QcDaTatHet,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ loi: QcKetQua | null; soLanGui: number }> {
+  let soLanGui = 0;
+  let loi: QcKetQua | null = null;
+  for (const d of tat.deNghi) {
+    const kq = await guiHanhDongQc(d.ma, { hanh_dong: 'hoan_tac', ma_bam: d.ma_bam }, fetchImpl);
+    soLanGui += 1;
+    if (!kq.ok && !loi) loi = kq;
+  }
+  return { loi, soLanGui };
+}
+
+export function xongHoanTacTatHet(st: QcDieuKhien, loi: QcKetQua | null): QcDieuKhien {
+  if (loi) return { ...st, dangGui: false, tatHet: null, loi: loi.loi ?? '' };
+  return { ...st, dangGui: false, tatHet: null, bao: 'Em đã hoàn tác, các mục được giữ như cũ' };
 }

@@ -51,7 +51,7 @@ import { useMemo, useState } from 'react';
 
 import { GoiYTuanNay } from '../chu/GoiYTuanNay.js';
 import { KhoiBaiChoDuyet } from '../chu/KhoiBaiChoDuyet.js';
-import { KhoiQuangCao } from '../chu/KhoiQuangCao.js';
+import { DieuKhienQuangCaoTuDong, KhoiQuangCao } from '../chu/KhoiQuangCao.js';
 import { tongCanDuyet } from '../chu/quangCaoLogic.js';
 import {
   deXuatCoBaiDang,
@@ -388,6 +388,7 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
             />
           ) : null}
           <KhoiQuangCao />
+          <DieuKhienQuangCaoTuDong />
           <TelegramPairCard />
           {/* 1. Claude Cowork AskUserQuestion Queue */}
           <div className="space-y-2">

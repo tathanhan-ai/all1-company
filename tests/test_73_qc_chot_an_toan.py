@@ -635,3 +635,79 @@ def test_telegram_lenh_duyet_gui_lai_ca_the_quang_cao(bot_qc) -> None:
     bot.handle_update({"message": {"text": "/duyet", "from": {"id": OWNER}, "chat": {"id": OWNER, "type": "private"}}})
     sau = [p for p in fake_tg.sent() if "reply_markup" in p]
     assert len(sau) == truoc + 1 and _nut(sau[-1], 0) == f"q:a:{dn['ma']}"
+
+
+# ---- Task 16b: lệnh dừng và tắt hết trên Telegram -----------------------------------
+
+def _lenh(bot, text: str, user: int = OWNER) -> None:
+    bot.handle_update({"message": {"text": text, "from": {"id": user}, "chat": {"id": user, "type": "private"}}})
+
+
+def _dung_khan_cap(c: sqlite3.Connection) -> dict[str, Any] | None:
+    h = c.execute("SELECT gia_tri FROM qc_trang_thai WHERE khoa = 'dung_khan_cap'").fetchone()
+    return json.loads(h[0]) if h else None
+
+
+def _ghi(core) -> list[dict[str, Any]]:
+    return [y for y in core.yeu_cau if y["method"] == "POST"]
+
+
+def test_telegram_dungqc_hai_buoc_co_ky_va_dung_lai_khong_ghi(bot_qc) -> None:
+    bot, fake_tg, core, clock, c = bot_qc
+    _lenh(bot, "/dungqc", user=STRANGER)
+    assert not fake_tg.sent() and not _ghi(core)
+    _lenh(bot, "/dungqc")
+    the = fake_tg.sent()[-1]
+    assert loi_ky_thuat(the["text"]) == [] and _dung_khan_cap(c) is None and not _ghi(core)
+    ok, no = _nut(the, 0), _nut(the, 1)
+    for data in (ok, no):
+        assert len(data.encode("utf-8")) <= 64
+    bot.handle_update(_cb(ok, user=STRANGER))
+    assert _dung_khan_cap(c) is None
+    bot.handle_update(_cb(ok))
+    ghi = _ghi(core)
+    assert len(ghi) == 1 and ghi[0]["path"] == "/api/v5/qc/dung"
+    assert json.loads(ghi[0]["data"]) == {"bat": True, "ly_do": "Anh/chị nhắn Dừng qua Telegram"}
+    ky = {k.lower(): v for k, v in ghi[0]["headers"].items()}["x-vanphong-ky"]
+    assert re.fullmatch(r"\d+\.[0-9a-f]{64}", ky)
+    assert _dung_khan_cap(c)["bat"] is True and loi_ky_thuat(fake_tg.sent()[-1]["text"]) == []
+    bot.handle_update(_cb(ok))  # dùng lại: không ghi gì
+    bot.handle_update(_cb(no))
+    assert len(_ghi(core)) == 1
+
+
+def test_telegram_chaylaiqc_va_huy_va_het_han(bot_qc) -> None:
+    bot, fake_tg, core, clock, c = bot_qc
+    _lenh(bot, "/chaylaiqc")
+    ok, no = _nut(fake_tg.sent()[-1], 0), _nut(fake_tg.sent()[-1], 1)
+    bot.handle_update(_cb(no))
+    assert not _ghi(core) and loi_ky_thuat(fake_tg.sent()[-1]["text"]) == []
+    _lenh(bot, "/chaylaiqc")
+    ok = _nut(fake_tg.sent()[-1], 0)
+    clock.t += tg.CONFIRM_TTL_S + 1
+    bot.handle_update(_cb(ok))
+    assert not _ghi(core) and "hết hạn" in fake_tg.sent()[-1]["text"]
+    _lenh(bot, "/chaylaiqc")
+    bot.handle_update(_cb(_nut(fake_tg.sent()[-1], 0)))
+    ghi = _ghi(core)
+    assert len(ghi) == 1 and json.loads(ghi[0]["data"]) == {"bat": False, "ly_do": ""}
+    assert _dung_khan_cap(c)["bat"] is False
+
+
+def test_telegram_tathetqc_hai_buoc_va_bao_so_muc(bot_qc) -> None:
+    bot, fake_tg, core, clock, c = bot_qc
+    _lenh(bot, "/tathetqc")
+    the = fake_tg.sent()[-1]
+    assert loi_ky_thuat(the["text"]) == [] and not _ghi(core)
+    assert c.execute("SELECT COUNT(*) FROM qc_de_nghi").fetchone()[0] == 0
+    ok = _nut(the, 0)
+    assert len(ok.encode("utf-8")) <= 64
+    bot.handle_update(_cb(ok))
+    ghi = _ghi(core)
+    assert len(ghi) == 1 and ghi[0]["path"] == "/api/v5/qc/tat-het"
+    assert json.loads(ghi[0]["data"]) == {"xac_nhan": "TẮT HẾT"}
+    assert c.execute("SELECT COUNT(*) FROM qc_de_nghi").fetchone()[0] == 1
+    cuoi = fake_tg.sent()[-1]["text"]
+    assert "1 mục" in cuoi and loi_ky_thuat(cuoi) == []
+    bot.handle_update(_cb(ok))
+    assert len(_ghi(core)) == 1

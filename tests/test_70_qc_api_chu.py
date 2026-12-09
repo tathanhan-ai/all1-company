@@ -335,6 +335,16 @@ def test_overview_numbers_and_owner_words(env):
         assert tu not in json.dumps(d, ensure_ascii=False), tu
 
 
+def test_tong_quan_co_dung_khan_cap(env):
+    client, c = env
+    assert client.get("/api/v5/qc/tong-quan").json()["dung_khan_cap"] == {"bat": False, "ly_do": "", "luc": None}
+    assert _post(client, "/api/v5/qc/dung", {"bat": True, "ly_do": "Anh/chị bấm Dừng"}).status_code == 200
+    d = client.get("/api/v5/qc/tong-quan").json()["dung_khan_cap"]
+    assert d["bat"] is True and d["ly_do"] == "Anh/chị bấm Dừng" and d["luc"]
+    assert _post(client, "/api/v5/qc/dung", {"bat": False, "ly_do": ""}).status_code == 200
+    assert client.get("/api/v5/qc/tong-quan").json()["dung_khan_cap"]["bat"] is False
+
+
 # ---- vòng sửa 1 ---------------------------------------------------------------
 
 def test_turn_everything_off_is_not_an_office_pause_lv4_cannot_reenable(env, meta_gia):

@@ -291,6 +291,36 @@ def decision_card(item: dict[str, Any]) -> tuple[str, dict[str, Any]]:
 
 QC_CHO_DUYET = "/api/v5/qc/cho-duyet"
 QC_DE_NGHI = "/api/v5/qc/de-nghi/"
+QC_DUNG = "/api/v5/qc/dung"
+QC_TAT_HET = "/api/v5/qc/tat-het"
+CAU_TAT_HET = "TẮT HẾT"
+# Lệnh dừng/chạy lại/tắt hết quảng cáo: hai bước, thẻ xác nhận mang nonce một lần (`k:ok:<nonce>` / `k:no:<nonce>`).
+LENH_QC: dict[str, dict[str, Any]] = {
+    "/dungqc": {
+        "hoi": "Em sẽ dừng mọi việc em tự làm với quảng cáo. Quảng cáo đang chạy vẫn chạy. Anh/chị chắc chứ?",
+        "nut": "✅ Xác nhận dừng",
+        "duong": QC_DUNG,
+        "than": {"bat": True, "ly_do": "Anh/chị nhắn Dừng qua Telegram"},
+        "xong": "Em đã dừng mọi việc tự làm với quảng cáo. Quảng cáo đang chạy vẫn chạy. Gõ /chaylaiqc khi anh/chị muốn em làm lại.",
+        "thoi": "Em chưa dừng gì.",
+    },
+    "/chaylaiqc": {
+        "hoi": "Em sẽ tự làm việc với quảng cáo trở lại, trong giới hạn anh/chị đã đặt. Anh/chị chắc chứ?",
+        "nut": "✅ Xác nhận chạy lại",
+        "duong": QC_DUNG,
+        "than": {"bat": False, "ly_do": ""},
+        "xong": "Em đã làm việc với quảng cáo trở lại.",
+        "thoi": "Em vẫn giữ nguyên như cũ.",
+    },
+    "/tathetqc": {
+        "hoi": "Em sẽ tắt hết quảng cáo văn phòng đang quản lý. Anh/chị chắc chứ?",
+        "nut": "✅ Xác nhận tắt hết",
+        "duong": QC_TAT_HET,
+        "than": {"xac_nhan": CAU_TAT_HET},
+        "xong": "",
+        "thoi": "Em chưa tắt gì.",
+    },
+}
 CALLBACK_MAX_BYTES = 64  # giới hạn của Telegram cho callback_data
 
 
@@ -436,6 +466,8 @@ class OwnerBot:
             self._send_status()
         elif command == "/duyet":
             self._send_pending(resend=True)
+        elif command in LENH_QC:
+            self._hoi_lenh_qc(command)
         elif command == "/huy":
             self.state.pop("cho_ghi_chu", None)
             self._save_state()
@@ -464,11 +496,14 @@ class OwnerBot:
         except TelegramError:
             pass
         bits = str(cb.get("data") or "").split(":")
-        if len(bits) != 3 or bits[0] not in ("d", "q"):
+        if len(bits) != 3 or bits[0] not in ("d", "q", "k"):
             return
         action, key = bits[1], bits[2]
         chat_id = int(chat.get("id") or 0)
         card_msg = message.get("message_id")
+        if bits[0] == "k":
+            self._handle_lenh_qc_callback(action, key, chat_id=chat_id, card_msg=card_msg)
+            return
         if bits[0] == "q":
             self._handle_qc_callback(action, key, chat_id=chat_id, card_msg=card_msg)
             return
@@ -552,6 +587,51 @@ class OwnerBot:
                 self.send(f"Em chưa làm gì: {pending.get('cau', '')}")
             else:
                 self._apply_qc(pending, "dong_y", card_msg=pending.get("the"), chat_id=chat_id)
+
+    def _hoi_lenh_qc(self, command: str) -> None:
+        """Bước một: chỉ gửi thẻ xác nhận, chưa ghi gì."""
+        nonce = secrets.token_hex(4)
+        self.state.setdefault("xac_nhan_lenh_qc", {})[nonce] = {"lenh": command, "het_han": self.clock() + CONFIRM_TTL_S}
+        self._save_state()
+        self.send(
+            LENH_QC[command]["hoi"],
+            {
+                "inline_keyboard": [
+                    [
+                        {"text": LENH_QC[command]["nut"], "callback_data": f"k:ok:{nonce}"},
+                        {"text": "Huỷ", "callback_data": f"k:no:{nonce}"},
+                    ]
+                ]
+            },
+        )
+
+    def _handle_lenh_qc_callback(self, action: str, key: str, *, chat_id: int, card_msg: int | None) -> None:
+        if action not in ("ok", "no"):
+            return
+        pending = self.state.get("xac_nhan_lenh_qc", {}).pop(key, None)  # dùng một lần
+        self._save_state()
+        self._drop_buttons(chat_id, card_msg)
+        spec = LENH_QC.get(str((pending or {}).get("lenh") or ""))
+        if not pending or spec is None or float(pending.get("het_han") or 0) < self.clock():
+            self.send("Nút xác nhận đã hết hạn. Gõ lại lệnh để em hỏi lần nữa.")
+            return
+        if action == "no":
+            self.send(spec["thoi"])
+            return
+        try:
+            res = self.office.post_ky(spec["duong"], dict(spec["than"]))
+        except OfficeError as exc:
+            self.send(f"Em chưa làm được: {exc}")
+            return
+        if spec["duong"] == QC_TAT_HET:
+            n = int(res.get("so_luong") or 0)
+            self.send(
+                f"Em đang tắt {n} mục quảng cáo. Anh/chị có thể bấm Hoàn tác trên trang chủ trong 10 giây."
+                if n
+                else "Hiện không có quảng cáo nào do văn phòng quản lý để tắt."
+            )
+        else:
+            self.send(spec["xong"])
 
     def _apply_qc(self, item: dict[str, Any], hanh_dong: str, *, card_msg: int | None, chat_id: int | None) -> None:
         ma = str(item.get("ma") or "")

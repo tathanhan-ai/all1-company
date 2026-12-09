@@ -55,6 +55,12 @@ def test_ceo_template_has_ads_section_after_giao_viec():
         assert ten in muc
 
 
+def test_ceo_chi_chu_nut_dung_va_lenh_telegram():
+    muc = _doc("templates/agents/ceo.md").split("## Phòng Quảng cáo")[1].split("\n## ")[0]
+    for cum in ("không tự làm được", "/dungqc", "/tathetqc", "/chaylaiqc", "Dừng AI quảng cáo", "Tắt hết quảng cáo"):
+        assert cum in muc, cum
+
+
 def test_luat_chung_daily_cap_clause():
     t = _doc("templates/LUAT-CHUNG.md")
     muc = t.split("## Chi tiền quảng cáo")[1].split("\n## ")[0]

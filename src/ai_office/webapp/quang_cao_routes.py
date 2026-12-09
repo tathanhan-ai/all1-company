@@ -105,6 +105,23 @@ def cho_duyet(request: Request) -> dict[str, Any]:
     return {"de_nghi": _cho_duyet(_conn(request))}
 
 
+def _dung_khan_cap_hien_tai(conn: sqlite3.Connection) -> dict[str, Any]:
+    """Trạng thái dừng khẩn cấp để giao diện hiện nút đúng; chưa có dòng hay dòng hỏng thì coi như chưa dừng."""
+    hang = conn.execute("SELECT gia_tri FROM qc_trang_thai WHERE khoa = 'dung_khan_cap'").fetchone()
+    try:
+        d = json.loads(hang[0]) if hang else {}
+    except (TypeError, ValueError):
+        d = {}
+    if not isinstance(d, dict):
+        d = {}
+    ly_do, luc = d.get("ly_do"), d.get("luc")
+    return {
+        "bat": d.get("bat") is True,
+        "ly_do": ly_do if isinstance(ly_do, str) else "",
+        "luc": luc if isinstance(luc, str) else None,
+    }
+
+
 @router.get("/tong-quan")
 def tong_quan(request: Request) -> dict[str, Any]:
     conn = _conn(request)
@@ -137,6 +154,7 @@ def tong_quan(request: Request) -> dict[str, Any]:
         "nhan_su": nhan_su,
         "so_viec_tu_lam_hom_nay": len(bao["tu_lam"]),
         "so_cho_duyet": len(_cho_duyet(conn)),
+        "dung_khan_cap": _dung_khan_cap_hien_tai(conn),
     }
 
 

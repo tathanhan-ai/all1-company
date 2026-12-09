@@ -1,26 +1,46 @@
 // typescript ~5.9 / src/portal-v2/features/chu/KhoiQuangCao.tsx / Khối "Quảng cáo" ở trang Cần duyệt và thẻ "Quảng cáo hôm nay" ở trang chính
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import {
+  batDauDieuKhien,
   batDauGui,
   CAU_DA_BO,
+  CAU_TAT_HET,
+  cauDangDung,
   coTheHoanTac,
+  coTheHoanTacTatHet,
+  dongHoi,
   fetchQcChoDuyet,
   fetchQcTongQuan,
+  goCau,
+  gonDungCauTatHet,
+  guiDung,
+  guiTatHet,
   hetHan,
+  hetHanTatHet,
+  hoanTacTatHet,
+  HOI_DUNG,
   mocHetHanKe,
+  mocHetHanTatHet,
+  moHoi,
   nhanTien,
+  QC_DIEU_KHIEN_DAU,
   QC_TRANG_THAI_DAU,
   type QcDaLam,
   type QcDeNghi,
+  type QcDieuKhien,
+  type QcDungKhanCap,
   type QcTongQuan,
   type QcTrangThai,
   soNhoTuO,
   taoMayGui,
+  xongDung,
   xongHanhDong,
   xongHoanTac,
+  xongHoanTacTatHet,
+  xongTatHet,
 } from './quangCaoLogic.js';
-import { useHoiDinhKy, useHoiDinhKyCoTai } from './useMotChoDuyet.js';
+import { useHoiDinhKyCoTai } from './useMotChoDuyet.js';
 
 const NHIP_QC_MS = 15_000;
 
@@ -225,9 +245,217 @@ export function KhoiQuangCao() {
   );
 }
 
+export interface DieuKhienQuangCaoViewProps {
+  dung: QcDungKhanCap;
+  st: QcDieuKhien;
+  bayGio: number;
+  onHoi: (hoi: 'dung' | 'tat_het') => void;
+  onThoi: () => void;
+  onGo: (go: string) => void;
+  onDung: (bat: boolean) => void;
+  onTatHet: () => void;
+  onHoanTac: () => void;
+}
+
+const CHUA_DUNG: QcDungKhanCap = { bat: false, ly_do: '', luc: null };
+
+/** Nút Dừng AI quảng cáo / Cho chạy lại và Tắt hết quảng cáo. Thuần hiển thị: mọi việc làm qua các hàm được truyền vào. */
+export function DieuKhienQuangCaoView({
+  dung,
+  st,
+  bayGio,
+  onHoi,
+  onThoi,
+  onGo,
+  onDung,
+  onTatHet,
+  onHoanTac,
+}: DieuKhienQuangCaoViewProps) {
+  const nut = 'min-h-12 rounded-xl border px-4 text-[16px] font-semibold disabled:opacity-50';
+  return (
+    <div data-testid="dieu-khien-quang-cao" className="space-y-2">
+      {dung.bat ? (
+        <p data-testid="qc-dang-dung" className="text-[16px] font-semibold">
+          {cauDangDung(dung)}
+        </p>
+      ) : null}
+      {st.loi ? (
+        <p className="text-[16px] text-destructive" role="alert">
+          {st.loi}
+        </p>
+      ) : null}
+      {st.bao ? <p className="text-[16px]">{st.bao}</p> : null}
+      {coTheHoanTacTatHet(st, bayGio) ? (
+        <button type="button" disabled={st.dangGui} className={nut} onClick={onHoanTac}>
+          Hoàn tác
+        </button>
+      ) : null}
+      {st.hoi === 'dung' ? (
+        <div className="space-y-2">
+          <p className="text-[16px]">{HOI_DUNG}</p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={st.dangGui}
+              className={`${nut} bg-primary text-primary-foreground`}
+              onClick={() => onDung(true)}
+            >
+              Đồng ý dừng
+            </button>
+            <button type="button" className={nut} onClick={onThoi}>
+              Thôi
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {st.hoi === 'tat_het' ? (
+        <div className="space-y-2">
+          <label className="block text-[16px]">
+            {`Em sẽ tắt hết quảng cáo em đang quản lý. Anh/chị gõ ${CAU_TAT_HET} để xác nhận`}
+            <input
+              value={st.go}
+              onChange={(e) => onGo(e.target.value)}
+              className="mt-1 min-h-12 w-full rounded-xl border bg-background px-3 text-[16px]"
+            />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={st.dangGui || !gonDungCauTatHet(st.go)}
+              className={`${nut} bg-primary text-primary-foreground`}
+              onClick={onTatHet}
+            >
+              Tắt hết quảng cáo
+            </button>
+            <button type="button" className={nut} onClick={onThoi}>
+              Thôi
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {st.hoi === 'khong' ? (
+        <div className="flex flex-wrap gap-2">
+          {dung.bat ? (
+            <button type="button" disabled={st.dangGui} className={nut} onClick={() => onDung(false)}>
+              Cho chạy lại
+            </button>
+          ) : (
+            <button type="button" disabled={st.dangGui} className={nut} onClick={() => onHoi('dung')}>
+              Dừng AI quảng cáo
+            </button>
+          )}
+          <button type="button" disabled={st.dangGui} className={nut} onClick={() => onHoi('tat_het')}>
+            Tắt hết quảng cáo
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Điều khiển có trạng thái: gửi có ký qua proxy, tải lại ngay sau mọi kết quả (cả lỗi), giữ Hoàn tác 10 giây. */
+export function DieuKhienQuangCao({
+  dung,
+  taiLai,
+}: {
+  dung: QcDungKhanCap | undefined;
+  taiLai: () => Promise<void>;
+}) {
+  const [st, setSt] = useState<QcDieuKhien>(QC_DIEU_KHIEN_DAU);
+  const [bayGio, setBayGio] = useState(() => Date.now());
+  const ban = useRef(false);
+
+  const moc = mocHetHanTatHet(st);
+  useEffect(() => {
+    if (moc === null) return undefined;
+    const t = setTimeout(() => {
+      const bay = Date.now();
+      setBayGio(bay);
+      setSt((s) => hetHanTatHet(s, bay));
+    }, Math.max(0, moc - Date.now()) + 1);
+    return () => clearTimeout(t);
+  }, [moc]);
+
+  const chay = async (lam: () => Promise<void>) => {
+    if (ban.current) return; // bấm đúp: chỉ một yêu cầu bay đi
+    ban.current = true;
+    setSt(batDauDieuKhien);
+    try {
+      await lam();
+    } finally {
+      ban.current = false;
+      await taiLai();
+    }
+  };
+
+  const onDung = (bat: boolean) =>
+    void chay(async () => {
+      const kq = await guiDung(bat);
+      setSt((s) => xongDung(s, kq));
+    });
+
+  const onTatHet = () =>
+    void chay(async () => {
+      const kq = await guiTatHet(st.go);
+      if (!kq) {
+        setSt((s) => ({ ...s, dangGui: false }));
+        return;
+      }
+      const bay = Date.now();
+      setBayGio(bay);
+      setSt((s) => xongTatHet(s, kq, bay));
+    });
+
+  const onHoanTac = () => {
+    const tat = st.tatHet;
+    if (!tat) return;
+    void chay(async () => {
+      const { loi } = await hoanTacTatHet(tat);
+      setSt((s) => xongHoanTacTatHet(s, loi));
+    });
+  };
+
+  return (
+    <DieuKhienQuangCaoView
+      dung={dung ?? CHUA_DUNG}
+      st={st}
+      bayGio={bayGio}
+      onHoi={(hoi) => setSt((s) => moHoi(s, hoi))}
+      onThoi={() => setSt(dongHoi)}
+      onGo={(go) => setSt((s) => goCau(s, go))}
+      onDung={onDung}
+      onTatHet={onTatHet}
+      onHoanTac={onHoanTac}
+    />
+  );
+}
+
+/** Khối điều khiển trên trang Cần duyệt: hỏi tổng quan cùng nhịp 15 giây; công ty chưa dùng quảng cáo thì không hiện. */
+export function DieuKhienQuangCaoTuDong() {
+  const { duLieu: tq, taiLai } = useHoiDinhKyCoTai(fetchQcTongQuan, NHIP_QC_MS);
+  if (!tq || (tq.tien_te.length === 0 && tq.nhan_su.length === 0 && !tq.dung_khan_cap?.bat)) return null;
+  return (
+    <section data-testid="khoi-dieu-khien-quang-cao" className="space-y-2 rounded-xl border bg-card px-4 py-3">
+      <h2 className="text-[16px] font-semibold">Quảng cáo: dừng hoặc tắt</h2>
+      <DieuKhienQuangCao dung={tq.dung_khan_cap} taiLai={taiLai} />
+    </section>
+  );
+}
+
 /** Thẻ trên trang chính: chi hôm nay so với trần, việc em tự làm, đề nghị đang chờ. Công ty chưa dùng quảng cáo thì không hiện. */
-export function TheQuangCaoHomNay({ tongQuan }: { tongQuan: QcTongQuan | null }) {
-  if (!tongQuan || (tongQuan.tien_te.length === 0 && tongQuan.nhan_su.length === 0)) return null;
+export function TheQuangCaoHomNay({
+  tongQuan,
+  dieuKhien,
+}: {
+  tongQuan: QcTongQuan | null;
+  /** Nút Dừng và Tắt hết (do thẻ có trạng thái truyền vào; để trống khi chỉ xem). */
+  dieuKhien?: ReactNode;
+}) {
+  if (
+    !tongQuan ||
+    (tongQuan.tien_te.length === 0 && tongQuan.nhan_su.length === 0 && !tongQuan.dung_khan_cap?.bat)
+  )
+    return null;
   return (
     <section data-testid="the-quang-cao-hom-nay" className="space-y-1 rounded-xl border bg-card px-4 py-3">
       <h2 className="text-[17px] font-semibold">Quảng cáo hôm nay</h2>
@@ -242,12 +470,18 @@ export function TheQuangCaoHomNay({ tongQuan }: { tongQuan: QcTongQuan | null })
       {tongQuan.so_cho_duyet > 0 ? (
         <p className="text-[16px] font-semibold">{`${tongQuan.so_cho_duyet} đề nghị đang chờ anh/chị duyệt`}</p>
       ) : null}
+      {dieuKhien}
     </section>
   );
 }
 
 /** Thẻ có trạng thái cho ChuHomePage: hỏi cùng nhịp 15 giây. */
 export function TheQuangCaoHomNayTuDong() {
-  const tq = useHoiDinhKy(fetchQcTongQuan, NHIP_QC_MS);
-  return <TheQuangCaoHomNay tongQuan={tq} />;
+  const { duLieu: tq, taiLai } = useHoiDinhKyCoTai(fetchQcTongQuan, NHIP_QC_MS);
+  return (
+    <TheQuangCaoHomNay
+      tongQuan={tq}
+      dieuKhien={<DieuKhienQuangCao dung={tq?.dung_khan_cap} taiLai={taiLai} />}
+    />
+  );
 }
