@@ -20,9 +20,6 @@ import { issueTimeline } from '@v2/features/issues/issueTimeline.js';
 import { AgentProperties } from '@v2/features/properties/AgentProperties.js';
 import { IssueProperties } from '@v2/features/properties/IssueProperties.js';
 import { rejectClick, verdictAllowed } from '@v2/features/properties/issueVerdict.js';
-import { taskClickMode } from '@v2/features/tasks/taskClickMode.js';
-import { TasksPage } from '@v2/features/tasks/TasksPage.js';
-import type { PortalV2Context } from '@v2/PortalV2App.js';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
@@ -511,26 +508,5 @@ describe('issue detail and properties', () => {
       />,
     );
     expect(html).toMatch(/data-testid="issue-jump-desk-btn"[^>]*disabled/);
-  });
-
-  it('TasksPage still lists the ticket when the shell provides onOpenIssue', () => {
-    const ctx = {
-      v4State: { tasks: [{ ...TASK, task_code: 'CT-99' }], decisions: [], wiki_status: [] },
-      skillProposals: [],
-      skillsCatalog: [],
-      pendingQuestions: [],
-      onOpenIssue: NOOP,
-      onNavigateSection: NOOP,
-      onRefresh: NOOP,
-      onNotifyCeoCommand: NOOP,
-      onAnswerQuestion: NOOP,
-    } as unknown as PortalV2Context;
-    const html = renderToStaticMarkup(<TasksPage ctx={ctx} />);
-    expect(html).toContain('CT-99');
-  });
-
-  it('taskClickMode picks the issue view only when the shell provides onOpenIssue', () => {
-    expect(taskClickMode({ onOpenIssue: NOOP })).toBe('issue-view');
-    expect(taskClickMode({})).toBe('modal');
   });
 });

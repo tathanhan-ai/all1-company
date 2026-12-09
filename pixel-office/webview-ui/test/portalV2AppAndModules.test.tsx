@@ -1,11 +1,12 @@
 // typescript ~5.9 / pixel-office/webview-ui/test/portalV2AppAndModules.test.tsx / vitest
+import type { PhieuDto } from '@v2/api/phieuApi.js';
 import { suggestCompanySlug } from '@v2/api/portalApi.js';
 import { CreateCompanyForm } from '@v2/components/layout/CreateCompanyModal.js';
 import { ApprovalsPage } from '@v2/features/approvals/ApprovalsPage.js';
 import { FinanceReportsPage } from '@v2/features/finance/FinanceReportsPage.js';
+import { IssuesPage } from '@v2/features/issues/IssuesPage.js';
 import { KnowledgeBackupPage } from '@v2/features/knowledge-backup/KnowledgeBackupPage.js';
 import { OverviewPage } from '@v2/features/overview/OverviewPage.js';
-import { TasksPage } from '@v2/features/tasks/TasksPage.js';
 import { WorkforcePage } from '@v2/features/workforce/WorkforcePage.js';
 import {
   PortalV2App,
@@ -257,7 +258,32 @@ describe('PortalV2App & 6 Enterprise AI-Workforce Modules', () => {
     expect(workforceHtml).toContain('Ban Điều Hành');
     expect(workforceHtml).not.toContain('Chấm công');
 
-    const tasksHtml = renderToStaticMarkup(<TasksPage ctx={ctx} />);
+    const tasksHtml = renderToStaticMarkup(
+      <IssuesPage
+        phieu={[
+          {
+            ma: 'TSK-201',
+            tieu_de: 'Biên tập kịch bản',
+            trang_thai: 'in_progress',
+            uu_tien: 'medium',
+            ten_nguoi_nhan: 'Content',
+            nguoi_nhan: 'content',
+            du_an_id: null,
+            cap_nhat_luc: null,
+            buoc_con: null,
+            bi_tra_ve: false,
+            dang_chay: false,
+          } as unknown as PhieuDto,
+        ]}
+        trang='co'
+        duAn={[]}
+        coBai={new Map()}
+        soBaiChoDuyet={0}
+        onOpenIssue={vi.fn()}
+        onNewIssue={vi.fn()}
+        onMoTuanNay={vi.fn()}
+      />,
+    );
     expect(tasksHtml).toContain('TSK-201');
     expect(tasksHtml).toContain('Giao việc mới');
 

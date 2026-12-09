@@ -56,6 +56,7 @@ import { GiaoViecDialog } from '@v2/features/giao-viec/GiaoViecDialog.js';
 import { GoalsPage } from '@v2/features/goals/GoalsPage.js';
 import { inboxCountOf,InboxPage } from '@v2/features/inbox/InboxPage.js';
 import { IssueDetailView } from '@v2/features/issues/IssueDetailView.js';
+import { IssuesPageLive } from '@v2/features/issues/IssuesPage.js';
 import { useIssueMeta } from '@v2/features/issues/useIssueMeta.js';
 import { KnowledgeBackupPage } from '@v2/features/knowledge-backup/KnowledgeBackupPage.js';
 import { OverviewPage } from '@v2/features/overview/OverviewPage.js';
@@ -64,7 +65,6 @@ import { AgentProperties } from '@v2/features/properties/AgentProperties.js';
 import { IssuePropertiesLive } from '@v2/features/properties/IssueProperties.js';
 import { RoutinesPage } from '@v2/features/routines/RoutinesPage.js';
 import { SkillsPage } from '@v2/features/skills/SkillsPage.js';
-import { TasksPage } from '@v2/features/tasks/TasksPage.js';
 import { WorkforcePage } from '@v2/features/workforce/WorkforcePage.js';
 import {
   classifyViewportTier,
@@ -243,7 +243,7 @@ function renderPortalView(
       case 'org':
         return <WorkforcePage ctx={ctx} />;
       case 'issues':
-        return <TasksPage ctx={ctx} />;
+        return <IssuesPageLive ctx={ctx} />;
       case 'inbox':
         return <InboxPage ctx={ctx} />;
       case 'routines':
