@@ -1,4 +1,6 @@
 import json
+import os
+import subprocess
 import sys
 import time
 from datetime import datetime, timedelta
@@ -14,8 +16,12 @@ MAY_CHU_GIA = Path(__file__).parent / "fixtures" / "mcp_gia_videoflow.py"
 
 @pytest.fixture
 def lenh_gia(monkeypatch):
-    def tao(kich_ban, nhat_ky=None):
+    def tao(kich_ban, nhat_ky=None, pid=None):
         monkeypatch.setenv("MCP_GIA_KICH_BAN", kich_ban)
+        if pid is not None:
+            monkeypatch.setenv("MCP_GIA_PID", str(pid))
+        else:
+            monkeypatch.delenv("MCP_GIA_PID", raising=False)
         if nhat_ky is not None:
             monkeypatch.setenv("MCP_GIA_NHAT_KY", str(nhat_ky))
         else:
@@ -39,10 +45,34 @@ def test_headless_va_khong_du_an_la_mat_ket_noi(lenh_gia):
     assert kq["trang_thai"] == "mat_ket_noi" and kq["open_project"] is None
 
 
-def test_treo_tra_ve_trong_han(lenh_gia):
+def _dang_chay(pid: int) -> bool:
+    if sys.platform == "win32":
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True,
+                             text=True, creationflags=subprocess.CREATE_NO_WINDOW).stdout
+        return str(pid) in out.split()
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+
+
+def test_treo_tra_ve_trong_han_va_tien_trinh_con_bi_kill(lenh_gia, tmp_path):
+    tep_pid = tmp_path / "pid.txt"
     t0 = time.monotonic()
-    assert all1_workflow.trang_thai(lenh=lenh_gia("treo"), timeout_s=2)["trang_thai"] == "mat_ket_noi"
+    kq = all1_workflow.trang_thai(lenh=lenh_gia("treo", pid=tep_pid), timeout_s=2)
+    assert kq["trang_thai"] == "mat_ket_noi"
     assert time.monotonic() - t0 < 6
+    pid = int(tep_pid.read_text(encoding="utf-8"))
+    for _ in range(20):
+        if not _dang_chay(pid):
+            break
+        time.sleep(0.25)
+    try:
+        assert not _dang_chay(pid), "tiến trình con vẫn còn sống sau khi hết hạn"
+    finally:
+        if _dang_chay(pid):  # dọn nếu test hỏng, tránh rò rỉ
+            subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True)                 if sys.platform == "win32" else os.kill(pid, 9)
 
 
 def test_loi_cong_cu_la_mat_ket_noi(lenh_gia):
@@ -70,7 +100,13 @@ def test_mo_du_an_duong_dan_co_dau_cach(lenh_gia, tmp_path):
     p = tmp_path / "All1 VideoFlow" / "Dự án nền"
     all1_workflow.mo_du_an(p, lenh=lenh_gia("ok", nhat_ky=tmp_path / "nk.jsonl"))
     dong = json.loads((tmp_path / "nk.jsonl").read_text(encoding="utf-8").splitlines()[-1])
-    assert dong == {"ten": "project_open", "doi_so": {"path": str(p)}}
+    assert dong == {"ten": "project_open", "doi_so": {"path": str(p)}, "cr": False}
+
+
+def test_tin_gui_di_ket_thuc_bang_lf_khong_co_cr(lenh_gia, tmp_path):
+    all1_workflow.trang_thai(lenh=lenh_gia("ok", nhat_ky=tmp_path / "nk.jsonl"))
+    dong = [json.loads(x) for x in (tmp_path / "nk.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert dong and all(d["cr"] is False for d in dong)
 
 
 def test_lan_mat_lien_tiep_va_den(tmp_path):

@@ -57,8 +57,8 @@ def lenh_mac_dinh() -> list[str] | None:
 
 def _doc_luong(stdout, q: "queue.Queue[str | None]") -> None:
     try:
-        for dong in stdout:
-            q.put(dong)
+        for dong in stdout:  # luồng nhị phân: không dịch xuống dòng
+            q.put(dong.decode("utf-8", errors="replace"))
     except Exception:  # noqa: BLE001 - tiến trình con bị kill giữa chừng
         pass
     finally:
@@ -75,7 +75,7 @@ def _chay(lenh: list[str], loi_goi: list[tuple[str, dict]], timeout_s: float) ->
     try:
         proc = subprocess.Popen(
             lenh, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            text=True, encoding="utf-8", env=dict(os.environ), **kwargs,
+            env=dict(os.environ), **kwargs,
         )
     except (OSError, ValueError) as e:
         raise LoiMcp(f"Không chạy được máy chủ MCP: {e}") from e
@@ -87,7 +87,8 @@ def _chay(lenh: list[str], loi_goi: list[tuple[str, dict]], timeout_s: float) ->
 
     def gui(msg: dict) -> None:
         try:
-            proc.stdin.write(json.dumps(msg, ensure_ascii=False) + "\n")
+            # UTF-8 nhị phân, mỗi tin kết thúc bằng LF (không CRLF trên Windows)
+            proc.stdin.write(json.dumps(msg, ensure_ascii=False).encode("utf-8") + b"\n")
             proc.stdin.flush()
         except (OSError, ValueError) as e:
             raise LoiMcp(f"Không ghi được vào máy chủ MCP: {e}") from e
