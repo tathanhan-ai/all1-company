@@ -285,3 +285,133 @@ def trang_thai_cho_den(root: Path) -> str | None:
     if d.get("trang_thai") == "can_dang_nhap":
         return "can_dang_nhap"
     return None
+
+
+# ---------------------------------------------------------------- watchdog: mở lại ứng dụng và dự án
+
+CO_REL = ".memory/khoi-dong-lai-workflow.json"
+CACH_BAM_GIAY = 300
+MO_APP_CACH_GIAY = 300
+MOI_MO_GIAY = 600
+
+
+def _doc_iso(v) -> datetime | None:
+    if not isinstance(v, str) or not v:
+        return None
+    try:
+        return _gio_vn(datetime.fromisoformat(v))
+    except ValueError:
+        return None
+
+
+def doc_co(root: Path) -> dict | None:
+    try:
+        data = json.loads((Path(root) / CO_REL).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def dat_co_khoi_dong_lai(root: Path, now: datetime, nguoi: str = "chu") -> tuple[bool, str]:
+    cu = doc_co(root)
+    luc_cu = _doc_iso(cu.get("luc_bam")) if cu else None
+    if luc_cu is not None and 0 <= (_gio_vn(now) - luc_cu).total_seconds() < CACH_BAM_GIAY:
+        return False, (f"Em vừa mở lại lúc {luc_cu.strftime('%H:%M')}, "
+                       "anh/chị chờ vài phút rồi bấm lại giúp em.")
+    _ghi_json_nguyen_tu(Path(root) / CO_REL,
+                        {"luc_bam": _gio_vn(now).isoformat(), "nguoi": nguoi, "xu_ly": None})
+    return True, "Đã ghi yêu cầu mở lại ứng dụng."
+
+
+def ghi_luc_mo_app(root: Path, now: datetime) -> None:
+    cu = doc_lan_kiem(root) or {}
+    cu["luc_mo_app"] = _gio_vn(now).isoformat()
+    _ghi_json_nguyen_tu(Path(root) / TRANG_THAI_REL, cu)
+
+
+def du_an_gan_nhat(thu_muc: Path) -> Path | None:
+    goc = Path(thu_muc) / "du-an"
+    try:
+        con = [p for p in goc.iterdir() if p.is_dir()]
+        return max(con, key=lambda p: p.stat().st_mtime) if con else None
+    except OSError:
+        return None
+
+
+def _bang_tien_trinh_mac_dinh() -> dict:
+    from .hooks.proc_watch import _process_table
+    return _process_table()
+
+
+def _co_tien_trinh(ten: str, bang: dict) -> bool:
+    ten = ten.lower()
+    return any(str(v[1]).lower() == ten for v in bang.values())
+
+
+def _dong_app_mac_dinh(ten: str) -> None:
+    kw: dict = {"capture_output": True}
+    if sys.platform == "win32":
+        kw["creationflags"] = subprocess.CREATE_NO_WINDOW
+    subprocess.run(["taskkill", "/IM", ten], **kw)
+    han = time.monotonic() + 10
+    while time.monotonic() < han:
+        if not _co_tien_trinh(ten, _bang_tien_trinh_mac_dinh()):
+            return
+        time.sleep(0.5)
+    subprocess.run(["taskkill", "/F", "/IM", ten], **kw)
+
+
+def _mo_app_mac_dinh(app: Path) -> None:
+    subprocess.Popen([str(app)], cwd=str(Path(app).parent))
+
+
+def vong_watchdog(root, now, *, bang_tien_trinh=None, mo_app=None, dong_app=None, lenh_mcp=None) -> dict:
+    root = Path(root)
+    now = _gio_vn(now)
+
+    def kq(viec: str, ghi_chu: str) -> dict:
+        return {"viec": viec, "ghi_chu": ghi_chu}
+
+    vf = cau_hinh_cong_ty(root)
+    may = doc_cau_hinh_may()
+    app = may.get("app")
+    ten = str(may.get("ten_tien_trinh") or (Path(app).name.lower() if app else ""))
+    if not vf or not app or not ten:
+        return kq("bo_qua", "Chưa cấu hình ALL1 WorkFlow.")
+    app = Path(app)
+    mo_app = mo_app or _mo_app_mac_dinh
+    dong_app = dong_app or _dong_app_mac_dinh
+
+    co = doc_co(root)
+    if co and co.get("luc_bam") and not co.get("xu_ly"):
+        dong_app(ten)
+        mo_app(app)
+        co["xu_ly"] = now.isoformat()
+        _ghi_json_nguyen_tu(root / CO_REL, co)
+        ghi_luc_mo_app(root, now)
+        return kq("khoi_dong_lai", "Đã đóng và mở lại ứng dụng theo yêu cầu.")
+
+    bang = bang_tien_trinh if bang_tien_trinh is not None else _bang_tien_trinh_mac_dinh()
+    luc_mo = _doc_iso((doc_lan_kiem(root) or {}).get("luc_mo_app"))
+    tuoi = (now - luc_mo).total_seconds() if luc_mo else None
+    if not _co_tien_trinh(ten, bang):
+        if tuoi is None or tuoi < 0 or tuoi > MO_APP_CACH_GIAY:
+            mo_app(app)
+            ghi_luc_mo_app(root, now)
+            return kq("mo_app", "Ứng dụng đang tắt, đã mở lại.")
+        return kq("on", "Đã mở ứng dụng, đang chờ nó lên.")
+
+    if tuoi is None or tuoi < 0 or tuoi > MOI_MO_GIAY:
+        return kq("on", "Ứng dụng đang chạy.")
+    try:
+        tt = trang_thai(lenh=lenh_mcp)
+        if tt.get("open_project") is None and tt.get("trang_thai") != "chua_cai":
+            thu_muc = vf.get("thu_muc")
+            du_an = du_an_gan_nhat(Path(thu_muc)) if thu_muc else None
+            if du_an is None:
+                return kq("on", "Ứng dụng chưa mở dự án nhưng chưa có dự án nào để mở.")
+            mo_du_an(du_an, lenh=lenh_mcp)
+            return kq("mo_du_an", f"Đã mở lại dự án {du_an.name}.")
+    except Exception as e:  # noqa: BLE001 - watchdog không được làm hỏng vòng chạy
+        return kq("on", f"Chưa nói chuyện được với ứng dụng ({type(e).__name__}).")
+    return kq("on", "Ứng dụng đang chạy.")
