@@ -229,13 +229,18 @@ def verify_red_lane_approval(decision_id: str, decisions_file: Path) -> bool:
     if not decision_id or not decisions_file.exists():
         return False
     did = nfc(decision_id).strip()
-    token_re = re.compile(r"(?<![A-Za-z0-9-])" + re.escape(did) + r"(?![A-Za-z0-9-])")
+    if not did:
+        return False
+    token_re = re.compile(r"(?<![\w-])" + re.escape(did) + r"(?![\w-])")
     for raw_line in decisions_file.read_text(encoding="utf-8").splitlines():
         line = nfc(raw_line)
-        if not line.strip().startswith("|") or not token_re.search(line):
+        if not line.strip().startswith("|"):
             continue
         cols = [c.strip() for c in line.strip().strip("|").split("|")]
         if not cols:
+            continue
+        # Mã phải nằm trong một ô không phải ô phán quyết (ô cuối).
+        if not any(token_re.search(c) for c in cols[:-1]):
             continue
         ceo_col = cols[-1].upper()
         if ("DUYỆT" in ceo_col or "APPROVED" in ceo_col) and "CHỜ" not in ceo_col and "KHÔNG" not in ceo_col:
