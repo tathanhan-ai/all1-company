@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 from .memory_store import now_iso
 from .phieu_kho import UU_TIEN, tac_gia, trang_thai_hien_thi
 from .phieu_kho import tac_gia as _tac_gia
-from .phieu_tep import TRANG_THAI_TEP, cap_nhat_dong_tep, ghi_tep_phieu, them_nhat_ky_tep
+from .phieu_tep import TRANG_THAI_TEP, cap_nhat_dong_tep, ghi_tep_phieu, khoa_dong_nhat_ky, them_nhat_ky_tep
 from .text_vn import nfc
 
 if TYPE_CHECKING:
@@ -211,6 +211,20 @@ def them_binh_luan(
                 "trang_thai": trang_thai_hien_thi(row)["ma"],
             }
     ten_tg = nfc(tac_gia)
+    ghi_tep = hieu_ung and tac_gia_loai == "chu"
+    dong_tep: str | None = None
+    if ghi_tep:
+        gio = _gio_vn()
+        nd_dong = " ".join(nd.split())[:200].strip()
+        dong_tep = f"- {gio} chủ: {nd_dong}"
+        if not khoa_nguon:
+            # Cùng khoá với dòng nhật ký nó sinh ra (công thức của bước chuyển dữ liệu) để chạy chuyển lại không nhân đôi.
+            # Hai bình luận giống hệt trong cùng một phút: cái sau thêm hậu tố, dòng tệp vẫn khớp cái đầu.
+            goc_khoa = khoa_dong_nhat_ky(ma, "chủ", nd_dong, gio)
+            khoa_nguon, i = goc_khoa, 1
+            while conn.execute("SELECT 1 FROM phieu_binh_luan WHERE khoa_nguon = ?", (khoa_nguon,)).fetchone():
+                i += 1
+                khoa_nguon = f"{goc_khoa}#{i}"
     with _tac_gia(conn, ten_tg):
         cur = conn.execute(
             "INSERT INTO phieu_binh_luan (ma_phieu, tac_gia_loai, tac_gia, noi_dung, nguon, khoa_nguon, tao_luc) "
@@ -219,7 +233,7 @@ def them_binh_luan(
         )
         bl_id = int(cur.lastrowid)
         da_mo = False
-        if hieu_ung and tac_gia_loai == "chu":
+        if ghi_tep:
             if row["status"] == "blocked" or (row["status"] in ("done", "cancelled") and mo_lai):
                 mo_lai_phieu(ops, ma, tac_gia_ten=ten_tg)
                 da_mo = True
@@ -227,8 +241,8 @@ def them_binh_luan(
         ghi_tep_mo_lai(ops, ma)
     moi = _phieu(conn, ma)
     hien_thi = trang_thai_hien_thi(moi)["ma"]
-    if hieu_ung and tac_gia_loai == "chu":
-        them_nhat_ky_tep(Path(ops.office_root), ma, f"- {_gio_vn()} chủ: {' '.join(nd.split())[:200]}")
+    if ghi_tep and dong_tep is not None:
+        them_nhat_ky_tep(Path(ops.office_root), ma, dong_tep)
         if hien_thi != "backlog":
             bao_truc_ban(ops, ma, ly_do="mo_lai" if da_mo else "binh_luan_chu", noi_dung=nd)
     return {"ok": True, "id": bl_id, "mo_lai": da_mo, "trang_thai": hien_thi}

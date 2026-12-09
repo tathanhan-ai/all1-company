@@ -4,6 +4,7 @@ Không import office_ops (tránh vòng nhập).
 """
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Mapping
 from pathlib import Path
@@ -26,6 +27,20 @@ TRANG_THAI_TEP: dict[str, str] = {
     "done": "XONG",
     "cancelled": "HUỶ",
 }
+
+
+NHAT_KY_TAO_TREN_WEB = "tạo phiếu trên web."
+# Dòng nhật ký do máy chủ tự sinh (tác giả "chủ"): bước chuyển dữ liệu không biến chúng thành bình luận.
+DONG_NHAT_KY_MAY_CHU: frozenset[str] = frozenset({NHAT_KY_TAO_TREN_WEB})
+
+
+def khoa_dong_nhat_ky(ma: str, tac_gia_tho: str, noi_dung: str, gio_vn: str) -> str:
+    """Khoá nguồn của một dòng nhật ký `- <giờ VN> <tác giả>: <nội dung>`.
+
+    Dùng chung cho bình luận ghi từ web (dòng nó sinh ra trong tệp) và bước chuyển dữ liệu (đọc lại dòng đó),
+    nên chạy chuyển dữ liệu nhiều lần không nhân đôi bình luận.
+    """
+    return f"{ma}:{hashlib.sha1(nfc(f'{gio_vn}|{tac_gia_tho}|{noi_dung}').encode('utf-8')).hexdigest()[:16]}"
 
 
 def _gio_vn() -> str:
@@ -189,7 +204,7 @@ Không có.
 
 ## Nhật ký
 
-- {_gio_vn()} chủ: tạo phiếu trên web.
+- {_gio_vn()} chủ: {NHAT_KY_TAO_TREN_WEB}
 """
     tep.write_text(nfc(body), encoding="utf-8", newline="\n")
     return tep

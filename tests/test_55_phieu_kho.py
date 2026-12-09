@@ -153,3 +153,14 @@ def test_tac_gia_loi_thi_huy_phan_ghi_do(ops):
             raise RuntimeError("hỏng")
     assert c.execute("SELECT mo_ta FROM office_tasks WHERE task_code=?", (code,)).fetchone()[0] == ""
     assert c.execute("SELECT COUNT(*) FROM phieu_tac_gia_tam").fetchone()[0] == 0
+
+
+def test_khoi_dong_xoa_tac_gia_tam_sot_lai(ops):
+    c = ops.conn
+    # Tiến trình chết giữa khối tac_gia sau một commit: dòng tạm còn lại, mọi hoạt động sau sẽ mang tên sai.
+    c.execute("INSERT OR REPLACE INTO phieu_tac_gia_tam (id, tac_gia) VALUES (1, 'chuyen_du_lieu')")
+    c.commit()
+    ensure_phieu_schema(c)
+    assert c.execute("SELECT COUNT(*) FROM phieu_tac_gia_tam").fetchone()[0] == 0
+    code = _tao(ops)
+    assert _hd(c, code)[0]["tac_gia"] != "chuyen_du_lieu"
