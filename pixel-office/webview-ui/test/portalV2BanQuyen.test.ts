@@ -1,0 +1,45 @@
+// typescript ~5.9 / pixel-office/webview-ui/test/portalV2BanQuyen.test.ts / vitest
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+/** Tệp trong src/portal-v2 chuyển thể từ Paperclip → các đường gốc ui/src/… (mỗi task thêm tệp của mình). */
+export const TEP_CHUYEN_THE: Record<string, string[]> = {
+  'components/phieu/StatusIcon.tsx': [
+    'ui/src/components/StatusIcon.tsx',
+    'ui/src/components/StatusGlyph.tsx',
+  ],
+  'components/phieu/PriorityIcon.tsx': ['ui/src/components/PriorityIcon.tsx'],
+};
+
+const GOC = path.resolve(__dirname, '../src/portal-v2');
+const DAU = 'Chuyển thể từ paperclipai/paperclip';
+
+function docTep(dir: string): string[] {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) return docTep(p);
+    return /\.(ts|tsx)$/.test(e.name) ? [p] : [];
+  });
+}
+
+describe('bản quyền Paperclip', () => {
+  it('tep_trong_danh_sach_mo_dau_dung_mau', () => {
+    for (const [tep, goc] of Object.entries(TEP_CHUYEN_THE)) {
+      const dong = fs.readFileSync(path.join(GOC, tep), 'utf8').split(/\r?\n/);
+      const mau = goc.map((g) => `// ${DAU} (MIT) ${g}@e77fbbee`);
+      expect(dong.slice(0, mau.length), tep).toEqual(mau);
+    }
+  });
+
+  it('tep_co_ghi_chu_phai_nam_trong_danh_sach', () => {
+    const trongDs = new Set(Object.keys(TEP_CHUYEN_THE));
+    for (const p of docTep(GOC)) {
+      const tuongDoi = path.relative(GOC, p).split(path.sep).join('/');
+      if (fs.readFileSync(p, 'utf8').includes(DAU)) {
+        expect(trongDs.has(tuongDoi), tuongDoi).toBe(true);
+      }
+    }
+  });
+});
