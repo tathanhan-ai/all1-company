@@ -1336,6 +1336,9 @@ PLAN_TOOL = "ExitPlanMode"
 # AskUserQuestion's dialog is the question itself; it goes to the web through PreToolUse.
 PERMISSION_SKIP_TOOLS = frozenset({"AskUserQuestion"})
 _SHELL_TOOLS = frozenset({"Bash", "PowerShell"})
+# Công cụ khác cũng chạy lệnh shell (Monitor: mỗi dòng in ra là một sự kiện): qua cùng các chốt chuỗi của shell,
+# nhưng không bao giờ được tự cho phép như lệnh chỉ đọc.
+_LENH_SHELL_KHAC = frozenset({"Monitor"})
 _FILE_TOOLS = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit", "Read"})
 
 
@@ -1690,7 +1693,7 @@ def handle_chan_duyet_ho(data: dict[str, Any]) -> dict[str, Any] | None:
     if tool_name in CONG_CU_GUI_CHU:
         if co_dong_duyet(tool_input):
             ly_do = CAU_DUYET_HO
-    elif tool_name in _SHELL_TOOLS or tool_name.startswith(_TERMINAL_TIEN_TO):
+    elif tool_name in _SHELL_TOOLS or tool_name in _LENH_SHELL_KHAC or tool_name.startswith(_TERMINAL_TIEN_TO):
         command = _van_ban_lenh(data)  # Terminal của Claude Desktop: mọi chuỗi trong đầu vào (command, cwd, title…)
         gop = _QC_GOP_GACH.sub("/", nfc(command).lower())
         lenh_chinh = str(tool_input.get("command") or "")  # vị trí lệnh chỉ xét trong lệnh, không trong cwd/title
@@ -2727,7 +2730,11 @@ def handle_pre_tool_use(
     core_url: str | None = None,
 ) -> dict[str, Any] | None:
     tool_name = data.get("tool_name")
-    if tool_name in _SHELL_TOOLS or str(tool_name or "").startswith(_TERMINAL_TIEN_TO):
+    if (
+        tool_name in _SHELL_TOOLS
+        or tool_name in _LENH_SHELL_KHAC
+        or str(tool_name or "").startswith(_TERMINAL_TIEN_TO)
+    ):
         chan_ma = handle_chan_ma_chu(data)  # lệnh chạm mã chủ: giữ đúng câu từ chối của chốt mã chủ
         if chan_ma is not None:
             return chan_ma
@@ -2773,6 +2780,9 @@ def handle_pre_tool_use(
             return handle_readonly_shell(data, project_root)
         except Exception:  # noqa: BLE001 - a broken check must fall back to the app's own prompt
             return None
+    if tool_name in _LENH_SHELL_KHAC:
+        # Monitor: cùng hai chốt chuỗi như Bash/PowerShell; không chạm chuỗi nào thì để ứng dụng tự hỏi.
+        return handle_chan_ma_chu(data) or handle_chan_quang_cao(data)
     if isinstance(tool_name, str) and tool_name.startswith(_TERMINAL_TIEN_TO):
         # Terminal của Claude Desktop cũng là shell: cùng hai chốt chuỗi như Bash/PowerShell, cho mọi vai. Không chạm
         # chuỗi nào thì như trước (không quyết, ứng dụng tự hỏi) — không bao giờ tự cho phép.

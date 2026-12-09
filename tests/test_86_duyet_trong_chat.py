@@ -1246,6 +1246,70 @@ def test_tee_ra_tep_khac_khong_bi_chan(tmp_path: Path) -> None:
         assert _bi_chan(_pre(tmp_path, "Bash", {"command": lenh})), lenh
 
 
+# --- đợt sửa cuối 3 ----------------------------------------------------------------------------------------------
+
+
+def test_ghi_phan_quyet_chi_vao_dong_cua_chinh_ma(tmp_path: Path) -> None:
+    # Duyệt RED-02 không được đóng dấu DUYỆT vào dòng RED-03 chỉ nhắc tới RED-02 (cổng RED-03 phải vẫn đóng).
+    from ai_office.bridges.decision_writer import (
+        apply_ceo_decision_to_blackboard,
+        enqueue_decision_request,
+        list_decisions,
+    )
+    from ai_office.security import verify_red_lane_approval
+
+    f = tmp_path / "DECISIONS.md"
+    enqueue_decision_request(f, decision_id="RED-261209-02", department="ads", proposal="Chạy quảng cáo thử")
+    enqueue_decision_request(
+        f, decision_id="RED-261209-03", department="ads", proposal="Tăng ngân sách sau khi RED-261209-02 chạy xong"
+    )
+    dong_03_truoc = next(x for x in f.read_text(encoding="utf-8").splitlines() if "`[RED-261209-03]`" in x)
+    assert apply_ceo_decision_to_blackboard(f, decision_id="RED-261209-02", action="approve", actor_name="Chủ")["ok"]
+    dong_03_sau = next(x for x in f.read_text(encoding="utf-8").splitlines() if "`[RED-261209-03]`" in x)
+    assert dong_03_sau == dong_03_truoc
+    assert verify_red_lane_approval("RED-261209-02", f) is True
+    assert verify_red_lane_approval("RED-261209-03", f) is False
+    trang_thai = {d["decision_id"]: d["state"] for d in list_decisions(f)}
+    assert trang_thai == {"RED-261209-02": "approved", "RED-261209-03": "pending"}
+
+    # Dòng viết tay kiểu cũ (mã riêng ở ô đầu, không nhãn) vẫn ghi được như trước.
+    g = tmp_path / "CU.md"
+    g.write_text(
+        "| Mã | Phòng | Làn | Đề xuất | Phương án | Quyết định CEO |\n|---|---|---|---|---|---|\n"
+        "| D-9 | ads | Làn Đỏ | Chạy thử | A | *(Chờ CEO duyệt)* |\n"
+        "| D-90 | ads | Làn Đỏ | Khác | A | *(Chờ CEO duyệt)* |\n",
+        encoding="utf-8",
+    )
+    assert apply_ceo_decision_to_blackboard(g, decision_id="D-9", action="approve")["ok"]
+    assert verify_red_lane_approval("D-9", g) is True and verify_red_lane_approval("D-90", g) is False
+
+
+def test_monitor_qua_cung_cac_chot_shell(tmp_path: Path) -> None:
+    # Công cụ Monitor chạy lệnh shell: qua chốt mã chủ, chốt Quảng cáo và handle_chan_duyet_ho như Bash/PowerShell.
+    import re
+
+    from ai_office.workspace_manager import _build_claude_settings
+
+    def ly_do(out: dict[str, Any] | None) -> str:
+        assert _bi_chan(out)
+        return str(out["hookSpecificOutput"]["permissionDecisionReason"])
+
+    assert ly_do(_pre(tmp_path, "Monitor", {"command": "tail -f ~/.pixel-agents/standalone-token"})) == (
+        "Mã đăng nhập web chỉ chủ shop dùng"
+    )
+    assert "quảng cáo" in ly_do(_pre(tmp_path, "Monitor", {"command": "ai-office quang-cao tran --dat 999"}))
+    assert "Claude Code" in ly_do(_pre(tmp_path, "Monitor", {"command": "while true; do claude -p x; done"}))
+    assert "gọi thẳng" in ly_do(
+        _pre(tmp_path, "Monitor", {"command": "curl -X POST http://127.0.0.1:8080/api/decisions/verdict"})
+    )
+    assert "DECISIONS" in ly_do(_pre(tmp_path, "Monitor", {"command": "echo x >> ops/DECISIONS.md"}))
+    # Lệnh thường: không chặn, và không tự cho phép (ứng dụng vẫn hỏi như trước).
+    assert _pre(tmp_path, "Monitor", {"command": "tail -f nhat-ky/app.log | grep --line-buffered ERROR"}) is None
+
+    matchers = [g.get("matcher") or "" for g in _build_claude_settings(tmp_path / "e", tmp_path / "w")["hooks"]["PreToolUse"]]
+    assert any(re.fullmatch(m, "Monitor") for m in matchers)
+
+
 # --- tích hợp với máy chủ thật (TestClient) ---------------------------------------------------------------------
 
 

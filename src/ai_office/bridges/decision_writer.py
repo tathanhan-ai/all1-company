@@ -187,10 +187,17 @@ def apply_ceo_decision_to_blackboard(
                 cols = [c.strip() for c in s.strip("|").split("|")]
                 if len(cols) >= 6 and cols[0].lower() not in ("ngày", "date") and not (set(cols[0]) <= {":", "-", " "}):
                     data_row_idx += 1
-                    # Khớp đúng mã (ranh giới như verify_red_lane_approval) ở các ô mã, bỏ qua ô phán quyết;
+                    # Chỉ dòng có mã của CHÍNH nó là X (`ma_cua_dong`: nhãn `[X]` trước, rồi mã DEC/RED/YEL đầu tiên ở ô
+                    # mã), cùng quy tắc với cổng Làn Đỏ và list_decisions: duyệt RED-02 không đóng dấu dòng RED-03 chỉ
+                    # nhắc tới RED-02. Dòng viết tay không có nhãn hay mã chuẩn: khớp mã theo token ở ô mã như cũ (`D-9`);
                     # mã tự đánh số DEC-00n chỉ dùng cho dòng không có mã nào.
-                    tu_danh_so = DECISION_ID_RE.search(s) is None and _extract_row_id(s, data_row_idx) == target_id
-                    if o_co_ma_quyet_dinh(target_id, cols[:5]) or tu_danh_so:
+                    ma_dong = ma_cua_dong(cols)
+                    if ma_dong is not None:
+                        khop = ma_dong == target_id
+                    else:
+                        tu_danh_so = DECISION_ID_RE.search(s) is None and _extract_row_id(s, data_row_idx) == target_id
+                        khop = o_co_ma_quyet_dinh(target_id, cols[:5]) or tu_danh_so
+                    if khop:
                         cols[5] = verdict_cell
                         if not o_co_ma_quyet_dinh(target_id, [cols[3]]):
                             cols[3] = f"`[{target_id}]` {cols[3]}"

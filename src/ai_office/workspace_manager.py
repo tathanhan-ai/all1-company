@@ -931,6 +931,8 @@ WRAP_UP_TOOL_MATCHER = "mcp__ccd_turn__wrap_up"
 PERMISSION_REQUEST_MATCHER = "*"
 ELICITATION_MATCHER = "*"
 SHELL_TOOLS_MATCHER = "Bash|PowerShell"
+# Monitor cũng chạy lệnh shell: qua chốt mã chủ, Quảng cáo và chốt duyệt hộ (office_hook._LENH_SHELL_KHAC).
+MONITOR_MATCHER = "Monitor"
 # Claude in Chrome: every call passes the Fanpage gate (office_hook.handle_chrome_tool).
 CHROME_TOOLS_MATCHER = "mcp__claude-in-chrome__.*"
 # Sổ đăng bài: chỉ vai Đăng bài ghi được (office_hook.handle_dang_bai_ghi_so).
@@ -1133,6 +1135,10 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 # AI không soạn lời duyệt thay chủ vào việc hẹn giờ (office_hook.handle_chan_duyet_ho).
                 {
                     "matcher": CHAN_DUYET_HO_MATCHER,
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                },
+                {
+                    "matcher": MONITOR_MATCHER,
                     "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
                 },
                 # Read-only shell commands inside the company folder run without asking (hooks/cho_chu.py).
