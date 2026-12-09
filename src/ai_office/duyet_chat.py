@@ -78,10 +78,14 @@ _SAU_BAC_BO_RE = re.compile(rf"(?P<ma>{_MA})(?:\s*:\s*(?P<ly_do>.*))?\Z")
 # - quyết định: `(DEC|RED|YEL)-…` có chữ số (`DEC-<mã phiếu>`, `RED-ESC-<mã phiếu>`, hậu tố `-R<n>`,
 #   `RED-SKILL-001`, `DEC-001` của `decision_writer`);
 # - phiếu: `YYMMDD-NN` (`_generate_task_code`), phiếu con thêm chữ thường (`phieu_giao._ma_phieu_con`, `261209-03a`);
+#   phiếu sửa wiki `WK-<TRANG>-<yymmddHHMM>[-n]` (`server.py`); phiếu lịch tự chạy `SCH-<yymmdd>-<tên>`
+#   (`headless_runner`);
 # - bài Fanpage trong lo-bai.json: "T" + ngày thứ Hai MMDD + số thứ tự (`T1214-02`, skill lich-noi-dung-tuan);
 # - đề nghị quảng cáo: `QC-<YYYYMMDD>-<NNN>` (`quang_cao.de_nghi`), lên cấp `QC-CAP-<vai>-<cấp>` (`quang_cao.cap`).
 _MA_QUYET_DINH_RE = re.compile(r"^(?:DEC|RED|YEL)-[A-Z0-9-]*\d[A-Z0-9-]*$", re.IGNORECASE)
-_MA_PHIEU_RE = re.compile(r"^\d{6}-\d{2,3}[a-z]{0,3}$", re.IGNORECASE)
+_MA_PHIEU_RE = re.compile(
+    r"^(?:\d{6}-\d{2,3}[a-z]{0,3}|WK-[A-Z0-9_-]+-\d{10}(?:-\d+)?|SCH-\d{6}-[A-Z0-9_-]+)$", re.IGNORECASE
+)
 _MA_BAI_FANPAGE_RE = re.compile(r"^T\d{4}-\d{2}$", re.IGNORECASE)
 _MA_QUANG_CAO_RE = re.compile(r"^QC-(?:\d{8}-\d{3,}|CAP-[A-Z0-9_-]+-\d+)$", re.IGNORECASE)
 # Mã chỉ để trả câu hướng dẫn (không bao giờ ghi qua chat), và chỉ với hành động Duyệt.

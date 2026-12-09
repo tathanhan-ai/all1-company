@@ -1079,6 +1079,9 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 # cổng Làn Đỏ đọc tệp này nên AI không sửa thẳng.
                 "Write(./ops/DECISIONS.md)",
                 "Edit(./ops/DECISIONS.md)",
+                # Mẫu luật có thể phân biệt hoa thường trong khi NTFS thì không: thêm dạng chữ thường.
+                "Write(./ops/decisions.md)",
+                "Edit(./ops/decisions.md)",
                 *chu_token_deny_rules(),
                 *ban_ghi_phien_deny_rules(),
                 *secrets_deny_rules(),

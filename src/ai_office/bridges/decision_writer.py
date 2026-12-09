@@ -22,7 +22,13 @@ except ImportError:  # Windows
     fcntl = None  # type: ignore[assignment]
     import msvcrt
 
-from ..security import chia_o_quyet_dinh, cot_dong_quyet_dinh, o_co_ma_quyet_dinh, trang_thai_o_quyet_dinh
+from ..security import (
+    chia_o_quyet_dinh,
+    cot_dong_quyet_dinh,
+    ma_cua_dong,
+    o_co_ma_quyet_dinh,
+    trang_thai_o_quyet_dinh,
+)
 from ..text_vn import nfc
 
 DECISION_ID_RE = re.compile(r"\b((?:DEC|RED|YEL)-[A-Za-z0-9_-]+)\b", flags=re.IGNORECASE)
@@ -65,7 +71,8 @@ def list_decisions(decisions_file: Path) -> list[dict[str, Any]]:
         if cols is None:
             continue
         data_row_idx += 1
-        did = _extract_row_id(line, data_row_idx)
+        # Mã của chính dòng (nhãn `[X]` trước, rồi mã chuẩn ở ô mã), chung với cổng Làn Đỏ; không có thì như cũ.
+        did = ma_cua_dong(cols) or _extract_row_id(line, data_row_idx)
         _o_ma, ceo_col = chia_o_quyet_dinh(cols) or ([], "")
         state = trang_thai_o_quyet_dinh(ceo_col)
 

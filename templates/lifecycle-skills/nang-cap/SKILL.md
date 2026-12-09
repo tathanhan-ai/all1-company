@@ -82,7 +82,7 @@ Nếu chủ muốn ghi đè một file cụ thể thuộc nhóm `custom_modified
 
 Bản Engine mới có thể đã gộp sẵn phần chủ duyệt sửa tay, ví dụ hồ sơ `san-xuat` và skill `dung-video-flow` của nhánh ALL1 WorkFlow. Với tệp `custom_modified` hoặc `unknown`: so bản đang có với khuôn mới. Mọi chỗ sửa tay đều đã có trong khuôn mới thì đề xuất `--approve` cho đúng tệp đó (Đề xuất); bản cũ vào `luu-tru/truoc-nang-cap-<ngày>/`. Còn chỗ sửa khác thì đề xuất giữ nguyên hoặc ghép qua `de-xuat/`.
 
-**Xong khi:** chủ nói duyệt.
+**Xong khi:** phiếu đã có lời duyệt do hệ thống ghi (nút, hoặc dòng "Hệ thống duyệt qua chat: … đã ghi").
 
 ## Bước 3: Áp dụng nâng cấp an toàn (`ai-office upgrade-company --apply`)
 

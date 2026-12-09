@@ -1589,15 +1589,21 @@ CONG_CU_GUI_CHU = frozenset(
     }
 )
 _CONG_CU_GHI_TEP = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit"})
-# Claude Code CLI: chặn khi `claude`/`claude.exe`/`claude.cmd`/`claude.ps1` đứng ở VỊ TRÍ LỆNH (đầu lệnh, sau `;` `|`
-# `&` `&&` `||`, sau toán tử gọi `&` của PowerShell, sau `npx`, `cmd /c`, `start`, `Start-Process`, `wt`, hoặc là một
-# đường dẫn kết thúc bằng tên đó). Chữ `claude` trong chuỗi ngoặc của lệnh khác hay trong đường dẫn thư mục thì không.
-# Mọi lần gọi đều bị chặn, kể cả tương tác không `-p`, trừ các lệnh con không nhận prompt trong `_CLAUDE_CHO_PHEP`.
-# Mẫu công ty (templates/, vanphong-ai-plugin.zip) không bảo AI chạy lệnh `claude` nào; trình cài chạy `claude plugin …`
-# từ script.
-_CLAUDE_TEN = frozenset({"claude", "claude.exe", "claude.cmd", "claude.ps1"})
-_CLAUDE_CHO_PHEP = frozenset({"--version", "-v", "mcp", "doctor", "update"})
-_LENH_BOC = frozenset({"npx", "start", "start-process", "saps", "wt", "wt.exe"})
+# Claude Code CLI: chặn khi `claude`, `claude.exe`, `claude.cmd` hay `claude.ps1` đứng thành một từ ở BẤT KỲ đâu trong
+# lệnh, kể cả trong ngoặc, `cmd /c "…"`, `bash -c`, `pwsh -c`, `$(…)`, backtick, `iex`, `start`, `wt`, `env`, `xargs`…
+# (đợt sửa cuối 2, N1). Ngoại lệ duy nhất: chữ đó là một thư mục của đường dẫn (ngay sau là `\` hoặc `/`, ví dụ
+# `$env:APPDATA\Claude\…`); `.claude`, `claude-code`, `claude_x`, `claude.json` không phải từ đó. Chặn nhầm chữ
+# `claude` trong ngoặc của lệnh khác (`git commit -m "… claude …"`) là chấp nhận được. Lệnh con không nhận prompt
+# (`_CLAUDE_DON_RE`) chỉ được phép khi CẢ lệnh đúng là một lần gọi `claude <lệnh con>` đơn lẻ. Mẫu công ty (templates/,
+# vanphong-ai-plugin.zip) không bảo AI chạy lệnh `claude` nào; trình cài chạy `claude plugin …` từ script.
+_CLAUDE_TU_RE = re.compile(r"(?<![\w.\-])claude(?:\.(?:exe|cmd|ps1))?(?![\w.\-\\/])", re.IGNORECASE)
+_CLAUDE_DON_RE = re.compile(
+    r"^\s*(?:[^\s;|&`$()<>'\"]*[\\/])?claude(?:\.(?:exe|cmd|ps1))?\s+(?:--version|-v|mcp|doctor|update)"
+    r"(?:\s+[^;|&`$()<>\n]*)?\s*$",
+    re.IGNORECASE,
+)
+# Ký tự bỏ đi để bắt `cla""ude`, `c^laude` (cmd), `cla`ude` (PowerShell).
+_CLAUDE_BO_KY_TU_RE = re.compile(r"[\"'`^]")
 _CLAUDE_SDK_DAU_HIEU = ("@anthropic-ai/claude-code", "claude_agent_sdk", "claude-agent-sdk")
 # Gọi thẳng hàm/đường ghi lời duyệt của chủ, hay chạm kho bản chờ của hook (so trên lệnh đã viết thường, gộp `\` `/`).
 _DUYET_THANG_DAU_HIEU = (
@@ -1619,8 +1625,9 @@ _CHAY_HOOK_RE = re.compile(
 # Ghi vào `ops/DECISIONS.md` qua shell (so trên lệnh đã viết thường, gộp gạch). Đọc thì qua.
 _GHI_DECISIONS_RE = (
     re.compile(r">>?\s*[\"']?[^\s|;&<>\"']*decisions\.md"),
-    re.compile(r"(?<![a-z0-9-])(?:set-content|add-content|out-file|tee-object|tee|writealltext|appendalltext|"
-               r"writealllines|appendalllines|write_text|writelines|copy-item|move-item|rename-item)(?![a-z0-9-])"),
+    re.compile(r"(?<![a-z0-9-])(?:set-content|add-content|out-file|tee-object|tee)(?![a-z0-9-])[^|;&\n]*decisions\.md"),
+    re.compile(r"(?<![a-z0-9-])(?:writealltext|appendalltext|writealllines|appendalllines|write_text|writelines|"
+               r"copy-item|move-item|rename-item)(?![a-z0-9-])"),
     re.compile(r"(?<![a-z0-9-])(?:cp|mv|copy|move|ren)\s[^|;&\n]*decisions\.md"),
     re.compile(r"(?<![a-z0-9-])sed\s[^|;&\n]*-i"),
     re.compile(r"open\s*\([^)]*decisions\.md[^)]*['\"](?:[wax]|r\+)"),
@@ -1664,63 +1671,11 @@ def _la_ban_ghi_phien_hay_hen_gio(raw_path: Any, cwd: Any) -> bool:
     return duoi(os.path.join(claude, "projects")) and dich.endswith(".jsonl")
 
 
-def _doan_lenh(command: str) -> list[list[str]]:
-    """Tách lệnh thành các đoạn (ngắt ở `;` `|` `&` và xuống dòng ngoài ngoặc), mỗi đoạn là các từ đã bỏ ngoặc. Ngoặc
-    liền nhau ghép lại như shell (`cla""ude` là `claude`)."""
-    doan: list[list[str]] = []
-    tu: list[str] = []
-    chu = ""
-    co_chu = False
-    ngoac = ""
-    for ch in command:
-        if ngoac:
-            if ch == ngoac:
-                ngoac = ""
-            else:
-                chu += ch
-            continue
-        if ch in "\"'":
-            ngoac, co_chu = ch, True
-        elif ch in ";|&\n\r":
-            if co_chu:
-                tu.append(chu)
-            if tu:
-                doan.append(tu)
-            tu, chu, co_chu = [], "", False
-        elif ch.isspace():
-            if co_chu:
-                tu.append(chu)
-            chu, co_chu = "", False
-        else:
-            chu += ch
-            co_chu = True
-    if co_chu:
-        tu.append(chu)
-    if tu:
-        doan.append(tu)
-    return doan
-
-
 def _goi_claude_bi_cam(command: str) -> bool:
-    """Lệnh có gọi Claude Code CLI ở vị trí lệnh, ngoài các lệnh con được phép (`_CLAUDE_CHO_PHEP`), không."""
-    for tu in _doan_lenh(command):
-        i = 0
-        while i < len(tu):  # bỏ các lệnh bọc: npx, start, Start-Process [-FilePath], wt, cmd /c
-            dau = tu[i].lower()
-            if dau in _LENH_BOC:
-                i += 1
-                while i < len(tu) and tu[i].lower() in ("-filepath", "new-tab", "nt"):
-                    i += 1
-            elif dau in ("cmd", "cmd.exe") and i + 1 < len(tu) and tu[i + 1].lower() in ("/c", "/k"):
-                i += 2
-            else:
-                break
-        if i >= len(tu):
-            continue
-        ten = tu[i].replace("\\", "/").rsplit("/", 1)[-1].lower()
-        if ten in _CLAUDE_TEN and (tu[i + 1].lower() if i + 1 < len(tu) else "") not in _CLAUDE_CHO_PHEP:
-            return True
-    return False
+    """Lệnh có chữ `claude` (một từ, không phải thư mục) ở bất kỳ đâu, trừ đúng một lần gọi `claude <lệnh con>`."""
+    if _CLAUDE_DON_RE.match(command):
+        return False
+    return any(_CLAUDE_TU_RE.search(bien) for bien in (command, _CLAUDE_BO_KY_TU_RE.sub("", command)))
 
 
 def handle_chan_duyet_ho(data: dict[str, Any]) -> dict[str, Any] | None:
@@ -1755,6 +1710,8 @@ def handle_chan_duyet_ho(data: dict[str, Any]) -> dict[str, Any] | None:
         duong = tool_input.get("file_path") or tool_input.get("notebook_path")
         if _la_ban_ghi_phien_hay_hen_gio(duong, data.get("cwd")):
             ly_do = CAU_BAN_GHI_PHIEN
+        elif _QC_GOP_GACH.sub("/", str(duong or "")).lower().endswith("ops/decisions.md"):
+            ly_do = CAU_GHI_DECISIONS
     if ly_do is None:
         return None
     return {

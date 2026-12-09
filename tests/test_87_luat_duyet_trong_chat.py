@@ -87,7 +87,14 @@ def test_bieu_mau_khong_dat_lua_chon_duyet():
     loi = []
     for p in sorted((ROOT / "templates").rglob("*.md")):
         for so, dong in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
-            if ("AskUserQuestion" not in dong and "biểu mẫu" not in dong) or "không đặt lựa chọn" in dong:
+            if "AskUserQuestion" not in dong and "biểu mẫu" not in dong:
                 continue
             loi += [f"{p.relative_to(ROOT)}:{so}: {m}" for m in lua_chon.findall(dong) if m.strip() != "Duyệt"]
     assert not loi, loi
+
+
+
+def test_nang_cap_xong_khi_co_loi_duyet_he_thong_ghi():
+    skill = _doc("templates/lifecycle-skills/nang-cap/SKILL.md")
+    assert "**Xong khi:** chủ nói duyệt." not in skill
+    assert "lời duyệt do hệ thống ghi" in skill

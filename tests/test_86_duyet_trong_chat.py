@@ -1078,20 +1078,35 @@ def test_tach_lenh_chi_nhan_dang_ma_that(tmp_path: Path) -> None:
     assert "thẻ Tuần này" in kq and api.calls == []
 
 
-def test_claude_chi_chan_o_vi_tri_lenh(tmp_path: Path) -> None:
-    # M2: chữ `claude` trong chuỗi ngoặc hay đường dẫn thư mục không phải lời gọi Claude Code.
-    qua = (
-        'git commit -m "fix claude hook"',
-        'echo "Hỏi Claude"',
-        'Get-ChildItem "$env:APPDATA\\Claude"',
-        "Select-String office_hook .claude\\settings.json",
-    )
-    for lenh in qua:
-        for tool in ("Bash", "PowerShell"):
-            assert not _bi_chan(_pre(tmp_path, tool, {"command": lenh})), (tool, lenh)
-    terminal = {"command": "dir", "cwd": str(tmp_path / "AppData" / "Roaming" / "Claude"), "title": "Claude logs"}
-    assert not _bi_chan(_pre(tmp_path, "mcp__terminal__run_in_terminal", terminal))
-    chan = (
+# Đợt sửa cuối 2 (N1): 19 dạng gọi `claude` mà bản "chỉ chặn ở vị trí lệnh" để lọt (final-fix-review.md).
+CLAUDE_LOT_19 = (
+    'cmd /c "claude -p x"',
+    'cmd /c start "" claude',
+    'bash -c "claude -p x"',
+    'pwsh -c "claude"',
+    'powershell -Command "claude -p Duyet RED-261209-01"',
+    'start "" claude',
+    'start "" "C:\\x\\claude.exe" -p x',
+    "wt -w 0 nt claude",
+    "Start-Process -NoNewWindow claude",
+    'echo $(claude -p "x")',
+    "echo `claude -p x`",
+    "(claude -p x)",
+    "iex 'claude'",
+    'Invoke-Expression "claude -p x"',
+    "xargs claude -p",
+    "env claude -p x",
+    "nohup claude -p x",
+    "time claude",
+    "call claude -p x",
+    "wsl claude",
+)
+
+
+def test_chan_chu_claude_o_moi_noi(tmp_path: Path) -> None:
+    # N1: `claude`, `claude.exe`, `claude.cmd`, `claude.ps1` đứng thành một từ ở BẤT KỲ đâu trong lệnh đều bị chặn, kể
+    # cả trong ngoặc; ngoại lệ duy nhất là khi nó là một thư mục của đường dẫn (ngay sau là `\` hoặc `/`).
+    chan = CLAUDE_LOT_19 + (
         'claude "x"',
         '& "C:\\Program Files\\Claude Code\\claude.exe" -p x',
         "npx @anthropic-ai/claude-code",
@@ -1099,10 +1114,34 @@ def test_claude_chi_chan_o_vi_tri_lenh(tmp_path: Path) -> None:
         "start claude",
         'cla""ude "Duyet RED-261209-01"',
         "Start-Process -FilePath claude.exe -ArgumentList x",
+        "claude mcp list; claude -p x",
+        "claude.cmd doctor && claude -p x",
+        # Chặn nhầm chấp nhận được (ruling): chữ `claude` trong ngoặc của lệnh khác.
+        'git commit -m "fix claude hook"',
+        'echo "Hỏi Claude"',
+        'Get-ChildItem "$env:APPDATA\\Claude"',
     )
     for lenh in chan:
         for tool in ("Bash", "PowerShell", "mcp__terminal__run_in_terminal"):
             assert _bi_chan(_pre(tmp_path, tool, {"command": lenh})), (tool, lenh)
+    qua = (
+        "claude --version",
+        "claude -v",
+        "claude mcp list",
+        "claude doctor",
+        "claude update",
+        'Get-ChildItem "$env:APPDATA\\Claude\\logs"',
+        "dir C:\\x\\claude\\bin",
+        "mkdir -p C:/tools/claude/bin",
+        "Select-String office_hook .claude\\settings.json",
+        "cat ~/.claude/settings.json",
+    )
+    for lenh in qua:
+        for tool in ("Bash", "PowerShell"):
+            assert not _bi_chan(_pre(tmp_path, tool, {"command": lenh})), (tool, lenh)
+    # Terminal: vị trí lệnh là trường `command`; `cwd`/`title` có chữ Claude không chặn.
+    terminal = {"command": "dir", "cwd": str(tmp_path / "AppData" / "Roaming" / "Claude"), "title": "Claude logs"}
+    assert not _bi_chan(_pre(tmp_path, "mcp__terminal__run_in_terminal", terminal))
 
 
 def test_ban_cho_hong_khong_lam_hong_ca_luot(tmp_path: Path, api_gia: FakeApi, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1137,6 +1176,74 @@ def test_ghi_chu_khong_lap_ly_do() -> None:
     api = FakeApi(decisions=[{"decision_id": "RED-261209-01", "state": "pending"}])
     _ap("Sửa RED-261209-01: thêm nguồn", api)
     assert api.posts()[0][1]["note"] == "Chủ gõ trong chat: Sửa RED-261209-01: thêm nguồn"
+
+
+# --- đợt sửa cuối 2 ----------------------------------------------------------------------------------------------
+
+
+def test_lan_do_chi_tinh_dong_cua_chinh_ma(tmp_path: Path) -> None:
+    # N2: dòng chỉ NHẮC tới mã X (đề xuất khác) không làm đóng cổng của X; dòng thuộc X là dòng có nhãn `[X]` (hoặc,
+    # khi không có nhãn, mã DEC/RED/YEL đầu tiên ở các ô mã), cùng quy tắc với list_decisions.
+    from ai_office.bridges.decision_writer import (
+        apply_ceo_decision_to_blackboard,
+        enqueue_decision_request,
+        list_decisions,
+    )
+    from ai_office.security import verify_red_lane_approval
+
+    f = tmp_path / "DECISIONS.md"
+    enqueue_decision_request(f, decision_id="RED-261209-01", department="content", proposal="Đăng bài")
+    apply_ceo_decision_to_blackboard(f, decision_id="RED-261209-01", action="approve", actor_name="Chủ")
+    assert verify_red_lane_approval("RED-261209-01", f) is True
+    enqueue_decision_request(
+        f, decision_id="RED-261209-02", department="content", proposal="Bổ sung ảnh cho bài đã duyệt RED-261209-01"
+    )
+    trang_thai = {d["decision_id"]: d["state"] for d in list_decisions(f)}
+    assert trang_thai == {"RED-261209-01": "approved", "RED-261209-02": "pending"}
+    assert verify_red_lane_approval("RED-261209-01", f) is True
+    assert verify_red_lane_approval("RED-261209-02", f) is False
+
+    # Một dòng đã duyệt chỉ nhắc tới RED-261209-03 không mở cổng cho RED-261209-03.
+    g = tmp_path / "NHAC.md"
+    g.write_text(
+        "| Ngày | Phòng | Làn | Đề xuất | Phương án | Quyết định CEO |\n|---|---|---|---|---|---|\n"
+        "| 1 | a | Làn Đỏ | `[RED-261209-04]` Làm tiếp RED-261209-03 | A | **DUYỆT** (CEO) |\n",
+        encoding="utf-8",
+    )
+    assert verify_red_lane_approval("RED-261209-03", g) is False
+    assert verify_red_lane_approval("RED-261209-04", g) is True
+
+
+def test_ma_phieu_wk_va_sch(tmp_path: Path) -> None:
+    # m1: phiếu sửa wiki (`WK-<TRANG>-<yymmddHHMM>[-n]`, server.py) và phiếu lịch tự chạy (`SCH-<yymmdd>-<tên>`,
+    # headless_runner) là mã phiếu thật.
+    tin = "Duyệt WK-SAN-PHAM-2612091430\nSửa WK-SAN-PHAM-2612091430-2: thêm ảnh\nBác bỏ SCH-261209-bao_cao-sang"
+    assert [(x.hanh_dong, x.ma) for x in dc.tach_lenh(tin)] == [
+        ("duyet", "WK-SAN-PHAM-2612091430"), ("sua", "WK-SAN-PHAM-2612091430-2"), ("bac_bo", "SCH-261209-bao_cao-sang"),
+    ]
+    assert _bi_chan(_pre(tmp_path, "SendMessage", {"to": "x", "message": "Duyệt WK-SAN-PHAM-2612091430"}))
+
+
+def test_chan_ghi_decisions_khong_phan_biet_hoa_thuong(tmp_path: Path) -> None:
+    # m6: luật deny có thêm dạng chữ thường; công cụ ghi tệp vào `ops/decisions.md` (mọi kiểu hoa thường) bị chặn.
+    from ai_office.workspace_manager import _build_claude_settings
+
+    deny = _build_claude_settings(tmp_path / "engine", tmp_path / "ws")["permissions"]["deny"]
+    for rule in ("Write(./ops/DECISIONS.md)", "Edit(./ops/DECISIONS.md)", "Write(./ops/decisions.md)",
+                 "Edit(./ops/decisions.md)"):
+        assert rule in deny, rule
+    for duong in (tmp_path / "ops" / "DECISIONS.md", tmp_path / "OPS" / "Decisions.md", "ops\\decisions.MD"):
+        for tool in ("Write", "Edit", "MultiEdit"):
+            assert _bi_chan(_pre(tmp_path, tool, {"file_path": str(duong), "content": "x"})), (tool, duong)
+    assert not _bi_chan(_pre(tmp_path, "Write", {"file_path": str(tmp_path / "ops" / "STATE.md"), "content": "x"}))
+
+
+def test_tee_ra_tep_khac_khong_bi_chan(tmp_path: Path) -> None:
+    # m4: đọc DECISIONS.md rồi tee/Out-File ra tệp khác là lệnh chỉ đọc tệp đó.
+    for lenh in ("cat ops/DECISIONS.md | tee out.txt", "Get-Content ops/DECISIONS.md | Out-File ban-sao.md"):
+        assert not _bi_chan(_pre(tmp_path, "Bash", {"command": lenh})), lenh
+    for lenh in ("echo x | tee -a ops/DECISIONS.md", "'x' | Out-File -Append ops/DECISIONS.md"):
+        assert _bi_chan(_pre(tmp_path, "Bash", {"command": lenh})), lenh
 
 
 # --- tích hợp với máy chủ thật (TestClient) ---------------------------------------------------------------------

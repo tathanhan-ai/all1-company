@@ -281,6 +281,27 @@ def cot_dong_quyet_dinh(line: str) -> list[str] | None:
     return cols
 
 
+_NHAN_MA_DONG_RE = re.compile(r"`\[\s*([^\[\]`|\s]+)\s*\]`")
+_MA_CHUAN_DONG_RE = re.compile(r"(?<![\w-])((?:DEC|RED|YEL)-[A-Za-z0-9_-]+)(?![\w-])", re.IGNORECASE)
+
+
+def ma_cua_dong(cols: list[str]) -> str | None:
+    """Mã của CHÍNH một dòng `ops/DECISIONS.md` (viết hoa), chung cho `list_decisions` và cổng Làn Đỏ: nhãn `` `[X]` ``
+    đầu tiên ở các ô mã (bộ ghi `enqueue`/`apply` đặt nhãn này ở ô đề xuất); không có nhãn thì mã DEC/RED/YEL đầu tiên
+    ở các ô mã. Không có cả hai thì None (dòng viết tay kiểu cũ, mã riêng ở ô đầu như `D-9`). Mã chỉ được NHẮC tới ở
+    sau (ví dụ "bổ sung cho bài đã duyệt RED-1") không phải mã của dòng."""
+    o_ma = [nfc(str(c)) for c in cols[:5]]
+    for o in o_ma:
+        m = _NHAN_MA_DONG_RE.search(o)
+        if m:
+            return m.group(1).upper()
+    for o in o_ma:
+        m = _MA_CHUAN_DONG_RE.search(o)
+        if m:
+            return m.group(1).upper()
+    return None
+
+
 def chia_o_quyet_dinh(cols: list[str]) -> tuple[list[str], str] | None:
     """(các ô mã, ô quyết định) của một dòng đủ 6 cột: ô quyết định là cột 6, ô mã là 5 cột đầu, cột thừa phía sau
     (ghi chú viết tay) không tính. Dòng ngắn hơn: None. Dùng chung cho `list_decisions` và cổng Làn Đỏ."""
@@ -291,7 +312,9 @@ def chia_o_quyet_dinh(cols: list[str]) -> tuple[list[str], str] | None:
 
 def verify_red_lane_approval(decision_id: str, decisions_file: Path) -> bool:
     """
-    Cổng Làn Đỏ: True khi `ops/DECISIONS.md` có ít nhất một dòng mang `decision_id` và MỌI dòng mang mã đó đều đã duyệt.
+    Cổng Làn Đỏ: True khi `ops/DECISIONS.md` có ít nhất một dòng THUỘC `decision_id` và MỌI dòng thuộc mã đó đều đã
+    duyệt. Dòng thuộc mã X khi `ma_cua_dong` của nó là X (chung với `list_decisions`); dòng chỉ nhắc tới X không tính.
+    Dòng viết tay không có nhãn hay mã chuẩn thì tính khi X nằm trọn trong một ô mã (mã riêng như `D-9`).
     Chỉ xét dòng như `list_decisions` xét (`cot_dong_quyet_dinh`: đủ 6 cột, không tiêu đề/dòng kẻ); ô quyết định chọn
     bằng `chia_o_quyet_dinh`; trạng thái chỉ từ NHÃN đầu ô (`trang_thai_o_quyet_dinh(o) == "approved"`). Ghi chú tự do
     phía sau nhãn không bao giờ được tính, nên `**BÁC BỎ** (…): đã duyệt bản khác` vẫn bị chặn.
@@ -303,12 +326,17 @@ def verify_red_lane_approval(decision_id: str, decisions_file: Path) -> bool:
     co_dong = False
     for raw_line in decisions_file.read_text(encoding="utf-8").splitlines():
         cols = cot_dong_quyet_dinh(raw_line)
-        chia = chia_o_quyet_dinh(cols) if cols is not None else None
+        if cols is None:
+            continue
+        chia = chia_o_quyet_dinh(cols)
         if chia is None:
             continue
         o_ma, o_quyet_dinh = chia
-        # Mã phải nằm trong một ô mã, không phải ô quyết định.
-        if not o_co_ma_quyet_dinh(decision_id, o_ma):
+        ma_dong = ma_cua_dong(cols)
+        if ma_dong is not None:
+            if ma_dong != nfc(decision_id).strip().upper():
+                continue  # dòng của mã khác, có thể chỉ nhắc tới decision_id
+        elif not o_co_ma_quyet_dinh(decision_id, o_ma):
             continue
         if trang_thai_o_quyet_dinh(o_quyet_dinh) != "approved":
             return False  # còn một dòng cùng mã chưa duyệt (chủ thấy "Chờ" trên web): cổng chưa mở
