@@ -115,6 +115,7 @@ from ..office_ops import (
 )
 from ..question_files import ATTACHMENT_PATH_RE
 from .chu_routes import chi_chu, kiem_chu, router as chu_router
+from .quang_cao_routes import router as quang_cao_router
 from .lemo_opuscar_routes import router as lemo_opuscar_router
 from ..question_watch import (
     QUESTION_GET_PATH_RE,
@@ -1065,6 +1066,7 @@ def create_app(
     # Nút cài kỹ năng phim phong cách Lemo-Opuscar theo từng công ty (docs/26 mục 12): chỉ cài khi chủ bấm Đồng ý.
     app.include_router(lemo_opuscar_router)
     app.include_router(chu_router)
+    app.include_router(quang_cao_router)
 
     def _lock_free(request: Request) -> bool:
         return _is_lock_free_api_path(request.method, request.url.path)

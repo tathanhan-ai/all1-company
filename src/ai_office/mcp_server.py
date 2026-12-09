@@ -569,6 +569,13 @@ def dispatch_tool(store: OfficeMemoryStore, name: str, args: dict[str, Any]) -> 
                 root=root,
             )
         return _db.dang_bai_canh_bao(root, str(args["ly_do"]))
+    from .quang_cao.mcp_tools import QC_TOOL_NAMES
+
+    if name in QC_TOOL_NAMES:
+        from . import so_duyet as _so_duyet
+        from .quang_cao.mcp_tools import dispatch_qc_tool
+
+        return dispatch_qc_tool(store.conn, name, args, _so_duyet.bay_gio())
     if name in DESKTOP_BRIDGE_TOOLS:
         return _dispatch_desktop_bridge(store, name, args)
     raise ValueError(f"Unknown MCP tool: {name}")
@@ -642,7 +649,9 @@ def run_stdio_server(
                 elif method == "ping":
                     result = {}
                 elif method == "tools/list":
-                    result = {"tools": MCP_TOOLS_V3}
+                    from .quang_cao.mcp_tools import QC_TOOLS
+
+                    result = {"tools": MCP_TOOLS_V3 + QC_TOOLS}
                 elif method == "tools/call":
                     params = msg.get("params", {}) or {}
                     tool_name = params.get("name", "")

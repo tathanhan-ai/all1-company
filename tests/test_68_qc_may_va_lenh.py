@@ -217,11 +217,15 @@ def test_auth_error_notifies_installer_channel_only(nha, tmp_path, may_co_meta):
     _noi_ket_noi(path, "a")
     ma = _de_nghi_da_duyet(path)
     may_co_meta.loi_tiep = "190"
-    may.mot_vong(NOW, thu_so=False)
+    da_gui: list[str] = []
+    gui_chu: list[str] = []
+    may.mot_vong(NOW, thu_so=False, gui_nguoi_cai_dat=lambda t: da_gui.append(t) or True,
+                 gui_chu=lambda t: gui_chu.append(t) or True)
     c = sqlite3.connect(path)
     assert c.execute("SELECT trang_thai FROM qc_ket_noi").fetchone()[0] == "loi_xac_thuc"
-    tin = c.execute("SELECT gia_tri FROM qc_trang_thai WHERE khoa = 'bao_nguoi_cai_dat'").fetchone()
-    assert tin and json.loads(tin[0])
+    # Tin xếp hàng đã chuyển sang kênh người cài đặt (Task 12) và khoá được xoá; kênh của chủ không nhận gì.
+    assert da_gui and gui_chu == []
+    assert c.execute("SELECT gia_tri FROM qc_trang_thai WHERE khoa = 'bao_nguoi_cai_dat'").fetchone() is None
     assert _tt(path, ma) != "da_lam"
     ensure_desktop_bridge_schema(c)
     hang = c.execute("SELECT content_text FROM channel_outbox").fetchall()

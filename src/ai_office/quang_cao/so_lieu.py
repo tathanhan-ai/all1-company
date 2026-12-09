@@ -22,7 +22,7 @@ from ai_office.desktop_bridge import enqueue_web_instruction
 
 from . import cap, de_nghi, so, tien
 from .nen_tang.chung import LoiNenTang, NenTang
-from .thuc_hien import bao_nguoi_cai_dat, ghi_doi_ben_ngoai, thuc_hien
+from .thuc_hien import bao_chu, bao_nguoi_cai_dat, ghi_doi_ben_ngoai, thuc_hien
 
 _LOG = logging.getLogger(__name__)
 VAI_HE_THONG = "he-thong"
@@ -433,6 +433,17 @@ def cau_chi(conn: sqlite3.Connection, nen_tang_cua: Callable[[str], NenTang], no
                 _trang_thai_ghi(conn, khoa, {"lan": lan, "luc": _iso(now), "loi": loi_moi})
             for noi_dung in tin:
                 _bao_ceo(conn, noi_dung)
+            if chuyen_bac:  # tin ngắn cho chủ qua Telegram (lời tránh mọi từ kỹ thuật bị cấm)
+                try:
+                    bao_chu(
+                        conn,
+                        f"Em báo anh/chị: hôm nay quảng cáo đã chi {tien.viet(chi, tien_te)}, chạm trần "
+                        f"{tien.viet(tran, tien_te)} mỗi ngày. Em đã tắt bớt những quảng cáo vừa tăng hoặc bật, "
+                        "và sẽ thận trọng hơn khi tự quyết. Chi tiết em đã nhắn trong khung chat.",
+                        now,
+                    )
+                except Exception as e:  # noqa: BLE001 - tin cho chủ hỏng không chặn cầu chì
+                    _LOG.warning("Không xếp được tin cầu chì cho chủ: %s", type(e).__name__)
 
         khoa_bao = f"canh_bao_tran:{tien_te}:{ngay}"
         if tong >= tran and tong > chi and _trang_thai_doc(conn, khoa_bao) is None:

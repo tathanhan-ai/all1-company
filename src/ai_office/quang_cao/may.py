@@ -8,6 +8,7 @@ từ kho chìa khoá, không bao giờ vào log hay kết quả; log chỉ ghi t
 
 from __future__ import annotations
 
+import json
 import logging
 import logging.handlers
 import os
@@ -18,6 +19,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from ai_office import thong_bao
 from ai_office.so_duyet import HOAN_TAC_GIAY as GIAY_HOAN_TAC
 from ai_office.so_duyet import bay_gio, ensure_so_duyet_schema, trang_thai_bai
 from ai_office.workspace_manager import list_registered_companies, resolve_registry_dir
@@ -151,7 +153,59 @@ def _thu_so_lieu(conn: sqlite3.Connection, nt_cua: Callable[[str], NenTang], now
     return tong
 
 
-def _mot_cong_ty(duong: Path, now: datetime, thu_so: bool) -> dict:
+Gui = Callable[[str], object]
+
+
+def _lay_va_xoa(conn: sqlite3.Connection, khoa_tt: str) -> list[dict]:
+    """Đọc rồi xoá một khoá danh sách tin của `qc_trang_thai`. Gửi sau khi xoá: gửi hỏng thì bỏ, không thử dồn."""
+    hang = conn.execute("SELECT gia_tri FROM qc_trang_thai WHERE khoa = ?", (khoa_tt,)).fetchone()
+    if hang is None:
+        return []
+    conn.execute("DELETE FROM qc_trang_thai WHERE khoa = ?", (khoa_tt,))
+    conn.commit()
+    try:
+        ds = json.loads(hang[0]) if hang[0] else []
+    except ValueError:
+        return []
+    return [d for d in ds if isinstance(d, dict)] if isinstance(ds, list) else []
+
+
+def _chuyen_tin(
+    conn: sqlite3.Connection, gui_nguoi_cai_dat: Gui | None, gui_chu: Gui | None, da_gui: set[tuple[str, str]]
+) -> None:
+    """Chuyển tin xếp hàng sang kênh Telegram: tin kỹ thuật cho người cài đặt, tin ngắn cho chủ.
+
+    Mỗi tin gửi một lần; tin giống hệt trong cùng một vòng (mọi công ty) chỉ gửi một lần. Kênh chưa cấu hình
+    (hàm gửi trả False) hay gửi lỗi thì bỏ, không thử lại. Log chỉ ghi tên loại lỗi.
+    """
+    for khoa_tt, kenh, gui in (
+        ("bao_nguoi_cai_dat", "nguoi_cai_dat", gui_nguoi_cai_dat or thong_bao.gui_nguoi_cai_dat),
+        ("bao_chu", "chu", gui_chu or thong_bao.gui_chu),
+    ):
+        try:
+            ds = _lay_va_xoa(conn, khoa_tt)
+        except Exception as e:  # noqa: BLE001
+            _LOG.warning("đọc tin %s: %s", kenh, type(e).__name__)
+            continue
+        for d in ds:
+            noi_dung = str(d.get("noi_dung") or "").strip()
+            if not noi_dung or (kenh, noi_dung) in da_gui:
+                continue
+            da_gui.add((kenh, noi_dung))
+            try:
+                gui(noi_dung)
+            except Exception as e:  # noqa: BLE001 - kênh hỏng (hay từ cấm với tin cho chủ) không chặn máy
+                _LOG.warning("gửi tin %s: %s", kenh, type(e).__name__)
+
+
+def _mot_cong_ty(
+    duong: Path,
+    now: datetime,
+    thu_so: bool,
+    gui_nguoi_cai_dat: Gui | None = None,
+    gui_chu: Gui | None = None,
+    da_gui: set[tuple[str, str]] | None = None,
+) -> dict:
     ket_qua: dict = {"loi": []}
     try:
         conn = _mo(duong)
@@ -183,14 +237,18 @@ def _mot_cong_ty(duong: Path, now: datetime, thu_so: bool) -> dict:
             ket_qua["thu"] = buoc("thu số liệu", lambda: _thu_so_lieu(conn, nt_cua, now, ket_qua))
         # Cầu chì chạy mọi vòng: bỏ vòng nào là chậm tắt (và đối tượng vừa bị bật lại chạy thêm cả giờ).
         ket_qua["cau_chi"] = buoc("cầu chì tiền", lambda: so_lieu.cau_chi(conn, nt_cua, now))
+        buoc("chuyển tin", lambda: _chuyen_tin(conn, gui_nguoi_cai_dat, gui_chu, da_gui if da_gui is not None else set()))
     finally:
         conn.close()
     return ket_qua
 
 
-def mot_vong(now: datetime, *, thu_so: bool) -> dict:
+def mot_vong(
+    now: datetime, *, thu_so: bool, gui_nguoi_cai_dat: Gui | None = None, gui_chu: Gui | None = None
+) -> dict:
     """Một vòng cho mọi công ty có kết nối. Trả {"cong_ty": {slug: {"loi": [...], ...}}, "loi": [...]}."""
     ra: dict = {"cong_ty": {}, "loi": []}
+    da_gui: set[tuple[str, str]] = set()
     try:
         ds = cong_ty_co_ket_noi()
     except Exception as e:  # noqa: BLE001
@@ -199,7 +257,7 @@ def mot_vong(now: datetime, *, thu_so: bool) -> dict:
         return ra
     for slug, duong in ds:
         try:
-            ra["cong_ty"][slug] = _mot_cong_ty(duong, now, thu_so)
+            ra["cong_ty"][slug] = _mot_cong_ty(duong, now, thu_so, gui_nguoi_cai_dat, gui_chu, da_gui)
         except Exception as e:  # noqa: BLE001
             ra["cong_ty"][slug] = {"loi": []}
             _ghi_loi(ra["cong_ty"][slug], "công ty", e)

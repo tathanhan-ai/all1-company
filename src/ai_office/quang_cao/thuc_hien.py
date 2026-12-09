@@ -26,6 +26,24 @@ def _luc(now: datetime) -> str:
     return now.isoformat(timespec="seconds")
 
 
+def bao_chu(conn: sqlite3.Connection, noi_dung: str, now: datetime) -> None:
+    """Xếp một tin ngắn cho chủ (máy quảng cáo gửi qua kênh Telegram của chủ). Lời phải tránh từ kỹ thuật bị cấm."""
+    hang = conn.execute("SELECT gia_tri FROM qc_trang_thai WHERE khoa = 'bao_chu'").fetchone()
+    try:
+        ds = json.loads(hang[0]) if hang and hang[0] else []
+    except ValueError:
+        ds = []
+    if not isinstance(ds, list):
+        ds = []
+    ds.append({"luc": _luc(now), "noi_dung": noi_dung})
+    conn.execute(
+        "INSERT INTO qc_trang_thai (khoa, gia_tri) VALUES ('bao_chu', ?) "
+        "ON CONFLICT(khoa) DO UPDATE SET gia_tri = excluded.gia_tri",
+        (json.dumps(ds, ensure_ascii=False),),
+    )
+    conn.commit()
+
+
 def bao_nguoi_cai_dat(conn: sqlite3.Connection, ket_noi_id: int, noi_dung: str, now: datetime) -> None:
     """Thêm một tin cho người cài đặt (không gửi cho chủ). Không bao giờ chứa mã truy cập."""
     hang = conn.execute("SELECT gia_tri FROM qc_trang_thai WHERE khoa = 'bao_nguoi_cai_dat'").fetchone()

@@ -523,6 +523,12 @@ def main(argv: list[str] | None = None) -> int:
     p_vid_run.add_argument("script_name")
     p_vid_run.add_argument("extra_args", nargs=argparse.REMAINDER)
 
+    p_qc = sub.add_parser(
+        "quang-cao",
+        help="Phòng quảng cáo (Meta): chuyển nguyên tham số sang `python -m ai_office.quang_cao` (ket-noi, trang-thai, chay...)",
+    )
+    p_qc.add_argument("extra_args", nargs=argparse.REMAINDER)
+
     p_vf = sub.add_parser("videoflow", help="Nối VanPhongAI vào ALL1 WorkFlow (noi, trang-thai)")
     vf_sub = p_vf.add_subparsers(dest="videoflow_cmd", required=True)
     p_vf_noi = vf_sub.add_parser(
@@ -1083,6 +1089,14 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         _emit_json(res)
         return 0 if res.get("ok") else 1
+
+    if args.cmd == "quang-cao":
+        from .quang_cao.lenh import main as _qc_main
+
+        extra = list(args.extra_args or [])
+        if extra and extra[0] == "--":
+            extra = extra[1:]
+        return _qc_main(extra)
 
     if args.cmd == "videoflow":
         from . import all1_workflow
