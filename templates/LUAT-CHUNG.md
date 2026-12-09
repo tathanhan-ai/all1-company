@@ -211,6 +211,7 @@ Vai quảng cáo (`facebook-ads`, `tiktok-ads`, `google-ads`) có một cấp ri
 - Mọi thay đổi quảng cáo đi qua máy quảng cáo: cấp chi tiền và trần tiền của chủ quyết định vai tự làm được tới đâu, vượt thì chờ chủ duyệt.
 - Mọi đường chi tiền khác (`spend_money`, `change_ads_budget`) vẫn khóa cứng Làn Đỏ ở mục 8.
 - Cấp chi tiền không kéo cấp chung của vai lên, và đường nâng cấp chung (`/api/v4/trust/promote`) từ chối kỹ năng này, kể cả khi chủ ghi đè.
+- Trần chi mỗi ngày của chủ là tuyệt đối: không cấp nào, không lệnh nào, không vai nào vượt được. Chỉ máy quảng cáo mới được đổi quảng cáo; mọi vai khác chỉ đề nghị bằng công cụ `qc_*`.
 - AI không bao giờ tự nâng cấp chi tiền. Lv.4 và Lv.5 chỉ lên khi chủ cho phép; sự cố thì cầu chì hạ về Lv.3 và ghi mốc sự cố cho máy quảng cáo.
 
 ## Không nhờ chủ shop việc kỹ thuật

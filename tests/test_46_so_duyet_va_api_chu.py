@@ -292,7 +292,7 @@ def test_cho_duyet_counts(client_factory, monkeypatch):
     app, tc, ws = client_factory([BAI_DO, BAI_XANH])
     # BAI_XANH đăng 16/12 11:30 và BAI_DO 17/12 20:00: cả hai còn ở tương lai so với 15/12
     assert tc.get("/api/v5/chu/cho-duyet").json() == {
-        "bai": 2, "de_xuat": 0, "cau_hoi": 0, "tam_dung": False, "ly_do_tam_dung": "",
+        "bai": 2, "quang_cao": 0, "de_xuat": 0, "cau_hoi": 0, "tam_dung": False, "ly_do_tam_dung": "",
     }
     h = _week(tc, TUAN)["bai"][1]["ma_bam"]
     tc.post("/api/v5/chu/bai/T1214-02", json={"hanh_dong": "dong_y", "ma_bam": h})

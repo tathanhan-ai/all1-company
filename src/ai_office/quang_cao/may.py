@@ -20,8 +20,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from ai_office import thong_bao
+from ai_office.desktop_bridge import enqueue_web_instruction
 from ai_office.so_duyet import HOAN_TAC_GIAY as GIAY_HOAN_TAC
-from ai_office.so_duyet import bay_gio, ensure_so_duyet_schema, trang_thai_bai
+from ai_office.so_duyet import VN_TZ, bay_gio, ensure_so_duyet_schema, trang_thai_bai
 from ai_office.workspace_manager import list_registered_companies, resolve_registry_dir
 
 from . import cap, de_nghi, khoa, luat, so, so_lieu, thuc_hien
@@ -153,6 +154,45 @@ def _thu_so_lieu(conn: sqlite3.Connection, nt_cua: Callable[[str], NenTang], now
     return tong
 
 
+GIO_LUOT = (9, 14, 20)  # ba lượt làm việc mỗi ngày của phòng quảng cáo (giờ Việt Nam)
+_LUOT_TOI_DA_TRE = timedelta(hours=2)  # lượt trễ quá mức này (máy tắt) thì bỏ, không bù
+TEXT_LUOT = (
+    "Lượt làm việc quảng cáo {gio} giờ. Mở đoạn chat của vai facebook-ads (giao việc cho vai facebook-ads) để vai "
+    "đọc số bằng qc_so_lieu và qc_doi_tuong, xem kết quả bằng qc_trang_thai, nếu cần đổi thì đề nghị bằng qc_de_nghi "
+    "(mỗi đề nghị một thay đổi, kèm lý do và số đã dùng). Xong thì báo lại ngắn gọn cho chủ những gì cần biết. "
+    "Không tự tắt, bật hay đổi tiền ngoài các công cụ qc_*."
+)
+
+
+def _co_tai_khoan_bat(conn: sqlite3.Connection) -> bool:
+    return conn.execute(
+        "SELECT 1 FROM qc_tai_khoan t JOIN qc_ket_noi k ON k.id = t.ket_noi_id "
+        "WHERE t.bat = 1 AND k.trang_thai = 'hoat_dong' LIMIT 1"
+    ).fetchone() is not None
+
+
+def _xep_luot(conn: sqlite3.Connection, now: datetime) -> list[str]:
+    """Xếp lệnh `he_thong` cho CEO ở các lượt 9h, 14h, 20h (giờ VN) chưa xếp hôm nay. Trả các lượt vừa xếp."""
+    if not _co_tai_khoan_bat(conn) or luat.dang_dung_khan_cap(conn):
+        return []
+    gio_vn = now.astimezone(VN_TZ) if now.tzinfo else now.replace(tzinfo=VN_TZ)
+    xep: list[str] = []
+    for h in GIO_LUOT:
+        moc = gio_vn.replace(hour=h, minute=0, second=0, microsecond=0)
+        if not (moc <= gio_vn <= moc + _LUOT_TOI_DA_TRE):
+            continue
+        khoa_tt = f"luot:{moc.date().isoformat()}:{h:02d}"
+        if conn.execute("SELECT 1 FROM qc_trang_thai WHERE khoa = ?", (khoa_tt,)).fetchone():
+            continue
+        enqueue_web_instruction(
+            conn, TEXT_LUOT.format(gio=h), kind="he_thong", meta={"vai": "facebook-ads", "buoc": f"quang-cao-{h:02d}"}
+        )
+        conn.execute("INSERT OR IGNORE INTO qc_trang_thai (khoa, gia_tri) VALUES (?, ?)", (khoa_tt, gio_vn.isoformat()))
+        conn.commit()
+        xep.append(f"{h:02d}")
+    return xep
+
+
 Gui = Callable[[str], object]
 
 
@@ -246,6 +286,7 @@ def _mot_cong_ty(
                     pass
                 return None
 
+        ket_qua["luot"] = buoc("xếp lượt làm việc", lambda: _xep_luot(conn, now))
         ket_qua["moi"] = buoc("xử lý đề nghị mới", lambda: de_nghi.xu_ly_moi(conn, nt_cua, now))
         ket_qua["duyet"] = buoc("thực hiện đề nghị đã duyệt", lambda: de_nghi.xu_ly_duyet(conn, nt_cua, now))
         ket_qua["len_cap"] = buoc("lên cấp theo lời chủ", lambda: _cho_phep_len_cap(conn, now))

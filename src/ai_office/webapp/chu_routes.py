@@ -388,6 +388,15 @@ def gui_anh(req: GuiAnhRequest, request: Request) -> dict[str, Any]:
     return {"ok": True, "tep": da_luu}
 
 
+def _so_quang_cao_cho(conn: Any) -> int:
+    """Số đề nghị quảng cáo đang chờ chủ (chưa bấm Đồng ý). Chưa có bảng quảng cáo thì 0."""
+    try:
+        hang = conn.execute("SELECT ma, ma_bam FROM qc_de_nghi WHERE trang_thai = 'cho_chu'").fetchall()
+    except Exception:  # noqa: BLE001 - chưa có bảng qc_*: văn phòng không dùng quảng cáo
+        return 0
+    return sum(1 for ma, ma_bam in hang if so_duyet.trang_thai_bai(conn, ma, ma_bam or "") != "dong_y")
+
+
 @router.get("/cho-duyet")
 def cho_duyet(request: Request) -> dict[str, Any]:
     root = request.app.state.office_root
@@ -396,6 +405,7 @@ def cho_duyet(request: Request) -> dict[str, Any]:
     de_xuat = sum(1 for d in list_decisions(request.app.state.decisions_file) if d.get("state") == "pending")
     return {
         "bai": bai,
+        "quang_cao": _so_quang_cao_cho(conn),
         "de_xuat": de_xuat,
         "cau_hoi": sum(
             1 for q in request.app.state.ops.list_questions(status="pending") if q.get("nguoi_nhan", "chu") == "chu"
