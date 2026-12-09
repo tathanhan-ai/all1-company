@@ -14,6 +14,7 @@ export const TEP_CHUYEN_THE: Record<string, string[]> = {
   'features/giao-viec/GiaoViecDialog.tsx': ['ui/src/components/NewIssueDialog.tsx'],
   'components/phieu/IssueRow.tsx': ['ui/src/components/IssueRow.tsx'],
   'features/issues/IssuesPage.tsx': ['ui/src/components/IssuesList.tsx'],
+  'components/phieu/BangKeoTha.tsx': ['ui/src/components/KanbanBoard.tsx'],
   'lib/phimTat.ts': ['ui/src/lib/keyboardShortcuts.ts'],
   'hooks/usePhimTat.ts': ['ui/src/hooks/useKeyboardShortcuts.ts'],
 };

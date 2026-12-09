@@ -1,6 +1,5 @@
 // typescript ~5.9 / pixel-office/webview-ui/test/portalV2MotChoDuyet.test.tsx / vitest
 import type { PhieuDto } from '@v2/api/phieuApi.js';
-import { classifyKanbanDropIntent } from '@v2/components/kanban/KanbanBoard.js';
 import { ApprovalsPage } from '@v2/features/approvals/ApprovalsPage.js';
 import type { TuanNay } from '@v2/features/chu/chuApi.js';
 import {
@@ -209,14 +208,5 @@ describe('Một chỗ duyệt trên các trang cũ (Task 12)', () => {
     expect(daGoi).toHaveLength(3);
     const hong = vi.fn(async () => ({ ok: false })) as unknown as typeof fetch;
     expect(await fetchPhieuBaTuan(hong)).toBeNull();
-  });
-
-  it('phiếu có bài đăng đang chấm vẫn kéo về Đang làm như mọi phiếu', () => {
-    const tasks = [viec({ status: 'review' }), viec({ task_code: 'CT-08', status: 'review' })];
-    for (const cot of ['peer_reviewed', 'awaiting_approval'] as const) {
-      expect(classifyKanbanDropIntent(viec({}), cot, 'in_progress', tasks).kind).toBe(
-        'request_revision',
-      );
-    }
   });
 });

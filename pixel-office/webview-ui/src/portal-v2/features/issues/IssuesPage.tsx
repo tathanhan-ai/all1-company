@@ -5,21 +5,36 @@ import { Checkbox } from '@v2/components/ui/checkbox.js';
 import { Input } from '@v2/components/ui/input.js';
 import { Popover, PopoverContent, PopoverTrigger } from '@v2/components/ui/popover.js';
 import type { PortalV2Context } from '@v2/PortalV2App.js';
-import { ArrowDownUp,ChevronDown, ChevronRight, Filter, Layers, Plus, Radar, Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import {
+  ArrowDownUp,
+  ChevronDown,
+  ChevronRight,
+  Filter,
+  Layers,
+  LayoutGrid,
+  List,
+  Plus,
+  Radar,
+  Search,
+} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   danhSach,
   type DuAn,
   layDanhSachPhieu,
+  loiGhi,
   type PhieuDto,
+  suaPhieu,
   type TrangThai,
   type UuTien,
 } from '../../api/phieuApi.js';
-import { useV6 } from '../../api/useV6.js';
+import { lamMoiV6, useV6 } from '../../api/useV6.js';
+import { BangKeoTha } from '../../components/phieu/BangKeoTha.js';
 import { IssueRow } from '../../components/phieu/IssueRow.js';
 import { KhoiBaiChoDuyet } from '../chu/KhoiBaiChoDuyet.js';
 import { moTuanNay, useChoDuyet, usePhieuCoBai } from '../chu/useMotChoDuyet.js';
+import { apGhiDe, ketQuaTha } from '../phieu/keoTha.js';
 import {
   type CheDoXem,
   docCheDoXem,
@@ -30,7 +45,13 @@ import {
   type SapXep,
   sapXepPhieu,
 } from '../phieu/locPhieu.js';
-import { COT_BANG, NHAN_TRANG_THAI, NHAN_UU_TIEN, THU_TU_UU_TIEN } from '../phieu/trangThai.js';
+import {
+  CAU_KHONG_KEO_TAY,
+  COT_BANG,
+  NHAN_TRANG_THAI,
+  NHAN_UU_TIEN,
+  THU_TU_UU_TIEN,
+} from '../phieu/trangThai.js';
 import { quetPhieuKet } from './quetPhieuKet.js';
 
 export interface IssuesPageProps {
@@ -137,6 +158,43 @@ export function IssuesPage({
   const [xem, datXem] = useState<CheDoXem>(() => xemBanDau ?? docCheDoXem(luuTru()));
   const [dangQuet, setDangQuet] = useState(false);
   const [thongBaoQuet, setThongBaoQuet] = useState<{ ok: boolean; cau: string } | null>(null);
+  const [ghiDe, setGhiDe] = useState<Record<string, TrangThai>>({});
+  const [thongBaoBang, setThongBaoBang] = useState<string | null>(null);
+  const dangGui = useRef(new Set<string>());
+
+  // Danh sách mới về thì bỏ các ghi đè đã gửi xong; ghi đè còn đang chờ máy chủ thì giữ.
+  useEffect(() => {
+    setGhiDe((g) => {
+      const giu = Object.entries(g).filter(([ma]) => dangGui.current.has(ma));
+      return giu.length === Object.keys(g).length ? g : Object.fromEntries(giu);
+    });
+  }, [phieu]);
+
+  const thaThe = async (ma: string, den: TrangThai): Promise<void> => {
+    const goc = phieu.find((p) => p.ma === ma);
+    if (!goc) return;
+    const kq = ketQuaTha(apGhiDe([goc], ghiDe)[0] ?? goc, den);
+    if (kq.loai === 'bo_qua') return;
+    if (kq.loai === 'bat_ve') {
+      setThongBaoBang(kq.cau);
+      return;
+    }
+    setThongBaoBang(null);
+    dangGui.current.add(ma);
+    setGhiDe((g) => ({ ...g, [ma]: den }));
+    try {
+      const r = await suaPhieu(ma, kq.than);
+      if (r.ok) {
+        lamMoiV6();
+        onDaGhi?.();
+      } else {
+        setGhiDe((g) => Object.fromEntries(Object.entries(g).filter(([k]) => k !== ma)));
+        setThongBaoBang(loiGhi(r.status, r.data?.detail, CAU_KHONG_KEO_TAY));
+      }
+    } finally {
+      dangGui.current.delete(ma);
+    }
+  };
 
   const doi = (moi: CheDoXem): void => {
     datXem(moi);
@@ -144,6 +202,10 @@ export function IssuesPage({
   };
 
   const tenDuAn = (id: number): string => duAn.find((d) => d.id === id)?.ten ?? `Dự án ${id}`;
+  const phieuBang = useMemo(
+    () => sapXepPhieu(locPhieu(apGhiDe(phieu, ghiDe), xem), xem.sapXep),
+    [phieu, ghiDe, xem],
+  );
   const nhom = useMemo(
     () =>
       gomPhieu(sapXepPhieu(locPhieu(phieu, xem), xem.sapXep), xem.gom, (id) =>
@@ -185,6 +247,16 @@ export function IssuesPage({
     );
   } else if (nhom.length === 0) {
     noiDung = <p className='px-3 py-6 text-sm text-muted-foreground'>Không có phiếu nào khớp bộ lọc.</p>;
+  } else if (xem.cheDo === 'bang') {
+    noiDung = (
+      <BangKeoTha
+        phieu={phieuBang}
+        coBai={coBai}
+        thongBao={thongBaoBang}
+        onTha={(ma, den) => void thaThe(ma, den)}
+        onOpen={onOpenIssue}
+      />
+    );
   } else {
     noiDung = nhom.map((n) => {
       const dong = xem.gom === 'khong' ? false : xem.thuGon.includes(n.khoa);
@@ -312,6 +384,7 @@ export function IssuesPage({
           </PopoverContent>
         </Popover>
 
+        {xem.cheDo === 'danh_sach' ? (
         <Popover>
           <PopoverTrigger asChild>
             <Button type='button' variant='outline' size='sm' className='h-8 gap-1.5 text-xs'>
@@ -331,6 +404,36 @@ export function IssuesPage({
             ))}
           </PopoverContent>
         </Popover>
+        ) : null}
+
+        <div className='flex items-center rounded-md border' role='group' aria-label='Cách xem'>
+          <Button
+            type='button'
+            variant='ghost'
+            size='sm'
+            data-testid='issues-view-list'
+            aria-label='Xem dạng danh sách'
+            aria-pressed={xem.cheDo === 'danh_sach'}
+            title='Danh sách'
+            className={`h-8 rounded-r-none px-2 ${xem.cheDo === 'danh_sach' ? 'bg-accent' : ''}`}
+            onClick={() => doi({ ...xem, cheDo: 'danh_sach' })}
+          >
+            <List className='size-3.5' aria-hidden='true' />
+          </Button>
+          <Button
+            type='button'
+            variant='ghost'
+            size='sm'
+            data-testid='issues-view-board'
+            aria-label='Xem dạng bảng'
+            aria-pressed={xem.cheDo === 'bang'}
+            title='Bảng'
+            className={`h-8 rounded-l-none px-2 ${xem.cheDo === 'bang' ? 'bg-accent' : ''}`}
+            onClick={() => doi({ ...xem, cheDo: 'bang' })}
+          >
+            <LayoutGrid className='size-3.5' aria-hidden='true' />
+          </Button>
+        </div>
 
         <Button
           type='button'

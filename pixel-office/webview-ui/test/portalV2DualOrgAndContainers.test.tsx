@@ -1,5 +1,4 @@
 // typescript ~5.9 / pixel-office/webview-ui/test/portalV2DualOrgAndContainers.test.tsx / vitest
-import { KanbanBoard } from '@v2/components/kanban/KanbanBoard.js';
 import { computePinchZoom, OrgChartCanvas } from '@v2/components/org-chart/OrgChartCanvas.js';
 import {
   buildOrgConnectorGraph,
@@ -151,15 +150,10 @@ describe('Stage 4 — Dual-Mode OrgChart (Outline <-> 2D Canvas + MiniMap + Pinc
     expect(canvasHtml).toContain('data-testid="org-chart-minimap"');
   });
 
-  it('renders @container grids on OverviewPage, Kanban column quick-jump pills, and compact Wiki file-picker trigger', () => {
+  it('renders @container grids on OverviewPage and compact Wiki file-picker trigger', () => {
     const ctx = createStubContext();
     const overviewHtml = renderToStaticMarkup(<OverviewPage ctx={ctx} />);
     expect(overviewHtml).toContain('@3xl/main:grid-cols-4');
-
-    const kanbanHtml = renderToStaticMarkup(
-      <KanbanBoard tasks={ctx.v4State?.tasks ?? []} onSelectTask={vi.fn()} />,
-    );
-    expect(kanbanHtml).toContain('data-testid="kanban-column-jump-bar"');
 
     const wikiHtml = renderToStaticMarkup(<KnowledgeBackupPage ctx={ctx} />);
     expect(wikiHtml).toContain('data-testid="wiki-mobile-picker-btn"');

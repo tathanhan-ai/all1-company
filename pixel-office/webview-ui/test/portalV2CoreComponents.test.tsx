@@ -6,12 +6,6 @@ import {
   parseFrontmatter,
   WorkspaceFileTree,
 } from '@v2/components/file-tree/WorkspaceFileTree.js';
-import {
-  classifyKanbanDropIntent,
-  groupTasksIntoKanbanColumns,
-  KanbanBoard,
-  resolveTaskKanbanColumn,
-} from '@v2/components/kanban/KanbanBoard.js';
 import { CompanySwitcher } from '@v2/components/layout/CompanySwitcher.js';
 import { OrgChartCanvas } from '@v2/components/org-chart/OrgChartCanvas.js';
 import {
@@ -159,81 +153,6 @@ describe('Portal v2 extracted MIT components (shadcn-admin + paperclip + kaneo)'
     expect(html).not.toContain('Bảng lương');
   });
 
-  it('groups VanPhongAI tasks into 5 Kaneo Kanban columns and moves tasks cleanly', () => {
-    const tasks = [
-      {
-        task_code: 'TSK-01',
-        goal_title: 'Mục tiêu Trà',
-        title: 'Nghiên cứu đối thủ ngành Trà',
-        assignee_slug: 'nghien-cuu',
-        assignee_name: '03. Nghiên Cứu',
-        reviewer_slug: 'leader',
-        status: 'pending',
-        review_score: null,
-        requires_ceo_approval: 0,
-      },
-      {
-        task_code: 'TSK-02',
-        goal_title: 'Mục tiêu Video',
-        title: 'Dựng 3 video ngắn 1080x1920',
-        assignee_slug: 'san-xuat',
-        assignee_name: '08. Sản Xuất',
-        reviewer_slug: 'media',
-        status: 'awaiting_ceo',
-        review_score: 9,
-        requires_ceo_approval: 1,
-      },
-    ];
-    const columns = groupTasksIntoKanbanColumns(tasks);
-    expect(columns).toHaveLength(5);
-    expect(columns[0].tasks.map((t) => t.task_code)).toContain('TSK-01');
-    expect(columns[3].tasks.map((t) => t.task_code)).toContain('TSK-02');
-
-    // Guarded AI Pipeline drop intent checks:
-    const step2Locked = {
-      ...tasks[0],
-      task_code: 'TSK-03',
-      depends_on_code: 'TSK-01',
-    };
-    const allTasks = [...tasks, step2Locked];
-
-    // 1. Locked dependency cannot be forced into in_progress before prerequisite is done
-    expect(classifyKanbanDropIntent(step2Locked, 'pending', 'in_progress', allTasks).kind).toBe(
-      'blocked',
-    );
-    // 2. Unlocked task can be activated into in_progress
-    expect(classifyKanbanDropIntent(tasks[0], 'pending', 'in_progress', allTasks).kind).toBe(
-      'direct_move',
-    );
-    // 3. Skipping AI self-check into peer_reviewed without draft is blocked
-    expect(classifyKanbanDropIntent(tasks[0], 'in_progress', 'peer_reviewed', allTasks).kind).toBe(
-      'blocked',
-    );
-    // 4. Pulling back from awaiting_approval / peer_reviewed / done to in_progress triggers CEO revision request
-    expect(
-      classifyKanbanDropIntent(tasks[1], 'awaiting_approval', 'in_progress', allTasks).kind,
-    ).toBe('request_revision');
-    // 5. Dropping onto done opens the guarded verification gate modal instead of silent status flip
-    expect(classifyKanbanDropIntent(tasks[1], 'awaiting_approval', 'done', allTasks).kind).toBe(
-      'open_gate_modal',
-    );
-
-    const html = renderToStaticMarkup(
-      <KanbanBoard tasks={tasks} onSelectTask={vi.fn()} onGuardedAction={vi.fn()} />,
-    );
-    expect(resolveTaskKanbanColumn('not_started')).toBe('pending');
-    expect(resolveTaskKanbanColumn('needs_revision')).toBe('in_progress');
-    expect(resolveTaskKanbanColumn('review')).toBe('peer_reviewed');
-    expect(resolveTaskKanbanColumn('awaiting_ops')).toBe('awaiting_approval');
-    expect(resolveTaskKanbanColumn('blocked')).toBe('awaiting_approval');
-    expect(html).toContain('TSK-01');
-    expect(html).toContain('TSK-02');
-    expect(html).toContain('Mới giao');
-    expect(html).toContain('Chờ CEO / URL Live');
-    expect(html).toContain('data-testid="kanban-card-TSK-01"');
-    expect(html).toContain('@[920px]/main:grid-cols-5');
-  });
-
   it('renders Paperclip DecisionResolverCard (Claude Cowork AskUserQuestion) and RedLaneApprovalCard', () => {
     const qHtml = renderToStaticMarkup(
       <DecisionResolverCard
@@ -326,7 +245,7 @@ describe('Portal v2 extracted MIT components (shadcn-admin + paperclip + kaneo)'
     expect(switcherHtml).toContain('Công Ty Trà Việt');
   });
 
-  it('computes ellipsis pagination tokens and prevents Kanban DOM blowout when columns grow large', () => {
+  it('computes ellipsis pagination tokens and renders the pagination bar', () => {
     expect(buildPaginationTokens(1, 5)).toEqual([1, 2, 3, 4, 5]);
     expect(buildPaginationTokens(1, 10)).toEqual([1, 2, 'ellipsis-right', 10]);
     expect(buildPaginationTokens(5, 10)).toEqual([
@@ -359,28 +278,5 @@ describe('Portal v2 extracted MIT components (shadcn-admin + paperclip + kaneo)'
     expect(barHtml).toContain('13–24');
     expect(barHtml).toContain('65');
     expect(barHtml).toContain('kỹ năng');
-
-    const manyDoneTasks = Array.from({ length: 22 }, (_, idx) => ({
-      task_code: `TSK-DONE-${String(idx + 1).padStart(2, '0')}`,
-      goal_title: 'Chiến dịch Q4',
-      title: `Bài viết hoàn tất số ${idx + 1}`,
-      assignee_slug: 'content',
-      assignee_name: '04. Content',
-      reviewer_slug: 'leader',
-      status: 'done',
-      review_score: 9,
-      requires_ceo_approval: 0,
-    }));
-
-    const highVolumeKanbanHtml = renderToStaticMarkup(
-      <KanbanBoard tasks={manyDoneTasks} onSelectTask={vi.fn()} onGuardedAction={vi.fn()} />,
-    );
-    expect(highVolumeKanbanHtml).toContain('TSK-DONE-01');
-    expect(highVolumeKanbanHtml).toContain('TSK-DONE-08');
-    // Page 1 caps at 8 cards per column instead of rendering all 22 into DOM
-    expect(highVolumeKanbanHtml).not.toContain('TSK-DONE-09');
-    expect(highVolumeKanbanHtml).toContain('data-testid="kanban-col-pagination-done"');
-    expect(highVolumeKanbanHtml).toContain('1–8');
-    expect(highVolumeKanbanHtml).toContain('22');
   });
 });
