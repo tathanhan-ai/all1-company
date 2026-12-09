@@ -1,11 +1,13 @@
 """Chủ giao phiếu thẳng cho một vai; đánh thức vai qua hàng đánh thức (`hang_viec`).
 
+Bảng là nguồn duy nhất: mỗi thay đổi ghi bảng trước, rồi sinh lại tệp sao `tasks/<mã>.md` (`dong_bo_tep_phieu`).
 Không import office_ops lúc nạp (office_ops là bên gọi); `ops` truyền vào.
 `hang_viec` nhập trong hàm vì nó cũng gọi module này.
 """
 from __future__ import annotations
 
 import json
+import logging
 import string
 from datetime import datetime
 from pathlib import Path
@@ -14,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 from .memory_store import now_iso
 from .phieu_kho import TRANG_THAI, UU_TIEN, tac_gia, trang_thai_hien_thi
 from .phieu_kho import tac_gia as _tac_gia
-from .phieu_tep import TRANG_THAI_TEP, cap_nhat_dong_tep, ghi_tep_phieu, khoa_dong_nhat_ky, them_nhat_ky_tep
+from .phieu_tep import dong_bo_tep_phieu, khoa_dong_nhat_ky
 from .text_vn import nfc
 
 if TYPE_CHECKING:
@@ -26,6 +28,7 @@ LY_DO_DANH_THUC: tuple[str, ...] = (
 )
 _LY_DO_CHI_DAO = frozenset({"giao_viec", "giao_lai", "mo_lai", "binh_luan_chu", "chay_ngay"})
 CAU_KHONG_KEO_TAY = "Bước này do nhân sự và người chấm làm, không kéo tay được."
+logger = logging.getLogger(__name__)
 
 
 class BuocKhongHopLe(PermissionError):
@@ -114,9 +117,7 @@ def tao_phieu_cua_chu(
                 nfc(mo_ta), uu_tien, du_an_id, muc_tieu_id, now, now,
             ),
         )
-    row = conn.execute("SELECT * FROM office_tasks WHERE task_code = ?", (ma,)).fetchone()
-    ghi_tep_phieu(Path(ops.office_root), row, ten_phong=nfc(str(vai["department_name"] or "")))
-    ops._sync_tasks_markdown()
+    ops._sync_tasks_markdown()  # bảng công việc và tệp sao của phiếu mới
     if trang_thai == "todo":
         from .hang_viec import danh_thuc
 
@@ -207,7 +208,7 @@ def _gio_vn() -> str:
 
 
 def mo_lai_phieu(ops: "OfficeOperationsEngine", ma: str, *, tac_gia_ten: str = "chu") -> None:
-    """Đưa phiếu về MỚI (chỉ ghi bảng). Người gọi bọc `tac_gia(...)`, lo commit, rồi gọi `ghi_tep_mo_lai`."""
+    """Đưa phiếu về MỚI (chỉ ghi bảng). Người gọi bọc `tac_gia(...)`, lo commit, rồi sinh lại tệp sao."""
     conn = ops.conn
     cu = _phieu(conn, ma)
     conn.execute(
@@ -226,14 +227,6 @@ def mo_lai_phieu(ops: "OfficeOperationsEngine", ma: str, *, tac_gia_ten: str = "
         "VALUES (?, 'mo_lai', ?, 'not_started', ?, ?, ?)",
         (ma, cu["status"], nfc(tac_gia_ten), chi_tiet, now_iso()),
     )
-
-
-def ghi_tep_mo_lai(ops: "OfficeOperationsEngine", ma: str) -> None:
-    """Sau commit của lần mở lại: tệp phiếu về MỚI, xoá vòng chấm và điểm cũ để lần sync sau không khôi phục chúng."""
-    goc = Path(ops.office_root)
-    cap_nhat_dong_tep(goc, ma, "trang_thai", TRANG_THAI_TEP["not_started"])
-    cap_nhat_dong_tep(goc, ma, "vong_cham", 0)
-    cap_nhat_dong_tep(goc, ma, "diem_cham_cheo", "")
 
 
 def them_binh_luan(
@@ -264,15 +257,13 @@ def them_binh_luan(
                 "trang_thai": trang_thai_hien_thi(row)["ma"],
             }
     ten_tg = nfc(tac_gia)
-    ghi_tep = hieu_ung and tac_gia_loai == "chu"
-    dong_tep: str | None = None
-    if ghi_tep:
+    cua_chu = hieu_ung and tac_gia_loai == "chu"
+    if cua_chu:
         gio = _gio_vn()
         nd_dong = " ".join(nd.split())[:200].strip()
-        dong_tep = f"- {gio} chủ: {nd_dong}"
         if not khoa_nguon:
-            # Cùng khoá với dòng nhật ký nó sinh ra (công thức của bước chuyển dữ liệu) để chạy chuyển lại không nhân đôi.
-            # Hai bình luận giống hệt trong cùng một phút: cái sau thêm hậu tố, dòng tệp vẫn khớp cái đầu.
+            # Cùng công thức khoá với bước chuyển dữ liệu (dòng nhật ký `- <giờ> chủ: <nội dung>`): chạy chuyển lại
+            # không nhân đôi. Hai bình luận giống hệt trong cùng một phút: cái sau thêm hậu tố.
             goc_khoa = khoa_dong_nhat_ky(ma, "chủ", nd_dong, gio)
             khoa_nguon, i = goc_khoa, 1
             while conn.execute("SELECT 1 FROM phieu_binh_luan WHERE khoa_nguon = ?", (khoa_nguon,)).fetchone():
@@ -286,27 +277,32 @@ def them_binh_luan(
         )
         bl_id = int(cur.lastrowid)
         da_mo = False
-        if ghi_tep:
+        if cua_chu:
             if row["status"] == "blocked" or (row["status"] in ("done", "cancelled") and mo_lai):
                 mo_lai_phieu(ops, ma, tac_gia_ten=ten_tg)
                 da_mo = True
-    if da_mo:
-        ghi_tep_mo_lai(ops, ma)
+    if cua_chu:
+        dong_bo_tep_phieu(ops, ma=ma)  # sau commit: lỗi ghi tệp không làm mất bình luận hay lần mở lại
+    elif nguon == "he_thong":
+        # Bình luận hệ thống của hàng đánh thức ("Chưa ai nhận"): tệp sao cũng phải có; lỗi ghi tệp không được
+        # làm hỏng việc định tuyến. Bình luận của vai đi qua công cụ phiếu, công cụ tự sinh lại tệp sau khi ghi.
+        try:
+            dong_bo_tep_phieu(ops, ma=ma)
+        except Exception:  # noqa: BLE001
+            logger.warning("Không sinh lại được tệp sao của phiếu %s", ma, exc_info=True)
     moi = _phieu(conn, ma)
     hien_thi = trang_thai_hien_thi(moi)["ma"]
-    if ghi_tep and dong_tep is not None:
-        them_nhat_ky_tep(Path(ops.office_root), ma, dong_tep)
-        if hien_thi != "backlog":
-            from .hang_viec import danh_thuc
+    if cua_chu and hien_thi != "backlog":
+        from .hang_viec import danh_thuc
 
-            # Mở lại: câu mặc định (đọc tệp phiếu); bình luận: lời mang chính bình luận của chủ.
-            danh_thuc(
-                ops,
-                str(moi["assignee_slug"]),
-                ly_do="mo_lai" if da_mo else "binh_luan_chu",
-                ma_phieu=ma,
-                noi_dung="" if da_mo else nd,
-            )
+        # Mở lại: câu mặc định (đọc tệp phiếu); bình luận: lời mang chính bình luận của chủ.
+        danh_thuc(
+            ops,
+            str(moi["assignee_slug"]),
+            ly_do="mo_lai" if da_mo else "binh_luan_chu",
+            ma_phieu=ma,
+            noi_dung="" if da_mo else nd,
+        )
     return {"ok": True, "id": bl_id, "mo_lai": da_mo, "trang_thai": hien_thi}
 
 
@@ -360,10 +356,7 @@ def doi_trang_thai_cua_chu(ops: "OfficeOperationsEngine", ma: str, moi: str) -> 
             conn.execute(
                 "UPDATE office_tasks SET status = ?, updated_at = ? WHERE task_code = ?", (dat, now_iso(), ma)
             )
-    if dat == "mo_lai":
-        ghi_tep_mo_lai(ops, ma)
-    else:
-        cap_nhat_dong_tep(Path(ops.office_root), ma, "trang_thai", TRANG_THAI_TEP[dat])
+    dong_bo_tep_phieu(ops, ma=ma)
     if (cu == "backlog" and moi == "todo") or dat == "mo_lai":
         from .hang_viec import danh_thuc
 
@@ -396,8 +389,7 @@ def doi_nguoi_nhan_cua_chu(ops: "OfficeOperationsEngine", ma: str, nguoi_nhan: s
             "UPDATE office_tasks SET assignee_slug = ?, reviewer_slug = ?, updated_at = ? WHERE task_code = ?",
             (slug, nguoi_cham, now_iso(), ma),
         )
-    cap_nhat_dong_tep(Path(ops.office_root), ma, "nguoi_lam", slug)
-    cap_nhat_dong_tep(Path(ops.office_root), ma, "nguoi_cham", nguoi_cham)
+    dong_bo_tep_phieu(ops, ma=ma)
     if hien_thi in ("todo", "in_progress"):
         from .hang_viec import danh_thuc
 

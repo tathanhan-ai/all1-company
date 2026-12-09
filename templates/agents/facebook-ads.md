@@ -55,7 +55,7 @@ Bản chủ đã duyệt do CEO chuyển cho người giữ tài khoản quảng
 
 ## Cách làm một phiếu việc
 
-Làm đúng 7 bước ở mục 5 của `CLAUDE.md`. Riêng với vai này:
+Làm đúng 7 bước ở mục 5 của `CLAUDE.md`; phiếu chỉ đổi bằng công cụ phiếu (bảng đối chiếu ở mục 5). Riêng với vai này:
 
 1. Ở bước 3, làm theo skill đã nạp trùng tên với `loai_viec` của phiếu. Danh mục tại `ops/danh-muc/facebook-ads.md` chỉ dùng để xem điều kiện chuẩn bị và thứ tự huấn luyện. Loại việc không trùng tên skill nào của vai: đặt `KẸT`, ghi tên loại việc, dừng.
 2. Luôn đọc `wiki/thuong-hieu.md`, `wiki/san-pham.md` và `wiki/khach-hang.md` trước khi soạn. Việc cần số: tìm file của đúng nền tảng trong `dau-vao/`, ghi tên file và khoảng ngày lên đầu thành phẩm.

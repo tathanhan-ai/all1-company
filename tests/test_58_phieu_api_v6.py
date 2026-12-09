@@ -73,14 +73,11 @@ def test_tao_va_doc_phieu(env):
 
 
 def test_loc_theo_trang_thai_hien_thi(env):
-    from ai_office.phieu_tep import TRANG_THAI_TEP, cap_nhat_dong_tep
-
     app, tc, ws = env
     a, b, c = _tao(tc, tieu_de="A"), _tao(tc, tieu_de="B"), _tao(tc, tieu_de="C")
     conn = app.state.store.conn
-    for ma, st in ((a, "review"), (b, "awaiting_ceo")):  # tệp là nguồn khi đồng bộ: đổi cả hai
+    for ma, st in ((a, "review"), (b, "awaiting_ceo")):  # bảng là nguồn duy nhất: tệp phiếu chỉ là bản sao
         conn.execute("UPDATE office_tasks SET status=? WHERE task_code=?", (st, ma))
-        cap_nhat_dong_tep(ws, ma, "trang_thai", TRANG_THAI_TEP[st])
     conn.commit()
     ma = {p["ma"] for p in tc.get("/api/v6/phieu", params={"trang_thai": "in_review"}).json()["phieu"]}
     assert ma == {a, b}
@@ -198,13 +195,10 @@ def test_chu_routes_khong_doi(env):
 
 
 def test_lan_do_theo_can_chu_duyet(env):
-    from ai_office.phieu_tep import cap_nhat_dong_tep
-
     app, tc, ws = env
     thuong, do = _tao(tc, tieu_de="Thường"), _tao(tc, tieu_de="Cần duyệt")
     app.state.store.conn.execute("UPDATE office_tasks SET requires_ceo_approval=1 WHERE task_code=?", (do,))
     app.state.store.conn.commit()
-    cap_nhat_dong_tep(ws, do, "can_chu_duyet", "có")
     assert tc.get(f"/api/v6/phieu/{do}").json()["phieu"]["lan_do"] is True
     assert tc.get(f"/api/v6/phieu/{thuong}").json()["phieu"]["lan_do"] is False
 
@@ -247,7 +241,7 @@ def test_patch_ghi_than_tep(env):
     assert r.status_code == 200
     txt = (ws / "tasks" / f"{ma}.md").read_text(encoding="utf-8")
     assert f"# {ma} Tên mới\n" in txt
-    assert "- **Kết quả cần có:** Dòng một dòng hai\n" in txt
+    assert "## Mô tả\n\nDòng một\ndòng hai\n" in txt  # tệp sao: mô tả nằm nguyên ở mục "Mô tả"
 
 
 def test_patch_trang_thai_la_400(env):
@@ -270,7 +264,7 @@ def test_loi_khoa_tep_tra_500_tieng_viet(env, monkeypatch):
     def khoa(*a, **k):
         raise PermissionError(13, "Permission denied", "tasks/x.md")
 
-    monkeypatch.setattr(phieu_routes, "cap_nhat_dong_tep", khoa)
+    monkeypatch.setattr(phieu_routes, "dong_bo_tep_phieu", khoa)
     r = tc.patch(f"/api/v6/phieu/{ma}", json={"tieu_de": "Tên mới"}, headers=HDR)
     assert r.status_code == 500
     chi_tiet = r.json()["detail"]

@@ -1,7 +1,11 @@
-"""Chuyển phiếu cũ (tasks/*.md do AI ghi) sang khuôn phiếu mới: trường thêm, bình luận, dự án, mục tiêu."""
+"""Chuyển phiếu cũ (tasks/*.md do AI ghi) sang khuôn phiếu mới: trường thêm, bình luận, dự án, mục tiêu.
+
+Đây là đường duy nhất còn đọc tệp phiếu vào bảng. Tệp sao (`ban_sao`, do máy chủ sinh) không bao giờ được đọc lại.
+"""
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import re
 import shutil
 from pathlib import Path, PurePosixPath
@@ -12,7 +16,14 @@ from ai_office.du_an_muc_tieu import _GOAL_KHONG_GAN, muc_tieu_theo_goal_title, 
 from ai_office.memory_store import now_iso
 from ai_office.phieu_giao import them_binh_luan
 from ai_office.phieu_kho import MOC_DA_CHUYEN, dat_moc, doc_moc, tac_gia
-from ai_office.phieu_tep import DONG_NHAT_KY_MAY_CHU, khoa_dong_nhat_ky, la_o_mau, tach_trang_thai_ket
+from ai_office.phieu_tep import (
+    DONG_NHAT_KY_MAY_CHU,
+    dong_bo_tep_phieu,
+    khoa_dong_nhat_ky,
+    la_o_mau,
+    la_tep_sao,
+    tach_trang_thai_ket,
+)
 from ai_office.text_vn import fold_vn, nfc
 
 if TYPE_CHECKING:
@@ -20,6 +31,7 @@ if TYPE_CHECKING:
 
 DONG_NHAT_KY = re.compile(r"^-\s*\[?(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\]?\s+(.+?):\s+(.+)$")
 _TEN_CHUYEN = "chuyen_du_lieu"
+logger = logging.getLogger(__name__)
 
 
 def _sach(v: Any) -> str:
@@ -53,11 +65,15 @@ def doc_phieu_tep(md_path: Path) -> dict[str, Any] | None:
     out["mo_ta"] = _sach(m.group(1)) if m else ""
     out["tao_luc_utc"] = _tao_luc_fm(fm.get("tao_luc"))
     nhat_ky: list[tuple[str, str, str]] = []
-    in_nk = False
+    ket_qua: list[str] = []
+    in_nk = in_kq = False
     for dong in body.split("\n"):
         if dong.startswith("## "):
             in_nk = dong.strip() == "## Nhật ký"
+            in_kq = dong.strip() == "## Kết quả"
             continue
+        if in_kq:
+            ket_qua.append(dong.rstrip())
         if in_nk:
             k = DONG_NHAT_KY.match(dong.strip())
             if k:
@@ -70,6 +86,10 @@ def doc_phieu_tep(md_path: Path) -> dict[str, Any] | None:
                     continue  # dòng máy chủ tự sinh (ví dụ "tạo phiếu trên web."), không phải lời chủ
                 nhat_ky.append((k.group(1), tg, nd))
     out["nhat_ky"] = nhat_ky
+    # Mục "Kết quả" do AI ghi trong tệp cũ (tệp nào, ở đâu, tóm tắt): sau lần chuyển tệp thành tệp sao, nên mục này
+    # thành trường kết quả (`draft_output`) để bản sao và trang Kết quả của phiếu vẫn chỉ đúng các tệp đó.
+    kq = "\n".join(ket_qua).strip()
+    out["ket_qua"] = "" if la_o_mau(kq) else kq
     return out
 
 
@@ -143,11 +163,20 @@ def _ma_trong_tep(p: Path) -> str | None:
     return m.group(1).strip() if m and m.group(1).strip() else None
 
 
+def _la_tep_sao(p: Path) -> bool:
+    try:
+        return la_tep_sao(p.read_bytes().decode("utf-8", errors="replace"))
+    except OSError:
+        return False
+
+
 def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) -> dict[str, Any]:
     conn = ops.conn
     goc = Path(ops.office_root)
     tasks = goc / "tasks"
     tep = sorted(p for p in tasks.glob("*.md") if p.name.lower() != "readme.md") if tasks.is_dir() else []
+    # Tệp sao do máy chủ sinh từ bảng không phải phiếu cũ: không đọc lại, không tính vào da_chuyen, không đọc bình luận.
+    tep = [p for p in tep if not _la_tep_sao(p)]
     vai = list(conn.execute(
         "SELECT slug, display_name, department_name, is_department_head FROM office_roster WHERE active = 1"
     ).fetchall())
@@ -234,6 +263,12 @@ def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) ->
                         "UPDATE office_tasks SET mo_ta = ? WHERE task_code = ? AND COALESCE(mo_ta, '') = ''",
                         (d["mo_ta"], ma),
                     )
+                if d["ket_qua"]:
+                    conn.execute(
+                        "UPDATE office_tasks SET draft_output = ? WHERE task_code = ? "
+                        "AND COALESCE(draft_output, '') = ''",
+                        (d["ket_qua"], ma),
+                    )
                 if mt is not None:
                     conn.execute(
                         "UPDATE office_tasks SET muc_tieu_id = ? WHERE task_code = ? AND muc_tieu_id IS NULL", (mt, ma)
@@ -273,13 +308,15 @@ def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) ->
         if not da_co and conn.execute("SELECT 1 FROM office_tasks WHERE task_code = ?", (ma,)).fetchone() is None:
             ten_moi.append(p.name)
             now = now_iso()
+            # Sau lần chuyển, tasks/<mã>.md thành tệp sao: lý do Kẹt chỉ tới tệp gốc trong bản sao lưu để kiểm tay.
+            ban_goc = f" (bản gốc ở {Path(sao_luu).relative_to(goc).as_posix()}/{p.name})" if sao_luu else ""
             with tac_gia(conn, _TEN_CHUYEN):
                 conn.execute(
                     "INSERT INTO office_tasks (task_code, goal_title, title, assignee_slug, reviewer_slug, delegated_by, "
                     "delegation_depth, status, blocked_reason, requires_ceo_approval, action_type, ticket_type, "
                     "created_at, updated_at) VALUES (?, 'Phiếu việc Claude Cowork', ?, 'ceo', 'ceo', ?, 1, 'blocked', ?, 0, "
                     "'standard_work', 'le', ?, ?)",
-                    (ma, ma, _TEN_CHUYEN, nfc(f"chuyển dữ liệu không đọc được: tasks/{p.name}"), now, now),
+                    (ma, ma, _TEN_CHUYEN, nfc(f"chuyển dữ liệu không đọc được: tasks/{p.name}{ban_goc}"), now, now),
                 )
 
     # Dự án cho mỗi phiếu phòng trong BẢNG (kể cả phiếu chỉ có trong bảng); phiếu con gắn theo cha (kể cả cháu).
@@ -315,6 +352,11 @@ def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) ->
             pass
 
     dat_moc(conn, MOC_DA_CHUYEN, now_iso())
+    # Từ đây bảng là nguồn duy nhất: mọi tệp phiếu thành tệp sao sinh từ bảng (bản gốc nằm trong bản sao lưu).
+    try:
+        dong_bo_tep_phieu(ops)
+    except Exception:  # noqa: BLE001 - dữ liệu đã chuyển xong; tệp sao sẽ được sinh lại ở lần đồng bộ sau
+        logger.warning("Chuyển phiếu xong nhưng chưa sinh lại được tệp sao", exc_info=True)
     return {
         "ok": True, "thu": False, "sao_luu": sao_luu, "da_chuyen": n_xong,
         "binh_luan_moi": _dem("phieu_binh_luan") - bl0, "du_an_moi": _dem("du_an") - da0,

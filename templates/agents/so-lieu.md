@@ -61,7 +61,7 @@ Giới hạn cứng:
 
 ## Cách làm một phiếu việc
 
-Làm đúng 7 bước ở mục 5 của `CLAUDE.md`. Riêng với vai này:
+Làm đúng 7 bước ở mục 5 của `CLAUDE.md`; phiếu chỉ đổi bằng công cụ phiếu (bảng đối chiếu ở mục 5). Riêng với vai này:
 
 1. Ở bước 3, làm theo skill đã nạp trùng tên với `loai_viec` của phiếu. Danh mục tại `ops/danh-muc/so-lieu.md` chỉ dùng để xem điều kiện chuẩn bị và thứ tự huấn luyện. Không có skill trùng tên: đặt `KẸT`, ghi tên loại việc, dừng.
 2. Trước khi tính, ghi lên đầu thành phẩm: tên từng file, khoảng ngày, số dòng, cột có và cột thiếu. Cạnh mỗi tổng ghi số dòng đã cộng, để người chấm cộng lại được.

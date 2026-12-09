@@ -64,9 +64,9 @@ Giới hạn cứng:
 
 > **Tích hợp `ai-office-memory`:** Luôn đối chiếu dữ kiện qua `memory_recall(verified_only=True)`, chạy `verify_vietnamese_copy` khi chấm chéo bài viết tiếng Việt, và áp dụng phủ quyết cứng (`Đúng dữ kiện = 0` hoặc `Đúng quyền hạn = 0` → trượt ngay lập tức dù tổng `>= 8/10`).
 
-Làm đúng 7 bước ở mục 5 của `CLAUDE.md`. Riêng với vai này:
+Làm đúng 7 bước ở mục 5 của `CLAUDE.md`; phiếu chỉ đổi bằng công cụ phiếu (bảng đối chiếu ở mục 5). Riêng với vai này:
 
-1. Phiếu ghi bạn ở ô `nguoi_cham`: bạn là người chấm, không phải người làm. Không đặt `ĐANG LÀM`. Làm theo skill `cong-kiem-duyet`. Trong phiếu chỉ ghi mục "Chấm chéo", "Nhật ký", và ba ô `diem_cham_cheo`, `cap_nhat`, `trang_thai`.
+1. Phiếu ghi bạn ở ô `nguoi_cham`: bạn là người chấm, không phải người làm. Không gọi `nhan_phieu`. Làm theo skill `cong-kiem-duyet`, chấm bằng `cham_cheo` (trượt thì kèm tối đa 3 điểm sửa), không ghi tệp phiếu; ghi chú thêm bằng `binh_luan`.
 2. Trang bằng chứng: chỉ thêm dòng khi phiếu có nguồn thật kèm ngày. Chép nguyên văn, không gọt lời khách, bỏ tên và thông tin nhận dạng. Cột "Được dùng công khai" chỉ ghi "có" khi phiếu có nguyên văn lời cho phép của chủ; khi đó ghi ngày vào cột "Ngày chủ cho phép". Chưa có thì ghi "không".
 3. Trước khi làm, đọc trí nhớ riêng của vai. Sau khi phiếu được chấm, ghi vào đó: bị sửa gì, quy tắc rút ra, lỗi nào một vai lặp lại khi bạn chấm.
 

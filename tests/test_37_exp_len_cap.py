@@ -15,13 +15,16 @@ from ai_office.office_ops import OfficeOperationsEngine
 from ai_office.trust_exp import automatic_level, experience_by_role, level_progress
 
 
-def _ticket(root: Path, code: str, who: str, score: int | None, status: str = "XONG") -> None:
-    score_line = f"diem_cham_cheo: {score}/10\n" if score is not None else ""
-    (root / "tasks").mkdir(parents=True, exist_ok=True)
-    (root / "tasks" / f"{code}.md").write_text(
-        f"---\nma: {code}\nten: Phiếu {code}\nnguoi_lam: {who}\nnguoi_cham: leader\ntrang_thai: {status}\n{score_line}---\n\nNội dung\n",
-        encoding="utf-8",
+def _ticket(ops: OfficeOperationsEngine, code: str, who: str, score: int | None, status: str = "done") -> None:
+    """Phiếu đã chấm, tạo bằng bảng (bảng là nguồn duy nhất; sync không đọc `tasks/*.md` vào bảng nữa)."""
+    ops.create_delegated_task(
+        title=f"Phiếu {code}", assignee_slug=who, delegated_by="ceo", task_code=code, ticket_type="le",
+        reviewer_slug="leader",
     )
+    ops.conn.execute(
+        "UPDATE office_tasks SET status = ?, review_score = ? WHERE task_code = ?", (status, score, code)
+    )
+    ops.conn.commit()
 
 
 @pytest.fixture()
@@ -56,9 +59,9 @@ def test_only_lv2_and_lv3_come_on_their_own() -> None:
 
 def test_experience_counts_passes_and_the_latest_run(tmp_path: Path, ops: OfficeOperationsEngine) -> None:
     for code, score in [("261206-01", 9), ("261206-02", 7), ("261207-01", 9), ("261207-02", 10)]:
-        _ticket(tmp_path, code, "nghien-cuu", score)
-    _ticket(tmp_path, "261207-03", "nghien-cuu", None, status="ĐANG LÀM")  # not graded yet
-    _ticket(tmp_path, "261207-04", "content", 8)
+        _ticket(ops, code, "nghien-cuu", score)
+    _ticket(ops, "261207-03", "nghien-cuu", None, status="in_progress")  # not graded yet
+    _ticket(ops, "261207-04", "content", 8)
     ops.sync_markdown_task_tickets()
     exp = experience_by_role(ops.conn)
     assert exp["nghien-cuu"] == {"exp": 3, "chuoi": 2, "da_cham": 4}
@@ -67,8 +70,8 @@ def test_experience_counts_passes_and_the_latest_run(tmp_path: Path, ops: Office
 
 def test_ticket_sync_levels_roles_up_and_the_roster_shows_progress(tmp_path: Path, ops: OfficeOperationsEngine) -> None:
     for i, score in enumerate([9, 9, 10], start=1):
-        _ticket(tmp_path, f"261207-0{i}", "nghien-cuu", score)
-    _ticket(tmp_path, "261207-09", "content", 9)
+        _ticket(ops, f"261207-0{i}", "nghien-cuu", score)
+    _ticket(ops, "261207-09", "content", 9)
     ops.sync_markdown_task_tickets()
 
     roster = {r["agent_slug"]: r for r in ops.get_trust_roster()}
@@ -79,13 +82,13 @@ def test_ticket_sync_levels_roles_up_and_the_roster_shows_progress(tmp_path: Pat
     assert roster["content"]["len_cap"]["nhan"] == "1/3 EXP"
 
     for i in range(4, 7):
-        _ticket(tmp_path, f"261208-0{i}", "nghien-cuu", 9)
+        _ticket(ops, f"261208-0{i}", "nghien-cuu", 9)
     ops.sync_markdown_task_tickets()
     assert {r["agent_slug"]: r for r in ops.get_trust_roster()}["nghien-cuu"]["trust_level"] == 3
     assert ops.apply_experience_level_ups() == []  # idempotent
 
     for i in range(10, 14):
-        _ticket(tmp_path, f"261209-{i}", "nghien-cuu", 9)
+        _ticket(ops, f"261209-{i}", "nghien-cuu", 9)
     ops.sync_markdown_task_tickets()
     row = {r["agent_slug"]: r for r in ops.get_trust_roster()}["nghien-cuu"]
     assert row["trust_level"] == 3  # 10 in a row: eligible, the owner decides

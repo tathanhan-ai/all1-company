@@ -19,7 +19,7 @@ from ai_office.phieu_giao import (
     them_binh_luan,
     tao_phieu_cua_chu,
 )
-from ai_office.phieu_tep import cap_nhat_dong_tep, them_nhat_ky_tep
+from ai_office.phieu_tep import TRANG_THAI_TEP
 from ai_office.security import verify_red_lane_approval
 from ai_office.text_vn import nfc
 
@@ -169,36 +169,6 @@ def test_o_mau_ngoac_vuong_van_la_o_mau(ops, tmp_path):
     assert p["deadline_str"] == "2026-12-20 [gấp]" and p["skill_name"] == "viet-bai [v2]"
 
 
-def test_cap_nhat_dong_tep_chi_doi_mot_dong(ops, tmp_path):
-    r = tao_phieu_cua_chu(ops, tieu_de="Việc A", nguoi_nhan="content")
-    ma = r["task_code"]
-    tep = tmp_path / "tasks" / f"{ma}.md"
-    truoc = tep.read_bytes().split(b"\n")
-    assert cap_nhat_dong_tep(tmp_path, ma, "trang_thai", "HUỶ") is True
-    sau = tep.read_bytes().split(b"\n")
-    assert len(truoc) == len(sau)
-    khac = [i for i, (a, b) in enumerate(zip(truoc, sau)) if a != b]
-    assert len(khac) == 1
-    assert ops._parse_markdown_task_ticket(tep)["status"] == "cancelled"
-    assert cap_nhat_dong_tep(tmp_path, "999999-99", "trang_thai", "XONG") is False
-
-
-def test_them_nhat_ky_tep(ops, tmp_path):
-    r = tao_phieu_cua_chu(ops, tieu_de="Việc B", nguoi_nhan="content")
-    ma = r["task_code"]
-    tep = tmp_path / "tasks" / f"{ma}.md"
-    assert them_nhat_ky_tep(tmp_path, ma, "- 2026-12-09 10:00 ceo: xong.") is True
-    txt = tep.read_text(encoding="utf-8")
-    assert txt.rstrip("\n").endswith("ceo: xong.")
-    # có mục sau Nhật ký: giữ nguyên
-    tep.write_text(txt.rstrip("\n") + "\n\n## Phụ lục\n\nNội dung phụ\n", encoding="utf-8")
-    assert them_nhat_ky_tep(tmp_path, ma, "- dòng hai") is True
-    t2 = tep.read_text(encoding="utf-8")
-    assert t2.index("- dòng hai") < t2.index("## Phụ lục")
-    assert t2.endswith("## Phụ lục\n\nNội dung phụ\n")
-    assert them_nhat_ky_tep(tmp_path, "999999-99", "x") is False
-
-
 # ---- Task 3 ----
 def _tao(ops, **kw):
     kw.setdefault("tieu_de", "Việc thử")
@@ -328,26 +298,6 @@ def test_tieu_de_gom_mot_dong(ops, tmp_path):
     assert "ten: Viết bài hay\n" in (tmp_path / "tasks" / f"{ma}.md").read_text(encoding="utf-8")
 
 
-def test_cap_nhat_dong_gom_xuong_dong(ops, tmp_path):
-    ma = _tao(ops)
-    assert cap_nhat_dong_tep(tmp_path, ma, "ten", "a\nb \r\n  c")
-    assert "ten: a b c\n" in (tmp_path / "tasks" / f"{ma}.md").read_text(encoding="utf-8")
-
-
-def test_bom_va_crlf_duoc_giu(ops, tmp_path):
-    ma = _tao(ops)
-    tep = tmp_path / "tasks" / f"{ma}.md"
-    goc = tep.read_bytes().decode("utf-8").replace("\n", "\r\n")
-    tep.write_bytes(b"\xef\xbb\xbf" + goc.encode("utf-8"))
-    assert cap_nhat_dong_tep(tmp_path, ma, "trang_thai", "XONG")
-    assert tep.read_bytes().startswith(b"\xef\xbb\xbf")
-    assert them_nhat_ky_tep(tmp_path, ma, "- dòng mới")
-    b = tep.read_bytes()
-    assert b.startswith(b"\xef\xbb\xbf") and b.count(b"\xef\xbb\xbf") == 1
-    assert "- dòng mới\r\n".encode() in b
-    assert b.replace(b"\r\n", b"").count(b"\n") == 0
-
-
 def test_ngan_sach_am_bi_tu_choi(ops):
     with pytest.raises(ValueError):
         tao_phieu_cua_chu(ops, tieu_de="Việc", nguoi_nhan="content", ngan_sach_vnd=-1)
@@ -358,10 +308,15 @@ _DAT = dict(yeu_cau=2, du_kien=2, thuong_hieu=2, dung_duoc_ngay=2, trong_quyen_h
 _TRUOT = dict(yeu_cau=1, du_kien=1, thuong_hieu=1, dung_duoc_ngay=1, trong_quyen_han=1)
 
 
-def _ai_ghi_tep(tmp_path, ma, **dong):
-    """Giả lập AI ghi tiến độ vào tệp phiếu như hướng dẫn trong LUAT-CHUNG."""
+_COT_CUA_O_TEP = {"trang_thai": "status", "vong_cham": "review_round", "diem_cham_cheo": "review_score"}
+
+
+def _ai_ghi_tep(ops, ma, **dong):
+    """Giả lập tiến độ của phiếu. Sau khi lật chiều bảng là nguồn duy nhất (AI đổi phiếu bằng công cụ, sync không
+    đọc tệp nữa), nên ghi thẳng vào bảng thay vì sửa tệp phiếu rồi chờ sync đọc vào."""
+    tu_chu = {v: k for k, v in TRANG_THAI_TEP.items()}
     for k, v in dong.items():
-        assert cap_nhat_dong_tep(tmp_path, ma, k, v)
+        _dat(ops, ma, **{_COT_CUA_O_TEP[k]: tu_chu[v] if k == "trang_thai" else int(v)})
 
 
 def _mo_lai(ops, ma, cach):
@@ -379,11 +334,11 @@ def test_mo_lai_lan_do_khong_dung_lai_loi_duyet_cu(ops, tmp_path, cach, ghi_vong
     r1 = ops.submit_peer_review(task_code=ma, **_DAT)
     did1 = r1["decision_id"]
     assert r1["status"] == "awaiting_ceo" and did1
-    _ai_ghi_tep(tmp_path, ma, trang_thai="CHỜ DUYỆT", **({"vong_cham": "1", "diem_cham_cheo": "10"} if ghi_vong else {}))
+    _ai_ghi_tep(ops, ma, trang_thai="CHỜ DUYỆT", **({"vong_cham": "1", "diem_cham_cheo": "10"} if ghi_vong else {}))
     ops.sync_markdown_task_tickets()
     assert verify_red_lane_approval(did1, quyet) is False
     ops.apply_ceo_approval_to_task(ma, verdict="DUYỆT")
-    _ai_ghi_tep(tmp_path, ma, trang_thai="XONG")
+    _ai_ghi_tep(ops, ma, trang_thai="XONG")
     ops.sync_markdown_task_tickets()
     assert _dong(ops, ma)["status"] == "done"
     assert verify_red_lane_approval(did1, quyet) is True
@@ -397,7 +352,7 @@ def test_mo_lai_lan_do_khong_dung_lai_loi_duyet_cu(ops, tmp_path, cach, ghi_vong
     did2 = r2["decision_id"]
     assert r2["status"] == "awaiting_ceo" and did2
     assert did2.upper() != did1.upper()
-    _ai_ghi_tep(tmp_path, ma, trang_thai="CHỜ DUYỆT", vong_cham="1", diem_cham_cheo="10")
+    _ai_ghi_tep(ops, ma, trang_thai="CHỜ DUYỆT", vong_cham="1", diem_cham_cheo="10")
     ops.sync_markdown_task_tickets()
     assert _dong(ops, ma)["decision_id"] == did2
     assert verify_red_lane_approval(did2, quyet) is False  # chủ chưa duyệt nội dung mới
@@ -424,7 +379,7 @@ def test_mo_lai_lan_do_ma_trinh_chu_khi_truot_cung_moi(ops, tmp_path):
 
 def test_mo_lai_roi_dong_bo_khong_khoi_phuc_vong_cham(ops, tmp_path):
     ma = _tao(ops)
-    _ai_ghi_tep(tmp_path, ma, vong_cham="1", diem_cham_cheo="9", trang_thai="XONG")
+    _ai_ghi_tep(ops, ma, vong_cham="1", diem_cham_cheo="9", trang_thai="XONG")
     ops.sync_markdown_task_tickets()
     d = _dong(ops, ma)
     assert (d["status"], d["review_round"], d["review_score"]) == ("done", 1, 9)
@@ -452,15 +407,6 @@ def test_giao_lai_tinh_lai_nguoi_cham(ops, tmp_path):
     assert f"nguoi_cham: {d['reviewer_slug']}\n" in txt
 
 
-def test_cap_nhat_dong_qua_dai_bao_value_error(ops, tmp_path):
-    ma = _tao(ops)
-    tep = tmp_path / "tasks" / f"{ma}.md"
-    truoc = tep.read_bytes()
-    with pytest.raises(ValueError):  # trước đây là assert (mất khi chạy python -O)
-        cap_nhat_dong_tep(tmp_path, ma, "ten", "chữ " * 6000)
-    assert tep.read_bytes() == truoc
-
-
 def test_mo_lai_ghi_tep_sau_commit(ops, tmp_path, monkeypatch):
     """Ghi tệp lỗi (ví dụ tệp bị khoá) không được làm mất lần mở lại đã ghi vào bảng."""
     import ai_office.phieu_giao as pg
@@ -471,7 +417,7 @@ def test_mo_lai_ghi_tep_sau_commit(ops, tmp_path, monkeypatch):
     def _loi(*a, **k):
         raise PermissionError("khoá tệp")
 
-    monkeypatch.setattr(pg, "cap_nhat_dong_tep", _loi)
+    monkeypatch.setattr(pg, "dong_bo_tep_phieu", _loi)
     with pytest.raises(PermissionError):
         them_binh_luan(ops, ma, noi_dung="Làm lại", mo_lai=True)
     assert _dong(ops, ma)["status"] == "not_started"

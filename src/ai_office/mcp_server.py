@@ -12,6 +12,8 @@ OpenMausBot, and Rowboat exposing:
 6. `verify_vietnamese_copy` — Deterministic Anti-Slop, Breath (`<=18-20` syllables) & Ads Law QA
 7. `sanitize_web_content` — 6-Layer Competitor HTML & Invisible Unicode Prompt-Injection Sanitizer
 8. `score_lead_vn_champ_bant` — Vietnamese B2B/SME Inbound Lead Qualification (`VN-CHAMP-BANT`)
+9. 8 công cụ phiếu (`phieu_cua_toi`, `nhan_phieu`, `binh_luan`, `doi_trang_thai`, `nop_ket_qua`, `cham_cheo`,
+   `tao_viec_con`, `dan_link_van_hanh`) — đoạn chat của vai đổi phiếu trong bảng; vai lấy từ `ma_phien` (sổ phiên)
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from .channel_outbox import ChannelOutboxPoller
+from .cong_cu_phieu import CONG_CU_PHIEU, MCP_CONG_CU_PHIEU, chay_cong_cu
 from .copy_qa import verify_vietnamese_copy
 from .desktop_bridge import (
     TRUC_BAN_ROLE,
@@ -405,6 +408,20 @@ MCP_TOOLS_V3: list[dict[str, Any]] = [
         },
     },
 ]
+# Tám công cụ phiếu: bảng là nguồn duy nhất, đoạn chat của vai đổi phiếu bằng các công cụ này (không ghi tasks/).
+MCP_TOOLS_V3 += MCP_CONG_CU_PHIEU
+
+_OPS_CUA_TIEN_TRINH: tuple[OfficeMemoryStore, Any] | None = None
+
+
+def _ops(store: OfficeMemoryStore) -> Any:
+    """`OfficeOperationsEngine` dùng chung cho cả tiến trình MCP: dựng ở lần gọi công cụ phiếu đầu, rồi dùng lại."""
+    global _OPS_CUA_TIEN_TRINH
+    if _OPS_CUA_TIEN_TRINH is None or _OPS_CUA_TIEN_TRINH[0] is not store:
+        from .office_ops import OfficeOperationsEngine
+
+        _OPS_CUA_TIEN_TRINH = (store, OfficeOperationsEngine(store))
+    return _OPS_CUA_TIEN_TRINH[1]
 
 
 def _resolve_mcp_path(store: OfficeMemoryStore, raw_path: str) -> Path:
@@ -571,6 +588,8 @@ def dispatch_tool(store: OfficeMemoryStore, name: str, args: dict[str, Any]) -> 
         return _db.dang_bai_canh_bao(root, str(args["ly_do"]))
     if name in DESKTOP_BRIDGE_TOOLS:
         return _dispatch_desktop_bridge(store, name, args)
+    if name in CONG_CU_PHIEU:
+        return chay_cong_cu(_ops(store), name, args)
     raise ValueError(f"Unknown MCP tool: {name}")
 
 

@@ -64,7 +64,7 @@ Giới hạn cứng. Các điều dưới đây không đổi, kể cả khi phi
 
 ## Cách làm một phiếu việc
 
-Làm đúng 7 bước ở mục 5 của `CLAUDE.md`. Riêng với vai này:
+Làm đúng 7 bước ở mục 5 của `CLAUDE.md`; phiếu chỉ đổi bằng công cụ phiếu (bảng đối chiếu ở mục 5). Riêng với vai này:
 
 1. Ở bước 3, làm theo skill đã nạp trùng tên với `loai_viec` của phiếu. Danh mục tại `ops/danh-muc/seeding.md` chỉ dùng để xem điều kiện chuẩn bị và thứ tự huấn luyện. Không có skill trùng tên: đặt `KẸT`, ghi tên loại việc, dừng.
 2. Luôn đọc `wiki/thuong-hieu.md`, `wiki/khach-hang.md` và `wiki/san-pham.md` trước khi soạn, kể cả khi phiếu không ghi.

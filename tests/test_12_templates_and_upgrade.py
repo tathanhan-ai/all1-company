@@ -1781,7 +1781,10 @@ def test_all1_v013_v014_child_ticket_clock_and_ask_user_form_parity() -> None:
         "LUAT-CHUNG.md": (
             "261130-09a",
             "261130-09b",
-            "liệt kê lại `tasks/`",
+            "phieu_cua_toi",
+            "bản sao",
+            "Không có việc.",
+            "[ĐÁNH THỨC #",
             "bằng biểu mẫu ở mục 12",
             "Giờ hiện tại",
             "**Hỏi chủ bằng biểu mẫu.**",

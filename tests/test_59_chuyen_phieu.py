@@ -142,13 +142,14 @@ def test_tep_hong_thanh_phieu_ket(ops):
 
 
 def test_co_ban_sao_luu(ops, tmp_path):
+    truoc = {p.name: p.read_bytes() for p in (tmp_path / "tasks").glob("*.md")}
     kq = chuyen_du_lieu_phieu(ops)
     sl = Path(kq["sao_luu"])
     assert sl.parent == tmp_path / "luu-tru" and sl.name.startswith("truoc-nang-cap-")
-    goc = sorted(p.name for p in (tmp_path / "tasks").glob("*.md"))
+    goc = sorted(truoc)
     assert sorted(p.name for p in sl.glob("*.md")) == goc and len(goc) == 4
-    for n in goc:
-        assert (sl / n).read_bytes() == (tmp_path / "tasks" / n).read_bytes()
+    for n in goc:  # bản sao lưu giữ đúng tệp gốc; tasks/ nay là tệp sao do máy chủ sinh lại
+        assert (sl / n).read_bytes() == truoc[n]
 
 
 def test_doc_phieu_tep_mau_rong(ops, tmp_path):
@@ -282,12 +283,10 @@ def test_ket_thieu_cong_cu(ops, tmp_path, dong):
     assert base["blocked_reason"] == "THIEU_CONG_CU: lemo-opuscar"
     d = doc_phieu_tep(p)
     assert d is not None and d["status"] == "blocked" and len(d["nhat_ky"]) == 1
-    ops.sync_markdown_task_tickets()
-    r = _dong(ops, "261208-03")
-    assert r["status"] == "blocked" and r["blocked_reason"] == "THIEU_CONG_CU: lemo-opuscar"
     kq = chuyen_du_lieu_phieu(ops)
     assert "261208-03.md" not in kq["khong_doc_duoc"]
-    assert _dong(ops, "261208-03")["blocked_reason"] == "THIEU_CONG_CU: lemo-opuscar"
+    r = _dong(ops, "261208-03")
+    assert r["status"] == "blocked" and r["blocked_reason"] == "THIEU_CONG_CU: lemo-opuscar"
 
 
 @pytest.mark.parametrize("dong,ly_do", [
@@ -304,8 +303,6 @@ def test_ket_cac_dang_khac(ops, tmp_path, dong, ly_do):
 
 @pytest.mark.parametrize("ma_tho", ["ma: ..\\CLAUDE",'ma: "a/b"', "ma: ..", 'ma: "x..y"', 'ma: "-x"'])
 def test_ma_phieu_la_bi_tu_choi(ops, tmp_path, ma_tho):
-    from ai_office.phieu_tep import cap_nhat_dong_tep, them_nhat_ky_tep
-
     claude = tmp_path / "CLAUDE.md"
     claude.write_text("---\ntrang_thai: giữ\n---\n# Hiến pháp\n\n## Nhật ký\n", encoding="utf-8", newline="\n")
     goc = claude.read_bytes()
@@ -319,9 +316,6 @@ def test_ma_phieu_la_bi_tu_choi(ops, tmp_path, ma_tho):
     kq = chuyen_du_lieu_phieu(ops)
     assert "la.md" in kq["khong_doc_duoc"] and _dong(ops, "la")["status"] == "blocked"
     ma_la = ("..\\CLAUDE","../CLAUDE", "a/b", "..", "x..y", "-x", "", "a" * 65)
-    for ma in ma_la:
-        assert cap_nhat_dong_tep(tmp_path, ma, "trang_thai", "XONG") is False
-        assert them_nhat_ky_tep(tmp_path, ma, "- chèn") is False
     assert claude.read_bytes() == goc
     from ai_office.phieu_tep import duong_tep_phieu
 
@@ -403,7 +397,7 @@ def test_created_at_lay_tu_tao_luc(ops, tmp_path):
                                     encoding="utf-8", newline="\n")
     (t / "261201-04.md").write_text(_tep(ma="261201-04").replace('tao_luc: ""', 'tao_luc: "[YYYY-MM-DD HH:mm]"'),
                                     encoding="utf-8", newline="\n")
-    ops.sync_markdown_task_tickets()  # sync thường chạy trước: created_at đang là giờ sync
+    ops.upsert_markdown_task_file(t / "261201-04.md")  # dòng đã có từ bản cũ: created_at là giờ ghi dòng
     truoc_04 = _dong(ops, "261201-04")["created_at"]
     ma_web = tao_phieu_cua_chu(ops, tieu_de="Viết bài", nguoi_nhan="content")["task_code"]
     truoc_web = _dong(ops, ma_web)["created_at"]

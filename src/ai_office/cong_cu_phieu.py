@@ -1,6 +1,7 @@
 """Tám công cụ phiếu cho đoạn chat của từng vai (`ai_office.cong_cu_phieu`).
 
-Thư viện: Task 8 lộ các hàm này ra MCP qua `chay_cong_cu` và `MCP_CONG_CU_PHIEU`.
+Lộ ra MCP `ai-office-memory` qua `chay_cong_cu` và `MCP_CONG_CU_PHIEU` (`mcp_server`); hook PreToolUse của công ty
+chốt `ma_phien` đúng là mã phiên của đoạn chat gọi (`office_hook.handle_cong_cu_phieu`).
 
 * Mỗi hàm nhận `ops` và `vai` đã xác định (`chay_cong_cu` lấy vai từ mã phiên, không bao giờ từ tham số), trả dict.
   Lỗi nghiệp vụ trả `{"ok": False, "loi": "<câu tiếng Việt>"}`, không ném.
@@ -205,7 +206,8 @@ def _gan(ops: "OfficeOperationsEngine", ma_phien: str, ma: str) -> None:
 
 
 def _sau_khi_ghi(ops: "OfficeOperationsEngine") -> None:
-    """Sau khối `tac_gia`: bảng công việc, định tuyến lời đánh thức do trigger ghi (và tệp sao từ Task 8)."""
+    """Sau khối `tac_gia`: `_sync_tasks_markdown` ghi bảng công việc, sinh lại tệp sao `tasks/<mã>.md` rồi định tuyến
+    lời đánh thức do trigger ghi. `cham_cheo` và `dan_link_van_hanh` đi qua hàm của office_ops tự gọi bước này."""
     ops._sync_tasks_markdown()
 
 

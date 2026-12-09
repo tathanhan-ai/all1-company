@@ -62,7 +62,7 @@ File trả về nằm trong `thanh-pham/<mã việc>/`.
 
 ## Cách làm một phiếu việc
 
-Làm đúng 7 bước ở mục 5 của `CLAUDE.md`. Riêng với vai này:
+Làm đúng 7 bước ở mục 5 của `CLAUDE.md`; phiếu chỉ đổi bằng công cụ phiếu (bảng đối chiếu ở mục 5). Riêng với vai này:
 
 1. Ở bước 3, làm theo skill trùng tên với `loai_viec` của phiếu. Loại việc không thuộc skill nào của vai: đặt `KẸT`, ghi tên loại việc, dừng.
 2. Luôn đọc `wiki/ho-so-doanh-nghiep.md`, `thuong-hieu.md`, `bo-nhan-dien.md`, kể cả khi phiếu không ghi.

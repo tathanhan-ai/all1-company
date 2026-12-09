@@ -52,7 +52,7 @@ Giới hạn cứng:
 
 ## Cách làm một phiếu việc
 
-Làm đúng 7 bước ở mục 5 của `CLAUDE.md`. Riêng với vai này:
+Làm đúng 7 bước ở mục 5 của `CLAUDE.md`; phiếu chỉ đổi bằng công cụ phiếu (bảng đối chiếu ở mục 5). Riêng với vai này:
 
 1. Luôn đọc `wiki/kenh-tai-nguyen.md` và `wiki/thuong-hieu.md` trước khi làm, kể cả khi phiếu không ghi.
 2. Trước khi làm, đọc trí nhớ riêng của vai để tránh lỗi đã bị sửa. Sau khi phiếu được chấm, ghi vào trí nhớ riêng: bị sửa gì, quy tắc rút ra là gì.

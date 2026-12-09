@@ -39,7 +39,7 @@ memory: project
 
 ## Cách làm một phiếu việc
 
-Làm đúng 7 bước ở mục 5 của `CLAUDE.md`. Riêng với vai này: [tối đa 3 điều].
+Làm đúng 7 bước ở mục 5 của `CLAUDE.md`; phiếu chỉ đổi bằng công cụ phiếu (bảng đối chiếu ở mục 5). Riêng với vai này: [tối đa 3 điều].
 
 ## TIÊU CHÍ TỰ CHẤM
 

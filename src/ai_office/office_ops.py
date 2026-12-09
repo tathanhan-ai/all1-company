@@ -63,7 +63,7 @@ from .roster_catalog import (
 )
 from .bots_tables import sync_bots_tables
 from .phieu_kho import PHIEU_COT_MOI, ensure_phieu_schema, ghi_hoat_dong
-from .phieu_tep import la_o_mau, ma_phieu_hop_le, tach_trang_thai_ket
+from .phieu_tep import dong_bo_tep_phieu, la_o_mau, ma_phieu_hop_le, tach_trang_thai_ket
 from .text_vn import fold_vn, nfc
 from .trust_exp import automatic_level, experience_by_role, role_progress
 
@@ -4048,6 +4048,7 @@ class OfficeOperationsEngine:
         }
 
     def upsert_markdown_task_file(self, md_path: Path, *, commit: bool = True) -> dict[str, Any] | None:
+        """Đọc một tệp phiếu kiểu cũ vào bảng. Chỉ lần chuyển dữ liệu (`chuyen_phieu`) dùng: bảng là nguồn duy nhất."""
         parsed = self._parse_markdown_task_ticket(md_path)
         if parsed is None:
             return None
@@ -4104,19 +4105,19 @@ class OfficeOperationsEngine:
         return parsed
 
     def sync_markdown_task_tickets(self) -> int:
+        """Bảng là nguồn duy nhất: không đọc `tasks/*.md` vào bảng nữa (chỉ lần chuyển dữ liệu đọc tệp cũ).
+
+        Chỉ kiểm tệp sao (tệp bị sửa từ ngoài hay bị xoá thì sinh lại, ghi hoạt động, báo người cài đặt), rồi xét
+        lên cấp. Luôn trả 0: không còn phiếu nào được đọc từ tệp.
+        """
         if self.store.is_memory_db:
             return 0
-        tasks_dir = self.office_root / "tasks"
-        if not tasks_dir.is_dir():
-            return 0
-        synced = 0
-        for md_path in sorted(tasks_dir.glob("*.md")):
-            if self.upsert_markdown_task_file(md_path, commit=False) is not None:
-                synced += 1
-        if synced > 0:
-            self.conn.commit()
-            self.apply_experience_level_ups()
-        return synced
+        try:
+            dong_bo_tep_phieu(self, chi_kiem=True)
+        except Exception:  # noqa: BLE001 - tệp đang bị khoá: đọc bảng vẫn phải chạy, lần sau kiểm lại
+            logger.warning("Không kiểm được tệp sao của phiếu", exc_info=True)
+        self.apply_experience_level_ups()
+        return 0
 
     def apply_experience_level_ups(self) -> list[dict[str, Any]]:
         """Roles that earned Lv.2/Lv.3 from graded tickets go up on their own; Lv.4/5 are only marked eligible
@@ -4213,6 +4214,11 @@ class OfficeOperationsEngine:
             )
         lines.append("")
         (ops_dir / "TASKS_BOARD.md").write_text(nfc("\n".join(lines)), encoding="utf-8")
+        # Tệp sao `tasks/<mã>.md` sinh lại từ bảng TRƯỚC khi đánh thức, để vai thức dậy đọc đúng bản mới.
+        try:
+            dong_bo_tep_phieu(self)
+        except Exception:  # noqa: BLE001 - tệp bị khoá không được làm hỏng việc vừa ghi; lần đồng bộ sau sinh lại
+            logger.warning("Không sinh lại được tệp sao của phiếu", exc_info=True)
         # Lời đánh thức do trigger ghi khi đổi trạng thái phiếu: định tuyến ngay sau mỗi thay đổi.
         try:
             from .hang_viec import dinh_tuyen_danh_thuc
