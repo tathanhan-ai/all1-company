@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from pathlib import Path
 from typing import Any
 
 from ai_office.memory_store import now_iso
@@ -19,7 +20,7 @@ def _dict(row: Any) -> dict[str, Any]:
     return {k: row[k] for k in row.keys()}
 
 
-def _chuan_thu_muc(thu_muc: str) -> str:
+def _chuan_thu_muc(thu_muc: str, office_root: Path | None = None) -> str:
     s = nfc(str(thu_muc or "")).strip()
     if not s:
         return ""
@@ -28,7 +29,14 @@ def _chuan_thu_muc(thu_muc: str) -> str:
     parts = re.split(r"[\\/]+", s)
     if any(p == ".." for p in parts):
         raise ValueError("Thư mục không được chứa '..'")
-    return "/".join(p for p in parts if p and p != ".")
+    if any(":" in p or "\x00" in p for p in parts):
+        raise ValueError("Thư mục không được chứa dấu ':' hay ký tự rỗng")
+    duong = "/".join(p for p in parts if p and p != ".")
+    if office_root is not None and duong:
+        goc = Path(office_root).resolve()
+        if not (goc / duong).resolve().is_relative_to(goc):
+            raise ValueError("Thư mục phải nằm trong thư mục công ty")
+    return duong
 
 
 def tao_du_an(
@@ -39,13 +47,15 @@ def tao_du_an(
     mo_ta: str = "",
     thu_muc: str = "",
     trang_thai: str = "in_progress",
+    office_root: Path | None = None,
 ) -> dict[str, Any]:
+    """`office_root` có thì thư mục còn được kiểm bằng resolve() (liên kết ra ngoài công ty bị chặn)."""
     ten = " ".join(nfc(str(ten or "")).split())
     if not 1 <= len(ten) <= 120:
         raise ValueError("Tên dự án phải dài 1 đến 120 ký tự")
     if trang_thai not in TRANG_THAI_DU_AN:
         raise ValueError(f"Trạng thái dự án không hợp lệ: {trang_thai}")
-    duong = _chuan_thu_muc(thu_muc)
+    duong = _chuan_thu_muc(thu_muc, office_root)
     mau = str(mau or "").strip()
     if mau and not re.fullmatch(r"#[0-9a-fA-F]{6}", mau):
         raise ValueError("Màu dự án phải có dạng #RRGGBB")

@@ -271,10 +271,11 @@ def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) ->
         "WHERE ticket_type = 'phong' AND du_an_id IS NULL"
     ).fetchall():
         ma = r[0]
-        da = tao_du_an(
-            conn, ten=" ".join(str(r[1] or ma).split())[:120] or ma,
-            thu_muc=_thu_muc_chung(ban_file.get(ma) or r[2]),
-        )
+        ten_da = " ".join(str(r[1] or ma).split())[:120] or ma
+        try:
+            da = tao_du_an(conn, ten=ten_da, thu_muc=_thu_muc_chung(ban_file.get(ma) or r[2]), office_root=goc)
+        except ValueError:  # thư mục bản chung trỏ ra ngoài công ty: tạo dự án không có thư mục
+            da = tao_du_an(conn, ten=ten_da, office_root=goc)
         with tac_gia(conn, _TEN_CHUYEN):
             conn.execute("UPDATE office_tasks SET du_an_id = ? WHERE task_code = ?", (da["id"], ma))
     with tac_gia(conn, _TEN_CHUYEN):

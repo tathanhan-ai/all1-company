@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .memory_store import now_iso
-from .phieu_kho import UU_TIEN, tac_gia, trang_thai_hien_thi
+from .phieu_kho import TRANG_THAI, UU_TIEN, tac_gia, trang_thai_hien_thi
 from .phieu_kho import tac_gia as _tac_gia
 from .phieu_tep import TRANG_THAI_TEP, cap_nhat_dong_tep, ghi_tep_phieu, khoa_dong_nhat_ky, them_nhat_ky_tep
 from .text_vn import nfc
@@ -21,6 +21,13 @@ if TYPE_CHECKING:
 
 LY_DO_DANH_THUC: tuple[str, ...] = ("giao_viec", "binh_luan_chu", "giao_lai", "mo_lai")
 CAU_KHONG_KEO_TAY = "Bước này do nhân sự và người chấm làm, không kéo tay được."
+
+
+class BuocKhongHopLe(PermissionError):
+    """Chủ kéo phiếu sang bước chỉ nhân sự và người chấm được làm (API trả 409).
+
+    Lớp riêng để API phân biệt với PermissionError của hệ điều hành (tệp bị khoá).
+    """
 
 
 def _ma_phieu_con(ops: "OfficeOperationsEngine", cha: str) -> str:
@@ -262,7 +269,12 @@ def liet_ke_hoat_dong(conn: Any, ma: str) -> list[dict[str, Any]]:
 
 
 def kiem_doi_trang_thai(row: Any, moi: str) -> tuple[str, str | None]:
-    """(trạng thái hiển thị cũ, trạng thái nội bộ đích hoặc None nếu không đổi). Không cho thì PermissionError."""
+    """(trạng thái hiển thị cũ, trạng thái nội bộ đích hoặc None nếu không đổi).
+
+    Mã không thuộc 7 trạng thái thì ValueError; bước chủ không kéo tay được thì BuocKhongHopLe.
+    """
+    if moi not in TRANG_THAI:
+        raise ValueError(f"Trạng thái không hợp lệ: {moi!r} (chỉ nhận {', '.join(TRANG_THAI)})")
     cu = trang_thai_hien_thi(row)["ma"]
     if cu == moi:
         return cu, None
@@ -276,7 +288,7 @@ def kiem_doi_trang_thai(row: Any, moi: str) -> tuple[str, str | None]:
     elif cu in ("done", "cancelled") and moi == "todo":
         dat = "mo_lai"
     if dat is None:
-        raise PermissionError(CAU_KHONG_KEO_TAY)
+        raise BuocKhongHopLe(CAU_KHONG_KEO_TAY)
     return cu, dat
 
 
