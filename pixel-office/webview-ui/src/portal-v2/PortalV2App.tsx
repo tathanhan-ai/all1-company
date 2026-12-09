@@ -69,13 +69,13 @@ import { IssuesPageLive } from '@v2/features/issues/IssuesPage.js';
 import { useIssueMeta } from '@v2/features/issues/useIssueMeta.js';
 import { type KetQuaPhieu, usePhieu } from '@v2/features/issues/usePhieu.js';
 import { KnowledgeBackupPage } from '@v2/features/knowledge-backup/KnowledgeBackupPage.js';
+import { SoDoToChucPage, type TheSoDo } from '@v2/features/org/SoDoToChucPage.js';
 import { TongQuanLive } from '@v2/features/overview/TongQuanPage.js';
 import { ProjectView } from '@v2/features/projects/ProjectView.js';
 import { AgentProperties } from '@v2/features/properties/AgentProperties.js';
 import { IssuePropertiesLive } from '@v2/features/properties/IssueProperties.js';
 import { RoutinesPage } from '@v2/features/routines/RoutinesPage.js';
 import { SkillsPage } from '@v2/features/skills/SkillsPage.js';
-import { WorkforcePage } from '@v2/features/workforce/WorkforcePage.js';
 import {
   classifyViewportTier,
   resolveAutoSidebarOpen,
@@ -225,6 +225,7 @@ function renderPortalView(
   chatThreads: Readonly<Record<string, ChatThread>>,
   issueMeta: IssueMeta | null,
   phieuKq: KetQuaPhieu,
+  orgThe: TheSoDo | null,
 ): ReactNode {
   if (view.kind === 'agent') {
     return (
@@ -264,7 +265,7 @@ function renderPortalView(
           />
         );
       case 'org':
-        return <WorkforcePage ctx={ctx} />;
+        return <SoDoToChucPage key={orgThe ?? 'mac-dinh'} ctx={ctx} theMacDinh={orgThe} />;
       case 'issues':
         return <IssuesPageLive ctx={ctx} />;
       case 'inbox':
@@ -330,6 +331,8 @@ export function PortalV2App({
 
   // Màn đang xem trong khung 3 cột. Mục cũ (CrmSectionId) vẫn là nguồn cho App/CrmAppShell.
   const [view, setView] = useState<PortalView>(() => viewFromSection(activeSection));
+  // Thẻ mở sẵn của trang Sơ đồ tổ chức (nút + của NHÂN SỰ AI); mọi lần điều hướng khác đặt lại null.
+  const [orgThe, setOrgThe] = useState<TheSoDo | null>(null);
   const [propertiesOpen, setPropertiesOpen] = useState(true);
   const [propertiesSheetOpen, setPropertiesSheetOpen] = useState(false);
   // Mục đổi từ ngoài (App, `?the=`): kéo view về trang chính của mục khi view đang xem không thuộc mục đó.
@@ -340,11 +343,13 @@ export function PortalV2App({
     if (sectionForView(view) !== activeSection) {
       setView(viewFromSection(activeSection));
       setPropertiesSheetOpen(false);
+      setOrgThe(null);
     }
   }
   const navigate = useCallback(
     (next: PortalView) => {
       setView(next);
+      setOrgThe(null);
       setPropertiesSheetOpen(false);
       const nextSection = sectionForView(next);
       if (nextSection !== activeSection) setActiveSection(nextSection);
@@ -355,6 +360,7 @@ export function PortalV2App({
   const navigateSection = useCallback(
     (section: CrmSectionId) => {
       setView(viewFromSection(section));
+      setOrgThe(null);
       setPropertiesSheetOpen(false);
       setActiveSection(section);
     },
@@ -828,7 +834,10 @@ export function PortalV2App({
             projects={(v4State?.tasks ?? []).filter((t) => t.ticket_type === 'phong')}
             onboarding={v4State?.onboarding}
             chatThreads={chat.threads}
-            onAddAgent={() => navigate({ kind: 'page', page: 'org' })}
+            onAddAgent={() => {
+              navigate({ kind: 'page', page: 'org' });
+              setOrgThe('them_vai');
+            }}
             onAddProject={() => navigate({ kind: 'page', page: 'issues' })}
             badges={{
               inboxCount: inboxCountOf(ctx),
@@ -977,7 +986,7 @@ export function PortalV2App({
                   </div>
                 ) : null}
 
-                {renderPortalView(view, ctx, crumbs, navigate, chat.threads, issueMeta, phieuKq)}
+                {renderPortalView(view, ctx, crumbs, navigate, chat.threads, issueMeta, phieuKq, orgThe)}
               </div>
             </main>
 

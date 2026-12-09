@@ -25,6 +25,9 @@ export const TEP_CHUYEN_THE: Record<string, string[]> = {
   'features/overview/TongQuanPage.tsx': ['ui/src/pages/Dashboard.tsx'],
   'features/agents/AgentsPage.tsx': ['ui/src/pages/Agents.tsx'],
   'features/agents/AgentPage.tsx': ['ui/src/pages/AgentDetail.tsx'],
+  'features/org/soDoLayout.ts': ['ui/src/pages/org-chart/layout.ts'],
+  'components/org-chart/OrgChartControls.tsx': ['ui/src/components/OrgChartControls.tsx'],
+  'features/org/SoDoToChucPage.tsx': ['ui/src/pages/OrgChart.tsx'],
 };
 
 const GOC = path.resolve(__dirname, '../src/portal-v2');
