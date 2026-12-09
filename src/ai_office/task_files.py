@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+from ai_office.phieu_tep import ma_phieu_hop_le
 from ai_office.question_files import FILE_KINDS
 
 OUTPUT_DIRS = ("thanh-pham", "ban-giao", "campaigns", "de-xuat")
@@ -21,7 +22,6 @@ TEXT_KINDS: dict[str, str] = {".md": "text/plain", ".txt": "text/plain", ".srt":
 WORKING_PARTS = frozenset({"du-an", "assets", "tam", "_tam"})
 MAX_FILES = 120
 MAX_TEXT = 12000
-TASK_CODE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,40}$")
 FILE_URL = "/api/v5/phieu/tep?duong="
 _PATH_RE = re.compile(r"(?:%s)/[^\s`'\"()\[\],;<>|*]+" % "|".join(OUTPUT_DIRS))
 
@@ -102,7 +102,7 @@ def list_task_files(root: Path, task_code: str) -> dict[str, Any]:
     """
     code = str(task_code or "").strip()
     empty: dict[str, Any] = {"ket_qua": [], "lam_viec": [], "noi_dung": "", "thu_muc": ""}
-    if not TASK_CODE_RE.match(code):
+    if not ma_phieu_hop_le(code):
         return empty
     root_r = Path(root).resolve()
     ticket = root_r / "tasks" / f"{code}.md"

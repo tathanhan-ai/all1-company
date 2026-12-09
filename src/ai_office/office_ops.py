@@ -63,6 +63,7 @@ from .roster_catalog import (
 )
 from .bots_tables import sync_bots_tables
 from .phieu_kho import PHIEU_COT_MOI, ensure_phieu_schema, ghi_hoat_dong
+from .phieu_giao import _ma_phieu_con
 from .phieu_tep import dong_bo_tep_phieu, la_o_mau, ma_phieu_hop_le, tach_trang_thai_ket
 from .text_vn import fold_vn, nfc
 from .trust_exp import automatic_level, experience_by_role, role_progress
@@ -2458,48 +2459,38 @@ class OfficeOperationsEngine:
                 "error": f"Thiếu dòng bắt buộc trong mục tiêu 6 dòng: {', '.join(missing)}",
             }
 
-        base_num = int(dt.datetime.now(dt.timezone.utc).timestamp()) % 100000
-        prefix = f"T{base_num:05d}"
-        while self.conn.execute(
-            "SELECT 1 FROM office_tasks WHERE task_code LIKE ? LIMIT 1",
-            (f"{prefix}-%",),
-        ).fetchone():
-            base_num = (base_num + 1) % 100000
-            prefix = f"T{base_num:05d}"
-
         if preset_type == "hierarchical_3tier" and self.roster_preset == "modular_v5":
             return self._submit_hierarchical_3tier_goal(
                 fields=fields,
-                prefix=prefix,
                 ngan_sach_vnd=ngan_sach_vnd,
             )
 
         if preset_type == "core_6_video_chain":
-            raw_steps: list[tuple[str, str, str, str | None, bool]] = [
+            raw_steps: list[tuple[str, str, str, int | None, bool]] = [
                 ("nghien-cuu", "Chọn 3 nỗi đau nguyên văn có link nguồn (không trùng 30 ngày)", "standard_work", None, False),
-                ("content", "Viết kịch bản 45–60s bảng 4 cột (3 Hook) + caption 4 kênh", "standard_work", f"{prefix}-1", False),
-                ("media", "Xuất video faceless 1080x1920 chuẩn safe-zone TikTok/Reels", "standard_work", f"{prefix}-2", False),
-                ("social", "Đóng gói bàn giao & đăng bài đa kênh kèm link bằng chứng", "publish_live_production", f"{prefix}-3", True),
+                ("content", "Viết kịch bản 45–60s bảng 4 cột (3 Hook) + caption 4 kênh", "standard_work", 1, False),
+                ("media", "Xuất video faceless 1080x1920 chuẩn safe-zone TikTok/Reels", "standard_work", 2, False),
+                ("social", "Đóng gói bàn giao & đăng bài đa kênh kèm link bằng chứng", "publish_live_production", 3, True),
             ]
         elif preset_type == "product_launch":
             raw_steps = [
                 ("market-researcher", "Quét 3 nỗi đau thật có link nguồn & đối chiếu đối thủ", "standard_work", None, False),
-                ("offer-sales-copywriter", "Đóng gói khung sản phẩm mồi & viết Sales Page 9 phần", "standard_work", f"{prefix}-1", False),
-                ("tech-payment-guardian", "Gắn mã VietQR + webhook SePay & chạy test 4 dấu hiệu", "publish_live_production", f"{prefix}-2", False),
-                ("content-studio-writer", "Viết kịch bản Hook-Story-Offer & gói caption 4 kênh", "standard_work", f"{prefix}-2", False),
-                ("creative-media-producer", "Dựng video faceless một khung hình 1080x1920 đúng nhận diện", "standard_work", f"{prefix}-4", False),
+                ("offer-sales-copywriter", "Đóng gói khung sản phẩm mồi & viết Sales Page 9 phần", "standard_work", 1, False),
+                ("tech-payment-guardian", "Gắn mã VietQR + webhook SePay & chạy test 4 dấu hiệu", "publish_live_production", 2, False),
+                ("content-studio-writer", "Viết kịch bản Hook-Story-Offer & gói caption 4 kênh", "standard_work", 2, False),
+                ("creative-media-producer", "Dựng video faceless một khung hình 1080x1920 đúng nhận diện", "standard_work", 4, False),
             ]
         else:
             raw_steps = [
                 ("market-researcher", "Chọn 3 nỗi đau nguyên văn có link nguồn (không trùng 30 ngày)", "standard_work", None, False),
-                ("content-studio-writer", "Viết kịch bản 45–60s bảng 4 cột (3 Hook) + caption 4 kênh", "standard_work", f"{prefix}-1", False),
-                ("creative-media-producer", "Xuất video faceless 1080x1920 chuẩn safe-zone TikTok/Reels", "standard_work", f"{prefix}-2", False),
-                ("ads-growth-optimizer", "Đo tỷ lệ xem hết sau 24–48h & đề xuất 1 video kèm ngưỡng cắt lỗ", "spend_money" if ngan_sach_vnd > 0 else "standard_work", f"{prefix}-3", False),
+                ("content-studio-writer", "Viết kịch bản 45–60s bảng 4 cột (3 Hook) + caption 4 kênh", "standard_work", 1, False),
+                ("creative-media-producer", "Xuất video faceless 1080x1920 chuẩn safe-zone TikTok/Reels", "standard_work", 2, False),
+                ("ads-growth-optimizer", "Đo tỷ lệ xem hết sau 24–48h & đề xuất 1 video kèm ngưỡng cắt lỗ", "spend_money" if ngan_sach_vnd > 0 else "standard_work", 3, False),
             ]
 
         # Pre-flight validation BEFORE creating any tasks (fail fast, zero orphan tasks!)
-        resolved_steps: list[tuple[str, str, str, str, str | None, bool]] = []
-        for raw_slug, step_title, act_type, dep_code, step_ops_handoff in raw_steps:
+        resolved_steps: list[tuple[str, str, str, str, int | None, bool]] = []
+        for raw_slug, step_title, act_type, dep_step, step_ops_handoff in raw_steps:
             if self.roster_preset == "modular_v5":
                 canonical_slug = resolve_canonical_slug(raw_slug)
                 r_row = self._find_roster_row(canonical_slug)
@@ -2514,7 +2505,7 @@ class OfficeOperationsEngine:
                         str(r_row["display_name"]),
                         step_title,
                         act_type,
-                        dep_code,
+                        dep_step,
                         step_ops_handoff,
                     )
                 )
@@ -2526,7 +2517,7 @@ class OfficeOperationsEngine:
                             str(STAFF_BY_SLUG[raw_slug]["display_name"]),
                             step_title,
                             act_type,
-                            dep_code,
+                            dep_step,
                             step_ops_handoff,
                         )
                     )
@@ -2543,7 +2534,7 @@ class OfficeOperationsEngine:
                             str(r_row["display_name"]),
                             step_title,
                             act_type,
-                            dep_code,
+                            dep_step,
                             step_ops_handoff,
                         )
                     )
@@ -2551,10 +2542,10 @@ class OfficeOperationsEngine:
         delegator = "chief-of-staff" if self.roster_preset == "legacy_9_elite" else "ceo"
         created_tasks: list[dict[str, Any]] = []
         meeting_round: list[dict[str, str]] = []
-        for idx, (slug, speaker_name, step_title, act_type, dep_code, step_ops_handoff) in enumerate(
-            resolved_steps, start=1
-        ):
-            t_code = f"{prefix}-{idx}"
+        step_codes: list[str] = []
+        for slug, speaker_name, step_title, act_type, dep_step, step_ops_handoff in resolved_steps:
+            t_code = self._generate_task_code()
+            dep_code = step_codes[dep_step - 1] if dep_step else None
             t_res = self.create_delegated_task(
                 task_code=t_code,
                 goal_title=fields["MỤC TIÊU"],
@@ -2571,6 +2562,7 @@ class OfficeOperationsEngine:
                 requires_ops_handoff=step_ops_handoff,
             )
             created_tasks.append(t_res)
+            step_codes.append(t_code)
             meeting_round.append(
                 {
                     "speaker": speaker_name,
@@ -2604,7 +2596,6 @@ class OfficeOperationsEngine:
         self,
         *,
         fields: dict[str, str],
-        prefix: str,
         ngan_sach_vnd: int,
     ) -> dict[str, Any]:
         """
@@ -2712,14 +2703,12 @@ class OfficeOperationsEngine:
 
         created_tasks: list[dict[str, Any]] = []
         meeting_round: list[dict[str, str]] = []
-        phong_seq = 0
 
         for dept_name, dept_slugs in steps_per_dept.items():
             head_slug = dept_active_head.get(dept_name)
             non_head_slugs = [s for s in dept_slugs if s != head_slug]
             if head_slug and len(non_head_slugs) > 0:
-                phong_seq += 1
-                p_code = f"{prefix}-P{phong_seq}"
+                p_code = self._generate_task_code()
                 p_res = self.create_delegated_task(
                     task_code=p_code,
                     goal_title=fields["MỤC TIÊU"],
@@ -2738,15 +2727,15 @@ class OfficeOperationsEngine:
                 created_tasks.append(p_res)
 
         prev_exec_code: str | None = None
-        for idx, (slug, step_title, act_type, step_ops_handoff) in enumerate(planned_steps, start=1):
+        for slug, step_title, act_type, step_ops_handoff in planned_steps:
             r_row = role_rows[slug]
             dept_name = nfc(str(r_row["department_name"])).strip()
             speaker_name = self._humanize_roster_display_name(slug, str(r_row["display_name"] or ""))
             head_slug = dept_active_head.get(dept_name)
             umbrella_code = dept_umbrella_code.get(dept_name)
-            t_code = f"{prefix}-{idx}"
 
             if umbrella_code and head_slug and slug != head_slug:
+                t_code = _ma_phieu_con(self, umbrella_code)
                 t_res = self.create_delegated_task(
                     task_code=t_code,
                     goal_title=fields["MỤC TIÊU"],
@@ -2765,6 +2754,7 @@ class OfficeOperationsEngine:
                     auto_queue_on_wip_cap=True,
                 )
             elif head_slug and slug == head_slug:
+                t_code = self._generate_task_code()
                 t_res = self.create_delegated_task(
                     task_code=t_code,
                     goal_title=fields["MỤC TIÊU"],
@@ -2783,6 +2773,7 @@ class OfficeOperationsEngine:
                 )
             else:
                 # Headless department safe fallback: CEO issues `le`, reviewed by active dept reviewer / leader
+                t_code = self._generate_task_code()
                 t_res = self.create_delegated_task(
                     task_code=t_code,
                     goal_title=fields["MỤC TIÊU"],
