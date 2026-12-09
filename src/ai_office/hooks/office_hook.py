@@ -1522,6 +1522,49 @@ def handle_chan_ma_chu(data: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
+# Phòng quảng cáo (Task 14): lệnh shell chạm khoá ký của chủ, kho bí mật quảng cáo, mô-đun/lệnh quảng cáo, đường duyệt
+# của chủ hay các bảng duyệt/trần/cấp/trạng thái thì bị chặn. So trên lệnh đã viết thường và đã gộp `\`, `/` liên tiếp
+# thành một `/`. Cố ý KHÔNG chặn `sqlite3` hay `office_brain.db` nói chung: các vai khác vẫn đọc sổ văn phòng.
+# Chỉ là lớp ngăn tốt nhất có thể với một shell AI cùng người dùng Windows; chốt thật là chữ ký mà :8080 đòi.
+LY_DO_CHAN_QUANG_CAO = nfc("Lệnh này chạm vào khoá duyệt hay sổ chi tiền quảng cáo của chủ shop nên bị chặn.")
+_QC_DAU_HIEU = (
+    "ky-chu",
+    "secrets/quang-cao",
+    "cryptunprotectdata",
+    "ai_office.quang_cao",
+    "ai_office/quang_cao",
+    "/api/v5/qc/",
+    "/api/v4/trust/",
+    "x-vanphong-ky",
+    "owner_approvals",
+    "qc_tran",  # gồm cả qc_trang_thai
+    "qc_de_nghi",
+    "skill_trust_levels",
+)
+_QC_GOP_GACH = re.compile(r"[\\/]+")
+_QC_MAU = (
+    # `ai-office quang-cao …`, `ai-office.exe --workspace X quang-cao …`, `python -m ai_office.cli quang-cao …`
+    re.compile(r"ai[-_]office[^;&|\n]*?\squang-cao(?=[\s\"'`]|$)"),
+    # `import quang_cao`, `from quang_cao import …`
+    re.compile(r"\b(?:import|from)\s+quang_cao\b"),
+)
+
+
+def handle_chan_quang_cao(data: dict[str, Any]) -> dict[str, Any] | None:
+    """PreToolUse của Bash/PowerShell: chặn lệnh chạm phần chi tiền quảng cáo (xem `_QC_DAU_HIEU`). Lý do không nhắc lại
+    lệnh, không lộ gì."""
+    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    command = _QC_GOP_GACH.sub("/", nfc(str(tool_input.get("command") or "")).lower())
+    if not (
+        any(dau in command for dau in _QC_DAU_HIEU)
+        # `from ai_office import quang_cao`, `importlib.import_module("ai_office." + "quang_cao")`…
+        or ("ai_office" in command and "quang_cao" in command)
+        or any(mau.search(command) for mau in _QC_MAU)
+    ):
+        return None
+    return _chrome_quyet_dinh("deny", LY_DO_CHAN_QUANG_CAO)
+
+
 def handle_readonly_shell(data: dict[str, Any], project_root: Path) -> dict[str, Any] | None:
     """PreToolUse of Bash/PowerShell: a command that surely only reads inside the company folder runs without asking."""
     from ai_office.hooks.cho_chu import readonly_shell_command
@@ -2328,21 +2371,34 @@ _DANG_BAI_CAM = frozenset({"Bash", "PowerShell", "WebSearch", "WebFetch", "Noteb
 _DANG_BAI_CAM_TIEN_TO = ("mcp__terminal__", "mcp__tta-videoflow__")
 
 
+# Vai quảng cáo (Task 14): không shell, không WebFetch; chỉ dùng công cụ `qc_*` của văn phòng.
+_VAI_QUANG_CAO = frozenset({"facebook-ads", "tiktok-ads", "google-ads"})
+_QUANG_CAO_CAM = frozenset({"Bash", "PowerShell", "WebFetch"})
+
+
 def _la_cong_cu_cam_voi_dang_bai(tool_name: str) -> bool:
     return tool_name in _DANG_BAI_CAM or tool_name.startswith(_DANG_BAI_CAM_TIEN_TO)
 
 
-def _cam_voi_dang_bai(data: dict[str, Any], project_root: Path) -> dict[str, Any] | None:
-    """Phiên mang vai `dang-bai` không được dùng công cụ nguy hiểm (đoạn chat vai chạy dưới hồ sơ CEO nên
-    `disallowedTools` chỉ là lời khuyên). Vai khác, hay không tra được vai: không ảnh hưởng (None)."""
+def _la_cong_cu_cam_theo_vai(tool_name: str) -> bool:
+    return _la_cong_cu_cam_voi_dang_bai(tool_name) or tool_name in _QUANG_CAO_CAM
+
+
+def _cam_theo_vai(tool_name: str, data: dict[str, Any], project_root: Path) -> dict[str, Any] | None:
+    """Phiên mang vai `dang-bai` hay vai quảng cáo không được dùng công cụ nguy hiểm (đoạn chat vai chạy dưới hồ sơ CEO
+    nên `disallowedTools` chỉ là lời khuyên). Vai khác, hay không tra được vai: không ảnh hưởng (None)."""
     try:
         from ai_office.work_flow import chat_of_session
 
         vai = chat_of_session(Path(project_root), str(data.get("session_id") or "").strip())["vai"]
     except Exception:  # noqa: BLE001
         return None
-    if vai == "dang-bai":
+    if vai == "dang-bai" and _la_cong_cu_cam_voi_dang_bai(tool_name):
         return _chrome_quyet_dinh("deny", "Vai Đăng bài không dùng công cụ này.")
+    if vai in _VAI_QUANG_CAO and tool_name in _QUANG_CAO_CAM:
+        return _chrome_quyet_dinh(
+            "deny", "Nhân sự quảng cáo không dùng công cụ này; chỉ dùng các công cụ qc_* của văn phòng."
+        )
     return None
 
 
@@ -2357,6 +2413,35 @@ def handle_dang_bai_ghi_so(data: dict[str, Any], project_root: Path) -> dict[str
         return _chrome_quyet_dinh("allow", "Vai Đăng bài ghi sổ")
     except Exception:  # noqa: BLE001 - a broken gate must close, never open
         return _chrome_quyet_dinh("deny", "Chốt sổ đăng bài gặp lỗi nên tạm chặn để an toàn.")
+
+
+QC_DE_NGHI_TOOL = "mcp__ai-office-memory__qc_de_nghi"
+
+
+def handle_qc_de_nghi(data: dict[str, Any], project_root: Path) -> dict[str, Any]:
+    """PreToolUse của `qc_de_nghi`: chỉ phiên mang đúng vai `tool_input["vai"]` được đề nghị (CEO hay vai khác không đề
+    nghị thay). Không tra được vai của phiên, hay lỗi: chặn.
+
+    Giới hạn đã biết: vai của phiên đọc từ `ops/so-phien.md`, tệp mà các đoạn chat sửa được. Một đoạn chat ghi sai sổ
+    phiên vẫn có thể mạo vai; chốt này chỉ chặn việc gọi nhầm/gọi thay. Đề nghị vẫn phải qua luật, cấp và chủ duyệt
+    (có chữ ký) mới chi tiền."""
+    try:
+        from ai_office.work_flow import chat_of_session
+
+        tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+        vai_xin = str(tool_input.get("vai") or "").strip()
+        vai = chat_of_session(Path(project_root), str(data.get("session_id") or "").strip())["vai"]
+        if not vai:
+            return _chrome_quyet_dinh(
+                "deny", "Chưa rõ đoạn chat này mang vai nào trong sổ phiên nên không được gửi đề nghị quảng cáo."
+            )
+        if vai_xin not in _VAI_QUANG_CAO:
+            return _chrome_quyet_dinh("deny", "Chỉ nhân sự quảng cáo được gửi đề nghị quảng cáo.")
+        if vai != vai_xin:
+            return _chrome_quyet_dinh("deny", f"Chỉ vai {vai_xin} được đề nghị cho chính mình.")
+        return _chrome_quyet_dinh("allow", "Đúng vai gửi đề nghị quảng cáo")
+    except Exception:  # noqa: BLE001 - a broken gate must close, never open
+        return _chrome_quyet_dinh("deny", "Chốt đề nghị quảng cáo gặp lỗi nên tạm chặn để an toàn.")
 
 
 def handle_pre_tool_use(
@@ -2390,12 +2475,14 @@ def handle_pre_tool_use(
         return handle_chrome_tool(data, project_root)
     if tool_name in _DANG_BAI_CONG_CU_GATE:
         return handle_dang_bai_ghi_so(data, project_root)
-    if isinstance(tool_name, str) and _la_cong_cu_cam_voi_dang_bai(tool_name):
-        cam = _cam_voi_dang_bai(data, project_root)
+    if tool_name == QC_DE_NGHI_TOOL:
+        return handle_qc_de_nghi(data, project_root)
+    if isinstance(tool_name, str) and _la_cong_cu_cam_theo_vai(tool_name):
+        cam = _cam_theo_vai(tool_name, data, project_root)
         if cam is not None:
             return cam
     if tool_name in ("Bash", "PowerShell"):
-        chan = handle_chan_ma_chu(data)
+        chan = handle_chan_ma_chu(data) or handle_chan_quang_cao(data)
         if chan is not None:
             return chan
         try:
@@ -2576,11 +2663,12 @@ def handle_subagent_stop(
 
 
 def _is_chrome_pre_tool(data: Any) -> bool:
-    """PreToolUse của công cụ có chốt luôn-trả-quyết-định: Chrome và hai công cụ sổ/cảnh báo của vai Đăng bài."""
+    """PreToolUse của công cụ có chốt luôn-trả-quyết-định: Chrome, hai công cụ sổ/cảnh báo của vai Đăng bài và
+    `qc_de_nghi` của vai quảng cáo."""
     if not (isinstance(data, dict) and str(data.get("hook_event_name") or "") == "PreToolUse"):
         return False
     ten = str(data.get("tool_name") or "").lower()
-    return ten.startswith("mcp__claude-in-chrome__") or ten in _DANG_BAI_CONG_CU_GATE
+    return ten.startswith("mcp__claude-in-chrome__") or ten in _DANG_BAI_CONG_CU_GATE or ten == QC_DE_NGHI_TOOL
 
 
 _CHROME_LOI_HOOK = "Chốt Chrome gặp lỗi nên tạm chặn để an toàn; báo người quản trị nếu lặp lại."

@@ -64,6 +64,8 @@ class FakeOffice:
         if path.startswith("/api/v5/truc-ban/tra-loi"):
             after = int(path.split("after_id=")[1].split("&")[0])
             return {"tra_loi": [r for r in self.replies if r["id"] > after]}
+        if path == "/api/v5/qc/cho-duyet":  # thẻ quảng cáo (Task 14): test_73
+            return {"de_nghi": []}
         raise AssertionError(path)
 
     def post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:

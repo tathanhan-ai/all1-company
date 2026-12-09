@@ -932,8 +932,11 @@ SHELL_TOOLS_MATCHER = "Bash|PowerShell"
 CHROME_TOOLS_MATCHER = "mcp__claude-in-chrome__.*"
 # Sổ đăng bài: chỉ vai Đăng bài ghi được (office_hook.handle_dang_bai_ghi_so).
 DANG_BAI_GHI_SO_MATCHER = "mcp__ai-office-memory__dang_bai_(ghi_so|canh_bao)"
-# Vai Đăng bài bị chặn cứng các công cụ này trong hook (office_hook._cam_voi_dang_bai).
+# Vai Đăng bài bị chặn cứng các công cụ này trong hook (office_hook._cam_theo_vai); vai quảng cáo bị chặn WebFetch qua
+# cùng nhóm này, còn Bash/PowerShell qua SHELL_TOOLS_MATCHER.
 DANG_BAI_CAM_MATCHER = "WebSearch|WebFetch|NotebookEdit|mcp__terminal__.*|mcp__tta-videoflow__.*"
+# Đề nghị quảng cáo: chỉ phiên mang đúng vai được gửi cho chính mình (office_hook.handle_qc_de_nghi).
+QC_DE_NGHI_MATCHER = "mcp__ai-office-memory__qc_de_nghi"
 # Notification types meaning "something waits for the owner inside Claude Desktop" (hooks/cho_chu.py).
 NOTIFICATION_MATCHER = "agent_needs_input|elicitation_dialog|elicitation_url_dialog|permission_prompt"
 
@@ -956,6 +959,38 @@ def chu_token_deny_rules() -> list[str]:
         absolute = f"//{m.group(1).lower()}{m.group(2) or ''}" if m else f"/{home}" if home.startswith("/") else ""
         if absolute:
             rules += [f"Read({absolute}/{rel})", f"Edit({absolute}/{rel})"]
+    return rules
+
+
+def _claude_rule_paths(p: Path) -> list[str]:
+    """Forms of `p` a Claude Code permission rule understands: `~/rel` when under the home folder, and the absolute
+    `//c/...` form (Claude Code's `//` = filesystem root). Same syntax as `chu_token_deny_rules`."""
+    forms: list[str] = []
+    try:
+        home: Path | None = Path.home()
+    except RuntimeError:
+        home = None
+    if home is not None:
+        try:
+            forms.append(f"~/{p.relative_to(home).as_posix()}")
+        except ValueError:
+            pass
+    s = p.as_posix()
+    m = re.match(r"^([A-Za-z]):(/.*)?$", s)
+    absolute = f"//{m.group(1).lower()}{m.group(2) or ''}" if m else s if s.startswith("/") else ""
+    if absolute:
+        forms.append(absolute)
+    return forms
+
+
+def secrets_deny_rules() -> list[str]:
+    """Deny rules keeping AI sessions off the whole `<AI_OFFICE_HOME>/secrets/` folder: the owner's signing key
+    (`ky-chu.key`), the encrypted ad-platform keys (`quang-cao/`), the bot and company secrets. Reading the signing key
+    would let an AI forge the owner's approvals; replacing it would too, so editing is denied as well. Best effort like
+    `chu_token_deny_rules`: the shell hook adds a second layer (`office_hook.handle_chan_quang_cao`)."""
+    rules: list[str] = []
+    for base in _claude_rule_paths(resolve_registry_dir() / "secrets"):
+        rules += [f"Read({base}/**)", f"Edit({base}/**)"]
     return rules
 
 
@@ -999,6 +1034,7 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 "Write(./.memory/**)",
                 "Edit(./.memory/**)",
                 *chu_token_deny_rules(),
+                *secrets_deny_rules(),
             ],
         },
         "hooks": {
@@ -1061,6 +1097,10 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 {
                     "matcher": DANG_BAI_CAM_MATCHER,
                     "hooks": [{"type": "command", "command": hook_cmd, "timeout": 5}],
+                },
+                {
+                    "matcher": QC_DE_NGHI_MATCHER,
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
                 },
             ],
             "PostToolUse": [

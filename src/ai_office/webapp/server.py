@@ -1068,6 +1068,16 @@ def create_app(
     app.include_router(lemo_opuscar_router)
     app.include_router(chu_router)
     app.include_router(quang_cao_router)
+    # Khoá ký của chủ phải có trước khi cổng :3100 đọc nó (AI_OFFICE_KY_CHU_PATH) để ký lời duyệt quảng cáo.
+    # Lỗi không chặn máy chủ; nhật ký chỉ ghi tên loại lỗi, không bao giờ ghi nội dung.
+    try:
+        from ..quang_cao import khoa as _khoa_qc
+
+        _khoa_qc.khoa_ky()
+    except Exception as exc:  # noqa: BLE001
+        import logging
+
+        logging.getLogger(__name__).warning("Chưa tạo được khoá ký quảng cáo (%s)", type(exc).__name__)
 
     def _lock_free(request: Request) -> bool:
         return _is_lock_free_api_path(request.method, request.url.path)

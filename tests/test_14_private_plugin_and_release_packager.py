@@ -1047,10 +1047,17 @@ def test_package_release_refuses_stale_pixel_office_build(tmp_path: Path) -> Non
     err, _plan = mod._prepare_release_plan(repo)
     assert err is not None and err["error"] == "pixel_office_build_stale"
     assert any("dist/cli.js" in m and "x-vanphong-chu" in m for m in err["missing_markers"])
+    assert any("dist/cli.js" in m and "x-vanphong-ky" in m for m in err["missing_markers"])
     assert any("dist/webview" in m and "Tuần này" in m for m in err["missing_markers"])
     assert "npm run build" in err["hint"]
 
     (repo / "pixel-office" / "dist" / "cli.js").write_text("const OWNER_HEADER = 'x-vanphong-chu';\n", encoding="utf-8")
+    err, _plan = mod._prepare_release_plan(repo)
+    assert err is not None and 'pixel-office/dist/cli.js thiếu "x-vanphong-ky"' in err["missing_markers"]
+
+    (repo / "pixel-office" / "dist" / "cli.js").write_text(
+        "const OWNER_HEADER = 'x-vanphong-chu';\nconst KY_HEADER = 'x-vanphong-ky';\n", encoding="utf-8"
+    )
     err, _plan = mod._prepare_release_plan(repo)
     assert err is not None and err["missing_markers"] == ['pixel-office/dist/webview thiếu "Tuần này"']
 
