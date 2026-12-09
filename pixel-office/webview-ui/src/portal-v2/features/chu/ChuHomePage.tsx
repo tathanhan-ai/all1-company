@@ -20,6 +20,7 @@ import { KetQuaTab } from './KetQuaTab.js';
 import { NhanAiTab } from './NhanAiTab.js';
 import { TuanNayTab } from './TuanNayTab.js';
 import { hanhDongTuViec, type TheId, useTheParam } from './useTheParam.js';
+import { xuLyKhoiDongLai } from './xuLyKhoiDongLai.js';
 
 const CHU_POLL_MS = 15_000;
 
@@ -76,12 +77,7 @@ export function ChuHomePage({ ctx, denBanDau, choDuyetBanDau }: ChuHomePageProps
       return;
     }
     if (hanhDong.loai === 'khoi-dong-lai') {
-      setDangBan(true);
-      setGhiChu('');
-      const kq = await khoiDongLaiWorkflow();
-      setGhiChu(kq.ok ? (kq.data.cau ?? '') : kq.data.detail || 'Chưa mở lại được, anh/chị bấm lại giúp em.');
-      await taiLai();
-      setDangBan(false);
+      await xuLyKhoiDongLai(() => khoiDongLaiWorkflow(), setGhiChu, taiLai, setDangBan);
       return;
     }
     setDangBan(true);
