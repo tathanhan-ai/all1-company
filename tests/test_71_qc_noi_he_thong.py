@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 from qc_meta_gia import meta_gia  # noqa: F401  (fixture)
-from test_67_qc_so_lieu_cau_chi import NOW, _chi, _hai_nhom, _nt, db  # noqa: F401  (fixture db)
+from test_67_qc_so_lieu_cau_chi import NOW, _adset, _ad, _chi, _dt, _hai_nhom, _nt, db  # noqa: F401  (fixture db)
 from test_68_qc_may_va_lenh import _noi_ket_noi, _tao_cong_ty, nha  # noqa: F401  (fixture nha)
 
 from ai_office import thong_bao
@@ -173,6 +173,61 @@ def test_fuse_owner_message_has_no_banned_word_and_is_relayed(db, meta_gia):
     may._chuyen_tin(db, lambda t: True, lambda t: gui.append(t) or True, set())
     assert gui == [text]
     assert db.execute("SELECT 1 FROM qc_trang_thai WHERE khoa = 'bao_chu'").fetchone() is None
+
+
+def _tin_chu(db) -> list[str]:
+    hang = db.execute("SELECT gia_tri FROM qc_trang_thai WHERE khoa = 'bao_chu'").fetchone()
+    return [d["noi_dung"] for d in json.loads(hang[0])] if hang else []
+
+
+def _lam_sach(db) -> None:
+    db.execute("DELETE FROM qc_trang_thai WHERE khoa = 'bao_chu'")
+    db.commit()
+
+
+def test_owner_text_stage1_nothing_to_pause_claims_no_pause(db, meta_gia):
+    meta_gia.them_tai_khoan("1", "Shop", "VND")
+    _dt(db, "N1", "nhom", None, 1, ten="Nhóm 1", ngan_sach=300000)  # không ai vừa tăng hay bật
+    _dt(db, "A1", "quang_cao", "N1", 0)
+    _adset(meta_gia, "N1", "Nhóm 1")
+    _ad(meta_gia, "A1", "N1")
+    _chi(db, "A1", 600000)
+    so_lieu.cau_chi(db, _nt(meta_gia), NOW)
+    (text,) = _tin_chu(db)
+    assert thong_bao.loi_ky_thuat(text) == []
+    assert "chạm trần" in text and "đang theo dõi" in text
+    assert "đã tắt" not in text and "thận trọng" not in text
+
+
+def test_owner_text_stage1_failed_pause_says_not_paused(db, meta_gia):
+    meta_gia.them_tai_khoan("1", "Shop", "VND")
+    _hai_nhom(db, meta_gia)
+    _chi(db, "A1", 300000)
+    _chi(db, "A2", 250000)
+    meta_gia.loi_tiep = "17"  # lỗi tạm thời: lần tắt đầu hỏng
+    so_lieu.cau_chi(db, _nt(meta_gia), NOW)
+    (text,) = _tin_chu(db)
+    assert thong_bao.loi_ky_thuat(text) == []
+    assert "chưa tắt được" in text and "báo người cài đặt" in text
+    assert "đã tắt" not in text and "đang theo dõi" not in text
+    # Lời đó đúng thật: người cài đặt có tin.
+    assert db.execute("SELECT 1 FROM qc_trang_thai WHERE khoa = 'bao_nguoi_cai_dat'").fetchone() is not None
+
+
+def test_owner_text_stage2_counts_confirmed_pauses_only(db, meta_gia):
+    meta_gia.them_tai_khoan("1", "Shop", "VND")
+    _hai_nhom(db, meta_gia)
+    _chi(db, "A1", 300000)
+    _chi(db, "A2", 250000)
+    so_lieu.cau_chi(db, _nt(meta_gia), NOW)  # bậc 1: tắt N1
+    _lam_sach(db)
+    _chi(db, "A2", 320000)  # 620.000 >= 1,2 × trần
+    so_lieu.cau_chi(db, _nt(meta_gia), NOW + timedelta(minutes=10))
+    (text,) = _tin_chu(db)
+    assert thong_bao.loi_ky_thuat(text) == []
+    assert "vượt quá mức trần" in text and "tắt mọi quảng cáo em quản lý" in text
+    assert "Em đã tắt 1 mục." in text
+    assert "thận trọng" not in text  # bậc 2 không hạ cấp ai
 
 
 def test_owner_relay_banned_word_is_caught(nha, tmp_path, monkeypatch, caplog):

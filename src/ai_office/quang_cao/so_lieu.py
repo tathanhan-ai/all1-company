@@ -348,6 +348,32 @@ def _noi_ket_qua(conn: sqlite3.Connection, ket_qua: dict[str, str]) -> str:
     return " ".join(phan)
 
 
+def _tin_chu_cau_chi(chi: int, tran: int, tien_te: str, lan: int, ket_qua: dict[str, str], ha_cap: bool) -> str:
+    """Tin ngắn cho chủ, chỉ nói điều đã xảy ra theo `ket_qua`. Không dùng từ kỹ thuật bị `gui_chu` chặn."""
+    xong = sum(1 for k in ket_qua.values() if k == "xong")
+    cho = sum(1 for k in ket_qua.values() if k == "cho")
+    loi = sum(1 for k in ket_qua.values() if k == "loi")
+    if lan == 1:
+        phan = [f"Em báo anh/chị: hôm nay quảng cáo đã chi {tien.viet(chi, tien_te)}, chạm trần "
+                f"{tien.viet(tran, tien_te)} mỗi ngày."]
+        if xong:
+            phan.append(f"Em đã tắt {xong} mục vừa tăng hoặc bật trong 24 giờ qua.")
+    else:
+        phan = [f"Em báo anh/chị: chi hôm nay đã lên {tien.viet(chi, tien_te)}, vượt quá mức trần "
+                f"{tien.viet(tran, tien_te)}. Em đang tắt mọi quảng cáo em quản lý."]
+        if xong:
+            phan.append(f"Em đã tắt {xong} mục.")
+    if cho:
+        phan.append(f"Có {cho} mục em đang xử lý, chờ nền tảng xác nhận.")
+    if loi:
+        phan.append(f"Có {loi} mục em chưa tắt được, em đã báo người cài đặt.")
+    if lan == 1 and not (xong or cho or loi):
+        phan.append("Em chưa thấy mục nào cần tắt, em đang theo dõi tiếp.")
+    if ha_cap:
+        phan.append("Em sẽ thận trọng hơn khi tự quyết.")
+    return " ".join(phan)
+
+
 def cau_chi(conn: sqlite3.Connection, nen_tang_cua: Callable[[str], NenTang], now: datetime) -> list[str]:
     """Chạy cầu chì tiền cho mọi tiền tệ có trần. Trả mã các đề nghị tắt đã làm xong (nền tảng xác nhận).
 
@@ -395,6 +421,7 @@ def cau_chi(conn: sqlite3.Connection, nen_tang_cua: Callable[[str], NenTang], no
             loi_cu = sorted(m for m in loi_ghi if isinstance(m, str)) if isinstance(loi_ghi, list) else []
             vua_tat = [m for m, k in ket_qua.items() if k == "xong"]
             tin: list[str] = []
+            ha_cap = False
             if chuyen_bac and lan == 1:
                 vai_su_co: list[str] = []
                 for _ma, _tk, vai in muc_tieu:
@@ -402,6 +429,8 @@ def cau_chi(conn: sqlite3.Connection, nen_tang_cua: Callable[[str], NenTang], no
                         if v and v != VAI_HE_THONG and v not in vai_su_co:
                             vai_su_co.append(v)
                 for v in vai_su_co:
+                    if cap.cap_hien_tai(conn, v) > 3:
+                        ha_cap = True  # su_co sẽ hạ vai này về Lv.3
                     cap.su_co(conn, v, LY_DO_CAU_CHI, now)
                 tin.append(
                     f"Em báo anh/chị: cầu chì tiền đã chạy, hôm nay em đã chi {tien.viet(chi, tien_te)}, chạm trần "
@@ -433,17 +462,24 @@ def cau_chi(conn: sqlite3.Connection, nen_tang_cua: Callable[[str], NenTang], no
                 _trang_thai_ghi(conn, khoa, {"lan": lan, "luc": _iso(now), "loi": loi_moi})
             for noi_dung in tin:
                 _bao_ceo(conn, noi_dung)
-            if chuyen_bac:  # tin ngắn cho chủ qua Telegram (lời tránh mọi từ kỹ thuật bị cấm)
+            if chuyen_bac:  # tin ngắn cho chủ qua Telegram, dựng từ kết quả thật của lần chạy này
+                tk_cua = {m: tk for m, tk, _ in muc_tieu}
                 try:
-                    bao_chu(
-                        conn,
-                        f"Em báo anh/chị: hôm nay quảng cáo đã chi {tien.viet(chi, tien_te)}, chạm trần "
-                        f"{tien.viet(tran, tien_te)} mỗi ngày. Em đã tắt bớt những quảng cáo vừa tăng hoặc bật, "
-                        "và sẽ thận trọng hơn khi tự quyết. Chi tiết em đã nhắn trong khung chat.",
-                        now,
-                    )
+                    bao_chu(conn, _tin_chu_cau_chi(chi, tran, tien_te, lan, ket_qua, ha_cap), now)
                 except Exception as e:  # noqa: BLE001 - tin cho chủ hỏng không chặn cầu chì
                     _LOG.warning("Không xếp được tin cầu chì cho chủ: %s", type(e).__name__)
+                chua_xong = sorted(m for m, k in ket_qua.items() if k in ("loi", "cho"))
+                if chua_xong:  # tin nói "đã báo người cài đặt" thì phải báo thật
+                    try:
+                        h = conn.execute("SELECT ket_noi_id FROM qc_tai_khoan WHERE ma = ?",
+                                         (tk_cua[chua_xong[0]],)).fetchone()
+                        if h and h[0] is not None:
+                            bao_nguoi_cai_dat(
+                                conn, int(h[0]),
+                                f"Cầu chì tiền bậc {lan}: {len(chua_xong)} mục chưa tắt được hoặc đang chờ nền tảng "
+                                f"xác nhận ({', '.join(chua_xong[:10])}). Máy sẽ thử lại ở lần kiểm tra sau.", now)
+                    except Exception as e:  # noqa: BLE001
+                        _LOG.warning("Không báo được người cài đặt về cầu chì: %s", type(e).__name__)
 
         khoa_bao = f"canh_bao_tran:{tien_te}:{ngay}"
         if tong >= tran and tong > chi and _trang_thai_doc(conn, khoa_bao) is None:
