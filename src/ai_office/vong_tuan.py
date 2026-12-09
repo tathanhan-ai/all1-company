@@ -20,7 +20,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import dang_bai_cong_cu, den_trang_thai, so_duyet, thong_bao
+from . import all1_workflow, dang_bai_cong_cu, den_trang_thai, so_duyet, thong_bao
 from .bai_tuan import VN_TZ, BaiDang, _gio_vn, content_hash, gio_bang_chu, kiem_tinh, load_week, monday_of, validate
 from .den_trang_thai import tinh_den
 from .desktop_bridge import enqueue_web_instruction
@@ -576,6 +576,46 @@ def _gac_su_co(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str
             _ghi(root, moi)
 
 
+_TIN_WORKFLOW = {
+    "mat_ket_noi": "ALL1 WorkFlow không phục vụ hai lần kiểm liền ({chi_tiet}). Watchdog đang mở lại; cần xem máy nếu còn.",
+    "can_dang_nhap": (
+        "ALL1 WorkFlow báo Google Flow chưa đăng nhập. Cần chủ shop đăng nhập lại qua điều khiển từ xa "
+        "(chủ shop tự gõ mật khẩu)."
+    ),
+    "chua_cai": (
+        "Công ty đã khai video_flow nhưng máy không có máy chủ MCP tta-videoflow. "
+        "Cần cài lại gói MCP của TTA rồi chạy cai-dat.ps1 -Phan videoflow."
+    ),
+}
+
+
+def _gac_workflow(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any], viec: list[str]) -> None:
+    """Kiểm ALL1 WorkFlow mỗi lần gac; báo người cài đặt MỘT lần mỗi đợt (khoá "su_co_workflow", như `_gac_su_co`)."""
+    if all1_workflow.cau_hinh_cong_ty(root) is None:
+        return
+    kq = all1_workflow.trang_thai()
+    lan = all1_workflow.ghi_lan_kiem(root, kq, now)
+    loai = all1_workflow.trang_thai_cho_den(root)
+    if loai is None and lan.get("trang_thai") == "chua_cai":
+        loai = "chua_cai"
+    with _khoa(root):
+        moi = _doc(root)
+        m = _muc(moi, "su_co_workflow")
+        doi = False
+        for k in _TIN_WORKFLOW:
+            if k != loai and m.get(k):
+                m[k] = ""  # hết đợt: lần sau báo lại
+                doi = True
+        if loai is not None and not m.get(loai):
+            text = _TIN_WORKFLOW[loai].format(chi_tiet=lan.get("chi_tiet") or "không rõ")
+            if thong_bao.gui_nguoi_cai_dat(text):
+                m[loai] = now.isoformat()
+                doi = True
+                viec.append(f"báo người cài đặt ALL1 WorkFlow ({loai})")
+        if doi:
+            _ghi(root, moi)
+
+
 def _gui_lai_roi_bao(
     root: Path, st: dict[str, Any], khoa: str, gui_lai, bao_text: str, viec: list[str]
 ) -> None:
@@ -692,6 +732,7 @@ def _gac(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]
     viec: list[str] = []
     loi: list[str] = []
     for ten, ham in (
+        ("workflow", _gac_workflow),
         ("den", _gac_den),
         ("su-co", _gac_su_co),
         ("buoc-tuan", _gac_buoc_tuan),

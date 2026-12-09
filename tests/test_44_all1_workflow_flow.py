@@ -168,10 +168,10 @@ def test_installer_videoflow_part_runs_read_only(tmp_path: Path) -> None:
                LOCALAPPDATA=str(home / "AppData" / "Local"), ProgramFiles=str(home / "pf"))
     env.pop("TTA_VIDEOFLOW_MCP", None)
     r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                        str(ROOT / "deploy" / "windows-vps" / "cai-dat.ps1"), "-Phan", "videoflow", "-ThuMuc", str(tmp_path / "ai")],
+                        str(ROOT / "deploy" / "windows-vps" / "cai-dat.ps1"), "-Phan", "videoflow", "-ThuMuc", str(tmp_path / "ai"), "-DryRun", "-GiuSkillTta"],
                        env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "chỉ kiểm" in r.stdout and "Chủ tự cài" in r.stdout
+    assert "kiểm và nối" in r.stdout and "Chủ tự cài" in r.stdout
     assert not (tmp_path / "ai").exists()  # không tạo thư mục công cụ
     assert sorted(p.name for p in home.iterdir()) == ["AppData"]
 
@@ -193,3 +193,89 @@ def test_templates_follow_owner_decisions_on_all1() -> None:
     assert "Ô `duong_dung` của phiếu chọn đường dựng" in san_xuat and "luật công ty thắng" in san_xuat
     ceo = (TPL / "agents" / "ceo.md").read_text(encoding="utf-8")
     assert "Không tự Edit hay Write vào `.claude/`" in ceo and "duong_dung: flow" in ceo
+
+
+# ---- Task 6: kiem_flow đọc trạng thái thật (trang_thai được giả, không chạy tta-videoflow-mcp)
+
+def _nap_kiem():
+    import importlib.util
+
+    sys.path.insert(0, str(KIEM.parent))
+    spec = importlib.util.spec_from_file_location("kiem_moi_truong_t6", KIEM)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _ba_dong(ds: list[dict]) -> dict:
+    ten = ("ALL1 WorkFlow đang phục vụ", "Google Flow đã đăng nhập", "Thư mục làm việc ALL1 WorkFlow",
+           "Đường dẫn ứng dụng cho watchdog")
+    return {x["ten"]: x for x in ds if x["ten"] in ten}
+
+
+def _cong_ty_co_flow(tmp_path: Path, monkeypatch) -> Path:
+    from ai_office import desktop_watchdog
+
+    thu_muc = tmp_path / "VanPhongAI-Flow" / "cty"
+    (thu_muc / "du-an" / "nen").mkdir(parents=True)
+    cty = tmp_path / "cty"
+    cty.mkdir()
+    (cty / "company.json").write_text(json.dumps({"video_flow": {"kieu_a": False, "thu_muc": str(thu_muc)}}), encoding="utf-8")
+    monkeypatch.setattr(desktop_watchdog, "active_workspace", lambda: cty)
+    return cty
+
+
+def test_kiem_flow_co_ba_dong_trang_thai_khi_co_ai_office(tmp_path: Path, monkeypatch) -> None:
+    from ai_office import all1_workflow
+
+    _cong_ty_co_flow(tmp_path, monkeypatch)
+    monkeypatch.setenv("AI_OFFICE_HOME", str(tmp_path / "home-trong"))
+    monkeypatch.setattr(all1_workflow, "trang_thai", lambda **kw: {
+        "trang_thai": "phuc_vu", "open_project": "nen", "logged_in": True, "chi_tiet": "Đang phục vụ."})
+    dong = _ba_dong(_nap_kiem().kiem_flow())
+    assert len(dong) == 4
+    assert dong["Đường dẫn ứng dụng cho watchdog"]["ok"] is False and dong["Đường dẫn ứng dụng cho watchdog"]["bat_buoc"] is False
+    assert all(x["ok"] is True for k, x in dong.items() if k != "Đường dẫn ứng dụng cho watchdog")
+    assert dong["ALL1 WorkFlow đang phục vụ"]["bat_buoc"] is True
+    assert dong["ALL1 WorkFlow đang phục vụ"]["chi_tiet"] == "Đang phục vụ."
+    assert dong["Google Flow đã đăng nhập"]["bat_buoc"] is True
+    assert dong["Thư mục làm việc ALL1 WorkFlow"]["bat_buoc"] is False
+
+
+def test_kiem_flow_duong_dan_app_cho_watchdog_ok_khi_co_tep(tmp_path: Path, monkeypatch) -> None:
+    from ai_office import all1_workflow
+
+    _cong_ty_co_flow(tmp_path, monkeypatch)
+    home = tmp_path / "home"
+    (home / "tools").mkdir(parents=True)
+    exe = tmp_path / "TTA VideoFlow.exe"
+    exe.write_text("x", encoding="utf-8")
+    all1_workflow.ghi_cau_hinh_may(exe, home)
+    monkeypatch.setenv("AI_OFFICE_HOME", str(home))
+    monkeypatch.setattr(all1_workflow, "trang_thai", lambda **kw: {
+        "trang_thai": "phuc_vu", "open_project": "nen", "logged_in": True, "chi_tiet": "Đang phục vụ."})
+    dong = _ba_dong(_nap_kiem().kiem_flow())
+    assert dong["Đường dẫn ứng dụng cho watchdog"]["ok"] is True
+    exe.unlink()
+    dong = _ba_dong(_nap_kiem().kiem_flow())
+    assert dong["Đường dẫn ứng dụng cho watchdog"]["ok"] is False
+
+
+def test_kiem_flow_chua_dang_nhap_bat_buoc_hong(tmp_path: Path, monkeypatch) -> None:
+    from ai_office import all1_workflow
+
+    _cong_ty_co_flow(tmp_path, monkeypatch)
+    monkeypatch.setattr(all1_workflow, "trang_thai", lambda **kw: {
+        "trang_thai": "can_dang_nhap", "open_project": "nen", "logged_in": False,
+        "chi_tiet": "Cần đăng nhập Google Flow trong ứng dụng."})
+    dong = _ba_dong(_nap_kiem().kiem_flow())
+    assert dong["ALL1 WorkFlow đang phục vụ"]["ok"] is True
+    dn = dong["Google Flow đã đăng nhập"]
+    assert dn["ok"] is False and dn["bat_buoc"] is True
+
+
+def test_kiem_flow_khong_ai_office_van_chay(monkeypatch) -> None:
+    monkeypatch.setitem(sys.modules, "ai_office.all1_workflow", None)  # import báo ImportError
+    ds = _nap_kiem().kiem_flow()
+    assert ds and not _ba_dong(ds)
+    assert any(x["ten"] == "MCP tta-videoflow" for x in ds)

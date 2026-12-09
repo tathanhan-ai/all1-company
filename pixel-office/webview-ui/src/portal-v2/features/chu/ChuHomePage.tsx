@@ -12,6 +12,7 @@ import {
   type DenViec,
   fetchChoDuyet,
   fetchDen,
+  khoiDongLaiWorkflow,
   type NguoiGoi,
 } from './chuApi.js';
 import { DenTrangThai } from './DenTrangThai.js';
@@ -19,6 +20,7 @@ import { KetQuaTab } from './KetQuaTab.js';
 import { NhanAiTab } from './NhanAiTab.js';
 import { TuanNayTab } from './TuanNayTab.js';
 import { hanhDongTuViec, type TheId, useTheParam } from './useTheParam.js';
+import { xuLyKhoiDongLai } from './xuLyKhoiDongLai.js';
 
 const CHU_POLL_MS = 15_000;
 
@@ -72,6 +74,10 @@ export function ChuHomePage({ ctx, denBanDau, choDuyetBanDau }: ChuHomePageProps
     const hanhDong = hanhDongTuViec(viec.the);
     if (hanhDong.loai === 'mo-the') {
       chonThe(hanhDong.the);
+      return;
+    }
+    if (hanhDong.loai === 'khoi-dong-lai') {
+      await xuLyKhoiDongLai(() => khoiDongLaiWorkflow(), setGhiChu, taiLai, setDangBan);
       return;
     }
     setDangBan(true);

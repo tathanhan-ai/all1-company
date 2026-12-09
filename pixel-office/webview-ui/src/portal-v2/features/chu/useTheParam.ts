@@ -17,8 +17,11 @@ export function ghiThe(search: string, the: TheId): string {
 }
 
 /** Nút trên đèn: "chay-lai" là bỏ tạm dừng, còn lại là mở một thẻ. */
-export function hanhDongTuViec(the: string): { loai: 'chay-lai' } | { loai: 'mo-the'; the: TheId } {
+export function hanhDongTuViec(
+  the: string,
+): { loai: 'chay-lai' } | { loai: 'khoi-dong-lai' } | { loai: 'mo-the'; the: TheId } {
   if (the === 'chay-lai') return { loai: 'chay-lai' };
+  if (the === 'khoi-dong-lai-workflow') return { loai: 'khoi-dong-lai' };
   return { loai: 'mo-the', the: CAC_THE.find((t) => t === the) ?? 'tuan-nay' };
 }
 
