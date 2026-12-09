@@ -16,17 +16,17 @@ TRANG_THAI: tuple[str, ...] = (
     "backlog", "todo", "in_progress", "in_review", "blocked", "done", "cancelled",
 )
 NHAN_TRANG_THAI: dict[str, str] = {
-    "backlog": "Tồn đọng",
+    "backlog": "Chờ xếp",
     "todo": "Cần làm",
     "in_progress": "Đang làm",
-    "in_review": "Đang duyệt",
-    "blocked": "Bị kẹt",
+    "in_review": "Chờ xem lại",
+    "blocked": "Kẹt",
     "done": "Xong",
-    "cancelled": "Đã huỷ",
+    "cancelled": "Huỷ",
 }
 UU_TIEN: tuple[str, ...] = ("critical", "high", "medium", "low")
 NHAN_UU_TIEN: dict[str, str] = {
-    "critical": "Khẩn cấp",
+    "critical": "Khẩn",
     "high": "Cao",
     "medium": "Vừa",
     "low": "Thấp",
@@ -185,6 +185,11 @@ def tac_gia(conn: sqlite3.Connection, ten: str) -> Iterator[None]:
     conn.execute("INSERT OR REPLACE INTO phieu_tac_gia_tam (id, tac_gia) VALUES (1, ?)", (nfc(ten),))
     try:
         yield
-    finally:
+    except BaseException:
+        conn.rollback()  # huỷ phần ghi dở của khối lỗi
+        conn.execute("DELETE FROM phieu_tac_gia_tam WHERE id = 1")
+        conn.commit()
+        raise
+    else:
         conn.execute("DELETE FROM phieu_tac_gia_tam WHERE id = 1")
         conn.commit()

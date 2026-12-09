@@ -8,7 +8,13 @@ import pytest
 
 from ai_office.memory_store import OfficeMemoryStore
 from ai_office.office_ops import OfficeOperationsEngine
-from ai_office.phieu_kho import ensure_phieu_schema, tac_gia, trang_thai_hien_thi
+from ai_office.phieu_kho import (
+    NHAN_TRANG_THAI,
+    NHAN_UU_TIEN,
+    ensure_phieu_schema,
+    tac_gia,
+    trang_thai_hien_thi,
+)
 
 COT_MOI = {
     "uu_tien", "mo_ta", "du_an_id", "muc_tieu_id", "loai_viec", "nac_quyen",
@@ -127,3 +133,23 @@ def test_doi_nguoi_nhan_ghi_hoat_dong(ops):
     c.commit()
     d = _hd(c, code)[-1]
     assert (d["loai"], d["tu"], d["den"]) == ("giao_lai", "content", "qa")
+
+
+def test_nhan_dung_bo_da_chot():
+    assert NHAN_TRANG_THAI == {
+        "backlog": "Chờ xếp", "todo": "Cần làm", "in_progress": "Đang làm",
+        "in_review": "Chờ xem lại", "blocked": "Kẹt", "done": "Xong", "cancelled": "Huỷ",
+    }
+    assert NHAN_UU_TIEN == {"critical": "Khẩn", "high": "Cao", "medium": "Vừa", "low": "Thấp"}
+
+
+def test_tac_gia_loi_thi_huy_phan_ghi_do(ops):
+    c = ops.conn
+    code = _tao(ops)
+    c.commit()
+    with pytest.raises(RuntimeError):
+        with tac_gia(c, "chu"):
+            c.execute("UPDATE office_tasks SET mo_ta='do' WHERE task_code=?", (code,))
+            raise RuntimeError("hỏng")
+    assert c.execute("SELECT mo_ta FROM office_tasks WHERE task_code=?", (code,)).fetchone()[0] == ""
+    assert c.execute("SELECT COUNT(*) FROM phieu_tac_gia_tam").fetchone()[0] == 0
