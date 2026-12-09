@@ -2296,7 +2296,7 @@ def create_app(
     def api_v4_audit_safety() -> dict[str, Any]:
         return run_workspace_safety_audit(root, ops_engine)
 
-    @app.post("/api/v4/goals/submit")
+    @app.post("/api/v4/goals/submit", dependencies=[Depends(chi_chu)])
     def api_v4_submit_goal(req: SixLineGoalRequest) -> dict[str, Any]:
         return giao_muc_tieu_6_dong(ops_engine, store.conn, req)
 

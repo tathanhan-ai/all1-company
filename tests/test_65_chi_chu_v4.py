@@ -68,3 +68,13 @@ def test_cham_cheo_tren_web_can_ma_chu_va_dung_buoc(tc):
     ).status_code == 200
     res = tc.post("/api/v4/tasks/peer-review", json=body, headers=HDR)
     assert res.status_code == 200 and res.json()["passed"] is True
+
+
+def test_giao_muc_tieu_6_dong_can_ma_chu(tc):
+    body = {"muc_tieu": "Ra 3 bài giới thiệu cà phê rang mộc"}
+    assert tc.post("/api/v4/goals/submit", json=body).status_code == 403
+    assert tc.app.state.ops.conn.execute("SELECT COUNT(*) FROM office_tasks").fetchone()[0] == 0
+    res = tc.post("/api/v4/goals/submit", json=body, headers=HDR)
+    assert res.status_code != 403
+    assert res.status_code == 200, res.text
+    assert res.json()["ok"] is True and res.json()["tasks_created"]

@@ -134,7 +134,7 @@ def test_giao_ceo_kem_6_dong(env):
     assert j["loai"] == "muc_tieu" and j["ma_phieu"] and isinstance(j["muc_tieu_id"], int)
     for ma in j["ma_phieu"]:
         assert tc.get(f"/api/v6/phieu/{ma}").json()["phieu"]["muc_tieu_id"] == j["muc_tieu_id"]
-    v4 = tc.post("/api/v4/goals/submit", json={**SAU_DONG, "muc_tieu": "Mục tiêu khác hẳn"})
+    v4 = tc.post("/api/v4/goals/submit", json={**SAU_DONG, "muc_tieu": "Mục tiêu khác hẳn"}, headers=HDR)
     assert v4.status_code == 200
     assert {"ok", "tasks_created", "ceo_copy_command"} <= set(v4.json())
 
