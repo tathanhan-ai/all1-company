@@ -626,7 +626,7 @@ class OwnerBot:
         if spec["duong"] == QC_TAT_HET:
             n = int(res.get("so_luong") or 0)
             self.send(
-                f"Em đang tắt {n} mục quảng cáo. Anh/chị có thể bấm Hoàn tác trên trang chủ trong 10 giây."
+                f"Em đang tắt {n} mục quảng cáo. Tắt từ Telegram thì không hoàn tác được, cả ở đây lẫn trên web. Muốn bật lại, anh/chị nhờ CEO: phòng quảng cáo sẽ đề nghị bật lại để anh/chị duyệt, hoặc anh/chị tự bật trong Ads Manager."
                 if n
                 else "Hiện không có quảng cáo nào do văn phòng quản lý để tắt."
             )

@@ -709,5 +709,7 @@ def test_telegram_tathetqc_hai_buoc_va_bao_so_muc(bot_qc) -> None:
     assert c.execute("SELECT COUNT(*) FROM qc_de_nghi").fetchone()[0] == 1
     cuoi = fake_tg.sent()[-1]["text"]
     assert "1 mục" in cuoi and loi_ky_thuat(cuoi) == []
+    assert "Hoàn tác" not in cuoi and "trang chủ" not in cuoi
+    assert "không hoàn tác được" in cuoi and "CEO" in cuoi and "Ads Manager" in cuoi
     bot.handle_update(_cb(ok))
     assert len(_ghi(core)) == 1
