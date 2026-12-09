@@ -1291,12 +1291,17 @@ def main(argv: list[str] | None = None) -> int:
         if ws is None or not (ws / ".memory" / "office_brain.db").is_file():
             print("Chưa có công ty đang hoạt động (không thấy .memory/office_brain.db), chưa chuyển gì.")
             return 1
-        store = _open_store(ws, enable_neural=False)
+        store = None
         try:
+            store = _open_store(ws, enable_neural=False)
             ops = OfficeOperationsEngine(store)
             kq = chuyen_phieu.chuyen_du_lieu_phieu(ops, thu=bool(args.thu))
+        except Exception as exc:  # noqa: BLE001 - người cài đặt chỉ cần câu tiếng Việt, không cần traceback
+            print(json.dumps({"ok": False, "loi": f"Chưa chuyển xong phiếu cũ ({exc.__class__.__name__}): {exc}"}, ensure_ascii=False))
+            return 1
         finally:
-            store.conn.close()
+            if store is not None:
+                store.conn.close()
         print(json.dumps(kq, ensure_ascii=False))
         return 0
 

@@ -166,3 +166,97 @@ def test_cli_chuyen_du_lieu(tmp_path, capsys):
     assert rc == 0
     kq = json.loads(capsys.readouterr().out)
     assert kq["thu"] is True and kq["da_chuyen"] == 1
+
+
+def test_tep_khong_phai_utf8_va_ngay_sai(ops, tmp_path):
+    t = tmp_path / "tasks"
+    (t / "loi-ma.md").write_bytes(b"---\nma: \"x\"\nten: \xff\xfe\n---\n")
+    (t / "261208-01.md").write_text(
+        _tep(ma="261208-01", nk="- 2026-02-30 09:00 ceo: Ngày không có thật.\n- 2026-12-08 09:00 ceo: Ngày thật."),
+        encoding="utf-8", newline="\n")
+    kq = chuyen_du_lieu_phieu(ops)
+    assert "loi-ma.md" in kq["khong_doc_duoc"] and "hong.md" in kq["khong_doc_duoc"]
+    assert _dong(ops, "loi-ma")["status"] == "blocked"
+    assert [b["noi_dung"] for b in _bl(ops, "261208-01")] == ["Ngày thật."]
+    assert _dong(ops, "261207-03a")["du_an_id"] is not None  # các bước sau vẫn chạy
+    assert chuyen_du_lieu_phieu(ops, thu=True)["binh_luan_moi"] == 0
+
+
+def test_khong_nhan_doi_muc_tieu_tao_tren_web(ops):
+    from ai_office.du_an_muc_tieu import tao_muc_tieu
+
+    mt = tao_muc_tieu(ops.conn, ten="Tăng doanh số")
+    chuyen_du_lieu_phieu(ops)  # lần đầu: phiếu chưa có mục tiêu thì được gắn theo tên
+    ops.conn.execute("UPDATE office_tasks SET muc_tieu_id = ? WHERE task_code = '261206-05'", (mt["id"],))
+    ops.conn.commit()
+    n = ops.conn.execute("SELECT COUNT(*) FROM muc_tieu").fetchone()[0]
+    kq = chuyen_du_lieu_phieu(ops)
+    assert kq["muc_tieu_moi"] == 0
+    assert ops.conn.execute("SELECT COUNT(*) FROM muc_tieu").fetchone()[0] == n
+    assert _dong(ops, "261206-05")["muc_tieu_id"] == mt["id"]
+
+
+def test_du_an_tu_bang(ops):
+    now = "2026-12-07T00:00:00+00:00"
+    for ma, loai, cha in (("261209-01", "phong", None), ("261209-01a", "con", "261209-01")):
+        ops.conn.execute(
+            "INSERT INTO office_tasks (task_code, goal_title, title, assignee_slug, reviewer_slug, delegated_by, "
+            "delegation_depth, status, requires_ceo_approval, action_type, ticket_type, parent_task_code, "
+            "campaign_shared_brief_path, created_at, updated_at) VALUES (?, 'g', ?, 'ceo', 'ceo', 'ceo', 1, 'not_started', "
+            "0, 'standard_work', ?, ?, ?, ?, ?)",
+            (ma, ma, loai, cha, "campaigns/2612-tet/ban-chung.md" if cha is None else None, now, now),
+        )
+    ops.conn.commit()
+    chuyen_du_lieu_phieu(ops)
+    a, b = _dong(ops, "261209-01"), _dong(ops, "261209-01a")
+    assert a["du_an_id"] is not None and a["du_an_id"] == b["du_an_id"]
+    assert ops.conn.execute("SELECT thu_muc FROM du_an WHERE id=?", (a["du_an_id"],)).fetchone()[0] == "campaigns/2612-tet"
+
+
+def test_mau_con_nguyen_dang_cho(ops, tmp_path):
+    t = tmp_path / "tasks"
+    (t / "261208-02.md").write_text(
+        _tep(ma="261208-02", nq="[1-5, lấy từ ops/bots.md]", dtc="[0-10]", mt="Tăng 20% [FACT-012]"),
+        encoding="utf-8", newline="\n")
+    r = doc_phieu_tep(t / "261208-02.md")
+    assert r["nac_quyen"] is None and r["diem_tu_cham"] is None
+    from ai_office.chuyen_phieu import _sach
+
+    assert _sach("Tăng 20% [FACT-012]") == "Tăng 20% [FACT-012]" and _sach("[điền]") == ""
+
+
+def test_khong_ghi_de_bang_rong(ops):
+    chuyen_du_lieu_phieu(ops)
+    ops.conn.execute("UPDATE office_tasks SET loai_viec = 'sua-tay' WHERE task_code = '261207-03a'")
+    ops.conn.commit()
+    chuyen_du_lieu_phieu(ops)
+    assert _dong(ops, "261207-03a")["loai_viec"] == "sua-tay"
+
+
+def test_bao_nguoi_cai_dat_mot_lan(ops, monkeypatch):
+    from ai_office import thong_bao
+
+    goi: list[str] = []
+    monkeypatch.setattr(thong_bao, "gui_nguoi_cai_dat", lambda text, **kw: goi.append(text) or True)
+    chuyen_du_lieu_phieu(ops)
+    assert len(goi) == 1
+    chuyen_du_lieu_phieu(ops)
+    assert len(goi) == 1
+
+
+def test_cli_loi_khong_traceback(tmp_path, capsys, monkeypatch):
+    ws = tmp_path / "cty"
+    (ws / ".memory").mkdir(parents=True)
+    store = OfficeMemoryStore(db_path=ws / ".memory" / "office_brain.db", office_root=ws, enable_neural=False)
+    OfficeOperationsEngine(store, roster_preset="modular_v5")
+    store.conn.commit()
+    store.conn.close()
+    from ai_office import chuyen_phieu
+
+    def hong(*a, **k):
+        raise RuntimeError("giả lập")
+
+    monkeypatch.setattr(chuyen_phieu, "chuyen_du_lieu_phieu", hong)
+    assert cli.main(["phieu", "chuyen-du-lieu", "--root", str(ws)]) == 1
+    kq = json.loads(capsys.readouterr().out)
+    assert kq["ok"] is False and "loi" in kq

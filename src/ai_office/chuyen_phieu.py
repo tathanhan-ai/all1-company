@@ -24,7 +24,7 @@ _TEN_CHUYEN = "chuyen_du_lieu"
 
 def _sach(v: Any) -> str:
     s = nfc(str(v if v is not None else "")).strip()
-    return "" if (not s or "[" in s) else s
+    return "" if (not s or re.fullmatch(r"\[[^\]]*\]", s)) else s
 
 
 def doc_phieu_tep(md_path: Path) -> dict[str, Any] | None:
@@ -40,8 +40,8 @@ def doc_phieu_tep(md_path: Path) -> dict[str, Any] | None:
     fm = yaml.safe_load(parts[1]) or {}
     body = parts[2]
     out = dict(base)
-    nq = re.search(r"\d+", str(fm.get("nac_quyen") or ""))
-    dtc = re.search(r"\d+", str(fm.get("diem_tu_cham") or ""))
+    nq = re.search(r"\d+", _sach(fm.get("nac_quyen")))
+    dtc = re.search(r"\d+", _sach(fm.get("diem_tu_cham")))
     out["loai_viec"] = _sach(fm.get("loai_viec")) or None
     out["nac_quyen"] = int(nq.group(0)) if nq else None
     out["phong"] = _sach(fm.get("phong"))
@@ -60,6 +60,10 @@ def doc_phieu_tep(md_path: Path) -> dict[str, Any] | None:
         if in_nk:
             k = DONG_NHAT_KY.match(dong.strip())
             if k:
+                try:
+                    _tao_luc(k.group(1))
+                except ValueError:
+                    continue  # ngày giờ không có thật: bỏ dòng này, không làm hỏng cả phiếu
                 nhat_ky.append((k.group(1), k.group(2).strip(), k.group(3).strip()))
     out["nhat_ky"] = nhat_ky
     return out
@@ -117,7 +121,11 @@ def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) ->
     phieu: list[tuple[Path, dict[str, Any]]] = []
     hong: list[Path] = []
     for p in tep:
-        d = doc_phieu_tep(p)
+        try:
+            d = doc_phieu_tep(p)
+        except Exception:  # noqa: BLE001 - tệp hỏng (sai mã hoá, YAML lạ...) thành phiếu Kẹt
+            hong.append(p)
+            continue
         if d is not None:
             phieu.append((p, d))
         elif nfc(p.read_text(encoding="utf-8-sig", errors="replace")).lstrip("\ufeff").startswith("---"):
@@ -134,59 +142,77 @@ def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) ->
             for gio, tg, nd in d["nhat_ky"]:
                 if _khoa(d["task_code"], tg, nd, gio) not in khoa_co:
                     n_bl += 1
-            if d["ticket_type"] == "phong":
-                r = conn.execute("SELECT du_an_id FROM office_tasks WHERE task_code = ?", (d["task_code"],)).fetchone()
-                if r is None or r[0] is None:
-                    n_da += 1
+            r = conn.execute(
+                "SELECT du_an_id, muc_tieu_id FROM office_tasks WHERE task_code = ?", (d["task_code"],)
+            ).fetchone()
+            if d["ticket_type"] == "phong" and (r is None or r[0] is None):
+                n_da += 1
             g = " ".join(str(d["goal_title"]).split())
-            if g and fold_vn(g).lower().strip() not in _GOAL_KHONG_GAN:
+            if (r is None or r[1] is None) and g and fold_vn(g).lower().strip() not in _GOAL_KHONG_GAN:
                 if conn.execute("SELECT 1 FROM muc_tieu WHERE nguon_goal_title = ?", (g,)).fetchone() is None:
                     goals.add(g)
+        ma_file = {d["task_code"] for _p, d in phieu}
+        n_da += sum(
+            1
+            for (m,) in conn.execute(
+                "SELECT task_code FROM office_tasks WHERE ticket_type = 'phong' AND du_an_id IS NULL"
+            ).fetchall()
+            if m not in ma_file
+        )
         return {"ok": True, "thu": True, "sao_luu": None, "da_chuyen": len(phieu), "binh_luan_moi": n_bl,
                 "du_an_moi": n_da, "muc_tieu_moi": len(goals), "khong_doc_duoc": [p.name for p in hong]}
 
     sao_luu: str | None = None
     if tasks.is_dir():
-        gio = dt.datetime.now()
+        gio = dt.datetime.now(VN_TZ)
         dich = goc / "luu-tru" / f"truoc-nang-cap-{gio:%y%m%d}-phieu-{gio:%H%M%S}"
         shutil.copytree(tasks, dich, dirs_exist_ok=True)
         sao_luu = str(dich)
 
     bl0, da0, mt0 = _dem("phieu_binh_luan"), _dem("du_an"), _dem("muc_tieu")
 
+    n_xong = 0
+    that_bai: list[Path] = []
     for p, d in phieu:
         ma = d["task_code"]
-        # tac_gia() chốt giao dịch; bình luận có khối tác giả riêng nên chạy sau, không lồng nhau.
-        with tac_gia(conn, _TEN_CHUYEN):
-            ops.upsert_markdown_task_file(p, commit=False)
-            conn.execute(
-                "UPDATE office_tasks SET loai_viec = ?, nac_quyen = ?, phong = ?, duong_dung = ?, diem_tu_cham = ? "
-                "WHERE task_code = ?",
-                (d["loai_viec"], d["nac_quyen"], d["phong"] or None, d["duong_dung"] or None, d["diem_tu_cham"], ma),
-            )
-            if d["mo_ta"]:
+        try:
+            # tac_gia() chốt giao dịch; bình luận có khối tác giả riêng nên chạy sau, không lồng nhau.
+            with tac_gia(conn, _TEN_CHUYEN):
+                ops.upsert_markdown_task_file(p, commit=False)
                 conn.execute(
-                    "UPDATE office_tasks SET mo_ta = ? WHERE task_code = ? AND COALESCE(mo_ta, '') = ''", (d["mo_ta"], ma)
+                    "UPDATE office_tasks SET loai_viec = COALESCE(?, loai_viec), nac_quyen = COALESCE(?, nac_quyen), "
+                    "phong = COALESCE(?, phong), duong_dung = COALESCE(?, duong_dung), "
+                    "diem_tu_cham = COALESCE(?, diem_tu_cham), "
+                    "campaign_shared_brief_path = COALESCE(?, campaign_shared_brief_path) WHERE task_code = ?",
+                    (d["loai_viec"], d["nac_quyen"], d["phong"] or None, d["duong_dung"] or None, d["diem_tu_cham"],
+                     d["campaign_shared_brief_path"], ma),
                 )
-            if d["campaign_shared_brief_path"]:
-                conn.execute(
-                    "UPDATE office_tasks SET campaign_shared_brief_path = ? WHERE task_code = ?",
-                    (d["campaign_shared_brief_path"], ma),
+                if d["mo_ta"]:
+                    conn.execute(
+                        "UPDATE office_tasks SET mo_ta = ? WHERE task_code = ? AND COALESCE(mo_ta, '') = ''",
+                        (d["mo_ta"], ma),
+                    )
+                if conn.execute("SELECT muc_tieu_id FROM office_tasks WHERE task_code = ?", (ma,)).fetchone()[0] is None:
+                    mt = muc_tieu_theo_goal_title(conn, d["goal_title"])
+                    conn.execute("UPDATE office_tasks SET muc_tieu_id = ? WHERE task_code = ?", (mt, ma))
+            for gio_vn, tg_tho, nd in d["nhat_ky"]:
+                loai, ten = _tac_gia_dong(tg_tho, vai)
+                them_binh_luan(
+                    ops, ma, noi_dung=nd, tac_gia_loai=loai, tac_gia=ten, nguon="chuyen_du_lieu",
+                    khoa_nguon=_khoa(ma, tg_tho, nd, gio_vn), tao_luc=_tao_luc(gio_vn), hieu_ung=False,
                 )
-            mt = muc_tieu_theo_goal_title(conn, d["goal_title"])
-            conn.execute("UPDATE office_tasks SET muc_tieu_id = ? WHERE task_code = ?", (mt, ma))
-        for gio_vn, tg_tho, nd in d["nhat_ky"]:
-            loai, ten = _tac_gia_dong(tg_tho, vai)
-            them_binh_luan(
-                ops, ma, noi_dung=nd, tac_gia_loai=loai, tac_gia=ten, nguon="chuyen_du_lieu",
-                khoa_nguon=_khoa(ma, tg_tho, nd, gio_vn), tao_luc=_tao_luc(gio_vn), hieu_ung=False,
-            )
+            n_xong += 1
+        except Exception:  # noqa: BLE001 - một phiếu lỗi không được chặn các phiếu còn lại
+            conn.rollback()
+            that_bai.append(p)
 
     ten_hong: list[str] = []
-    for p in hong:
+    ten_moi: list[str] = []
+    for p in hong + that_bai:
         ten_hong.append(p.name)
         ma = nfc(p.stem)
         if conn.execute("SELECT 1 FROM office_tasks WHERE task_code = ?", (ma,)).fetchone() is None:
+            ten_moi.append(p.name)
             now = now_iso()
             with tac_gia(conn, _TEN_CHUYEN):
                 conn.execute(
@@ -197,15 +223,19 @@ def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) ->
                     (ma, ma, _TEN_CHUYEN, nfc(f"chuyển dữ liệu không đọc được: tasks/{p.name}"), now, now),
                 )
 
-    # Dự án cho mỗi phiếu phòng; phiếu con gắn theo cha (kể cả cháu).
-    for p, d in phieu:
-        if d["ticket_type"] != "phong":
-            continue
-        r = conn.execute("SELECT du_an_id FROM office_tasks WHERE task_code = ?", (d["task_code"],)).fetchone()
-        if r is not None and r[0] is None:
-            da = tao_du_an(conn, ten=d["title"][:120], thu_muc=_thu_muc_chung(d["campaign_shared_brief_path"]))
-            with tac_gia(conn, _TEN_CHUYEN):
-                conn.execute("UPDATE office_tasks SET du_an_id = ? WHERE task_code = ?", (da["id"], d["task_code"]))
+    # Dự án cho mỗi phiếu phòng trong BẢNG (kể cả phiếu chỉ có trong bảng); phiếu con gắn theo cha (kể cả cháu).
+    ban_file = {d["task_code"]: d["ban_chung"] for _p, d in phieu if d["ban_chung"]}
+    for r in conn.execute(
+        "SELECT task_code, title, campaign_shared_brief_path FROM office_tasks "
+        "WHERE ticket_type = 'phong' AND du_an_id IS NULL"
+    ).fetchall():
+        ma = r[0]
+        da = tao_du_an(
+            conn, ten=" ".join(str(r[1] or ma).split())[:120] or ma,
+            thu_muc=_thu_muc_chung(ban_file.get(ma) or r[2]),
+        )
+        with tac_gia(conn, _TEN_CHUYEN):
+            conn.execute("UPDATE office_tasks SET du_an_id = ? WHERE task_code = ?", (da["id"], ma))
     with tac_gia(conn, _TEN_CHUYEN):
         while conn.execute(
             "UPDATE office_tasks SET du_an_id = (SELECT c.du_an_id FROM office_tasks c WHERE c.task_code = office_tasks.parent_task_code) "
@@ -214,18 +244,18 @@ def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) ->
         ).rowcount:
             pass
 
-    if ten_hong:
+    if ten_moi:
         try:
             from ai_office.thong_bao import gui_nguoi_cai_dat
 
             gui_nguoi_cai_dat(
-                "Chuyển phiếu cũ: không đọc được " + ", ".join(ten_hong) + ". Các phiếu này đã thành phiếu Kẹt để kiểm tra tay."
+                "Chuyển phiếu cũ: không đọc được " + ", ".join(ten_moi) + ". Các phiếu này đã thành phiếu Kẹt để kiểm tra tay."
             )
         except Exception:  # noqa: BLE001 - không có Telegram vẫn phải chạy xong
             pass
 
     return {
-        "ok": True, "thu": False, "sao_luu": sao_luu, "da_chuyen": len(phieu),
+        "ok": True, "thu": False, "sao_luu": sao_luu, "da_chuyen": n_xong,
         "binh_luan_moi": _dem("phieu_binh_luan") - bl0, "du_an_moi": _dem("du_an") - da0,
         "muc_tieu_moi": _dem("muc_tieu") - mt0, "khong_doc_duoc": ten_hong,
     }
