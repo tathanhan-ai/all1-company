@@ -47,7 +47,9 @@ import {
 } from '@v2/components/ui/credenza.js';
 import { SidebarInset, SidebarProvider } from '@v2/components/ui/sidebar.js';
 import { ActivityPage } from '@v2/features/activity/ActivityPage.js';
-import { AgentChatView } from '@v2/features/chat/AgentChatView.js';
+import { AgentPageLive } from '@v2/features/agents/AgentPage.js';
+import { AgentsPage } from '@v2/features/agents/AgentsPage.js';
+import { nhanSuHienCo } from '@v2/features/agents/nhanSu.js';
 import {
   agentThreadKey,
   type ChatThread,
@@ -226,9 +228,10 @@ function renderPortalView(
 ): ReactNode {
   if (view.kind === 'agent') {
     return (
-      <AgentChatView
-        roleSlug={view.roleSlug}
-        role={ctx.fullRoster.find((r) => r.slug === view.roleSlug)}
+      <AgentPageLive
+        key={view.roleSlug}
+        slug={view.roleSlug}
+        ctx={ctx}
         thread={chatThreads[agentThreadKey(view.roleSlug)] ?? null}
       />
     );
@@ -252,6 +255,14 @@ function renderPortalView(
     switch (view.page) {
       case 'overview':
         return <TongQuanLive ctx={ctx} />;
+      case 'agents':
+        return (
+          <AgentsPage
+            nhanSu={ctx.nhanSu ?? []}
+            onOpenAgent={(slug) => onNavigate({ kind: 'agent', roleSlug: slug })}
+            onNewIssue={() => ctx.onNewIssue?.()}
+          />
+        );
       case 'org':
         return <WorkforcePage ctx={ctx} />;
       case 'issues':
@@ -697,9 +708,10 @@ export function PortalV2App({
   // Hộp Giao việc mới: mở từ thanh bên, phím C, trang Phiếu việc và Mục tiêu.
   const [giaoViec, setGiaoViec] = useState<MauGiaoViec | null>(null);
   const [thongBaoGiao, setThongBaoGiao] = useState<{ dong: string[]; ma: string | null } | null>(null);
-  const nhanSuV6 = danhSach(useV6('giao-viec-nhan-su', (f) => layNhanSu(f)));
+  const nhanSuKq = useV6('giao-viec-nhan-su', (f) => layNhanSu(f));
   const duAnV6 = danhSach(useV6('giao-viec-du-an', (f) => layDuAn(f)));
   const mucTieuV6 = danhSach(useV6('giao-viec-muc-tieu', (f) => layMucTieu(f)));
+  const nhanSuV6 = nhanSuHienCo(nhanSuKq, effectiveRoster, chat.threads);
   const moGiaoViec = (mau?: MauGiaoViec): void => setGiaoViec(mau ?? {});
   usePhimTat({ bat: phimTatBat(activeSection, viewLayout), onGiaoViec: () => moGiaoViec() });
 

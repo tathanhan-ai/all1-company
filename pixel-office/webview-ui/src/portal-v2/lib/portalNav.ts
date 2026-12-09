@@ -6,6 +6,7 @@ export type PortalPageId =
   | 'issues'
   | 'routines'
   | 'goals'
+  | 'agents'
   | 'org'
   | 'skills'
   | 'costs'
@@ -24,6 +25,7 @@ export const PAGE_TITLES: Record<PortalPageId, string> = {
   issues: 'Phiếu việc',
   routines: 'Lịch tự chạy',
   goals: 'Mục tiêu',
+  agents: 'Nhân sự AI',
   org: 'Sơ đồ tổ chức',
   skills: 'Kỹ năng',
   costs: 'Chi phí & SePay',
@@ -63,6 +65,7 @@ export function sectionForView(view: PortalView): CrmSectionId {
         case 'overview':
         case 'activity':
           return 'overview';
+        case 'agents':
         case 'org':
         case 'skills':
           return 'departments';
@@ -118,7 +121,7 @@ export function breadcrumbsFor(view: PortalView, lookup: CrumbLookup): Crumb[] {
       ];
     case 'agent':
       return [
-        { label: 'Nhân sự AI', view: page('org') },
+        { label: 'Nhân sự AI', view: page('agents') },
         { label: lookup.roleName(view.roleSlug) ?? view.roleSlug },
       ];
     case 'project':

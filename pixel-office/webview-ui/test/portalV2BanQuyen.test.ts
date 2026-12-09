@@ -23,6 +23,8 @@ export const TEP_CHUYEN_THE: Record<string, string[]> = {
   'components/phieu/BieuDo14Ngay.tsx': ['ui/src/components/ActivityCharts.tsx'],
   'components/phieu/MetricCard.tsx': ['ui/src/components/MetricCard.tsx'],
   'features/overview/TongQuanPage.tsx': ['ui/src/pages/Dashboard.tsx'],
+  'features/agents/AgentsPage.tsx': ['ui/src/pages/Agents.tsx'],
+  'features/agents/AgentPage.tsx': ['ui/src/pages/AgentDetail.tsx'],
 };
 
 const GOC = path.resolve(__dirname, '../src/portal-v2');
