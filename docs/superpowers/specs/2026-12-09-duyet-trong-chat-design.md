@@ -73,7 +73,7 @@ Vì vậy lời duyệt được ghi theo hai bước:
 
 Thêm một lớp chặn ở `PreToolUse`:
 - AI không được đưa dòng lệnh duyệt vào đoạn chat mở mới, vào tin gửi sang đoạn chat khác, hay vào việc hẹn giờ.
-- AI không được chạy `claude -p`.
+- AI không được chạy `claude` từ shell, kể cả khi bọc trong lệnh khác. Chỉ cho vài lệnh con an toàn như `--version` và `mcp`.
 - AI không được sửa bản ghi phiên hay thư mục việc hẹn giờ.
 
 Danh sách phần đầu vẫn giữ làm lớp chặn nhanh, nhưng không còn là lớp quyết định.
@@ -88,7 +88,11 @@ Nếu Remote Control (chủ gõ từ điện thoại) không mang nguồn `human
 
 **Rủi ro 3: lớp `PreToolUse` chỉ là lớp chặn cố gắng tối đa.** Lớp này so chuỗi trong lệnh, nên vừa có thể lọt vừa có thể chặn nhầm.
 - Lọt: lệnh tách nhiều bước như `cd ~/.claude; cd projects`, tên lệnh bị chèn ký tự như `cla""ude`, hay script tự viết.
-- Chặn nhầm: lệnh chỉ nhắc `claude -p` trong lời ghi chú, ví dụ `git commit -m "… claude -p …"`.
+- Chặn nhầm:
+  - mọi lệnh có chữ `claude` đứng riêng, trừ khi chữ đó là tên thư mục trong đường dẫn, ví dụ `git commit -m "… claude …"` hay `echo "Hỏi Claude"`;
+  - vài lệnh chỉ đọc nhưng nhắc `DECISIONS.md` cùng dấu `>`.
+
+  Chặn nhầm thì AI phải làm cách khác. Cách hỏng này an toàn.
 
 Một AI chạy được mã Python với quyền của máy cũng có thể gọi thẳng các hàm hệ thống dùng mã chủ, như `OfficeApi`. Lỗ này có từ trước tính năng này, giống việc tìm cách đọc tệp mã chủ. Lớp chặn shell bắt các tên hàm và đường duyệt quen thuộc. Chốt thật vẫn là mã chủ nằm ngoài tầm đọc của AI.
 
