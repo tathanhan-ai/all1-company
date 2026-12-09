@@ -89,6 +89,20 @@ def test_bat_dau_va_ket_thuc_luot(ops):
     assert lc.ket_thuc_luot(ops.conn, session_id="S2") is None
 
 
+def test_dong_luot_khi_ghi_hoat_dong_loi(ops, monkeypatch):
+    ma = _tao(ops)
+    lc.bat_dau_luot(ops.conn, vai="content", session_id="S2", ly_do="giao_viec", ma_phieu=ma)
+
+    def hong(*a, **k):
+        raise sqlite3.OperationalError("no such table: phieu_hoat_dong")
+
+    monkeypatch.setattr(lc, "ghi_hoat_dong", hong)
+    id_ = lc.ket_thuc_luot(ops.conn, session_id="S2", tom_tat="xong")
+    ops.conn.rollback()
+    r = [x for x in _luot(ops) if x["id"] == id_][0]
+    assert r["ket_qua"] == "thanh_cong" and r["ket_thuc_luc"] and r["tom_tat"] == "xong"
+
+
 def test_khong_co_viec(ops):
     lc.bat_dau_luot(ops.conn, vai="content", session_id="S2", ly_do="chay_ngay")
     lc.danh_dau_khong_co_viec(ops.conn, session_id="S2")

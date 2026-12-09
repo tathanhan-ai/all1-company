@@ -155,9 +155,16 @@ def ket_thuc_luot(
         "UPDATE luot_chay SET ket_qua = ?, ket_thuc_luc = ?, so_cong_cu = ?, tom_tat = ? WHERE id = ?",
         (ket_qua, luc or now_iso(), max(0, int(so_cong_cu)), gon, id_),
     )
+    conn.commit()  # đóng lượt trước: dòng nhật ký lỗi không được làm lượt treo "đang chạy"
     if ma:
-        ghi_hoat_dong(conn, ma, "luot_chay", tac_gia=str(cu["vai"]), den=ket_qua, chi_tiet={"id": id_})
-    conn.commit()
+        try:
+            ghi_hoat_dong(conn, ma, "luot_chay", tac_gia=str(cu["vai"]), den=ket_qua, chi_tiet={"id": id_})
+            conn.commit()
+        except Exception:  # noqa: BLE001
+            try:
+                conn.rollback()
+            except sqlite3.Error:
+                pass
     return id_
 
 
