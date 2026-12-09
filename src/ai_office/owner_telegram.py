@@ -4,8 +4,10 @@ Chủ vận hành từ điện thoại mà không cần mở web:
 
 * nhận thẻ **Làn Đỏ** mới trong `ops/DECISIONS.md` với nút Duyệt / Yêu cầu sửa / Bác bỏ. Duyệt phải bấm
   xác nhận lần hai, sửa thì gõ nội dung cần sửa;
-* nhận thẻ đề nghị **quảng cáo** chờ chủ (`/api/v5/qc/cho-duyet`) với nút Đồng ý / Bỏ. Đồng ý phải bấm xác nhận
-  lần hai; lời duyệt gửi `/api/v5/qc/de-nghi/{ma}` có chữ ký của chủ (`khoa.ky`), kèm đúng `ma_bam` chủ đã thấy;
+* nhận thẻ đề nghị **quảng cáo** chờ chủ (`/api/v5/qc/cho-duyet`) với nút Duyệt / Bỏ. Duyệt phải bấm xác nhận
+  lần hai; lời duyệt gửi `/api/v5/qc/de-nghi/{ma}` có chữ ký của chủ (`khoa.ky`), kèm đúng `ma_bam` chủ đã thấy.
+  Thẻ khoá theo thư mục công ty cộng mã đề nghị; thẻ của công ty không đang mở trên `:8080` thì không ghi gì;
+* lệnh `/dungqc`, `/chaylaiqc`, `/tathetqc` (hai bước, có chữ ký) dừng, cho chạy lại, tắt hết quảng cáo;
 * gõ tin nhắn thường = "Chỉ đạo nhanh" gửi Trực ban, câu trả lời của Trực ban được chuyển về Telegram;
 * được báo khi Trực ban cần chủ (chưa đăng nhập Windows, chưa nhận ca, watchdog bó tay) và khi trực lại.
 
@@ -56,7 +58,10 @@ HELP_TEXT = (
     "• /duyet: xem các đề xuất Làn Đỏ và việc quảng cáo đang chờ.\n"
     "• /trangthai: Trực ban có đang trực không.\n"
     "• /huy: thôi gõ nội dung yêu cầu sửa.\n"
-    "Bấm Duyệt trên thẻ sẽ được hỏi xác nhận lần hai."
+    "• /dungqc: dừng mọi việc văn phòng tự làm với quảng cáo (quảng cáo đang chạy vẫn chạy).\n"
+    "• /chaylaiqc: cho văn phòng làm việc với quảng cáo trở lại.\n"
+    "• /tathetqc: tắt hết quảng cáo văn phòng đang quản lý.\n"
+    "Bấm Duyệt trên thẻ, hay gõ ba lệnh quảng cáo trên, sẽ được hỏi xác nhận lần hai."
 )
 
 
@@ -324,11 +329,10 @@ LENH_QC: dict[str, dict[str, Any]] = {
 CALLBACK_MAX_BYTES = 64  # giới hạn của Telegram cho callback_data
 
 
-def _qc_key(ma: str) -> str:
-    """Khoá của thẻ trong `callback_data`: chính mã đề nghị khi vừa 64 byte, không thì một mã băm ngắn."""
-    if ":" not in ma and len(f"q:ok:{ma}".encode("utf-8")) <= CALLBACK_MAX_BYTES:
-        return ma
-    return "h" + _card_key(ma)
+def _qc_key(thu_muc: str, ma: str) -> str:
+    """Khoá của thẻ trong `callback_data` và `the_qc`: băm ngắn của thư mục công ty cộng mã đề nghị. Mã đề nghị chỉ
+    duy nhất trong một công ty (QC-<ngày>-<số>), nên hai công ty có thể cùng mã: khoá phải gồm cả thư mục."""
+    return "h" + _card_key(f"{nfc(str(thu_muc or ''))}\n{ma}")
 
 
 def _gio_het_han(iso: str) -> str:
@@ -339,19 +343,19 @@ def _gio_het_han(iso: str) -> str:
     return f"{t:%H:%M} ngày {t:%d/%m}"
 
 
-def qc_card(item: dict[str, Any]) -> tuple[str, dict[str, Any]]:
-    key = _qc_key(str(item.get("ma") or ""))
+def qc_card(item: dict[str, Any], thu_muc: str = "") -> tuple[str, dict[str, Any]]:
+    key = _qc_key(thu_muc, str(item.get("ma") or ""))
     han = _gio_het_han(str(item.get("het_han") or ""))
     text = _short(
         "📣 Quảng cáo chờ anh/chị duyệt\n\n"
         f"{item.get('cau', '')}\n\n"
         + (f"Hết hạn lúc {han}. " if han else "")
-        + "Bấm Đồng ý sẽ được hỏi xác nhận lần hai."
+        + "Bấm Duyệt sẽ được hỏi xác nhận lần hai."
     )
     keyboard = {
         "inline_keyboard": [
             [
-                {"text": "✅ Đồng ý", "callback_data": f"q:a:{key}"},
+                {"text": "✅ Duyệt", "callback_data": f"q:a:{key}"},
                 {"text": "🛑 Bỏ", "callback_data": f"q:b:{key}"},
             ]
         ]
@@ -548,12 +552,33 @@ class OwnerBot:
             else:
                 self._apply_verdict(pending["id"], "approve", "", card_msg=pending.get("the"), chat_id=chat_id)
 
+    def _the_cua_cong_ty_khac(self, item: dict[str, Any]) -> bool:
+        """Thẻ quảng cáo của công ty không đang mở trên :8080 (mọi lời duyệt đi tới công ty đang mở): báo chủ, không
+        ghi gì. Không hỏi được :8080 thì cũng không ghi."""
+        thu_muc = str(item.get("thu_muc") or "")
+        if not thu_muc:
+            return False  # thẻ của bản cũ chưa ghi thư mục: :8080 vẫn kiểm mã kiểm của đề nghị
+        try:
+            dang_mo = self._workspace_key()
+        except OfficeError as exc:
+            self.send(f"Em chưa ghi được: {exc}")
+            return True
+        if nfc(dang_mo) == nfc(thu_muc):
+            return False
+        self.send(
+            "Thẻ này của công ty khác, không phải công ty đang mở trên máy văn phòng, nên em chưa ghi gì. "
+            "Anh/chị mở đúng công ty trên trang web rồi gõ /duyet để em gửi lại thẻ."
+        )
+        return True
+
     def _handle_qc_callback(self, action: str, key: str, *, chat_id: int, card_msg: int | None) -> None:
-        """Thẻ quảng cáo: `q:a` (Đồng ý) chỉ hỏi lại, `q:ok`/`q:no` xác nhận hay thôi; `q:b` (Bỏ) ghi ngay."""
+        """Thẻ quảng cáo: `q:a` (Duyệt) chỉ hỏi lại, `q:ok`/`q:no` xác nhận hay thôi; `q:b` (Bỏ) ghi ngay."""
         if action in ("a", "b"):
             item = self.state.get("the_qc", {}).get(key)
             if not item:
                 self.send("Thẻ này đã cũ. Gõ /duyet để xem các việc đang chờ.")
+                return
+            if self._the_cua_cong_ty_khac(item):
                 return
             if action == "b":
                 self._apply_qc(item, "bo", card_msg=card_msg, chat_id=chat_id)
@@ -566,12 +591,12 @@ class OwnerBot:
             }
             self._save_state()
             self.send(
-                f"Anh/chị chắc chắn đồng ý?\n{item.get('cau', '')}\n\n"
-                "Bấm xác nhận thì sau 10 giây văn phòng sẽ làm thật trên tài khoản quảng cáo.",
+                f"Anh/chị chắc chắn duyệt?\n{item.get('cau', '')}\n\n"
+                "Bấm xác nhận thì sau 10 giây văn phòng sẽ thực hiện trên tài khoản quảng cáo, em sẽ báo kết quả.",
                 {
                     "inline_keyboard": [
                         [
-                            {"text": "✅ Xác nhận đồng ý", "callback_data": f"q:ok:{nonce}"},
+                            {"text": "✅ Xác nhận duyệt", "callback_data": f"q:ok:{nonce}"},
                             {"text": "Huỷ", "callback_data": f"q:no:{nonce}"},
                         ]
                     ]
@@ -582,10 +607,10 @@ class OwnerBot:
             self._save_state()
             self._drop_buttons(chat_id, card_msg)
             if not pending or float(pending.get("het_han_xac_nhan") or 0) < self.clock():
-                self.send("Nút xác nhận đã hết hạn. Bấm Đồng ý trên thẻ lần nữa.")
+                self.send("Nút xác nhận đã hết hạn. Bấm Duyệt trên thẻ lần nữa.")
             elif action == "no":
                 self.send(f"Em chưa làm gì: {pending.get('cau', '')}")
-            else:
+            elif not self._the_cua_cong_ty_khac(pending):
                 self._apply_qc(pending, "dong_y", card_msg=pending.get("the"), chat_id=chat_id)
 
     def _hoi_lenh_qc(self, command: str) -> None:
@@ -647,7 +672,10 @@ class OwnerBot:
         if chat_id:
             self._drop_buttons(chat_id, card_msg)
         if hanh_dong == "dong_y":
-            self.send(f"Đã ghi anh/chị đồng ý. Sau 10 giây văn phòng sẽ làm: {item.get('cau', '')}")
+            self.send(
+                f"Đã ghi anh/chị duyệt: {item.get('cau', '')}\n"
+                "Sau 10 giây văn phòng sẽ thực hiện, em sẽ báo kết quả."
+            )
         else:
             self.send(f"Đã bỏ đề nghị: {item.get('cau', '')}")
 
@@ -737,9 +765,10 @@ class OwnerBot:
             if resend:
                 self.send(str(exc))
             return
-        space = self._ws(str(tree.get("thu_muc") or "?"))
+        thu_muc = str(tree.get("thu_muc") or "?")
+        space = self._ws(thu_muc)
         self._sync_decisions(space, decisions, resend=resend)
-        self._sync_qc_safe(space, resend=resend)
+        self._sync_qc_safe(space, resend=resend, thu_muc=thu_muc)
         self._save_state()
 
     def _sync_decisions(self, space: dict[str, Any], decisions: list[dict[str, Any]], *, resend: bool) -> None:
@@ -761,21 +790,23 @@ class OwnerBot:
             for old in list(cards)[:-300]:
                 cards.pop(old, None)
 
-    def _sync_qc(self, space: dict[str, Any], *, resend: bool) -> None:
-        """Đề nghị quảng cáo chờ chủ: mỗi đề nghị một thẻ (một lần; `/duyet` gửi lại). Thẻ nhớ đúng `ma_bam` chủ thấy."""
+    def _sync_qc(self, space: dict[str, Any], *, resend: bool, thu_muc: str) -> None:
+        """Đề nghị quảng cáo chờ chủ: mỗi đề nghị một thẻ (một lần; `/duyet` gửi lại). Thẻ nhớ đúng `ma_bam` chủ thấy
+        và thư mục công ty của nó (khoá thẻ = thư mục + mã)."""
         pending = [d for d in self.office.get(QC_CHO_DUYET).get("de_nghi", []) if isinstance(d, dict) and d.get("ma")]
         seen = set(space.get("qc_da_gui", []))
         todo = pending if resend else [d for d in pending if str(d["ma"]) not in seen]
         cards = self.state.setdefault("the_qc", {})
         for item in todo[:MAX_CARDS_PER_SYNC]:
             ma = str(item["ma"])
-            cards[_qc_key(ma)] = {
+            cards[_qc_key(thu_muc, ma)] = {
                 "ma": ma,
                 "ma_bam": str(item.get("ma_bam") or ""),
                 "cau": nfc(str(item.get("cau") or ma)),
                 "het_han": str(item.get("het_han") or ""),
+                "thu_muc": thu_muc,
             }
-            text, keyboard = qc_card(item)
+            text, keyboard = qc_card(item, thu_muc)
             self.send(text, keyboard)
         if len(todo) > MAX_CARDS_PER_SYNC:
             self.send(f"Còn {len(todo) - MAX_CARDS_PER_SYNC} việc quảng cáo khác đang chờ. Gõ /duyet để xem lại.")
@@ -784,10 +815,10 @@ class OwnerBot:
             for old in list(cards)[:-300]:
                 cards.pop(old, None)
 
-    def _sync_qc_safe(self, space: dict[str, Any], *, resend: bool) -> None:
+    def _sync_qc_safe(self, space: dict[str, Any], *, resend: bool, thu_muc: str) -> None:
         # Máy chủ cũ chưa có phòng quảng cáo, hay tạm lỗi: không cản các việc đồng bộ khác.
         try:
-            self._sync_qc(space, resend=resend)
+            self._sync_qc(space, resend=resend, thu_muc=thu_muc)
         except OfficeError as exc:
             self.log(f"Chưa đồng bộ được việc quảng cáo: {exc}")
 
@@ -836,9 +867,10 @@ class OwnerBot:
         self._last_sync = now
         try:
             tree = self.office.get("/api/v5/cay-phien")
-            space = self._ws(str(tree.get("thu_muc") or "?"))
+            thu_muc = str(tree.get("thu_muc") or "?")
+            space = self._ws(thu_muc)
             self._sync_decisions(space, self.office.get("/api/decisions").get("decisions", []), resend=False)
-            self._sync_qc_safe(space, resend=False)
+            self._sync_qc_safe(space, resend=False, thu_muc=thu_muc)
             self._sync_replies(space)
             self._sync_connection(space, tree)
         except OfficeError as exc:

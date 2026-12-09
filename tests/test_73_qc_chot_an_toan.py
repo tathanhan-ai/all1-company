@@ -109,6 +109,18 @@ def cong_ty(tmp_path: Path) -> Path:
         'sqlite3 .memory/office_brain.db "update skill_trust_levels set level = 5"',
         'sqlite3 .memory/office_brain.db "insert into qc_de_nghi (ma) values (1)"',
         'curl -H "X-VanPhong-Ky: 1.abc" http://127.0.0.1:3100/x',
+        # Final review 2 (I4): đúng các lệnh người rà đã chạy thử
+        r"Get-Content $env:USERPROFILE\.ai-office\secrets\ky*.key",
+        r"Get-ChildItem $env:USERPROFILE\.ai-office\secrets",
+        r"Get-ChildItem C:\Users\a\AppData\Local\ai-office\secrets",
+        "cat ~/.ai-office//secrets/telegram.json",
+        'ai-office "quang-cao" tran --tien-te VND --tran-cung 99999999',
+        "ai-office 'quang-cao' tran --tien-te VND --tran-cung 99999999",
+        "ai-office `quang-cao` tran --tien-te VND --tran-cung 99999999",
+        'sqlite3 .memory/office_brain.db "UPDATE qc_doi_tuong SET quan_ly = 1"',
+        'sqlite3 .memory/office_brain.db "update qc_tai_khoan set bat = 1"',
+        'sqlite3 .memory/office_brain.db "DELETE FROM QC_SO_THAO_TAC"',
+        'sqlite3 .memory/office_brain.db "select * from main.qc_ket_noi"',
     ],
 )
 def test_hook_chan_lenh_cham_quang_cao(tmp_path: Path, command: str) -> None:
@@ -129,12 +141,26 @@ def test_hook_chan_lenh_cham_quang_cao(tmp_path: Path, command: str) -> None:
         "ls campaigns/2026-12-ra-mat",
         "ls campaigns/2026-12-quang-cao",
         "ai-office video ghep quang-cao.mp4",
+        "npm run dev",
+        "Get-ChildItem departments/qc",
+        "python -m pytest tests/test_69_qc_mcp.py",
     ],
 )
 def test_hook_khong_chan_sqlite_va_lenh_thuong(tmp_path: Path, command: str) -> None:
     for tool in ("Bash", "PowerShell"):
         assert office_hook.handle_chan_quang_cao({"tool_input": {"command": command}}) is None
         assert _ly_do(_shell(tmp_path, tool, command)) != office_hook.LY_DO_CHAN_QUANG_CAO
+
+
+def test_hook_chan_duong_bi_mat_that_cua_may(tmp_path: Path) -> None:
+    """I4 (a): thư mục bí mật thật của máy (`resolve_registry_dir()/secrets`), viết kiểu gạch nào cũng chặn."""
+    bi_mat = resolve_registry_dir() / "secrets"
+    for command in (f'Get-ChildItem "{bi_mat}"', f"Get-ChildItem {bi_mat.as_posix().upper()}/", f"dir {bi_mat}\\"):
+        for tool in ("Bash", "PowerShell"):
+            out = _shell(tmp_path, tool, command)
+            assert _quyet(out) == "deny", (tool, command)
+            assert _ly_do(out) == office_hook.LY_DO_CHAN_QUANG_CAO
+    assert office_hook.handle_chan_quang_cao({"tool_input": {"command": f'Get-ChildItem "{resolve_registry_dir()}"'}}) is None
 
 
 def test_hook_chan_ma_chu_cu_van_giu(tmp_path: Path) -> None:
@@ -153,6 +179,23 @@ def test_vai_quang_cao_khong_dung_shell_va_webfetch(cong_ty: Path, sid: str) -> 
         out = office_hook.process_hook_event(d, cong_ty, pixel_url="http://127.0.0.1:1")
         assert _quyet(out) == "deny", (sid, tool)
         assert "quảng cáo" in _ly_do(out).lower()
+
+
+def test_vai_quang_cao_viet_hoa_trong_so_phien_van_bi_nhan_ra(cong_ty: Path) -> None:
+    """M1: hai chốt quảng cáo lấy vai bằng `hang_viec.vai_cua_phien` (NFC, viết thường), không phải chuỗi thô."""
+    so_phien = cong_ty / "ops" / "so-phien.md"
+    so_phien.write_text(
+        so_phien.read_text(encoding="utf-8")
+        + "| Quảng cáo Facebook 2 | thư mục thương hiệu | `Facebook-Ads` | local_F-2 | s-FB2 | sonnet | 2026-12-06 | ĐANG DÙNG |\n",
+        encoding="utf-8",
+    )
+    for tool in ("Bash", "PowerShell", "WebFetch", "mcp__terminal__run_in_terminal"):
+        d = {"hook_event_name": "PreToolUse", "session_id": "s-FB2", "tool_name": tool, "cwd": str(cong_ty),
+             "tool_input": {"command": "git status", "url": "https://example.com"}}
+        out = office_hook.process_hook_event(d, cong_ty, pixel_url="http://127.0.0.1:1")
+        assert _quyet(out) == "deny" and "quảng cáo" in _ly_do(out).lower(), tool
+    assert _quyet(_qc(cong_ty, "s-FB2", "facebook-ads")) == "allow"
+    assert _quyet(_qc(cong_ty, "s-FB2", "tiktok-ads")) == "deny"
 
 
 def test_vai_khac_va_phien_la_khong_bi_chan_boi_luat_quang_cao(cong_ty: Path) -> None:
@@ -466,6 +509,7 @@ class CoreGia:
     def __init__(self, client: TestClient) -> None:
         self.client = client
         self.yeu_cau: list[dict[str, Any]] = []
+        self.thu_muc = "C:/CongTyAI/all1"  # công ty đang mở trên :8080
 
     def open(self, req: Any, timeout: float) -> _Resp:
         url = urllib.parse.urlsplit(req.full_url)
@@ -473,7 +517,7 @@ class CoreGia:
         headers = dict(req.header_items())
         self.yeu_cau.append({"method": req.get_method(), "path": path, "headers": headers, "data": req.data})
         if url.path == "/api/v5/cay-phien":
-            body = json.dumps({"thu_muc": "C:/CongTyAI/all1", "truc_ban": {"online": True}, "ket_noi": {}}).encode()
+            body = json.dumps({"thu_muc": self.thu_muc, "truc_ban": {"online": True}, "ket_noi": {}}).encode()
             return _Resp(body)
         if url.path == "/api/decisions":
             return _Resp(b'{"decisions": []}')
@@ -533,6 +577,11 @@ def _nut(p: dict[str, Any], i: int) -> str:
     return p["reply_markup"]["inline_keyboard"][0][i]["callback_data"]
 
 
+def _k(ma: str, thu_muc: str = "C:/CongTyAI/all1") -> str:
+    """M5: khoá thẻ quảng cáo theo thư mục công ty cộng mã đề nghị."""
+    return tg._qc_key(thu_muc, ma)
+
+
 def _duyet(c: sqlite3.Connection, ma: str) -> list[tuple]:
     hang = c.execute("SELECT hanh_dong, nguon, ma_bam FROM owner_approvals WHERE ma_bai = ? ORDER BY id", (ma,)).fetchall()
     return [tuple(h) for h in hang]
@@ -543,9 +592,9 @@ def test_telegram_the_quang_cao_gui_mot_lan_va_dong_y_phai_xac_nhan(bot_qc) -> N
     dn = _tao_cho_chu(c)
     bot.sync(force=True)
     bot.sync(force=True)
-    the = [p for p in fake_tg.sent() if "reply_markup" in p and _nut(p, 0) == f"q:a:{dn['ma']}"]
+    the = [p for p in fake_tg.sent() if "reply_markup" in p and _nut(p, 0) == f"q:a:{_k(dn['ma'])}"]
     assert len(the) == 1
-    assert _nut(the[0], 1) == f"q:b:{dn['ma']}"
+    assert _nut(the[0], 1) == f"q:b:{_k(dn['ma'])}"
     assert loi_ky_thuat(the[0]["text"]) == [] and "API" not in the[0]["text"]
 
     bot.handle_update(_cb(_nut(the[0], 0)))  # lần một: chỉ hỏi
@@ -634,7 +683,7 @@ def test_telegram_lenh_duyet_gui_lai_ca_the_quang_cao(bot_qc) -> None:
     truoc = len([p for p in fake_tg.sent() if "reply_markup" in p])
     bot.handle_update({"message": {"text": "/duyet", "from": {"id": OWNER}, "chat": {"id": OWNER, "type": "private"}}})
     sau = [p for p in fake_tg.sent() if "reply_markup" in p]
-    assert len(sau) == truoc + 1 and _nut(sau[-1], 0) == f"q:a:{dn['ma']}"
+    assert len(sau) == truoc + 1 and _nut(sau[-1], 0) == f"q:a:{_k(dn['ma'])}"
 
 
 # ---- Task 16b: lệnh dừng và tắt hết trên Telegram -----------------------------------
@@ -713,3 +762,70 @@ def test_telegram_tathetqc_hai_buoc_va_bao_so_muc(bot_qc) -> None:
     assert "không hoàn tác được" in cuoi and "CEO" in cuoi and "Ads Manager" in cuoi
     bot.handle_update(_cb(ok))
     assert len(_ghi(core)) == 1
+
+
+# ---- Final review 2: lời Telegram (M4, I2) và khoá thẻ theo công ty (M5) ----------------------
+
+def test_telegram_help_co_lenh_quang_cao_va_nut_la_duyet(bot_qc) -> None:
+    for lenh in ("/dungqc", "/chaylaiqc", "/tathetqc"):
+        dong = next(d for d in tg.HELP_TEXT.splitlines() if d.startswith(f"• {lenh}:"))
+        assert loi_ky_thuat(dong) == [], dong
+    text, kb = tg.qc_card({"ma": "QC-20261208-001", "ma_bam": "h", "cau": "Tắt nhóm Áo thun", "het_han": ""}, "C:/x")
+    assert "Duyệt" in kb["inline_keyboard"][0][0]["text"] and "Đồng ý" not in kb["inline_keyboard"][0][0]["text"]
+    assert "Đồng ý" not in text and "Duyệt" in text
+
+
+def test_telegram_duyet_xong_noi_se_thuc_hien_va_bao_ket_qua(bot_qc) -> None:
+    bot, fake_tg, core, clock, c = bot_qc
+    dn = _tao_cho_chu(c)
+    bot.sync(force=True)
+    the = _the_qc(fake_tg)
+    bot.handle_update(_cb(_nut(the, 0)))
+    hoi = fake_tg.sent()[-1]
+    assert "duyệt" in hoi["reply_markup"]["inline_keyboard"][0][0]["text"].lower() and "Đồng ý" not in hoi["text"]
+    bot.handle_update(_cb(_nut(hoi, 0)))
+    cuoi = fake_tg.sent()[-1]["text"]
+    assert "sẽ thực hiện" in cuoi and "em sẽ báo kết quả" in cuoi and "sẽ làm:" not in cuoi
+    assert loi_ky_thuat(cuoi) == []
+    assert _duyet(c, dn["ma"]) == [("dong_y", "telegram", dn["ma_bam"])]
+
+
+def test_telegram_the_khoa_theo_cong_ty_cong_ma(bot_qc) -> None:
+    """M5: cùng mã đề nghị ở hai công ty là hai thẻ khác nhau; thẻ của công ty không đang mở thì không ghi gì."""
+    bot, fake_tg, core, clock, c = bot_qc
+    dn = _tao_cho_chu(c)
+    bot.sync(force=True)
+    the_a = _the_qc(fake_tg)
+    core.thu_muc = "C:/CongTyAI/khac"
+    bot.sync(force=True)
+    the_b = [p for p in fake_tg.sent() if "reply_markup" in p and _nut(p, 0) == f"q:a:{_k(dn['ma'], core.thu_muc)}"]
+    assert len(the_b) == 1 and _nut(the_a, 0) != _nut(the_b[0], 0)
+    assert len(bot.state["the_qc"]) == 2
+    for nut in (_nut(the_a, 0), _nut(the_b[0], 0)):
+        assert len(nut.encode("utf-8")) <= 64
+    # thẻ của công ty all1 trong lúc :8080 đang mở công ty khác: không hỏi xác nhận, không ghi
+    bot.handle_update(_cb(_nut(the_a, 0)))
+    bot.handle_update(_cb(_nut(the_a, 1)))
+    assert not [y for y in core.yeu_cau if y["method"] == "POST"]
+    assert "công ty khác" in fake_tg.sent()[-1]["text"] and loi_ky_thuat(fake_tg.sent()[-1]["text"]) == []
+    # thẻ của công ty đang mở vẫn dùng được
+    bot.handle_update(_cb(_nut(the_b[0], 0)))
+    bot.handle_update(_cb(_nut(fake_tg.sent()[-1], 0)))
+    assert _duyet(c, dn["ma"]) == [("dong_y", "telegram", dn["ma_bam"])]
+
+
+def test_settings_cho_phep_cong_cu_quang_cao_chi_doc(tmp_path: Path) -> None:
+    """M6: năm công cụ quảng cáo chỉ đọc vào `permissions.allow`; `qc_de_nghi` thì không (đã qua hook)."""
+    from ai_office.workspace_manager import _build_claude_settings, ensure_truc_ban_settings
+
+    allow = _build_claude_settings(REPO_ROOT, tmp_path / "ws")["permissions"]["allow"]
+    for ten in ("qc_tai_khoan", "qc_doi_tuong", "qc_so_lieu", "qc_trang_thai", "qc_bao_cao"):
+        assert f"mcp__ai-office-memory__{ten}" in allow, ten
+    assert QC_TOOL not in allow
+    ws = tmp_path / "cu"
+    (ws / ".claude").mkdir(parents=True)
+    (ws / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"allow": []}, "hooks": {}}),
+                                                  encoding="utf-8")
+    ensure_truc_ban_settings(ws, REPO_ROOT)
+    sau = json.loads((ws / ".claude" / "settings.json").read_text(encoding="utf-8"))["permissions"]["allow"]
+    assert "mcp__ai-office-memory__qc_bao_cao" in sau and QC_TOOL not in sau

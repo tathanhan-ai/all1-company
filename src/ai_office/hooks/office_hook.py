@@ -1536,6 +1536,10 @@ LY_DO_CHAN_QUANG_CAO = nfc("Lệnh này chạm vào khoá duyệt hay sổ chi t
 _QC_DAU_HIEU = (
     "ky-chu",
     "secrets/quang-cao",
+    # Cả thư mục bí mật của máy (`~/.ai-office/secrets`, bản cũ `%LOCALAPPDATA%/ai-office/secrets`, `$env:AI_OFFICE_HOME`):
+    # khoá ký của chủ, mã quảng cáo, bot Telegram. Đường thật của máy so thêm ở `_duong_bi_mat_may`.
+    "ai-office/secrets",
+    "ai_office_home/secrets",
     "cryptunprotectdata",
     "ai_office.quang_cao",
     "ai_office/quang_cao",
@@ -1549,22 +1553,38 @@ _QC_DAU_HIEU = (
 )
 _QC_GOP_GACH = re.compile(r"[\\/]+")
 _QC_MAU = (
-    # `ai-office quang-cao …`, `ai-office.exe --workspace X quang-cao …`, `python -m ai_office.cli quang-cao …`
-    re.compile(r"ai[-_]office[^;&|\n]*?\squang-cao(?=[\s\"'`]|$)"),
+    # `ai-office quang-cao …`, `ai-office.exe --workspace X quang-cao …`, `python -m ai_office.cli quang-cao …`, kể cả
+    # khi `quang-cao` nằm trong ngoặc đơn, ngoặc kép hay backtick (`ai-office "quang-cao" tran …`).
+    re.compile(r"ai[-_]office[^;&|\n]*?\s[\"'`]*quang-cao[\"'`]*(?=[\s;&|]|$)"),
     # `import quang_cao`, `from quang_cao import …`
     re.compile(r"\b(?:import|from)\s+quang_cao\b"),
+    # Mọi bảng và lệnh bắt đầu bằng `qc_` (qc_tran, qc_trang_thai, qc_de_nghi, qc_doi_tuong, qc_tai_khoan, …); không bắt
+    # chữ `qc_` nằm giữa một tên dài hơn (`test_69_qc_mcp.py`).
+    re.compile(r"(?<![a-z0-9_])qc_[a-z0-9_]"),
 )
+
+
+def _duong_bi_mat_may() -> str:
+    """`resolve_registry_dir()/secrets` thật của máy, đã viết thường và gộp gạch như lệnh. Lỗi thì rỗng (bỏ qua)."""
+    try:
+        from ai_office.workspace_manager import resolve_registry_dir
+
+        return _QC_GOP_GACH.sub("/", nfc(str(resolve_registry_dir() / "secrets")).lower()).rstrip("/")
+    except Exception:  # noqa: BLE001 - không đọc được đường nhà thì vẫn còn các dấu hiệu chuỗi
+        return ""
 
 
 def handle_chan_quang_cao(data: dict[str, Any]) -> dict[str, Any] | None:
     """PreToolUse của Bash/PowerShell và terminal của Claude Desktop (`mcp__terminal__*`): chặn lệnh chạm phần chi tiền
-    quảng cáo (xem `_QC_DAU_HIEU`). Lý do không nhắc lại lệnh, không lộ gì."""
+    quảng cáo (xem `_QC_DAU_HIEU`, `_QC_MAU`) hay thư mục bí mật của máy. Lý do không nhắc lại lệnh, không lộ gì."""
     command = _QC_GOP_GACH.sub("/", nfc(_van_ban_lenh(data)).lower())
+    bi_mat = _duong_bi_mat_may()
     if not (
         any(dau in command for dau in _QC_DAU_HIEU)
         # `from ai_office import quang_cao`, `importlib.import_module("ai_office." + "quang_cao")`…
         or ("ai_office" in command and "quang_cao" in command)
         or any(mau.search(command) for mau in _QC_MAU)
+        or (bi_mat and bi_mat in command)
     ):
         return None
     return _chrome_quyet_dinh("deny", LY_DO_CHAN_QUANG_CAO)
@@ -2395,6 +2415,14 @@ def _la_cong_cu_cam_theo_vai(tool_name: str) -> bool:
     return _la_cong_cu_cam_voi_dang_bai(tool_name) or _la_cong_cu_cam_voi_quang_cao(tool_name)
 
 
+def _vai_quang_cao_cua_phien(data: dict[str, Any], project_root: Path) -> str | None:
+    """Vai của phiên cho hai chốt quảng cáo: `hang_viec.vai_cua_phien` (NFC, viết thường; phiên đang trực là `ceo`),
+    để sổ phiên ghi "Facebook-Ads" vẫn bị nhận ra. Không tra được thì None."""
+    from ai_office.hang_viec import vai_cua_phien
+
+    return vai_cua_phien(Path(project_root), nfc(str(data.get("session_id") or "")).strip())
+
+
 def _cam_theo_vai(tool_name: str, data: dict[str, Any], project_root: Path) -> dict[str, Any] | None:
     """Phiên mang vai `dang-bai` hay vai quảng cáo không được dùng công cụ nguy hiểm (đoạn chat vai chạy dưới hồ sơ CEO
     nên `disallowedTools` chỉ là lời khuyên). Vai khác, hay không tra được vai: không ảnh hưởng (None)."""
@@ -2403,13 +2431,18 @@ def _cam_theo_vai(tool_name: str, data: dict[str, Any], project_root: Path) -> d
 
         vai = chat_of_session(Path(project_root), str(data.get("session_id") or "").strip())["vai"]
     except Exception:  # noqa: BLE001
-        return None
+        vai = ""
     if vai == "dang-bai" and _la_cong_cu_cam_voi_dang_bai(tool_name):
         return _chrome_quyet_dinh("deny", "Vai Đăng bài không dùng công cụ này.")
-    if vai in _VAI_QUANG_CAO and _la_cong_cu_cam_voi_quang_cao(tool_name):
-        return _chrome_quyet_dinh(
-            "deny", "Nhân sự quảng cáo không dùng công cụ này; chỉ dùng các công cụ qc_* của văn phòng."
-        )
+    if _la_cong_cu_cam_voi_quang_cao(tool_name):
+        try:
+            vai_qc = _vai_quang_cao_cua_phien(data, project_root)
+        except Exception:  # noqa: BLE001
+            vai_qc = None
+        if vai_qc in _VAI_QUANG_CAO:
+            return _chrome_quyet_dinh(
+                "deny", "Nhân sự quảng cáo không dùng công cụ này; chỉ dùng các công cụ qc_* của văn phòng."
+            )
     return None
 
 
@@ -2437,11 +2470,9 @@ def handle_qc_de_nghi(data: dict[str, Any], project_root: Path) -> dict[str, Any
     phiên vẫn có thể mạo vai; chốt này chỉ chặn việc gọi nhầm/gọi thay. Đề nghị vẫn phải qua luật, cấp và chủ duyệt
     (có chữ ký) mới chi tiền."""
     try:
-        from ai_office.work_flow import chat_of_session
-
         tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
         vai_xin = str(tool_input.get("vai") or "").strip()
-        vai = chat_of_session(Path(project_root), str(data.get("session_id") or "").strip())["vai"]
+        vai = _vai_quang_cao_cua_phien(data, project_root)
         if not vai:
             return _chrome_quyet_dinh(
                 "deny", "Chưa rõ đoạn chat này mang vai nào trong sổ phiên nên không được gửi đề nghị quảng cáo."
@@ -2453,6 +2484,8 @@ def handle_qc_de_nghi(data: dict[str, Any], project_root: Path) -> dict[str, Any
         return _chrome_quyet_dinh("allow", "Đúng vai gửi đề nghị quảng cáo")
     except Exception:  # noqa: BLE001 - a broken gate must close, never open
         return _chrome_quyet_dinh("deny", "Chốt đề nghị quảng cáo gặp lỗi nên tạm chặn để an toàn.")
+
+
 _CONG_CU_PHIEU_TIEN_TO = "mcp__ai-office-memory__"
 CAU_SAI_MA_PHIEN = "ma_phien phải là mã phiên của chính đoạn chat này (dòng 'Mã phiên này' do hook in ra)."
 _PHIEU_LOI_HOOK = "Chốt công cụ phiếu gặp lỗi nên tạm chặn để an toàn; thử lại, lặp lại thì báo người cài đặt."
