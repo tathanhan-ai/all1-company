@@ -55,9 +55,10 @@ import type { MauGiaoViec } from '@v2/features/giao-viec/giaoViec.js';
 import { GiaoViecDialog } from '@v2/features/giao-viec/GiaoViecDialog.js';
 import { GoalsPage } from '@v2/features/goals/GoalsPage.js';
 import { inboxCountOf,InboxPage } from '@v2/features/inbox/InboxPage.js';
-import { IssueDetailView } from '@v2/features/issues/IssueDetailView.js';
+import { IssueDetailLive } from '@v2/features/issues/IssueDetailView.js';
 import { IssuesPageLive } from '@v2/features/issues/IssuesPage.js';
 import { useIssueMeta } from '@v2/features/issues/useIssueMeta.js';
+import { type KetQuaPhieu, usePhieu } from '@v2/features/issues/usePhieu.js';
 import { KnowledgeBackupPage } from '@v2/features/knowledge-backup/KnowledgeBackupPage.js';
 import { OverviewPage } from '@v2/features/overview/OverviewPage.js';
 import { ProjectView } from '@v2/features/projects/ProjectView.js';
@@ -213,6 +214,7 @@ function renderPortalView(
   onNavigate: (view: PortalView) => void,
   chatThreads: Readonly<Record<string, ChatThread>>,
   issueMeta: IssueMeta | null,
+  phieuKq: KetQuaPhieu,
 ): ReactNode {
   if (view.kind === 'agent') {
     return (
@@ -225,11 +227,13 @@ function renderPortalView(
   }
   if (view.kind === 'issue') {
     return (
-      <IssueDetailView
+      <IssueDetailLive
         key={view.taskCode}
-        taskCode={view.taskCode}
-        issue={issueMeta}
-        task={(ctx.v4State?.tasks ?? []).find((t) => t.task_code === view.taskCode) ?? null}
+        ma={view.taskCode}
+        ctx={ctx}
+        phieu={phieuKq.phieu}
+        viecCon={phieuKq.viecCon}
+        issueMeta={issueMeta}
       />
     );
   }
@@ -391,6 +395,7 @@ export function PortalV2App({
   const [retrospective, setRetrospective] = useState<WorkflowRetrospectivePayload | null>(null);
   const [chat, setChat] = useState<ChatSnapshot>(EMPTY_CHAT);
   const issueCode = view.kind === 'issue' ? view.taskCode : null;
+  const phieuKq = usePhieu(issueCode);
   const issueMeta = useIssueMeta(
     issueCode,
     (v4State?.tasks ?? []).find((t) => t.task_code === issueCode)?.status,
@@ -950,7 +955,7 @@ export function PortalV2App({
                   </div>
                 ) : null}
 
-                {renderPortalView(view, ctx, crumbs, navigate, chat.threads, issueMeta)}
+                {renderPortalView(view, ctx, crumbs, navigate, chat.threads, issueMeta, phieuKq)}
               </div>
             </main>
 

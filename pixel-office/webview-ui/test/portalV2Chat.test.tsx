@@ -16,7 +16,7 @@ import { composerKeyAction, laneForSend, nextLaneChoice } from '@v2/features/cha
 import { ChatThreadView } from '@v2/features/chat/ChatThreadView.js';
 import { markReadDelay, nextConnectionState } from '@v2/features/chat/useChatThread.js';
 import { IssueDetailView } from '@v2/features/issues/IssueDetailView.js';
-import { issueTimeline } from '@v2/features/issues/issueTimeline.js';
+import { dongHoatDong } from '@v2/features/issues/hoatDong.js';
 import { AgentProperties } from '@v2/features/properties/AgentProperties.js';
 import { IssueProperties } from '@v2/features/properties/IssueProperties.js';
 import { rejectClick, verdictAllowed } from '@v2/features/properties/issueVerdict.js';
@@ -303,17 +303,27 @@ const TASK = {
 const NOOP = () => undefined;
 
 describe('issue detail and properties', () => {
-  it('IssueDetailView renders document, timeline and the issue thread', () => {
-    const html = renderToStaticMarkup(
-      <IssueDetailView
-        taskCode="TSK-1"
-        initialPage={issuePage()}
-        files={{ ket_qua: [], lam_viec: [], noi_dung: '', thu_muc: '' }}
-      />,
-    );
-    for (const t of ['issue-detail', 'issue-doc', 'Bài viết', 'issue-timeline-review-1', '9/10', 'chat-composer']) {
+  it('IssueDetailView renders document, activity and the issue thread tab', () => {
+    const props = {
+      ma: 'TSK-1',
+      phieu: null,
+      viecCon: [],
+      issue: issuePage().issue,
+      binhLuan: [],
+      hoatDong: [],
+      luotChay: [],
+      files: { ket_qua: [], lam_viec: [], noi_dung: '', thu_muc: '' },
+      tenVai: (s: string) => s,
+      onOpenIssue: NOOP,
+      onThemViecCon: NOOP,
+      onGuiBinhLuan: async () => ({ ok: true, cau: '' }),
+    };
+    const html = renderToStaticMarkup(<IssueDetailView {...props} theMacDinh="hoat_dong" />);
+    for (const t of ['issue-detail', 'issue-doc', 'Bài viết', 'Chấm chéo vòng 1: qa · 9/10 · Đạt']) {
       expect(html).toContain(t);
     }
+    const chat = renderToStaticMarkup(<IssueDetailView {...props} theMacDinh="tro_chuyen" />);
+    expect(chat).toContain('chat-composer');
   });
 
   it('IssueProperties offers the owner actions and Chrome hand-off', () => {
@@ -448,52 +458,51 @@ describe('issue detail and properties', () => {
     expect(html).not.toMatch(/duyệt bài|duyet-bai|approve-post|chu\/bai/i);
   });
 
-  it('issueTimeline lists delegation, self-check and each peer review', () => {
-    const rows = issueTimeline(TASK, issuePage().issue);
-    expect(rows.map((r) => r.testId)).toEqual([
-      'issue-timeline-delegate',
-      'issue-timeline-selfcheck',
-      'issue-timeline-review-1',
-    ]);
-    expect(rows[2].text).toBe('Chấm chéo vòng 1: qa · 9/10 · Đạt');
-    const bare = issueTimeline(TASK, null);
-    expect(bare.map((r) => r.testId)).toEqual(['issue-timeline-delegate', 'issue-timeline-selfcheck']);
-    expect(bare[1].text).toBe('Tự chấm: Chưa chấm');
+  it('dongHoatDong lists each peer review under the reviewer name', () => {
+    const rows = dongHoatDong([], issuePage().issue, [], (slug) => slug);
+    expect(rows.map((r) => r.chu)).toEqual(['Chấm chéo vòng 1: qa · 9/10 · Đạt']);
+    expect(dongHoatDong([], null, [], (slug) => slug)).toEqual([]);
   });
 
-  it('issueTimeline keeps ids unique when two reviews share a round', () => {
+  it('dongHoatDong keeps keys unique when two reviews share a round', () => {
     const base = issuePage().issue!;
     const review = base.peer_reviews[0];
-    const rows = issueTimeline(TASK, {
-      ...base,
-      peer_reviews: [
-        review,
-        { ...review, reviewer_slug: 'seo-lead', total_score: 7, passed: 0 },
-        { ...review, review_round: 2 },
-      ],
-    });
-    const ids = rows.map((r) => r.testId);
-    expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toEqual([
-      'issue-timeline-delegate',
-      'issue-timeline-selfcheck',
-      'issue-timeline-review-1',
-      'issue-timeline-review-1-1',
-      'issue-timeline-review-2',
-    ]);
-    expect(rows[3].text).toBe('Chấm chéo vòng 1: seo-lead · 7/10 · Chưa đạt');
+    const rows = dongHoatDong(
+      [],
+      {
+        ...base,
+        peer_reviews: [
+          review,
+          { ...review, reviewer_slug: 'seo-lead', total_score: 7, passed: 0 },
+          { ...review, review_round: 2 },
+        ],
+      },
+      [],
+      (slug) => slug,
+    );
+    expect(new Set(rows.map((r) => r.khoa)).size).toBe(3);
+    expect(rows[1].chu).toBe('Chấm chéo vòng 1: seo-lead · 7/10 · Chưa đạt');
   });
 
   it('IssueDetailView renders review rows from the issue prop alone (shell passes no initialPage)', () => {
     const html = renderToStaticMarkup(
       <IssueDetailView
-        taskCode="TSK-1"
-        task={TASK}
+        ma="TSK-1"
+        phieu={null}
+        viecCon={[]}
         issue={issuePage().issue}
+        binhLuan={null}
+        hoatDong={null}
+        luotChay={null}
         files={{ ket_qua: [], lam_viec: [], noi_dung: '', thu_muc: '' }}
+        tenVai={(s) => s}
+        theMacDinh="hoat_dong"
+        onOpenIssue={NOOP}
+        onThemViecCon={NOOP}
+        onGuiBinhLuan={async () => ({ ok: true, cau: '' })}
       />,
     );
-    expect(html).toContain('issue-timeline-review-1');
+    expect(html).toContain('Chấm chéo vòng 1');
   });
 
   it('disables the desk jump when nobody is assigned', () => {
