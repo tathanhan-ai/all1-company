@@ -588,6 +588,8 @@ def test_register_tasks_dry_run_liet_ke_bay_tac_vu_moi():
         dong = next((d for d in proc.stdout.splitlines() if name in d), None)
         assert dong is not None, f"thiếu {name}:\n{proc.stdout}"
         assert f"vong-tuan {buoc}" in dong, dong
+    # Máy quảng cáo (Task 12) nằm cùng danh sách tác vụ nhưng không phải bước vòng tuần.
+    assert "AI-Office-Ads" in proc.stdout and "ai_office.quang_cao chay" in proc.stdout
 
 
 def test_register_tasks_co_weekly_va_daily_repeat30():

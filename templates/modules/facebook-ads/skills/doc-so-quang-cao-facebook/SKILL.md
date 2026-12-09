@@ -21,11 +21,13 @@ Soát cách đo trước khi tin con số: số đo sai thì mọi kết luận 
 | Kết quả cần đếm, chi phí mục tiêu cho một kết quả | `ke-hoach-quang-cao-facebook.md` đã duyệt, ghi ở "Đầu vào" của phiếu |
 | Bản đọc số kỳ trước, nếu có | File `doc-so-quang-cao-facebook.md` gần nhất trong `thanh-pham/` |
 
-Thiếu file xuất hoặc kế hoạch: đặt phiếu `KẸT`, ghi cần file của khoảng ngày nào, ai xuất, dừng.
+**Có kết nối quảng cáo (đường chính):** thay file bằng công cụ. Gọi `qc_tai_khoan` (vai `facebook-ads`) để lấy tài khoản, loại kết quả, giá mục tiêu; `qc_doi_tuong` để lấy chiến dịch, nhóm; `qc_so_lieu` cho khoảng ngày cần đọc (tối đa 31 ngày) để lấy chi tiêu, lượt hiển thị, lượt bấm, kết quả theo ngày. Ở mọi chỗ dưới đây ghi "file nguồn" thì hiểu là "công cụ `qc_so_lieu`, tài khoản, khoảng ngày". Chưa có kết nối nào thì dùng đường file ở bảng trên.
+
+Thiếu số (không có kết nối và không có file xuất) hoặc kế hoạch: đặt phiếu `KẸT`, ghi cần file của khoảng ngày nào, ai xuất, dừng.
 
 ## Các bước
 
-1. Ghi tên file, khoảng ngày, cột có, cột thiếu. Cột cần: chi tiêu, lượt hiển thị, lượt bấm, kết quả. Cột thêm nếu có: tần suất, số người tiếp cận.
+1. Ghi nguồn (tên file, hoặc `qc_so_lieu` kèm tài khoản), khoảng ngày, cột có, cột thiếu. Cột cần: chi tiêu, lượt hiển thị, lượt bấm, kết quả. Cột thêm nếu có: tần suất, số người tiếp cận.
 2. Chỉ tính tỷ số từ hai cột có trong file, ghi công thức: tỷ lệ bấm bằng lượt bấm chia lượt hiển thị; chi phí mỗi kết quả bằng chi tiêu chia kết quả. Kết luận cần cột thiếu thì ghi `chưa có dữ liệu`.
 3. Soát 4 tầng theo thứ tự. Tầng trước có vấn đề thì ghi vấn đề và không soát tầng sau cho chiến dịch đó:
    - **Đo lường**: cột kết quả có không; loại kết quả trong file có đúng loại ghi trong kế hoạch không; có chiến dịch nào chi tiền mà kết quả bằng 0 hoặc trống suốt kỳ không.
@@ -120,7 +122,7 @@ Không đạt vì: nhóm 2 chưa chi đủ 3 lần chi phí mục tiêu mà đã
 - 3 tuần liền cùng chiều mới gọi là xu hướng.
 - Không có file thì ghi `chưa có dữ liệu`. Không ước lượng, không lấy số trung bình ngành làm mốc so.
 - File còn tên, số điện thoại của khách: không chép sang, ghi vào phiếu để CEO báo chủ.
-- Bản đọc số không đổi tiền. Tắt, bật, tăng, giảm đều đi qua `de-xuat-ngan-sach-facebook` và `CHỜ DUYỆT`.
+- Bản đọc số không đổi tiền. Tắt, bật, tăng, giảm đều đi qua `de-xuat-ngan-sach-facebook` (công cụ `qc_de_nghi`).
 
 | Lý do nghe hợp lý | Thực tế |
 |---|---|

@@ -1648,6 +1648,7 @@ def test_register_tasks_ps1_dry_run_exits_zero() -> None:
         "AI-Office-Daily-21h",
         "AI-Office-Daily-22h",
         "AI-Office-Backup-03h",
+        "AI-Office-Ads",
     ):
         assert expected_task in proc.stdout, f"Missing scheduled task {expected_task!r} in -DryRun output:\n{proc.stdout}"
 

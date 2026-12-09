@@ -58,9 +58,11 @@ PIXEL_OFFICE_FILES: tuple[str, ...] = ("pixel-office/package.json",)
 PIXEL_OFFICE_OPTIONAL_FILES: tuple[str, ...] = ("pixel-office/package-lock.json",)
 PIXEL_OFFICE_DIST_DIR = "pixel-office/dist"
 # Bản dựng pixel-office cũ (dist/ không nằm trong git) thì không đóng gói: máy chủ phải chuyển tiêu đề chủ shop,
-# trang web phải có thẻ Tuần này. Chạy `npm run build` ở gốc pixel-office trước khi đóng gói.
+# trang web phải có thẻ Tuần này, máy chủ phải ký lời duyệt quảng cáo của chủ (X-VanPhong-Ky).
+# Chạy `npm run build` ở gốc pixel-office trước khi đóng gói.
 PIXEL_BUILD_MARKERS: tuple[tuple[str, str], ...] = (
     ("pixel-office/dist/cli.js", "x-vanphong-chu"),
+    ("pixel-office/dist/cli.js", "x-vanphong-ky"),
     ("pixel-office/dist/webview", "Tuần này"),
 )
 

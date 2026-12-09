@@ -115,6 +115,7 @@ from ..office_ops import (
 )
 from ..question_files import ATTACHMENT_PATH_RE
 from .chu_routes import chi_chu, kiem_chu, router as chu_router
+from .quang_cao_routes import router as quang_cao_router
 from .giao_muc_tieu import SixLineGoalRequest, giao_muc_tieu_6_dong
 from .nhan_su_routes import router as nhan_su_router
 from .phieu_routes import router as phieu_router
@@ -277,6 +278,7 @@ class TrustPromoteRequest(BaseModel):
     target_level: int = Field(ge=1, le=5)
     action_type: str = "standard_work"
     ceo_override: bool = False
+    skill_name: str | None = None
 
 
 class TrustIncidentRequest(BaseModel):
@@ -1080,6 +1082,17 @@ def create_app(
     # Nút cài kỹ năng phim phong cách Lemo-Opuscar theo từng công ty (docs/26 mục 12): chỉ cài khi chủ bấm Đồng ý.
     app.include_router(lemo_opuscar_router)
     app.include_router(chu_router)
+    app.include_router(quang_cao_router)
+    # Khoá ký của chủ phải có trước khi cổng :3100 đọc nó (AI_OFFICE_KY_CHU_PATH) để ký lời duyệt quảng cáo.
+    # Lỗi không chặn máy chủ; nhật ký chỉ ghi tên loại lỗi, không bao giờ ghi nội dung.
+    try:
+        from ..quang_cao import khoa as _khoa_qc
+
+        _khoa_qc.khoa_ky()
+    except Exception as exc:  # noqa: BLE001
+        import logging
+
+        logging.getLogger(__name__).warning("Chưa tạo được khoá ký quảng cáo (%s)", type(exc).__name__)
     app.include_router(phieu_router)
     app.include_router(nhan_su_router)
 
@@ -2352,6 +2365,7 @@ def create_app(
                 target_level=req.target_level,
                 action_type=req.action_type,
                 ceo_override=req.ceo_override,
+                skill_name=req.skill_name,
             )
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc

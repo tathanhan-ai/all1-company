@@ -731,6 +731,10 @@ def _mark_onboarding_step_10_done(
 
 def _activate_canary_for_skill_update(conn: sqlite3.Connection, skill_slug: str, now: str) -> int:
     """Place `Lv.4–5` holders of `skill_slug` into 3-task Canary Fast Re-verification (`Lv.3`)."""
+    from ai_office.quang_cao.cap import KY_NANG
+
+    if skill_slug == KY_NANG:
+        return 0  # cấp chi tiền quảng cáo do máy quảng cáo giữ, không đi đường canary
     tbl = conn.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'skill_trust_levels'"
     ).fetchone()

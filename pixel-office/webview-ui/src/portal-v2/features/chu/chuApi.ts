@@ -33,6 +33,8 @@ export interface DenData {
 
 export interface ChoDuyet {
   bai: number;
+  /** Đề nghị quảng cáo đang chờ chủ (máy cũ chưa gửi số này). */
+  quang_cao?: number;
   de_xuat: number;
   cau_hoi: number;
   tam_dung: boolean;

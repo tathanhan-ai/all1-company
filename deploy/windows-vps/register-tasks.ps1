@@ -11,6 +11,7 @@
     5. AI-Office-Daily-21h    (Báo cáo CEO 21:00 + Lv.5 tong-ket-21h)
     6. AI-Office-Daily-22h    (Đối soát doanh thu/ROI 22:00 + Lv.5 doi-soat-22h)
     7. AI-Office-Backup-03h   (Sao lưu nguyên tử SQLite & WAL checkpoint 03:00)
+    (Thêm: AI-Office-Ads — máy quảng cáo Meta chạy mãi, cùng kiểu logon-watch, cài đặt riêng không giới hạn thời gian.)
     8. AI-Office-Desktop      (Watchdog mỗi 2 phút trong phiên Windows của chủ: mở lại Claude Desktop, gọi Trực ban
                                vào ca sau khi app/máy khởi động lại. Luôn kiểu Interactive vì phải mở được ứng dụng.)
 
@@ -64,6 +65,19 @@ $desktopSpec = [pscustomobject]@{
     Execute     = $pythonw
     Arguments   = '-m ai_office.cli desktop-watch'
     Description = 'Watchdog Claude Desktop: mở lại app và gọi Trực ban vào ca sau khi app hoặc máy khởi động lại (docs/21).'
+}
+
+# Máy quảng cáo (Meta): một tiến trình chạy mãi, không phụ thuộc :8080. Task bắn lại mỗi 2 phút chỉ để dựng lại nếu
+# tiến trình chết; bản đang sống giữ khoá nên bản mới thoát ngay (MultipleInstances IgnoreNew + khoá tệp).
+$adsSpec = [pscustomobject]@{
+    Name        = "$TaskPrefix-Ads"
+    Schedule    = 'AtLogOn + every 2 min'
+    TriggerKind = 'logon-watch'
+    At          = ''
+    Execute     = $pythonw
+    Arguments   = '-m ai_office.quang_cao chay'
+    SettingsKind = 'ads'
+    Description = 'Máy quảng cáo Meta: quyết, thực hiện đề nghị đã duyệt, thu số và cầu chì tiền. Chạy mãi, không giới hạn thời gian.'
 }
 
 function New-VongTuanSpec {
@@ -149,7 +163,8 @@ $taskSpecs = @(
         Arguments   = ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -Job 03h' -f $opsScript)
         Description = 'Sao lưu nguyên tử SQLite office_brain.db + checkpoint WAL & kiểm toán an toàn 03:00.'
     },
-    $desktopSpec
+    $desktopSpec,
+    $adsSpec
 ) + $vongTuanSpecs
 if ($ChiDesktop) { $taskSpecs = @($desktopSpec) }
 
@@ -181,6 +196,9 @@ if ($DryRun) {
     foreach ($spec in $taskSpecs) {
         $exe = if ($spec.PSObject.Properties['Execute']) { $spec.Execute } else { $psExe }
         Write-Host ("  [TASK] {0,-24} | {1,-22} | {2} {3}" -f $spec.Name, $spec.Schedule, $exe, $spec.Arguments)
+        if ($spec.PSObject.Properties['SettingsKind'] -and $spec.SettingsKind -eq 'ads') {
+            Write-Host '         (cài đặt riêng: ExecutionTimeLimit = 0 là không giới hạn, MultipleInstances = IgnoreNew)'
+        }
     }
     exit 0
 }
@@ -202,6 +220,14 @@ $watchSettings = New-ScheduledTaskSettingsSet `
     -ExecutionTimeLimit (New-TimeSpan -Minutes 5) `
     -MultipleInstances IgnoreNew
 
+# Máy quảng cáo chạy mãi: không được dùng giới hạn 5 phút của $watchSettings (Windows sẽ giết tiến trình).
+$adsSettings = New-ScheduledTaskSettingsSet `
+    -AllowStartIfOnBatteries `
+    -DontStopIfGoingOnBatteries `
+    -StartWhenAvailable `
+    -ExecutionTimeLimit ([TimeSpan]::Zero) `
+    -MultipleInstances IgnoreNew
+
 $registered = 0
 foreach ($spec in $taskSpecs) {
     $taskPrincipal = $principal
@@ -213,7 +239,7 @@ foreach ($spec in $taskSpecs) {
         }
         $action = New-ScheduledTaskAction -Execute $spec.Execute -Argument $spec.Arguments -WorkingDirectory $aiHome
         $taskPrincipal = $interactivePrincipal
-        $taskSettings = $watchSettings
+        $taskSettings = if ($spec.PSObject.Properties['SettingsKind'] -and $spec.SettingsKind -eq 'ads') { $adsSettings } else { $watchSettings }
     } else {
         $action = New-ScheduledTaskAction -Execute $psExe -Argument $spec.Arguments -WorkingDirectory $PSScriptRoot
     }

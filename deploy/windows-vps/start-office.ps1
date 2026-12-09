@@ -259,6 +259,7 @@ if (-not $SkipPixel) {
             $prevStrict = $env:AI_OFFICE_STRICT_AUTH
             $prev20x = $env:AI_OFFICE_CLAUDE_20X_ONLY
             $prevAllowed = $env:AI_OFFICE_ALLOWED_HOSTS
+            $prevKyChu = $env:AI_OFFICE_KY_CHU_PATH
             try {
                 $hostSet = New-Object 'System.Collections.Generic.List[string]'
                 [void]$hostSet.Add('.trycloudflare.com')
@@ -276,6 +277,8 @@ if (-not $SkipPixel) {
                 $env:AI_OFFICE_STRICT_AUTH = '1'
                 $env:AI_OFFICE_CLAUDE_20X_ONLY = '1'
                 $env:AI_OFFICE_ALLOWED_HOSTS = ($hostSet -join ',')
+                # Khoá ký của chủ (Core :8080 tạo lúc khởi động): :3100 đọc mỗi lần ký lời duyệt quảng cáo của chủ.
+                $env:AI_OFFICE_KY_CHU_PATH = Join-Path (Join-Path $AiOfficeHome 'secrets') 'ky-chu.key'
                 $pixelArgs = @($pixelEntry, '--host', $BindHost, '--port', [string]$PixelPort)
                 Write-Host ("[start] Khởi chạy Pixel Office 2D/3D (:{0})..." -f $PixelPort)
                 $pixelPid = Start-DetachedOfficeProcess `
@@ -291,6 +294,7 @@ if (-not $SkipPixel) {
                 if ($null -ne $prevStrict) { $env:AI_OFFICE_STRICT_AUTH = $prevStrict } else { Remove-Item Env:AI_OFFICE_STRICT_AUTH -ErrorAction SilentlyContinue }
                 if ($null -ne $prev20x) { $env:AI_OFFICE_CLAUDE_20X_ONLY = $prev20x } else { Remove-Item Env:AI_OFFICE_CLAUDE_20X_ONLY -ErrorAction SilentlyContinue }
                 if ($null -ne $prevAllowed) { $env:AI_OFFICE_ALLOWED_HOSTS = $prevAllowed } else { Remove-Item Env:AI_OFFICE_ALLOWED_HOSTS -ErrorAction SilentlyContinue }
+                if ($null -ne $prevKyChu) { $env:AI_OFFICE_KY_CHU_PATH = $prevKyChu } else { Remove-Item Env:AI_OFFICE_KY_CHU_PATH -ErrorAction SilentlyContinue }
             }
 
             Start-Sleep -Milliseconds 1200

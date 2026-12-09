@@ -1538,13 +1538,24 @@ def _has_open_web_question(db: Path, safe_sid: str) -> bool:
 
 
 _MA_CHU_DAU_HIEU = ("standalone-token", ".pixel-agents", "x-vanphong-chu")
+# Terminal của Claude Desktop (`mcp__terminal__run_in_terminal`, `open_terminal_tab`…): một shell như Bash/PowerShell.
+_TERMINAL_TIEN_TO = "mcp__terminal__"
+
+
+def _van_ban_lenh(data: dict[str, Any]) -> str:
+    """Chữ cần soát của một lời gọi shell: `command` của Bash/PowerShell; với terminal của Claude Desktop thì mọi chuỗi
+    trong đầu vào (`command`, `cwd`, `title`…, trừ `_consent` do ứng dụng đặt), để lệnh không lọt qua ô khác."""
+    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    if str(data.get("tool_name") or "").startswith(_TERMINAL_TIEN_TO):
+        return "\n".join(str(v) for k, v in tool_input.items() if isinstance(v, str) and k != "_consent")
+    return str(tool_input.get("command") or "")
 
 
 def handle_chan_ma_chu(data: dict[str, Any]) -> dict[str, Any] | None:
-    """PreToolUse of Bash/PowerShell: a command naming the owner's web token (or its header) is denied, before any
-    read-only auto-allow. Best effort against a same-user AI shell; the real gate is the header the core demands."""
-    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
-    command = str(tool_input.get("command") or "").lower()
+    """PreToolUse of Bash/PowerShell (and the app's terminal tools): a command naming the owner's web token (or its
+    header) is denied, before any read-only auto-allow. Best effort against a same-user AI shell; the real gate is the
+    header the core demands."""
+    command = _van_ban_lenh(data).lower()
     if not any(dau in command for dau in _MA_CHU_DAU_HIEU):
         return None
     return {
@@ -1642,6 +1653,68 @@ def handle_chan_duyet_ho(data: dict[str, Any]) -> dict[str, Any] | None:
             "permissionDecisionReason": nfc(ly_do),
         }
     }
+
+
+# Phòng quảng cáo (Task 14): lệnh shell chạm khoá ký của chủ, kho bí mật quảng cáo, mô-đun/lệnh quảng cáo, đường duyệt
+# của chủ hay các bảng duyệt/trần/cấp/trạng thái thì bị chặn. So trên lệnh đã viết thường và đã gộp `\`, `/` liên tiếp
+# thành một `/`. Cố ý KHÔNG chặn `sqlite3` hay `office_brain.db` nói chung: các vai khác vẫn đọc sổ văn phòng.
+# Chỉ là lớp ngăn tốt nhất có thể với một shell AI cùng người dùng Windows; chốt thật là chữ ký mà :8080 đòi.
+LY_DO_CHAN_QUANG_CAO = nfc("Lệnh này chạm vào khoá duyệt hay sổ chi tiền quảng cáo của chủ shop nên bị chặn.")
+_QC_DAU_HIEU = (
+    "ky-chu",
+    "secrets/quang-cao",
+    # Cả thư mục bí mật của máy (`~/.ai-office/secrets`, bản cũ `%LOCALAPPDATA%/ai-office/secrets`, `$env:AI_OFFICE_HOME`):
+    # khoá ký của chủ, mã quảng cáo, bot Telegram. Đường thật của máy so thêm ở `_duong_bi_mat_may`.
+    "ai-office/secrets",
+    "ai_office_home/secrets",
+    "cryptunprotectdata",
+    "ai_office.quang_cao",
+    "ai_office/quang_cao",
+    "/api/v5/qc/",
+    "/api/v4/trust/",
+    "x-vanphong-ky",
+    "owner_approvals",
+    "qc_tran",  # gồm cả qc_trang_thai
+    "qc_de_nghi",
+    "skill_trust_levels",
+)
+_QC_GOP_GACH = re.compile(r"[\\/]+")
+_QC_MAU = (
+    # `ai-office quang-cao …`, `ai-office.exe --workspace X quang-cao …`, `python -m ai_office.cli quang-cao …`, kể cả
+    # khi `quang-cao` nằm trong ngoặc đơn, ngoặc kép hay backtick (`ai-office "quang-cao" tran …`).
+    re.compile(r"ai[-_]office[^;&|\n]*?\s[\"'`]*quang-cao[\"'`]*(?=[\s;&|]|$)"),
+    # `import quang_cao`, `from quang_cao import …`
+    re.compile(r"\b(?:import|from)\s+quang_cao\b"),
+    # Mọi bảng và lệnh bắt đầu bằng `qc_` (qc_tran, qc_trang_thai, qc_de_nghi, qc_doi_tuong, qc_tai_khoan, …); không bắt
+    # chữ `qc_` nằm giữa một tên dài hơn (`test_69_qc_mcp.py`).
+    re.compile(r"(?<![a-z0-9_])qc_[a-z0-9_]"),
+)
+
+
+def _duong_bi_mat_may() -> str:
+    """`resolve_registry_dir()/secrets` thật của máy, đã viết thường và gộp gạch như lệnh. Lỗi thì rỗng (bỏ qua)."""
+    try:
+        from ai_office.workspace_manager import resolve_registry_dir
+
+        return _QC_GOP_GACH.sub("/", nfc(str(resolve_registry_dir() / "secrets")).lower()).rstrip("/")
+    except Exception:  # noqa: BLE001 - không đọc được đường nhà thì vẫn còn các dấu hiệu chuỗi
+        return ""
+
+
+def handle_chan_quang_cao(data: dict[str, Any]) -> dict[str, Any] | None:
+    """PreToolUse của Bash/PowerShell và terminal của Claude Desktop (`mcp__terminal__*`): chặn lệnh chạm phần chi tiền
+    quảng cáo (xem `_QC_DAU_HIEU`, `_QC_MAU`) hay thư mục bí mật của máy. Lý do không nhắc lại lệnh, không lộ gì."""
+    command = _QC_GOP_GACH.sub("/", nfc(_van_ban_lenh(data)).lower())
+    bi_mat = _duong_bi_mat_may()
+    if not (
+        any(dau in command for dau in _QC_DAU_HIEU)
+        # `from ai_office import quang_cao`, `importlib.import_module("ai_office." + "quang_cao")`…
+        or ("ai_office" in command and "quang_cao" in command)
+        or any(mau.search(command) for mau in _QC_MAU)
+        or (bi_mat and bi_mat in command)
+    ):
+        return None
+    return _chrome_quyet_dinh("deny", LY_DO_CHAN_QUANG_CAO)
 
 
 def handle_readonly_shell(data: dict[str, Any], project_root: Path) -> dict[str, Any] | None:
@@ -2450,21 +2523,53 @@ _DANG_BAI_CAM = frozenset({"Bash", "PowerShell", "WebSearch", "WebFetch", "Noteb
 _DANG_BAI_CAM_TIEN_TO = ("mcp__terminal__", "mcp__tta-videoflow__")
 
 
+# Vai quảng cáo (Task 14): không shell (Bash, PowerShell, mọi công cụ terminal của Claude Desktop), không WebFetch;
+# chỉ dùng công cụ `qc_*` của văn phòng.
+_VAI_QUANG_CAO = frozenset({"facebook-ads", "tiktok-ads", "google-ads"})
+_QUANG_CAO_CAM = frozenset({"Bash", "PowerShell", "WebFetch"})
+_QUANG_CAO_CAM_TIEN_TO = (_TERMINAL_TIEN_TO,)
+
+
 def _la_cong_cu_cam_voi_dang_bai(tool_name: str) -> bool:
     return tool_name in _DANG_BAI_CAM or tool_name.startswith(_DANG_BAI_CAM_TIEN_TO)
 
 
-def _cam_voi_dang_bai(data: dict[str, Any], project_root: Path) -> dict[str, Any] | None:
-    """Phiên mang vai `dang-bai` không được dùng công cụ nguy hiểm (đoạn chat vai chạy dưới hồ sơ CEO nên
-    `disallowedTools` chỉ là lời khuyên). Vai khác, hay không tra được vai: không ảnh hưởng (None)."""
+def _la_cong_cu_cam_voi_quang_cao(tool_name: str) -> bool:
+    return tool_name in _QUANG_CAO_CAM or tool_name.startswith(_QUANG_CAO_CAM_TIEN_TO)
+
+
+def _la_cong_cu_cam_theo_vai(tool_name: str) -> bool:
+    return _la_cong_cu_cam_voi_dang_bai(tool_name) or _la_cong_cu_cam_voi_quang_cao(tool_name)
+
+
+def _vai_quang_cao_cua_phien(data: dict[str, Any], project_root: Path) -> str | None:
+    """Vai của phiên cho hai chốt quảng cáo: `hang_viec.vai_cua_phien` (NFC, viết thường; phiên đang trực là `ceo`),
+    để sổ phiên ghi "Facebook-Ads" vẫn bị nhận ra. Không tra được thì None."""
+    from ai_office.hang_viec import vai_cua_phien
+
+    return vai_cua_phien(Path(project_root), nfc(str(data.get("session_id") or "")).strip())
+
+
+def _cam_theo_vai(tool_name: str, data: dict[str, Any], project_root: Path) -> dict[str, Any] | None:
+    """Phiên mang vai `dang-bai` hay vai quảng cáo không được dùng công cụ nguy hiểm (đoạn chat vai chạy dưới hồ sơ CEO
+    nên `disallowedTools` chỉ là lời khuyên). Vai khác, hay không tra được vai: không ảnh hưởng (None)."""
     try:
         from ai_office.work_flow import chat_of_session
 
         vai = chat_of_session(Path(project_root), str(data.get("session_id") or "").strip())["vai"]
     except Exception:  # noqa: BLE001
-        return None
-    if vai == "dang-bai":
+        vai = ""
+    if vai == "dang-bai" and _la_cong_cu_cam_voi_dang_bai(tool_name):
         return _chrome_quyet_dinh("deny", "Vai Đăng bài không dùng công cụ này.")
+    if _la_cong_cu_cam_voi_quang_cao(tool_name):
+        try:
+            vai_qc = _vai_quang_cao_cua_phien(data, project_root)
+        except Exception:  # noqa: BLE001
+            vai_qc = None
+        if vai_qc in _VAI_QUANG_CAO:
+            return _chrome_quyet_dinh(
+                "deny", "Nhân sự quảng cáo không dùng công cụ này; chỉ dùng các công cụ qc_* của văn phòng."
+            )
     return None
 
 
@@ -2479,6 +2584,33 @@ def handle_dang_bai_ghi_so(data: dict[str, Any], project_root: Path) -> dict[str
         return _chrome_quyet_dinh("allow", "Vai Đăng bài ghi sổ")
     except Exception:  # noqa: BLE001 - a broken gate must close, never open
         return _chrome_quyet_dinh("deny", "Chốt sổ đăng bài gặp lỗi nên tạm chặn để an toàn.")
+
+
+QC_DE_NGHI_TOOL = "mcp__ai-office-memory__qc_de_nghi"
+
+
+def handle_qc_de_nghi(data: dict[str, Any], project_root: Path) -> dict[str, Any]:
+    """PreToolUse của `qc_de_nghi`: chỉ phiên mang đúng vai `tool_input["vai"]` được đề nghị (CEO hay vai khác không đề
+    nghị thay). Không tra được vai của phiên, hay lỗi: chặn.
+
+    Giới hạn đã biết: vai của phiên đọc từ `ops/so-phien.md`, tệp mà các đoạn chat sửa được. Một đoạn chat ghi sai sổ
+    phiên vẫn có thể mạo vai; chốt này chỉ chặn việc gọi nhầm/gọi thay. Đề nghị vẫn phải qua luật, cấp và chủ duyệt
+    (có chữ ký) mới chi tiền."""
+    try:
+        tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+        vai_xin = str(tool_input.get("vai") or "").strip()
+        vai = _vai_quang_cao_cua_phien(data, project_root)
+        if not vai:
+            return _chrome_quyet_dinh(
+                "deny", "Chưa rõ đoạn chat này mang vai nào trong sổ phiên nên không được gửi đề nghị quảng cáo."
+            )
+        if vai_xin not in _VAI_QUANG_CAO:
+            return _chrome_quyet_dinh("deny", "Chỉ nhân sự quảng cáo được gửi đề nghị quảng cáo.")
+        if vai != vai_xin:
+            return _chrome_quyet_dinh("deny", f"Chỉ vai {vai_xin} được đề nghị cho chính mình.")
+        return _chrome_quyet_dinh("allow", "Đúng vai gửi đề nghị quảng cáo")
+    except Exception:  # noqa: BLE001 - a broken gate must close, never open
+        return _chrome_quyet_dinh("deny", "Chốt đề nghị quảng cáo gặp lỗi nên tạm chặn để an toàn.")
 
 
 _CONG_CU_PHIEU_TIEN_TO = "mcp__ai-office-memory__"
@@ -2555,18 +2687,24 @@ def handle_pre_tool_use(
         return handle_chrome_tool(data, project_root)
     if tool_name in _DANG_BAI_CONG_CU_GATE:
         return handle_dang_bai_ghi_so(data, project_root)
-    if isinstance(tool_name, str) and _la_cong_cu_cam_voi_dang_bai(tool_name):
-        cam = _cam_voi_dang_bai(data, project_root)
+    if tool_name == QC_DE_NGHI_TOOL:
+        return handle_qc_de_nghi(data, project_root)
+    if isinstance(tool_name, str) and _la_cong_cu_cam_theo_vai(tool_name):
+        cam = _cam_theo_vai(tool_name, data, project_root)
         if cam is not None:
             return cam
     if tool_name in ("Bash", "PowerShell"):
-        chan = handle_chan_ma_chu(data)
+        chan = handle_chan_ma_chu(data) or handle_chan_quang_cao(data)
         if chan is not None:
             return chan
         try:
             return handle_readonly_shell(data, project_root)
         except Exception:  # noqa: BLE001 - a broken check must fall back to the app's own prompt
             return None
+    if isinstance(tool_name, str) and tool_name.startswith(_TERMINAL_TIEN_TO):
+        # Terminal của Claude Desktop cũng là shell: cùng hai chốt chuỗi như Bash/PowerShell, cho mọi vai. Không chạm
+        # chuỗi nào thì như trước (không quyết, ứng dụng tự hỏi) — không bao giờ tự cho phép.
+        return handle_chan_ma_chu(data) or handle_chan_quang_cao(data)
     if _la_cong_cu_phieu(tool_name):
         return handle_cong_cu_phieu(data, project_root)
     if tool_name not in ("Agent", "Task"):
@@ -2743,11 +2881,12 @@ def handle_subagent_stop(
 
 
 def _is_chrome_pre_tool(data: Any) -> bool:
-    """PreToolUse của công cụ có chốt luôn-trả-quyết-định: Chrome và hai công cụ sổ/cảnh báo của vai Đăng bài."""
+    """PreToolUse của công cụ có chốt luôn-trả-quyết-định: Chrome, hai công cụ sổ/cảnh báo của vai Đăng bài và
+    `qc_de_nghi` của vai quảng cáo."""
     if not (isinstance(data, dict) and str(data.get("hook_event_name") or "") == "PreToolUse"):
         return False
     ten = str(data.get("tool_name") or "").lower()
-    return ten.startswith("mcp__claude-in-chrome__") or ten in _DANG_BAI_CONG_CU_GATE
+    return ten.startswith("mcp__claude-in-chrome__") or ten in _DANG_BAI_CONG_CU_GATE or ten == QC_DE_NGHI_TOOL
 
 
 def _is_phieu_pre_tool(data: Any) -> bool:

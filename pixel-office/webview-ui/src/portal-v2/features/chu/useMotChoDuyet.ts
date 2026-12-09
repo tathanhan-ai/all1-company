@@ -1,5 +1,5 @@
 // typescript ~5.9 / src/portal-v2/features/chu/useMotChoDuyet.ts / Một chỗ duyệt: các trang cũ đọc cùng số bài chờ và cùng lô tuần với trang chủ shop
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { OfficeTaskItem } from '../../../vn/vnOfficeDrawerHelpers.js';
 import { type ChoDuyet, fetchChoDuyet, fetchTuanNay, type TuanNay } from './chuApi.js';
@@ -9,22 +9,31 @@ const NHIP_CHO_DUYET_MS = 15_000;
 /** Mã phiếu trong lô ít đổi, mà máy chủ phải đọc cả video để tính mã bản: hỏi thưa hơn. */
 const NHIP_LO_TUAN_MS = 60_000;
 
-function useHoiDinhKy<T>(hoi: () => Promise<T | null>, nhip: number): T | null {
+/** Như useHoiDinhKy, thêm hàm tải lại ngay (sau một hành động của chủ). */
+export function useHoiDinhKyCoTai<T>(
+  hoi: () => Promise<T | null>,
+  nhip: number,
+): { duLieu: T | null; taiLai: () => Promise<void> } {
   const [duLieu, setDuLieu] = useState<T | null>(null);
+  const conDung = useRef(true);
+  const tai = useCallback(async () => {
+    const moi = await hoi();
+    if (conDung.current && moi) setDuLieu(moi);
+  }, [hoi]);
   useEffect(() => {
-    let conDung = true;
-    const tai = async () => {
-      const moi = await hoi();
-      if (conDung && moi) setDuLieu(moi);
-    };
+    conDung.current = true;
     void tai();
     const timer = setInterval(() => void tai(), nhip);
     return () => {
-      conDung = false;
+      conDung.current = false;
       clearInterval(timer);
     };
-  }, [hoi, nhip]);
-  return duLieu;
+  }, [tai, nhip]);
+  return { duLieu, taiLai: tai };
+}
+
+export function useHoiDinhKy<T>(hoi: () => Promise<T | null>, nhip: number): T | null {
+  return useHoiDinhKyCoTai(hoi, nhip).duLieu;
 }
 
 export function useChoDuyet(): ChoDuyet | null {

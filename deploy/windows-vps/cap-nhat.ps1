@@ -6,7 +6,7 @@
   Code chỉ vào bản cài qua gói zip do scripts/package_release.py tạo. Các bước:
     1. Kiểm file .sha256 đi kèm gói, đọc số phiên bản. Không cài bản cũ hơn bản đang chạy,
        trừ khi có -ChoPhepHaBan.
-    2. Tạm tắt các task AI-Office-*, dừng :8080/:3100, bot Telegram và tunnel.
+    2. Tạm tắt các task AI-Office-*, dừng :8080/:3100, bot Telegram, tunnel và máy quảng cáo.
     3. Cất thư mục cài hiện tại vào <thư mục cài>-cap-nhat\ban-cu\, đặt bản mới vào đúng chỗ cũ
        (đường dẫn không đổi nên task, lối tắt và venv vẫn dùng được).
     4. Dùng lại thư viện chạy của Pixel Office nếu không đổi, ngược lại cài lại (--omit=dev).
@@ -351,6 +351,8 @@ function Stop-TienTrinhPhu {
     $procs = @(Get-CimInstance -ClassName Win32_Process -ErrorAction SilentlyContinue | Where-Object {
             $_.CommandLine -and (
                 (($_.Name -ieq 'python.exe' -or $_.Name -ieq 'pythonw.exe') -and $_.CommandLine -match 'ai_office\.cli' -and $_.CommandLine -match '\b(telegram|tunnel|desktop-watch)\b') -or
+                # Máy quảng cáo (task AI-Office-Ads: `python -m ai_office.quang_cao chay`) chạy mãi: phải dừng trước khi thay bản.
+                (($_.Name -ieq 'python.exe' -or $_.Name -ieq 'pythonw.exe') -and $_.CommandLine -match 'ai_office\.quang_cao') -or
                 ($_.Name -ieq 'cloudflared.exe' -and $_.ExecutablePath -and $_.ExecutablePath.StartsWith($AiOfficeHome, [System.StringComparison]::OrdinalIgnoreCase))
             )
         })

@@ -20,6 +20,7 @@ import { agentCreatedMessage } from './agentMessages.js';
 import { createAgentState } from './agentState.js';
 import type { AgentStateStore } from './agentStateStore.js';
 import { MAX_OWNER_PHOTOS_BODY_SIZE } from './constants.js';
+import { KY_HEADER, kyYeuCauQuangCao } from './kyQuangCao.js';
 import type { AgentState, AgentVisualProfile } from './types.js';
 import {
   bearerTokenValid,
@@ -1488,7 +1489,8 @@ export function registerVnOfficeBridgeRoutes(
         }
         // Owner header: never copied from the client (it is simply not in the allowlist above); added only
         // when this request itself proves the owner's token.
-        if (requestProvesOwner(request, rawUrl, serverToken, effectiveAllowedHosts)) {
+        const ownerProven = requestProvesOwner(request, rawUrl, serverToken, effectiveAllowedHosts);
+        if (ownerProven) {
           headers[OWNER_HEADER] = serverToken;
         }
         // Video playback (/api/v5/video/tep): Safari on iPhone plays MP4 only through range requests.
@@ -1505,13 +1507,29 @@ export function registerVnOfficeBridgeRoutes(
 
         const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
         let bodyPayload: BodyInit | undefined;
+        // The exact bytes `fetch` sends upstream (a string goes out as UTF-8): what the ads signature covers.
+        let sentBytes: Buffer = Buffer.alloc(0);
         if (hasBody && request.body !== undefined && request.body !== null) {
           if (Buffer.isBuffer(request.body)) {
             bodyPayload = request.body.length > 0 ? new Uint8Array(request.body) : undefined;
+            sentBytes = request.body;
           } else if (typeof request.body === 'string') {
             bodyPayload = request.body;
+            sentBytes = Buffer.from(request.body, 'utf8');
           } else {
-            bodyPayload = JSON.stringify(request.body);
+            const json = JSON.stringify(request.body);
+            bodyPayload = json;
+            sentBytes = Buffer.from(json, 'utf8');
+          }
+        }
+
+        // Ads approvals (POST /api/v5/qc/*): the core also demands the owner's signature over the exact bytes sent
+        // on (`X-VanPhong-Ky`, see kyQuangCao.ts). Only for a request that proved the owner's token above; a
+        // client-sent signature never passes (not in the header allowlist). No key: forwarded unsigned, core 401s.
+        if (ownerProven) {
+          const ky = kyYeuCauQuangCao(request.method, rawUrl, sentBytes);
+          if (ky) {
+            headers[KY_HEADER] = ky;
           }
         }
 

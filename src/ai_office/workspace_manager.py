@@ -917,6 +917,9 @@ TRUC_BAN_MCP_TOOLS = (
     "phong_van_de_xuat",
 )
 TRUC_BAN_HOOK_TIMEOUT_S = 86400
+# Năm công cụ quảng cáo chỉ đọc: cho phép sẵn như 8 công cụ phiếu. `qc_de_nghi` không nằm đây: nó luôn qua hook
+# (office_hook.handle_qc_de_nghi).
+QC_CHI_DOC_MCP_TOOLS = ("qc_tai_khoan", "qc_doi_tuong", "qc_so_lieu", "qc_trang_thai", "qc_bao_cao")
 # The app's session tools the company hook may pre-approve inside the team (office_hook.TEAM_SESSION_TOOLS).
 TEAM_SESSION_TOOLS_MATCHER = (
     "mcp__ccd_session__start_session|mcp__ccd_session_mgmt__detach_session|"
@@ -932,8 +935,12 @@ SHELL_TOOLS_MATCHER = "Bash|PowerShell"
 CHROME_TOOLS_MATCHER = "mcp__claude-in-chrome__.*"
 # Sổ đăng bài: chỉ vai Đăng bài ghi được (office_hook.handle_dang_bai_ghi_so).
 DANG_BAI_GHI_SO_MATCHER = "mcp__ai-office-memory__dang_bai_(ghi_so|canh_bao)"
-# Vai Đăng bài bị chặn cứng các công cụ này trong hook (office_hook._cam_voi_dang_bai).
+# Vai Đăng bài bị chặn cứng các công cụ này trong hook (office_hook._cam_theo_vai); vai quảng cáo bị chặn WebFetch và
+# mcp__terminal__* qua cùng nhóm này, còn Bash/PowerShell qua SHELL_TOOLS_MATCHER. Lệnh mcp__terminal__* của mọi vai
+# còn qua chốt chuỗi mã chủ/quảng cáo như Bash/PowerShell.
 DANG_BAI_CAM_MATCHER = "WebSearch|WebFetch|NotebookEdit|mcp__terminal__.*|mcp__tta-videoflow__.*"
+# Đề nghị quảng cáo: chỉ phiên mang đúng vai được gửi cho chính mình (office_hook.handle_qc_de_nghi).
+QC_DE_NGHI_MATCHER = "mcp__ai-office-memory__qc_de_nghi"
 # Tám công cụ phiếu: hook chốt `ma_phien` đúng là mã phiên của đoạn chat gọi (office_hook.handle_cong_cu_phieu).
 CONG_CU_PHIEU_MATCHER = (
     "mcp__ai-office-memory__(phieu_cua_toi|nhan_phieu|binh_luan|doi_trang_thai|nop_ket_qua|cham_cheo|tao_viec_con|"
@@ -990,6 +997,38 @@ def ban_ghi_phien_deny_rules() -> list[str]:
     return rules
 
 
+def _claude_rule_paths(p: Path) -> list[str]:
+    """Forms of `p` a Claude Code permission rule understands: `~/rel` when under the home folder, and the absolute
+    `//c/...` form (Claude Code's `//` = filesystem root). Same syntax as `chu_token_deny_rules`."""
+    forms: list[str] = []
+    try:
+        home: Path | None = Path.home()
+    except RuntimeError:
+        home = None
+    if home is not None:
+        try:
+            forms.append(f"~/{p.relative_to(home).as_posix()}")
+        except ValueError:
+            pass
+    s = p.as_posix()
+    m = re.match(r"^([A-Za-z]):(/.*)?$", s)
+    absolute = f"//{m.group(1).lower()}{m.group(2) or ''}" if m else s if s.startswith("/") else ""
+    if absolute:
+        forms.append(absolute)
+    return forms
+
+
+def secrets_deny_rules() -> list[str]:
+    """Deny rules keeping AI sessions off the whole `<AI_OFFICE_HOME>/secrets/` folder: the owner's signing key
+    (`ky-chu.key`), the encrypted ad-platform keys (`quang-cao/`), the bot and company secrets. Reading the signing key
+    would let an AI forge the owner's approvals; replacing it would too, so editing is denied as well. Best effort like
+    `chu_token_deny_rules`: the shell hook adds a second layer (`office_hook.handle_chan_quang_cao`)."""
+    rules: list[str] = []
+    for base in _claude_rule_paths(resolve_registry_dir() / "secrets"):
+        rules += [f"Read({base}/**)", f"Edit({base}/**)"]
+    return rules
+
+
 def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str, Any]:
     from .cong_cu_phieu import CONG_CU_PHIEU
 
@@ -1022,7 +1061,9 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 "Edit(.claude/settings.json)",
                 "Write(.claude/settings.json)",
             ],
-            "allow": [f"mcp__ai-office-memory__{tool}" for tool in (*TRUC_BAN_MCP_TOOLS, *CONG_CU_PHIEU)],
+            "allow": [
+                f"mcp__ai-office-memory__{tool}" for tool in (*TRUC_BAN_MCP_TOOLS, *CONG_CU_PHIEU, *QC_CHI_DOC_MCP_TOOLS)
+            ],
             "deny": [
                 "Bash(rm -rf *)",
                 "Bash(git push --force*)",
@@ -1036,6 +1077,7 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 "Edit(./tasks/**)",
                 *chu_token_deny_rules(),
                 *ban_ghi_phien_deny_rules(),
+                *secrets_deny_rules(),
             ],
         },
         "hooks": {
@@ -1103,6 +1145,10 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 {
                     "matcher": DANG_BAI_CAM_MATCHER,
                     "hooks": [{"type": "command", "command": hook_cmd, "timeout": 5}],
+                },
+                {
+                    "matcher": QC_DE_NGHI_MATCHER,
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
                 },
                 # Công cụ phiếu: `ma_phien` phải là mã phiên của chính đoạn chat gọi, và phiên đó có vai.
                 {
