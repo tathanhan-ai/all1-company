@@ -253,7 +253,6 @@ def test_phieu_chu_giao_ceo_truot_thi_tra_ve_ceo(ops):
     assert r["ok"] is False and _phieu(ops, khac)["status"] == "review"
 
 
-
 # --- Mục 4 (R15): phiếu phòng không tự gộp; mục 4b: lời cũ không trả cho hook -------------------------------
 
 
@@ -345,3 +344,25 @@ def test_nhan_danh_thuc_bo_loi_da_cu(ops):
     assert nhan_danh_thuc(ops.store.db_path_str, vai="content", session_id="S2") is None
     assert ops.conn.execute("SELECT trang_thai FROM danh_thuc WHERE id = ?", (cur.lastrowid,)).fetchone()[0] == "bo"
 
+
+
+# --- Mục 5: phiếu từ mục tiêu 6 dòng được đánh thức ---------------------------------------------------------
+
+
+def test_sau_dong_danh_thuc_phieu_dang_lam(web):
+    app, tc, _ = web
+    r = tc.post("/api/v6/phieu", json={"tieu_de": "Mục tiêu", "nguoi_nhan": "ceo", "sau_dong": SAU_DONG}, headers=HDR)
+    assert r.status_code == 200, r.text
+    conn = app.state.ops.conn
+    trang_thai = {}
+    for ma in r.json()["ma_phieu"]:
+        st = str(conn.execute("SELECT status FROM office_tasks WHERE task_code = ?", (ma,)).fetchone()[0])
+        n = int(
+            conn.execute(
+                "SELECT COUNT(*) FROM danh_thuc WHERE ma_phieu = ? AND ly_do = 'giao_viec'", (ma,)
+            ).fetchone()[0]
+        )
+        assert n == (1 if st == "in_progress" else 0), (ma, st, n)
+        trang_thai[ma] = st
+    assert "in_progress" in trang_thai.values()
+    assert "not_started" in trang_thai.values()
