@@ -140,11 +140,13 @@ def test_ask_goes_to_ceo_queue_with_plain_words(db, meta_gia):
     hang = db.execute("SELECT event_kind, content_text, meta_json FROM channel_outbox").fetchall()
     assert len(hang) == 1
     kind, text, meta = hang[0]
-    assert kind == "web_duyet"
+    # Final review 2 (I1): lời xin duyệt là tin hệ thống, không phải lời duyệt của chủ
+    assert kind == "web_he_thong"
     assert json.loads(meta)["qc_de_nghi"] == ma
     assert "300.000đ → 360.000đ" in text and "Nhóm 1" in text and "đổi ngân sách ngày" in text
     assert "Nhóm này đang ra đơn tốt" in text
-    assert "Anh/chị bấm Duyệt trên trang Cần duyệt hoặc Telegram" in text
+    assert text.startswith(f"Phòng Quảng cáo xin anh/chị duyệt ({ma}): ")
+    assert "bấm Duyệt trên trang chủ hoặc Telegram" in text
     for cam in ("Lv", "token", "phiếu", "vai", "API"):
         assert cam not in text
     assert _posts(meta_gia) == []

@@ -389,9 +389,12 @@ def gui_anh(req: GuiAnhRequest, request: Request) -> dict[str, Any]:
 
 
 def _so_quang_cao_cho(conn: Any) -> int:
-    """Số đề nghị quảng cáo đang chờ chủ (chưa bấm Đồng ý). Chưa có bảng quảng cáo thì 0."""
+    """Số đề nghị quảng cáo đang chờ chủ (chưa bấm Duyệt). Lệnh tắt của chính chủ (vai `chu`) không tính: nó không bao
+    giờ thành thẻ hỏi chủ. Chưa có bảng quảng cáo thì 0."""
     try:
-        hang = conn.execute("SELECT ma, ma_bam FROM qc_de_nghi WHERE trang_thai = 'cho_chu'").fetchall()
+        hang = conn.execute(
+            "SELECT ma, ma_bam FROM qc_de_nghi WHERE trang_thai = 'cho_chu' AND COALESCE(vai, '') != 'chu'"
+        ).fetchall()
     except Exception:  # noqa: BLE001 - chưa có bảng qc_*: văn phòng không dùng quảng cáo
         return 0
     return sum(1 for ma, ma_bam in hang if so_duyet.trang_thai_bai(conn, ma, ma_bam or "") != "dong_y")

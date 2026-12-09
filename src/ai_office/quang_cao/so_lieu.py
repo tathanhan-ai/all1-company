@@ -548,7 +548,10 @@ def bao_cao_ngay(conn: sqlite3.Connection, ngay: date | None = None, *, now: dat
         {"ma": ma, "cau": _cau(conn, ma)}
         for (ma,) in conn.execute("SELECT ma FROM qc_de_nghi WHERE trang_thai = 'cho_chu' ORDER BY luc_tao, ma").fetchall()
     ]
-    return {"ngay": nhan.isoformat(), "theo_tien_te": theo_tien_te, "tu_lam": tu_lam, "cho_chu": cho_chu}
+    # Việc chủ đã duyệt trong ngày (theo lúc duyệt, giờ Việt Nam) và kết cục của từng việc.
+    chu_duyet = de_nghi.chu_duyet_trong_ngay(conn, nhan)
+    return {"ngay": nhan.isoformat(), "theo_tien_te": theo_tien_te, "tu_lam": tu_lam, "cho_chu": cho_chu,
+            "chu_duyet": chu_duyet}
 
 
 def _cau(conn: sqlite3.Connection, ma: str) -> str:

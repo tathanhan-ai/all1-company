@@ -62,17 +62,54 @@ def _co_ket_noi(duong: Path) -> bool:
         conn.close()
 
 
-def cong_ty_co_ket_noi() -> list[tuple[str, Path]]:
-    """Các công ty trên máy có ít nhất một kết nối quảng cáo đang hoạt động."""
+def _co_de_nghi_mo(duong: Path) -> bool:
+    """Sổ còn đề nghị `moi` hay `cho_chu` (việc có thể hết hạn và phải báo)."""
+    if not duong.is_file():
+        return False
+    try:
+        conn = _mo(duong)
+    except sqlite3.Error:
+        return False
+    try:
+        return conn.execute(
+            "SELECT 1 FROM qc_de_nghi WHERE trang_thai IN ('moi', 'cho_chu') LIMIT 1"
+        ).fetchone() is not None
+    except sqlite3.Error:
+        return False
+    finally:
+        conn.close()
+
+
+def _cac_cong_ty() -> list[tuple[str, Path]]:
     ra: list[tuple[str, Path]] = []
     for slug, thong_tin in sorted((list_registered_companies().get("companies") or {}).items()):
         wp = thong_tin.get("workspace_path") if isinstance(thong_tin, dict) else None
-        if not wp:
-            continue
-        duong = _duong_dan_db(wp)
-        if _co_ket_noi(duong):
-            ra.append((slug, duong))
+        if wp:
+            ra.append((slug, _duong_dan_db(wp)))
     return ra
+
+
+def _chia_cong_ty() -> tuple[list[tuple[str, Path]], list[tuple[str, Path]]]:
+    """(có kết nối hoạt động, chỉ còn đề nghị chờ hết hạn): một lượt đọc sổ cho mỗi công ty."""
+    co: list[tuple[str, Path]] = []
+    het_han: list[tuple[str, Path]] = []
+    for slug, duong in _cac_cong_ty():
+        if _co_ket_noi(duong):
+            co.append((slug, duong))
+        elif _co_de_nghi_mo(duong):
+            het_han.append((slug, duong))
+    return co, het_han
+
+
+def cong_ty_co_ket_noi() -> list[tuple[str, Path]]:
+    """Các công ty trên máy có ít nhất một kết nối quảng cáo đang hoạt động."""
+    return _chia_cong_ty()[0]
+
+
+def cong_ty_chi_het_han() -> list[tuple[str, Path]]:
+    """Công ty không còn kết nối nào hoạt động (mã bị thu hồi...) mà còn đề nghị mở: vẫn phải cho hết hạn và báo kết
+    cục (chủ đã duyệt mà việc không làm được thì chủ phải biết), dù không gửi được gì lên nền tảng."""
+    return _chia_cong_ty()[1]
 
 
 def nen_tang_cua(conn: sqlite3.Connection) -> Callable[[str], NenTang]:
@@ -157,9 +194,13 @@ def _thu_so_lieu(conn: sqlite3.Connection, nt_cua: Callable[[str], NenTang], now
 GIO_LUOT = (9, 14, 20)  # ba lượt làm việc mỗi ngày của phòng quảng cáo (giờ Việt Nam)
 _LUOT_TOI_DA_TRE = timedelta(hours=2)  # lượt trễ quá mức này (máy tắt) thì bỏ, không bù
 TEXT_LUOT = (
-    "Lượt làm việc quảng cáo {gio} giờ. Mở đoạn chat của vai facebook-ads (giao việc cho vai facebook-ads) để vai "
-    "đọc số bằng qc_so_lieu và qc_doi_tuong, xem kết quả bằng qc_trang_thai, nếu cần đổi thì đề nghị bằng qc_de_nghi "
-    "(mỗi đề nghị một thay đổi, kèm lý do và số đã dùng). Xong thì báo lại ngắn gọn cho chủ những gì cần biết. "
+    "Lượt làm việc quảng cáo {gio} giờ. Tạo phiếu cho vai facebook-ads bằng tao_viec_con (nguoi_nhan=\"facebook-ads\", "
+    "loai_phieu=\"le\", loai_viec=\"doc-so-quang-cao-facebook\", tieu_de \"Đọc số quảng cáo Facebook lượt {gio} giờ\"): "
+    "vai đọc số bằng qc_so_lieu và qc_doi_tuong, xem kết quả các đề nghị trước bằng qc_trang_thai. Bản đọc số đã chấm "
+    "mà cần tắt, bật, đổi ngân sách hay giá thầu thì tạo phiếu thứ hai bằng tao_viec_con cho facebook-ads với "
+    "loai_viec=\"de-xuat-ngan-sach-facebook\" (dau_vao là bản đọc số): sau khi phiếu đó qua chấm chéo, vai đề nghị bằng "
+    "qc_de_nghi, mỗi đề nghị một thay đổi, kèm lý do và số đã dùng. Phiếu đề xuất đã chấm đạt mà vai chưa gửi đề nghị "
+    "thì nhắn vai gửi. Xong thì báo lại ngắn gọn cho chủ những gì cần biết. "
     "Không tự tắt, bật hay đổi tiền ngoài các công cụ qc_*."
 )
 
@@ -262,7 +303,11 @@ def _mot_cong_ty(
     gui_nguoi_cai_dat: Gui | None = None,
     gui_chu: Gui | None = None,
     ten_cong_ty: str = "",
+    *,
+    chi_het_han: bool = False,
 ) -> dict:
+    """Một vòng cho một công ty. `chi_het_han`: công ty không còn kết nối hoạt động, chỉ cho đề nghị hết hạn, báo
+    kết cục và chuyển tin (không gọi nền tảng)."""
     ket_qua: dict = {"loi": []}
     try:
         conn = _mo(duong)
@@ -286,15 +331,20 @@ def _mot_cong_ty(
                     pass
                 return None
 
-        ket_qua["luot"] = buoc("xếp lượt làm việc", lambda: _xep_luot(conn, now))
-        ket_qua["moi"] = buoc("xử lý đề nghị mới", lambda: de_nghi.xu_ly_moi(conn, nt_cua, now))
-        ket_qua["duyet"] = buoc("thực hiện đề nghị đã duyệt", lambda: de_nghi.xu_ly_duyet(conn, nt_cua, now))
-        ket_qua["len_cap"] = buoc("lên cấp theo lời chủ", lambda: _cho_phep_len_cap(conn, now))
-        ket_qua["doi_soat"] = buoc("đối soát", lambda: thuc_hien.doi_soat(conn, nt_cua, now))
-        if thu_so:
-            ket_qua["thu"] = buoc("thu số liệu", lambda: _thu_so_lieu(conn, nt_cua, now, ket_qua))
-        # Cầu chì chạy mọi vòng: bỏ vòng nào là chậm tắt (và đối tượng vừa bị bật lại chạy thêm cả giờ).
-        ket_qua["cau_chi"] = buoc("cầu chì tiền", lambda: so_lieu.cau_chi(conn, nt_cua, now))
+        if chi_het_han:
+            ket_qua["het_han"] = buoc("hết hạn đề nghị", lambda: de_nghi.het_han_qua_gio(conn, now))
+        else:
+            ket_qua["luot"] = buoc("xếp lượt làm việc", lambda: _xep_luot(conn, now))
+            ket_qua["moi"] = buoc("xử lý đề nghị mới", lambda: de_nghi.xu_ly_moi(conn, nt_cua, now))
+            ket_qua["duyet"] = buoc("thực hiện đề nghị đã duyệt", lambda: de_nghi.xu_ly_duyet(conn, nt_cua, now))
+            ket_qua["len_cap"] = buoc("lên cấp theo lời chủ", lambda: _cho_phep_len_cap(conn, now))
+            ket_qua["doi_soat"] = buoc("đối soát", lambda: thuc_hien.doi_soat(conn, nt_cua, now))
+            if thu_so:
+                ket_qua["thu"] = buoc("thu số liệu", lambda: _thu_so_lieu(conn, nt_cua, now, ket_qua))
+            # Cầu chì chạy mọi vòng: bỏ vòng nào là chậm tắt (và đối tượng vừa bị bật lại chạy thêm cả giờ).
+            ket_qua["cau_chi"] = buoc("cầu chì tiền", lambda: so_lieu.cau_chi(conn, nt_cua, now))
+        # Sau mọi bước có thể đổi trạng thái đề nghị, trước khi chuyển tin: tin cho chủ đi ngay trong vòng này.
+        ket_qua["ket_cuc"] = buoc("báo kết cục", lambda: de_nghi.bao_ket_cuc(conn, now))
         buoc("chuyển tin", lambda: _chuyen_tin(conn, gui_nguoi_cai_dat, gui_chu, set(), ten_cong_ty))
     finally:
         conn.close()
@@ -304,22 +354,27 @@ def _mot_cong_ty(
 def mot_vong(
     now: datetime, *, thu_so: bool, gui_nguoi_cai_dat: Gui | None = None, gui_chu: Gui | None = None
 ) -> dict:
-    """Một vòng cho mọi công ty có kết nối. Trả {"cong_ty": {slug: {"loi": [...], ...}}, "loi": [...]}."""
-    ra: dict = {"cong_ty": {}, "loi": []}
+    """Một vòng cho mọi công ty có kết nối. Trả {"cong_ty": {slug: {"loi": [...], ...}}, "loi": [...]}.
+
+    Công ty mất hết kết nối hoạt động mà còn đề nghị mở chỉ được cho hết hạn và báo kết cục; kết quả của chúng nằm ở
+    `"chi_het_han"`, không tính vào số công ty của lệnh `chay --mot-vong`."""
+    ra: dict = {"cong_ty": {}, "chi_het_han": {}, "loi": []}
     try:
-        ds = cong_ty_co_ket_noi()
+        ds, ds_het_han = _chia_cong_ty()
     except Exception as e:  # noqa: BLE001
         ra["loi"].append(_chu_loi("đọc danh sách công ty", e))
         _LOG.warning("đọc danh sách công ty: %s", type(e).__name__)
         return ra
-    for slug, duong in ds:
-        try:
-            ra["cong_ty"][slug] = _mot_cong_ty(duong, now, thu_so, gui_nguoi_cai_dat, gui_chu, _ten_hien_thi(slug))
-        except Exception as e:  # noqa: BLE001
-            ra["cong_ty"][slug] = {"loi": []}
-            _ghi_loi(ra["cong_ty"][slug], "công ty", e)
-        for dong in ra["cong_ty"][slug].get("loai_loi", []):
-            _LOG.warning("%s: %s", slug, dong)
+    for nhom, danh_sach, chi_het_han in (("cong_ty", ds, False), ("chi_het_han", ds_het_han, True)):
+        for slug, duong in danh_sach:
+            try:
+                ra[nhom][slug] = _mot_cong_ty(duong, now, thu_so, gui_nguoi_cai_dat, gui_chu, _ten_hien_thi(slug),
+                                              chi_het_han=chi_het_han)
+            except Exception as e:  # noqa: BLE001
+                ra[nhom][slug] = {"loi": []}
+                _ghi_loi(ra[nhom][slug], "công ty", e)
+            for dong in ra[nhom][slug].get("loai_loi", []):
+                _LOG.warning("%s: %s", slug, dong)
     return ra
 
 

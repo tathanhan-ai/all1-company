@@ -16,17 +16,30 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 
 from ai_office.bai_tuan import VN_TZ
-from ai_office.desktop_bridge import enqueue_web_instruction
+from ai_office.desktop_bridge import MAX_INSTRUCTION_CHARS, enqueue_web_instruction
 from ai_office.so_duyet import record, trang_thai_bai
+from ai_office.thong_bao import loi_ky_thuat
 
 from . import cap, luat, so, tien
 from .nen_tang.chung import NenTang
-from .thuc_hien import thuc_hien
+from .thuc_hien import KL_SO_DA_DOI, bao_chu, thuc_hien
 
 _LOG = logging.getLogger(__name__)
 HAN_GIO = 24
 GIAY_HOAN_TAC = 10
-_CAU_DUYET = "Anh/chị bấm Duyệt trên trang Cần duyệt hoặc Telegram"
+# Lời xin duyệt gửi CEO mở đầu đúng cụm này (CEO và skill `truc-ban` nhận ra lời xin duyệt qua chữ nhìn thấy được).
+CAU_XIN_DUYET = "Phòng Quảng cáo xin anh/chị duyệt"
+# Tin báo kết cục gửi CEO mở đầu đúng cụm này.
+CAU_BAO_KET_QUA = "Phòng Quảng cáo báo kết quả"
+KL_HET_HAN = "Đề nghị đã quá 24 giờ nên em không làm nữa."  # đề nghị đang chờ chủ (`cho_chu`) hết hạn
+KL_HET_HAN_MOI = "Đề nghị đã quá 24 giờ mà chưa làm được nên em không làm nữa."  # đề nghị `moi` hết hạn
+KL_CHU_HOAN_TAC = "Anh/chị đã hoàn tác lệnh tắt này nên em không tắt."
+KHOA_BAO_KET_CUC = "bao_ket_cuc:"
+_KET_CUC = ("da_lam", "tu_choi", "huy", "het_han", "loi")
+_NHIN_LAI_BAO = timedelta(hours=48)  # chỉ báo kết cục của đề nghị tạo trong 48 giờ (không dội tin cũ khi nâng cấp)
+_GIU_KHOA_BAO = timedelta(days=3)
+_TOI_DA_DONG = 15
+_CHU_MO_COI_GIAY = 60  # lệnh tắt của chủ chưa kịp ghi lời đồng ý: chờ chừng này rồi mới coi là mồ côi
 _COT = (
     "ma, vai, tai_khoan, doi_tuong, loai, gia_tri_cu, gia_tri_moi, tien_te, ly_do, dan_chung, ma_bam, "
     "trang_thai, ket_luan, cha, luc_tao, het_han"
@@ -177,8 +190,29 @@ def mo_ta(conn: sqlite3.Connection, ma: str) -> str:
     return f'đổi {ten_viec} của "{ten}": {cu} → {moi}'
 
 
-def _loi_cho_chu(conn: sqlite3.Connection, dn: luat.DeNghi) -> str:
-    return f"Em xin anh/chị duyệt việc này: {mo_ta(conn, dn.ma)}. Lý do: {dn.ly_do}. {_CAU_DUYET}."
+def _loi_xin_duyet(conn: sqlite3.Connection, dn: luat.DeNghi) -> str:
+    """Lời xin duyệt gửi CEO (tin `he_thong`). Phải tự đủ nghĩa: khung lệnh của Trực ban không in meta, nên chính lời
+    này nói đây là lời xin, CHƯA phải lời duyệt của chủ."""
+    return (
+        f"{CAU_XIN_DUYET} ({dn.ma}): {mo_ta(conn, dn.ma)}. Lý do: {dn.ly_do}. "
+        "Đây là lời xin duyệt, CHƯA phải lời duyệt của chủ: CEO nói lại việc này với chủ bằng lời thường và nhắc "
+        "chủ bấm Duyệt trên trang chủ hoặc Telegram. Không ai duyệt thay chủ; chủ chưa bấm thì việc này chưa được làm."
+    )
+
+
+def het_han_qua_gio(conn: sqlite3.Connection, now: datetime) -> list[str]:
+    """Cho hết hạn mọi đề nghị `moi` và `cho_chu` đã quá 24 giờ. Không gọi nền tảng, nên chạy được cả khi mọi kết nối
+    của công ty đang hỏng. Trả mã các đề nghị vừa hết hạn."""
+    now = _gio(now)
+    xong: list[str] = []
+    for ma, trang_thai, het_han in conn.execute(
+        "SELECT ma, trang_thai, het_han FROM qc_de_nghi WHERE trang_thai IN ('moi', 'cho_chu') ORDER BY luc_tao, ma"
+    ).fetchall():
+        han = _doc_gio(het_han)
+        if han is not None and now > han:
+            _dat(conn, ma, "het_han", KL_HET_HAN if trang_thai == "cho_chu" else KL_HET_HAN_MOI)
+            xong.append(ma)
+    return xong
 
 
 def xu_ly_moi(conn: sqlite3.Connection, nen_tang_cua: Callable[[str], NenTang], now: datetime) -> list[str]:
@@ -194,7 +228,7 @@ def xu_ly_moi(conn: sqlite3.Connection, nen_tang_cua: Callable[[str], NenTang], 
     for ma, het_han in ds:
         han = _doc_gio(het_han)
         if han is not None and now > han:
-            _dat(conn, ma, "het_han", "Đề nghị đã quá 24 giờ nên em không làm nữa.")
+            _dat(conn, ma, "het_han", KL_HET_HAN_MOI)
             xong.append(ma)
             continue
         if dang_dung:
@@ -223,7 +257,9 @@ def xu_ly_moi(conn: sqlite3.Connection, nen_tang_cua: Callable[[str], NenTang], 
                 continue
         elif kl.ket_qua == "hoi_chu":
             _dat(conn, ma, "cho_chu", kl.ly_do)
-            enqueue_web_instruction(conn, _loi_cho_chu(conn, dn), kind="duyet", meta={"qc_de_nghi": ma})
+            # `he_thong`, không phải `duyet`: đây là lời xin duyệt, không phải lời chủ đã duyệt (và không vào sơ đồ
+            # luồng việc như việc chủ giao).
+            enqueue_web_instruction(conn, _loi_xin_duyet(conn, dn), kind="he_thong", meta={"qc_de_nghi": ma})
         else:
             _dat(conn, ma, "tu_choi", kl.ly_do)
         xong.append(ma)
@@ -248,18 +284,37 @@ def _lan_dong_y_cuoi(conn: sqlite3.Connection, ma: str, ma_bam: str) -> datetime
     return _doc_gio(h[0]) if h else None
 
 
+def _lenh_tat_cua_chu_bo_do(conn: sqlite3.Connection, ma: str, luc_tao: object, now: datetime) -> bool:
+    """Lệnh tắt của chủ (vai `chu`) đang thiếu lời đồng ý: đã từng có lời của chủ (rồi hoàn tác hay bỏ), hoặc mồ côi
+    đã quá 60 giây (route hỏng giữa lúc tạo và lúc ghi lời đồng ý). Vừa tạo thì chưa: route đang ghi lời đồng ý."""
+    if conn.execute("SELECT 1 FROM owner_approvals WHERE ma_bai = ? LIMIT 1", (ma,)).fetchone():
+        return True
+    t = _doc_gio(luc_tao)
+    return t is None or now - t > timedelta(seconds=_CHU_MO_COI_GIAY)
+
+
 def xu_ly_duyet(conn: sqlite3.Connection, nen_tang_cua: Callable[[str], NenTang], now: datetime) -> list[str]:
-    """Xử lý các đề nghị `cho_chu`: hết hạn, chủ bỏ, hoặc chủ đồng ý đã qua 10 giây thì làm."""
+    """Xử lý các đề nghị `cho_chu`: hết hạn, chủ bỏ, hoặc chủ đồng ý đã qua 10 giây thì làm.
+
+    Lệnh tắt của chủ ("Tắt hết", vai `chu`) không bao giờ thành thẻ hỏi chủ: thiếu lời đồng ý (đã hoàn tác, hay mồ
+    côi) thì huỷ."""
     now = _gio(now)
     xong: list[str] = []
-    ds = conn.execute("SELECT ma, ma_bam, het_han FROM qc_de_nghi WHERE trang_thai = 'cho_chu' ORDER BY luc_tao, ma")
-    for ma, ma_bam, het_han in ds.fetchall():
+    ds = conn.execute(
+        "SELECT ma, vai, ma_bam, het_han, luc_tao FROM qc_de_nghi WHERE trang_thai = 'cho_chu' ORDER BY luc_tao, ma"
+    )
+    for ma, vai, ma_bam, het_han, luc_tao in ds.fetchall():
         han = _doc_gio(het_han)
         if han is not None and now > han:
-            _dat(conn, ma, "het_han", "Đề nghị đã quá 24 giờ nên em không làm nữa.")
+            _dat(conn, ma, "het_han", KL_HET_HAN)
             xong.append(ma)
             continue
         tt = trang_thai_bai(conn, ma, ma_bam or "")
+        if vai == "chu" and tt != "dong_y":
+            if _lenh_tat_cua_chu_bo_do(conn, ma, luc_tao, now):
+                _dat(conn, ma, "huy", KL_CHU_HOAN_TAC)
+                xong.append(ma)
+            continue
         if tt == "bo":
             _dat(conn, ma, "tu_choi", "Anh/chị đã bỏ đề nghị này")
             xong.append(ma)
@@ -318,3 +373,177 @@ def sua_so(conn: sqlite3.Connection, ma: str, gia_tri_moi: int, *, nguon: str, n
     record(conn, ma_bai=ma, ma_bam=ma_bam_cha or "", hanh_dong="sua", nguon=nguon, now=now)
     _dat(conn, ma, "huy", f"Chủ sửa số thành {tien.viet(gia_tri_moi, tien_te)}")
     return con["ma"]
+
+
+# ---- báo kết cục (spec 5.4) ----------------------------------------------------------------------------------
+
+KET_CUC_VIET = {
+    "da_lam": "đã làm",
+    "tu_choi": "không làm",
+    "huy": "đã huỷ",
+    "het_han": "hết hạn, không làm",
+    "loi": "lỗi, không làm",
+    "cho_chu": "đang chờ làm",
+    "moi": "đang chờ làm",
+}
+
+
+def _so_da_doi(trang_thai: str, ket_luan: object) -> bool:
+    return trang_thai == "huy" and ket_luan == KL_SO_DA_DOI
+
+
+def _cau_cho_chu(conn: sqlite3.Connection, h: dict) -> str:
+    """Một dòng cho chủ về kết cục việc chủ đã duyệt: đã làm hay chưa, và vì sao. Không dùng từ kỹ thuật bị cấm."""
+    viec = mo_ta(conn, h["ma"])
+    tt, kl = h["trang_thai"], str(h["ket_luan"] or "").strip()
+    if tt == "da_lam":
+        return f"{viec}: em đã làm xong."
+    if _so_da_doi(tt, kl):
+        if h["loai"] == "tat":
+            return f"{viec}: mục này đã tắt sẵn từ trước, em không cần làm gì."
+        if h["loai"] == "bat":
+            return f"{viec}: mục này đã chạy sẵn từ trước, em không cần làm gì."
+        return (f"{viec}: em chưa làm vì số trên tài khoản quảng cáo đã khác lúc đề nghị. Phòng Quảng cáo sẽ xem số "
+                "mới và đề nghị lại nếu vẫn cần.")
+    if tt == "het_han":
+        vi = ("kết nối tới tài khoản quảng cáo đang không dùng được (việc này người cài đặt lo)"
+              if not _ket_noi_hoat_dong(conn, h["tai_khoan"]) else "em chưa làm được trong 24 giờ")
+        cau = (f"{viec}: em chưa làm được và đã bỏ việc này, vì {vi}. Anh/chị vẫn muốn làm thì nhắn CEO để Phòng "
+               "Quảng cáo đề nghị lại.")
+    else:
+        cau = f"{viec}: em chưa làm được. {kl}".strip()
+    if loi_ky_thuat(cau):  # lý do có từ kỹ thuật: không đưa nguyên văn cho chủ, CEO có bản đủ
+        cau = f"{viec}: em chưa làm được, em đã báo CEO lý do."
+    return cau
+
+
+def _cau_cho_ceo(conn: sqlite3.Connection, h: dict) -> str:
+    viec = mo_ta(conn, h["ma"])
+    tt, kl = h["trang_thai"], str(h["ket_luan"] or "").strip()
+    if tt == "da_lam":
+        kq = "đã làm xong"
+    elif _so_da_doi(tt, kl):
+        kq = "chưa làm, số trên nền tảng đã khác lúc đề nghị nên máy huỷ"
+    else:
+        kq = f"chưa làm được ({KET_CUC_VIET.get(tt, tt)}). Lý do: {kl.rstrip('.') or 'không rõ'}"
+        if tt == "het_han" and not _ket_noi_hoat_dong(conn, h["tai_khoan"]):
+            kq += "; kết nối tài khoản quảng cáo đang không hoạt động (việc của người cài đặt)"
+    return f"- ({h['ma']}) {viec}: {kq}."
+
+
+def _gom(dong: list[str]) -> str:
+    thua = len(dong) - _TOI_DA_DONG
+    return "\n".join(dong[:_TOI_DA_DONG] + ([f"- … và {thua} việc khác."] if thua > 0 else []))
+
+
+def _don_khoa_bao(conn: sqlite3.Connection, now: datetime) -> None:
+    moc = now - _GIU_KHOA_BAO
+    cu = [k for k, v in conn.execute(
+        "SELECT khoa, gia_tri FROM qc_trang_thai WHERE khoa LIKE ?", (KHOA_BAO_KET_CUC + "%",)
+    ).fetchall() if (_doc_gio(v) or moc) <= moc]
+    for k in cu:
+        conn.execute("DELETE FROM qc_trang_thai WHERE khoa = ?", (k,))
+    if cu:
+        conn.commit()
+
+
+def bao_ket_cuc(conn: sqlite3.Connection, now: datetime) -> list[str]:
+    """Báo kết cục đề nghị đúng một lần (khoá `qc_trang_thai` `bao_ket_cuc:<mã>`). Trả mã các đề nghị vừa báo.
+
+    - Đề nghị chủ đã duyệt (`dong_y`) đi tới kết cục (`da_lam`, `tu_choi`, `huy`, `het_han`, `loi`): một lời `he_thong`
+      cho CEO và một tin `bao_chu` cho chủ (đã làm hay chưa, vì sao).
+    - Đề nghị của nhân sự quảng cáo bị huỷ vì số đã đổi: CEO bảo nhân sự đọc số mới và đề nghị lại.
+    - Đề nghị chờ chủ hết 24 giờ mà chủ chưa bấm: CEO nhắc chủ một lần.
+    Mọi việc của vòng gom vào một lời cho CEO và một tin cho chủ. Chỉ xét đề nghị tạo trong 48 giờ.
+    """
+    now = _gio(now)
+    _don_khoa_bao(conn, now)
+    moc = now - _NHIN_LAI_BAO
+    da_bao = {k for (k,) in conn.execute(
+        "SELECT khoa FROM qc_trang_thai WHERE khoa LIKE ?", (KHOA_BAO_KET_CUC + "%",)
+    ).fetchall()}
+    cot = ("ma", "vai", "tai_khoan", "loai", "ma_bam", "trang_thai", "ket_luan", "luc_tao")
+    hang = conn.execute(
+        f"SELECT {', '.join(cot)} FROM qc_de_nghi WHERE trang_thai IN ({','.join('?' * len(_KET_CUC))}) "
+        "AND luc_tao >= ? ORDER BY luc_tao, ma",
+        (*_KET_CUC, _iso(now - _NHIN_LAI_BAO - timedelta(hours=24))),  # lọc thô theo chuỗi, lọc đúng ở dưới
+    ).fetchall()
+    chu_duyet: list[dict] = []
+    so_doi: list[dict] = []
+    nhac: list[dict] = []
+    for r in hang:
+        h = dict(zip(cot, r))
+        t = _doc_gio(h["luc_tao"])
+        if t is None or t < moc or KHOA_BAO_KET_CUC + h["ma"] in da_bao:
+            continue
+        nen_tang = h["vai"] in luat.VAI_NEN_TANG
+        if trang_thai_bai(conn, h["ma"], h["ma_bam"] or "") == "dong_y":
+            chu_duyet.append(h)
+        elif nen_tang and _so_da_doi(h["trang_thai"], h["ket_luan"]):
+            so_doi.append(h)
+        elif nen_tang and h["trang_thai"] == "het_han" and h["ket_luan"] == KL_HET_HAN:
+            nhac.append(h)
+    bao = chu_duyet + so_doi + nhac
+    if not bao:
+        return []
+
+    phan = [f"{CAU_BAO_KET_QUA} (tin hệ thống của máy quảng cáo, không phải lời chủ gửi)."]
+    if chu_duyet:
+        phan.append(
+            "Việc chủ đã duyệt:\n" + _gom([_cau_cho_ceo(conn, h) for h in chu_duyet])
+            + "\nChủ cũng nhận tin ngắn qua Telegram (nếu đã ghép). Nói lại với chủ đúng kết quả này bằng lời thường; "
+            "việc chưa làm được thì không nói là đã làm."
+        )
+    if so_doi:
+        phan.append("Việc nhân sự quảng cáo tự làm:\n" + _gom([_cau_cho_ceo(conn, h) for h in so_doi]))
+    vai_de_nghi_lai = sorted({h["vai"] for h in chu_duyet + so_doi
+                              if h["vai"] in luat.VAI_NEN_TANG and _so_da_doi(h["trang_thai"], h["ket_luan"])})
+    if vai_de_nghi_lai:
+        phan.append(
+            f"Số trên nền tảng đã đổi nên việc bị huỷ: giao lại cho {', '.join(vai_de_nghi_lai)} đọc số mới "
+            "(qc_doi_tuong, qc_so_lieu) rồi đề nghị lại bằng qc_de_nghi nếu vẫn cần."
+        )
+    if nhac:
+        phan.append(
+            "Đề nghị hết 24 giờ mà chủ chưa bấm Duyệt nên em không làm:\n"
+            + _gom([f"- ({h['ma']}) {mo_ta(conn, h['ma'])}." for h in nhac])
+            + "\nNhắc chủ một lần, bằng lời thường: nếu chủ vẫn muốn, Phòng Quảng cáo sẽ đề nghị lại. Không nhắc thêm."
+        )
+    loi_ceo = "\n\n".join(phan)
+    if len(loi_ceo) > MAX_INSTRUCTION_CHARS - 100:
+        loi_ceo = loi_ceo[: MAX_INSTRUCTION_CHARS - 101].rstrip() + "…"
+    luc = _iso(now)
+    for h in bao:
+        conn.execute("INSERT OR IGNORE INTO qc_trang_thai (khoa, gia_tri) VALUES (?, ?)",
+                     (KHOA_BAO_KET_CUC + h["ma"], luc))
+    enqueue_web_instruction(conn, loi_ceo, kind="he_thong", meta={"qc_ket_cuc": [h["ma"] for h in bao]})  # commit
+    if chu_duyet:
+        dong = [_cau_cho_chu(conn, h) for h in chu_duyet]
+        try:
+            bao_chu(conn, "Em báo anh/chị kết quả việc quảng cáo anh/chị đã duyệt:\n" + _gom([f"- {d}" for d in dong]),
+                    now)
+        except Exception as e:  # noqa: BLE001 - tin cho chủ hỏng không chặn: CEO đã có bản đủ
+            _LOG.warning("Không xếp được tin kết cục cho chủ: %s", type(e).__name__)
+    return [h["ma"] for h in bao]
+
+
+def chu_duyet_trong_ngay(conn: sqlite3.Connection, ngay: object) -> list[dict]:
+    """Việc chủ đã duyệt (lời `dong_y` còn hiệu lực) có lời duyệt cuối rơi vào `ngay` (giờ Việt Nam), kèm kết cục."""
+    ra: list[dict] = []
+    for ma, ma_bam, trang_thai, ket_luan in conn.execute(
+        "SELECT ma, ma_bam, trang_thai, ket_luan FROM qc_de_nghi "
+        "WHERE ma IN (SELECT ma_bai FROM owner_approvals WHERE hanh_dong = 'dong_y') ORDER BY luc_tao, ma"
+    ).fetchall():
+        if trang_thai_bai(conn, ma, ma_bam or "") != "dong_y":
+            continue
+        luc = _lan_dong_y_cuoi(conn, ma, ma_bam or "")
+        if luc is None or luc.astimezone(VN_TZ).date() != ngay:
+            continue
+        ra.append({
+            "ma": ma,
+            "cau": mo_ta(conn, ma),
+            "trang_thai": trang_thai,
+            "ket_cuc": KET_CUC_VIET.get(trang_thai, trang_thai),
+            "ly_do": ket_luan or "",
+        })
+    return ra

@@ -81,9 +81,12 @@ def _cau_cho_chu(conn: sqlite3.Connection, ma: str) -> str:
 
 
 def _cho_duyet(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Thẻ đang chờ chủ. Lệnh tắt của chính chủ ("Tắt hết", vai `chu`) không bao giờ thành thẻ hỏi chủ: thiếu lời
+    đồng ý (đã hoàn tác) thì máy huỷ nó (`de_nghi.xu_ly_duyet`)."""
     ra = []
     for ma, ma_bam, het_han in conn.execute(
-        "SELECT ma, ma_bam, het_han FROM qc_de_nghi WHERE trang_thai = 'cho_chu' ORDER BY luc_tao, ma"
+        "SELECT ma, ma_bam, het_han FROM qc_de_nghi WHERE trang_thai = 'cho_chu' AND COALESCE(vai, '') != 'chu' "
+        "ORDER BY luc_tao, ma"
     ).fetchall():
         if so_duyet.trang_thai_bai(conn, ma, ma_bam or "") == "dong_y":
             continue
@@ -173,7 +176,7 @@ async def duyet_de_nghi(ma: str, request: Request) -> dict[str, Any]:
     if nguon not in _NGUON:
         raise _loi(400, "Nguồn không hợp lệ")
     conn = _conn(request)
-    hang = conn.execute("SELECT trang_thai, ma_bam FROM qc_de_nghi WHERE ma = ?", (ma,)).fetchone()
+    hang = conn.execute("SELECT trang_thai, ma_bam, vai FROM qc_de_nghi WHERE ma = ?", (ma,)).fetchone()
     if hang is None:
         raise _loi(404, "Em không tìm thấy đề nghị này")
     if hang[0] != "cho_chu":
@@ -195,6 +198,12 @@ async def duyet_de_nghi(ma: str, request: Request) -> dict[str, Any]:
         so_duyet.record(conn, ma_bai=ma, ma_bam=ma_bam, hanh_dong=hanh_dong, nguon=nguon, now=now)
     except ValueError as e:
         raise _loi(400, str(e)) from None
+    if hanh_dong == "hoan_tac" and hang[2] == "chu":
+        # Hoàn tác "Tắt hết": huỷ ngay lệnh tắt, không để nó thành thẻ hỏi lại chủ.
+        conn.execute("UPDATE qc_de_nghi SET trang_thai = 'huy', ket_luan = ? WHERE ma = ? AND trang_thai = 'cho_chu'",
+                     (de_nghi.KL_CHU_HOAN_TAC, ma))
+        conn.commit()
+        return {"ok": True, "trang_thai": "huy"}
     return {"ok": True, "trang_thai": so_duyet.trang_thai_bai(conn, ma, ma_bam)}
 
 

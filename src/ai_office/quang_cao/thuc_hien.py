@@ -20,6 +20,8 @@ _DA_XONG = ("da_lam", "huy", "tu_choi", "het_han")
 _CHAN_GUI_LAI = ("da_gui", "khong_ro", "xong")
 _QUA_CU = timedelta(minutes=5)
 _LOAI_HOP_LE = ("tat", "bat", "ngan_sach", "gia_thau")
+# Kết luận khi đọc lại thấy số đã khác lúc đề nghị (`de_nghi.bao_ket_cuc` nhận ra để CEO bảo nhân sự đề nghị lại).
+KL_SO_DA_DOI = "Số trên nền tảng đã khác lúc đề nghị nên em huỷ, không ghi đè."
 
 
 def _luc(now: datetime) -> str:
@@ -218,7 +220,7 @@ def thuc_hien(conn: sqlite3.Connection, nen_tang: NenTang, de_nghi_ma: str, *, n
     if _gia_tri(loai, hien) != cu:
         _doi_tuong_da_khac(conn, tai_khoan, hien, now)
         _dat_so(conn, so_id, "loi", "số đã đổi", now)
-        _dat_de_nghi(conn, ma, "huy", "Số trên nền tảng đã khác lúc đề nghị nên em huỷ, không ghi đè.")
+        _dat_de_nghi(conn, ma, "huy", KL_SO_DA_DOI)
         return "huy"
 
     # Gửi. Từ đây, kết quả mạng không rõ nghĩa là lệnh có thể đã tới.

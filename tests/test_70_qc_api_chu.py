@@ -240,14 +240,45 @@ def test_turn_everything_off_needs_exact_phrase(env, meta_gia):
     assert meta_gia.doi_tuong["N1"]["status"] == "PAUSED" and meta_gia.doi_tuong["N3"]["status"] == "PAUSED"
 
 
-def test_turn_everything_off_can_be_undone_within_ten_seconds(env):
-    """I9: dùng mã trả về để hoàn tác lệnh Tắt hết."""
+def test_turn_everything_off_can_be_undone_within_ten_seconds(env, meta_gia):
+    """I9: dùng mã trả về để hoàn tác lệnh Tắt hết. Final review 2 (I3): hoàn tác thì huỷ luôn, không để lại thẻ."""
     client, c = env
     r = _post(client, "/api/v5/qc/tat-het", {"xac_nhan": "TẮT HẾT"})
     ds = r.json()["de_nghi"]
     assert r.json()["so_luong"] == len(ds) == 1
     r = _post(client, "/api/v5/qc/de-nghi/" + ds[0]["ma"], {"hanh_dong": "hoan_tac", "ma_bam": ds[0]["ma_bam"]})
-    assert r.status_code == 200 and r.json()["trang_thai"] == "cho"
+    assert r.status_code == 200 and r.json()["trang_thai"] == "huy"
+    assert _tt(c, ds[0]["ma"]) == "huy"
+    assert client.get("/api/v5/qc/cho-duyet").json() == {"de_nghi": []}
+    assert client.get("/api/v5/qc/tong-quan").json()["so_cho_duyet"] == 0
+    _seed_meta(meta_gia)
+    nt = Meta("tok", goc=meta_gia.goc)
+    assert de_nghi.xu_ly_duyet(c, lambda _tk: nt, NOW + timedelta(seconds=11)) == []
+    assert not [x for x in meta_gia.lan_goi if x[0] == "POST"]
+
+
+def test_owner_turn_off_without_approval_is_never_shown_and_gets_cancelled(env, meta_gia):
+    """I3: đề nghị tắt của chủ (vai `chu`) thiếu lời đồng ý không bao giờ thành thẻ hỏi chủ; máy huỷ nó."""
+    client, c = env
+    _seed_meta(meta_gia)
+    nt = Meta("tok", goc=meta_gia.goc)
+    # hoàn tác đi đường khác (không qua route): còn lời đồng ý rồi hoàn tác trong sổ
+    a = de_nghi.tao(c, vai="chu", tai_khoan="1", doi_tuong="N1", loai="tat", gia_tri_moi=None,
+                    ly_do="Anh/chị bấm Tắt hết", dan_chung="", now=NOW, trang_thai="cho_chu")
+    record(c, ma_bai=a["ma"], ma_bam=a["ma_bam"], hanh_dong="dong_y", nguon="chu_tat_het", now=NOW)
+    record(c, ma_bai=a["ma"], ma_bam=a["ma_bam"], hanh_dong="hoan_tac", nguon="web", now=NOW + timedelta(seconds=3))
+    # mồ côi: tạo rồi hỏng trước khi kịp ghi lời đồng ý
+    b = de_nghi.tao(c, vai="chu", tai_khoan="1", doi_tuong="N1", loai="tat", gia_tri_moi=None,
+                    ly_do="Anh/chị bấm Tắt hết", dan_chung="", now=NOW - timedelta(minutes=5), trang_thai="cho_chu")
+    # vừa tạo, route chưa kịp ghi lời đồng ý: không huỷ vội
+    moi_tao = de_nghi.tao(c, vai="chu", tai_khoan="1", doi_tuong="N1", loai="tat", gia_tri_moi=None,
+                          ly_do="Anh/chị bấm Tắt hết", dan_chung="", now=NOW + timedelta(seconds=10),
+                          trang_thai="cho_chu")
+    assert client.get("/api/v5/qc/cho-duyet").json() == {"de_nghi": []}
+    assert client.get("/api/v5/qc/tong-quan").json()["so_cho_duyet"] == 0
+    assert sorted(de_nghi.xu_ly_duyet(c, lambda _tk: nt, NOW + timedelta(seconds=11))) == sorted([a["ma"], b["ma"]])
+    assert _tt(c, a["ma"]) == "huy" and _tt(c, b["ma"]) == "huy" and _tt(c, moi_tao["ma"]) == "cho_chu"
+    assert not [x for x in meta_gia.lan_goi if x[0] == "POST"]
 
 
 def test_raise_cap_needs_retype_and_hard_cap(env):
