@@ -189,3 +189,10 @@ def test_chua_cai_chi_bao_nguoi_cai_khong_len_den(conn, cong_ty_flow, gui, may):
     assert len(gui.ky_thuat) == 1 and "tta-videoflow" in gui.ky_thuat[0]
     assert tinh_den(conn, cong_ty_flow, NOW)["mau"] == "xanh"
     assert gui.chu == []
+
+
+def test_gac_den_tinh_tu_lan_kiem_vua_xong_cung_vong(cong_ty_flow, gui, may):
+    _ghi(cong_ty_flow, "mat_ket_noi", 1)  # đã đếm một lần mất
+    may.tt = "mat_ket_noi"  # vòng này là lần mất thứ hai -> đèn vàng ngay vòng này
+    _gac(cong_ty_flow)
+    assert any("Ứng dụng làm video đang không chạy" in t for t in gui.chu)

@@ -732,9 +732,9 @@ def _gac(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]
     viec: list[str] = []
     loi: list[str] = []
     for ten, ham in (
+        ("workflow", _gac_workflow),
         ("den", _gac_den),
         ("su-co", _gac_su_co),
-        ("workflow", _gac_workflow),
         ("buoc-tuan", _gac_buoc_tuan),
         ("hen-gio-sang", _gac_hen_gio_sang),
         ("bai-ket", _gac_bai_ket),
