@@ -22,6 +22,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 import tempfile
 import urllib.request
 import uuid
@@ -692,6 +693,8 @@ class OfficeOperationsEngine:
         }
         if "attachments_json" not in existing_question_cols:  # files the asker showed the owner (question_files)
             self.conn.execute("ALTER TABLE office_questions ADD COLUMN attachments_json TEXT")
+        if "nguoi_nhan" not in existing_question_cols:  # who answers: 'chu' (owner) or 'nguoi_cai_dat' (installer)
+            self.conn.execute("ALTER TABLE office_questions ADD COLUMN nguoi_nhan TEXT DEFAULT 'chu'")
         existing_skill_cols = {
             str(r[1]) for r in self.conn.execute("PRAGMA table_info(skill_trust_levels)").fetchall()
         }
@@ -3453,6 +3456,55 @@ class OfficeOperationsEngine:
             "note": clean_note,
         }
 
+    def close_awaiting_ceo_status_only(self, task_code: str, *, note: str) -> dict[str, Any]:
+        """Chuyển ĐÚNG trạng thái một phiếu `awaiting_ceo` sang `done` (chủ đã quyết mọi bài của phiếu ở Tuần này).
+
+        Không phải lời duyệt: không ghi `DECISIONS.md`, không đụng đề xuất gắn với phiếu (đề xuất vẫn chờ chủ quyết),
+        không cộng điểm tin cậy. Chỉ mở các phiếu đứng sau như bộ quét 3 giờ vẫn làm với phiếu `done`.
+        Phiếu không ở `awaiting_ceo` thì để nguyên (`changed` False).
+        """
+        clean_task_code = nfc(task_code).strip()
+        clean_note = nfc(note).strip()
+        row = self.conn.execute(
+            "SELECT status, assignee_slug FROM office_tasks WHERE task_code = ?",
+            (clean_task_code,),
+        ).fetchone()
+        if row is None:
+            raise KeyError(f"Task not found: {task_code}")
+        if str(row["status"]) != "awaiting_ceo":
+            return {"ok": True, "task_code": clean_task_code, "status": str(row["status"]), "changed": False}
+        now = now_iso()
+        cur = self.conn.execute(
+            """
+            UPDATE office_tasks
+            SET status = 'done', blocked_reason = NULL, waiting_on = NULL, updated_at = ?
+            WHERE task_code = ? AND status = 'awaiting_ceo'
+            """,
+            (now, clean_task_code),
+        )
+        if not cur.rowcount:
+            self.conn.commit()
+            return {"ok": True, "task_code": clean_task_code, "status": "done", "changed": False}
+        unlocked = self._unlock_next_tasks(clean_task_code)
+        self.conn.commit()
+        self._sync_tasks_markdown()
+        self.emit_choreography(
+            event_type="task_closed_by_owner_posts",
+            from_slug="ceo",
+            to_slug=str(row["assignee_slug"]),
+            bubble_text=f"[{clean_task_code}] {clean_note}",
+            badge_tone="success",
+            payload={"note": clean_note, "unlocked_next_tasks": unlocked},
+        )
+        return {
+            "ok": True,
+            "task_code": clean_task_code,
+            "status": "done",
+            "changed": True,
+            "note": clean_note,
+            "unlocked_next_tasks": unlocked,
+        }
+
     def complete_ops_handoff(
         self,
         task_code: str,
@@ -3517,6 +3569,21 @@ class OfficeOperationsEngine:
             )
         unlocked = self._unlock_next_tasks(clean_task_code)
         self.conn.commit()
+        try:  # Chat 2 làn: báo link nghiệm thu vào luồng `issue:<mã>`; lỗi ở đây không chặn việc nghiệm thu.
+            from . import chat_router
+
+            chat_router.on_ops_completed(
+                self.conn, task_code=clean_task_code, evidence_url=clean_url, note=clean_note
+            )
+        except (sqlite3.Error, ValueError) as exc:
+            logging.getLogger(__name__).warning(
+                "Không báo được link nghiệm thu vào luồng chat của phiếu %s: %s",
+                clean_task_code, type(exc).__name__,
+            )
+            try:
+                self.conn.rollback()  # việc nghiệm thu đã commit ở trên; chỉ bỏ phần ghi dở của luồng chat
+            except sqlite3.Error:
+                pass
         self._sync_tasks_markdown()
         self._sync_trust_markdown()
 
@@ -5173,6 +5240,7 @@ class OfficeOperationsEngine:
             "resolved_at": str(row["resolved_at"]) if row["resolved_at"] else None,
             "tep_kem": files,
             "loi_kem": caption,
+            "nguoi_nhan": (row["nguoi_nhan"] if "nguoi_nhan" in row.keys() else None) or "chu",
         }
 
     def enqueue_question(
@@ -5183,8 +5251,12 @@ class OfficeOperationsEngine:
         role_title: str,
         questions: list[dict[str, Any]],
         attachments: dict[str, Any] | None = None,
+        nguoi_nhan: str = "chu",
     ) -> dict[str, Any]:
-        """`attachments`: files the asker showed the owner, already checked by `question_files.clean_attachments`."""
+        """`attachments`: files the asker showed the owner, already checked by `question_files.clean_attachments`.
+        `nguoi_nhan`: "chu" (owner, counted in the owner's pending numbers) or "nguoi_cai_dat" (technical ask for the installer)."""
+        if nguoi_nhan not in ("chu", "nguoi_cai_dat"):
+            raise ValueError("nguoi_nhan must be 'chu' or 'nguoi_cai_dat'")
         clean_sid = nfc(str(session_id or "default")).strip() or "default"
         clean_slug = resolve_canonical_slug(nfc(str(role_slug or "ceo")).strip() or "ceo")
         clean_title = nfc(str(role_title or "CEO")).strip() or "CEO"
@@ -5198,8 +5270,8 @@ class OfficeOperationsEngine:
             """
             INSERT INTO office_questions (
                 question_id, session_id, role_slug, role_title,
-                questions_json, answers_json, status, created_at, resolved_at, attachments_json
-            ) VALUES (?, ?, ?, ?, ?, NULL, 'pending', ?, NULL, ?)
+                questions_json, answers_json, status, created_at, resolved_at, attachments_json, nguoi_nhan
+            ) VALUES (?, ?, ?, ?, ?, NULL, 'pending', ?, NULL, ?, ?)
             """,
             (
                 qid,
@@ -5209,6 +5281,7 @@ class OfficeOperationsEngine:
                 json.dumps(clean_questions, ensure_ascii=False),
                 now,
                 files_json,
+                nguoi_nhan,
             ),
         )
         self.conn.commit()

@@ -13,6 +13,8 @@ Mức kiểm (--muc):
                có ứng dụng, có máy chủ MCP, MCP đã đăng ký với Claude chưa; skill autovideo, tta-flow, humanizer ở
                mức máy (~/.claude/skills) có đè bản của công ty không. Chỉ kiểm tệp có hay không và đọc tệp cấu hình
                Claude; không đọc tệp kết nối của ứng dụng, không chạy máy chủ MCP. Chủ tự cài các gói của TTA.
+               Khi import được ai_office (chạy trong venv VanPhongAI) thêm bốn dòng đọc trạng thái thật: ứng dụng đang
+               phục vụ, Google Flow đã đăng nhập, thư mục làm việc có du-an/nen.
 Trong VanPhongAI, cách cài phần thiếu luôn là bộ cài chính thức (phần video-co-ban, giong-doc, python...), không
 winget hay pip lẻ; JSON có "phan_thieu" là tên phần của bộ cài.
 
@@ -370,9 +372,58 @@ def kiem_flow():
                    "bat_buoc": False, "ok": False,
                    "chi_tiet": ("%s đè bản autovideo của công ty (skill mức máy thắng skill cùng tên của dự án)" % sk["muc_may"]) if de
                    else "%s (gói TTA-Flow-Skills chép vào); mọi đoạn chat đều thấy" % sk["muc_may"],
-                   "cach_cai": "chủ quyết: giữ hay chuyển thư mục đó ra khỏi ~/.claude/skills. Nhân sự AI không tự gỡ",
+                   "cach_cai": "chạy cai-dat.ps1 -Phan videoflow (dời sang lưu trữ), máy của chủ dự án thêm -GiuSkillTta. Nhân sự AI không tự gỡ",
                    "chu_tu_cai": True, "luu_y": True})
+    ds.extend(kiem_trang_thai_flow())
     return ds
+
+
+def kiem_trang_thai_flow():
+    """Bốn dòng đọc trạng thái thật của ứng dụng (chỉ khi import được ai_office; không thì bỏ qua, không lỗi)."""
+    try:
+        import ai_office.all1_workflow as W
+        from pathlib import Path as _P
+        try:
+            from ai_office.desktop_watchdog import active_workspace
+        except Exception:
+            active_workspace = None
+        tt = W.trang_thai()
+        if not isinstance(tt, dict):
+            return []
+        trang = tt.get("trang_thai")
+        ds = [{"ten": "ALL1 WorkFlow đang phục vụ", "can_cho": "vai Sản xuất video điều khiển ứng dụng", "bat_buoc": True,
+               "ok": trang in ("phuc_vu", "can_dang_nhap"), "chi_tiet": str(tt.get("chi_tiet") or trang),
+               "cach_cai": "mở ứng dụng ALL1 WorkFlow, mở dự án nen, bật Cài đặt > Tự động hóa > Script và ứng dụng", "chu_tu_cai": True},
+              {"ten": "Google Flow đã đăng nhập", "can_cho": "tạo video bằng Google Flow", "bat_buoc": True,
+               "ok": tt.get("logged_in") is True,
+               "chi_tiet": "đã đăng nhập" if tt.get("logged_in") is True else "chưa đăng nhập hoặc chưa đọc được trạng thái",
+               "cach_cai": "chủ shop tự đăng nhập Google Flow trong ứng dụng (người cài không gõ mật khẩu hộ)", "chu_tu_cai": True}]
+        thu_muc, ok = "", False
+        try:
+            root = active_workspace() if active_workspace else None
+            cfg = W.cau_hinh_cong_ty(root) if root else None
+            thu_muc = str((cfg or {}).get("thu_muc") or "")
+            ok = bool(thu_muc) and (_P(thu_muc) / "du-an" / "nen").is_dir()
+        except Exception:
+            pass
+        ds.append({"ten": "Thư mục làm việc ALL1 WorkFlow", "can_cho": "dự án nền để ứng dụng mở lại sau khi khởi động",
+                   "bat_buoc": False, "ok": ok,
+                   "chi_tiet": thu_muc if ok else ("%s thiếu du-an/nen" % thu_muc if thu_muc else "công ty chưa khai video_flow.thu_muc"),
+                   "cach_cai": "tạo dự án nen trong %USERPROFILE%/VanPhongAI-Flow/<mã công ty>/du-an", "chu_tu_cai": True})
+        app_ok, app_ct = False, "chưa có đường dẫn ứng dụng"
+        try:
+            app = str(W.doc_cau_hinh_may().get("app") or "")
+            app_ok = bool(app) and _P(app).is_file()
+            if app:
+                app_ct = app if app_ok else "%s không còn" % app
+        except Exception:
+            pass
+        ds.append({"ten": "Đường dẫn ứng dụng cho watchdog", "can_cho": "watchdog biết mở ứng dụng nào khi ứng dụng tắt",
+                   "bat_buoc": False, "ok": app_ok, "chi_tiet": app_ct,
+                   "cach_cai": "chạy cai-dat.ps1 -Phan videoflow (ghi đường dẫn ứng dụng vào cấu hình máy)", "chu_tu_cai": True})
+        return ds
+    except Exception:
+        return []
 
 
 def ap_cach_cai_van_phong(ds):

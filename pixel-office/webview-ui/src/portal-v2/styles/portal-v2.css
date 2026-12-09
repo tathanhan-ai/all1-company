@@ -140,23 +140,23 @@ body[data-vn-v2='true'][data-vn-v2-theme='dark'] [data-slot='dropdown-menu-conte
 body[data-vn-v2='true'][data-vn-v2-theme='dark'] [data-slot='select-content'],
 body[data-vn-v2='true'][data-vn-v2-theme='dark'] [data-slot='popover-content'],
 body[data-vn-v2='true'][data-vn-v2-theme='dark'] [data-slot='tooltip-content'] {
-  --background: oklch(0.145 0.032 264.695);
-  --foreground: oklch(0.975 0.005 247.858);
-  --card: oklch(0.18 0.034 261);
+  --background: #0b0b0d;
+  --foreground: #ededef;
+  --card: #111114;
   --card-foreground: oklch(0.975 0.005 247.858);
-  --popover: oklch(0.195 0.036 263);
+  --popover: #111114;
   --popover-foreground: oklch(0.975 0.005 247.858);
   --primary: oklch(0.68 0.17 265);
   --primary-foreground: oklch(0.99 0.002 247.858);
-  --secondary: oklch(0.255 0.036 260);
+  --secondary: #1a1a1f;
   --secondary-foreground: oklch(0.975 0.005 247.858);
-  --muted: oklch(0.245 0.032 260);
-  --muted-foreground: oklch(0.71 0.035 256.788);
-  --accent: oklch(0.265 0.04 260);
+  --muted: #17171b;
+  --muted-foreground: #8b8b93;
+  --accent: #1c1c21;
   --accent-foreground: oklch(0.975 0.005 247.858);
   --destructive: oklch(0.66 0.2 22.216);
-  --border: oklch(1 0 0 / 12%);
-  --input: oklch(1 0 0 / 16%);
+  --border: rgb(255 255 255 / 8%);
+  --input: rgb(255 255 255 / 10%);
   --ring: oklch(0.65 0.16 265);
   --chart-1: oklch(0.64 0.21 264);
   --chart-2: oklch(0.7 0.17 162.48);
@@ -164,13 +164,13 @@ body[data-vn-v2='true'][data-vn-v2-theme='dark'] [data-slot='tooltip-content'] {
   --chart-4: oklch(0.65 0.24 303.9);
   --chart-5: oklch(0.66 0.23 16.439);
 
-  --sidebar: oklch(0.162 0.032 263);
+  --sidebar: #111114;
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: oklch(0.24 0.038 261);
+  --sidebar-accent: #1c1c21;
   --sidebar-accent-foreground: var(--accent-foreground);
-  --sidebar-border: var(--border);
+  --sidebar-border: rgb(255 255 255 / 8%);
   --sidebar-ring: var(--ring);
 
   --color-border: var(--border);

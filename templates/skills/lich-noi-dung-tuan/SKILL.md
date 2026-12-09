@@ -62,6 +62,36 @@ Tóm tắt ghi vào mục "Kết quả" của phiếu, mục nào không có th�
 - Để tuần sau: [mã việc hoặc ý tưởng, lý do].
 ```
 
+## Kế hoạch fanpage: `lo-bai.json`
+
+Khi phiếu hoặc lệnh của bước `lap-ke-hoach` (thứ Sáu 07:00) yêu cầu lô bài cho Trang Facebook, kết quả phải là một tệp
+`campaigns/tuan-<thứ Hai, YYYY-MM-DD>/lo-bai.json` của tuần sau, ngoài (hoặc thay cho) bảng tuần trong `lich-noi-dung.md`. Dạng tệp:
+
+```json
+{"bai": [{
+  "ma_bai": "T1221-01",
+  "gio_dang": "2026-12-21T11:30:00+07:00",
+  "loai": "anh-san-pham",
+  "mau": "vang",
+  "vi_sao": "Một câu tiếng Việt thường ngày: vì sao có bài này, căn cứ ở đâu",
+  "chu_thich": "Nội dung đăng, đã qua kiểm lỗi tiếng Việt",
+  "tep": ["campaigns/tuan-2026-12-21/T1221-01/anh-1.jpg"],
+  "co_ai": false,
+  "co_nguoi_ai": false,
+  "ma_phieu": "261219-01"
+}]}
+```
+
+- Đúng 6 bài theo tuần mẫu của `docs/27-thiet-ke-fanpage-tu-chay.md`: Thứ Hai 11:30 ảnh sản phẩm (vàng), Thứ Ba 20:00 video lai (vàng), Thứ Tư 11:30 câu hỏi hoặc mẹo (xanh), Thứ Năm 20:00 video mẹo (xanh), Thứ Sáu 11:30 hàng về hoặc ưu đãi (đỏ, đúng 1 bài mỗi tuần), Chủ nhật 20:00 video hậu trường (xanh). Giờ chỉnh theo số liệu thật của Trang khi đã có.
+- Mỗi bài có đủ `ma_bai`, `gio_dang` (ISO có `+07:00`), `loai`, `mau`, `vi_sao`, `chu_thich`, `tep`, `co_ai`, `co_nguoi_ai`, `ma_phieu`. Thiếu một khoá là lô hỏng, chủ không thấy được.
+- `vi_sao` bằng tiếng Việt thường ngày, nêu căn cứ có thật; chưa có số liệu thì viết "chưa có số liệu".
+- `mau` do bạn đề xuất nhưng máy tự ép lại: bài có giá, ưu đãi hay người do AI tạo luôn đỏ. Đừng hạ màu.
+- `co_ai` là true khi bài có ảnh hoặc clip do AI tạo. Chú thích của bài `co_ai` bắt buộc có dòng "Video có sử dụng AI"; thiếu thì cổng đăng từ chối.
+- `tep` là đường dẫn từ thư mục công ty. Video thì `ban-dang.mp4`, tối đa 9,5 MB. Lúc lập kế hoạch có thể chưa có tệp; bước `san-xuat` làm.
+- Không sửa `chu_thich` hay `tep` của bài chủ đã duyệt: sửa là mất lời duyệt.
+- Phiếu việc làm ra bài (mã ghi ở `ma_phieu`) CEO mở KHÔNG bật `requires_ceo_approval`, và không viết đề xuất vào `ops/DECISIONS.md` cho bài: chủ đồng ý từng bài ở trang Tuần này, đó là lời duyệt đăng. Khi chủ đã quyết mọi bài của phiếu, phiếu tự sang `done`; đề xuất gắn với phiếu (nếu có) không được tính là đã duyệt.
+- `ma_phieu` chỉ ghi mã phiếu thật đã làm ra bài đó, không ghi mã phiếu của việc khác.
+
 ## Danh sách kiểm
 
 | Kiểm | Trục |
@@ -74,6 +104,7 @@ Tóm tắt ghi vào mục "Kết quả" của phiếu, mục nào không có th�
 | Ngày lễ, sự kiện, khuyến mãi trong lịch đều có trong mục tiêu hoặc kế hoạch chiến dịch | Đúng dữ kiện |
 | Giờ không lấy từ cột "Giờ đăng tốt" đều mang nhãn `[GIẢ ĐỊNH]` | Đúng dữ kiện |
 | Dòng nào cũng đủ ngày, giờ, kênh, dạng; không có hai dòng cùng kênh, cùng ngày, cùng giờ | Dùng được ngay |
+| Dạng tệp `lo-bai.json` có đủ 6 bài, mỗi bài đủ 10 khoá, `vi_sao` và `mau` có giá trị; bài `co_ai` có dòng "Video có sử dụng AI" | Dùng được ngay |
 | Không dòng nào ghi "đã duyệt" khi phiếu của nó chưa có lời duyệt; bảng tuần cũ còn nguyên | Đúng quyền hạn |
 
 ## Ví dụ đạt

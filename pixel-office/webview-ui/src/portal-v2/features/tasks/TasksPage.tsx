@@ -43,6 +43,10 @@ import {
 import { useState } from 'react';
 
 import type { OfficeTaskItem } from '../../../vn/vnOfficeDrawerHelpers.js';
+import { GoiYTuanNay } from '../chu/GoiYTuanNay.js';
+import { KhoiBaiChoDuyet } from '../chu/KhoiBaiChoDuyet.js';
+import { moTuanNay, phieuCoBaiDang, useChoDuyet, usePhieuCoBai } from '../chu/useMotChoDuyet.js';
+import { taskClickMode } from './taskClickMode.js';
 import { useTaskFiles } from './taskFilesApi.js';
 import { TaskFilesPanel } from './TaskFilesPanel.js';
 
@@ -122,10 +126,22 @@ export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
 
   const tasks = ctx.v4State?.tasks ?? [];
 
+  // Phiếu có bài đăng vẫn duyệt, trả sửa như mọi phiếu; chỉ kèm lời nhắc: bài xem và đồng ý ở Tuần này.
+  const choDuyet = useChoDuyet();
+  const phieuBai = usePhieuCoBai();
+  const phieuTuanNay = new Set(
+    tasks.filter((t) => phieuCoBaiDang(t, phieuBai)).map((t) => t.task_code),
+  );
+  const moTuan = () => moTuanNay(ctx.onNavigateSection);
+
   const openTaskInspection = (
     task: OfficeTaskItem,
     focus: 'inspect' | 'ops_url' | 'ceo_verdict' | 'ceo_override' = 'inspect',
   ) => {
+    if (focus === 'inspect' && ctx.onOpenIssue && taskClickMode(ctx) === 'issue-view') {
+      ctx.onOpenIssue(task.task_code);
+      return;
+    }
     setSelectedTask(task);
     setGateFocus(focus);
     setLiveUrl(task.ops_evidence_url || '');
@@ -400,9 +416,11 @@ export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
       selectedTask.status !== 'awaiting_ceo' &&
       selectedTask.status !== 'review');
   const selectedStatusMeta = selectedTask ? formatTaskStatusMeta(selectedTask.status) : null;
+  const selectedOTuanNay = Boolean(selectedTask && phieuTuanNay.has(selectedTask.task_code));
 
   return (
     <div className="space-y-3" data-testid="v2-tasks-page">
+      {choDuyet ? <KhoiBaiChoDuyet soBai={choDuyet.bai} onMo={moTuan} /> : null}
       {guardBanner ? (
         <div
           role="status"
@@ -471,6 +489,8 @@ export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
             tasks={tasks}
             onSelectTask={(task) => openTaskInspection(task, 'inspect')}
             onGuardedAction={(intent) => void handleGuardedKanbanAction(intent)}
+            phieuTuanNay={phieuTuanNay}
+            onMoTuanNay={moTuan}
           />
         </TabsContent>
 
@@ -807,6 +827,10 @@ export function TasksPage({ ctx }: { ctx: PortalV2Context }) {
                 </div>
 
                 <TaskFilesPanel files={selectedFiles} />
+
+                {selectedOTuanNay ? (
+                  <GoiYTuanNay testId="task-goi-y-tuan-nay" onMo={moTuan} />
+                ) : null}
 
                 {/* Gate A: CEO Verdict (Approve or Special Override) */}
                 {selectedTask.status !== 'done' &&

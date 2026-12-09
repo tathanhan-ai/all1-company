@@ -1,6 +1,6 @@
 """Đèn trạng thái ba màu ở đầu trang điện thoại của chủ shop.
 
-Thứ tự: tạm dừng -> Facebook yêu cầu kiểm tra -> máy văn phòng hỏng -> có bài chờ (vàng) -> xanh.
+Thứ tự: tạm dừng -> Facebook yêu cầu kiểm tra -> máy văn phòng hỏng -> ALL1 WorkFlow đỏ -> có bài chờ (vàng) -> ALL1 WorkFlow vàng -> bài chưa chắc đã hẹn giờ (vàng) -> xanh.
 Mọi lỗi đọc tệp đều không làm hỏng đèn; riêng tệp cảnh báo Facebook hỏng thì coi là còn hạn (đóng khi nghi ngờ).
 """
 
@@ -12,8 +12,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import so_duyet
-from .bai_tuan import VN_TZ, _gio_vn, content_hash, gio_bang_chu, load_week, tuan_mac_dinh
+from . import all1_workflow, so_duyet
+from .bai_tuan import _gio_vn, content_hash, gio_bang_chu
 from .desktop_bridge import bridge_status
 
 MAY_HONG_SAU_GIAY = 1800
@@ -64,10 +64,45 @@ def _may_hong(conn: sqlite3.Connection) -> bool:
 def _bai_tiep_theo(conn: sqlite3.Connection, root: Path, now: datetime):
     ung_vien = [
         b
-        for b in load_week(root, tuan_mac_dinh(root, now.astimezone(VN_TZ).date()))
+        for b in so_duyet.bai_dang_hien(root, now)
         if _gio_vn(b.gio_dang) > now and so_duyet.trang_thai_bai(conn, b.ma_bai, content_hash(root, b)) != "bo"
     ]
     return min(ung_vien, key=lambda b: _gio_vn(b.gio_dang)) if ung_vien else None
+
+
+def _bai_ket_ke_tiep(conn: sqlite3.Connection, root: Path, now: datetime):
+    """Bài (còn trước giờ đăng) mà sổ đăng cho thấy chưa chắc đã hẹn giờ; lấy bài có giờ đăng sớm nhất."""
+    ket = {k["ma_bai"] for k in so_duyet.bai_ket(conn, now)}
+    if not ket:
+        return None
+    ung_vien = [b for b in so_duyet.bai_hai_tuan(root, now) if b.ma_bai in ket and _gio_vn(b.gio_dang) > now]
+    return min(ung_vien, key=lambda b: _gio_vn(b.gio_dang)) if ung_vien else None
+
+
+def _den_workflow(root: Path, goi: dict[str, str] | None, xung_ho: str, now: datetime | None = None) -> dict[str, Any] | None:
+    """Đèn ALL1 WorkFlow (máy làm video): None khi công ty không dùng hoặc đang ổn. Đỏ khi `video_flow.kieu_a` bật."""
+    vf = all1_workflow.cau_hinh_cong_ty(root)
+    if vf is None:
+        return None
+    tt = all1_workflow.trang_thai_cho_den(root)
+    if tt is None:
+        return None
+    mau = "do" if vf.get("kieu_a") is True else "vang"
+    if tt == "mat_ket_noi":
+        if now is not None and all1_workflow.dang_mo_lai(root, now):
+            return {"mau": mau, "cau": "Em đang mở lại ứng dụng làm video", "viec": None, "goi": None}
+        return {
+            "mau": mau,
+            "cau": "Ứng dụng làm video đang không chạy",
+            "viec": {"nhan": "Mở lại ứng dụng làm video", "the": "khoi-dong-lai-workflow"},
+            "goi": None,
+        }
+    return {
+        "mau": mau,
+        "cau": f"Cần đăng nhập lại tài khoản Google để làm video, {_da_bao(goi, xung_ho)}",
+        "viec": None,
+        "goi": goi,
+    }
 
 
 def tinh_den(conn: sqlite3.Connection, root: Path, now: datetime) -> dict[str, Any]:
@@ -88,11 +123,23 @@ def tinh_den(conn: sqlite3.Connection, root: Path, now: datetime) -> dict[str, A
         cau = f"Đang tạm dừng đăng bài · máy văn phòng đang gặp sự cố, {_da_bao(goi, xung_ho)}"
         return {"mau": "do", "cau": cau, "viec": None, "goi": goi}
 
+    wf = _den_workflow(root, goi, xung_ho, now)
+    if wf is not None and wf["mau"] == "do":
+        return wf
+
     cho = so_duyet.bai_cho(conn, root, now)
     if cho:
         n = len(cho)
         cau = f"Cần anh/chị: {n} bài chờ đồng ý trước {gio_bang_chu(cho[0].gio_dang)}"
         return {"mau": "vang", "cau": cau, "viec": {"nhan": f"Xem {n} bài", "the": "tuan-nay"}, "goi": None}
+
+    if wf is not None:
+        return wf
+
+    ket = _bai_ket_ke_tiep(conn, root, now)
+    if ket is not None:
+        cau = f"Bài {gio_bang_chu(ket.gio_dang)} chưa chắc đã hẹn giờ, em đã báo người cài đặt"
+        return {"mau": "vang", "cau": cau, "viec": None, "goi": goi}
 
     tiep = _bai_tiep_theo(conn, root, now)
     cau = "Mọi thứ ổn." + (f" Bài tiếp theo: {gio_bang_chu(tiep.gio_dang)}" if tiep else "")

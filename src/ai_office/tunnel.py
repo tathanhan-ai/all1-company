@@ -100,6 +100,20 @@ def merged_tunnel_env(
     return merged
 
 
+def standalone_token_path(home_dir: Path | None = None) -> Path:
+    """Where `ensure_standalone_token` keeps the owner's web token."""
+    return (home_dir or Path.home()).expanduser() / PIXEL_AGENTS_DIR_NAME / STANDALONE_TOKEN_FILE
+
+
+def read_standalone_token(home_dir: Path | None = None) -> str:
+    """The owner's web token if the file holds a usable one, else "". Never creates the file."""
+    try:
+        existing = standalone_token_path(home_dir).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+    return existing if USABLE_TOKEN_RE.match(existing) else ""
+
+
 def ensure_standalone_token(home_dir: Path | None = None) -> str:
     """
     Read `~/.pixel-agents/standalone-token` or atomically mint a UUIDv4 (`0600`)

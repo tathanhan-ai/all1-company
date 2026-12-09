@@ -303,6 +303,13 @@ def run_once(
             },
         )
     touch_heartbeat(db_path, session_id=WATCHDOG_SESSION_ID, role=WATCHDOG_ROLE, state=viec, detail=plan["ghi_chu"])
+    try:
+        from ai_office import all1_workflow
+        from ai_office.bai_tuan import VN_TZ
+
+        plan["workflow"] = all1_workflow.vong_watchdog(root, dt.datetime.now(VN_TZ))
+    except Exception as exc:  # noqa: BLE001 - ALL1 WorkFlow never breaks the Claude Desktop round
+        plan["workflow"] = {"viec": "loi", "ghi_chu": type(exc).__name__}
     return plan
 
 

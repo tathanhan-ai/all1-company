@@ -128,6 +128,8 @@ export interface VnPendingQuestionBatch {
   tep_kem?: VnQuestionFile[];
   /** The caption those files were sent with. */
   loi_kem?: string;
+  /** `chu` (default): for the owner; `nguoi_cai_dat`: a technical ask for the installer. */
+  nguoi_nhan?: string;
 }
 
 export interface VnQuestionFile {

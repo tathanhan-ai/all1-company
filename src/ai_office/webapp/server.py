@@ -12,7 +12,7 @@ Connects the live Vanilla HTML/CSS/JS workspace directly to:
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 import datetime as dt
 import json
@@ -23,7 +23,7 @@ import threading
 import urllib.parse
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -42,6 +42,20 @@ from ..channel_outbox import (
     build_ceo_copy_command,
     enqueue_channel_notification,
     ensure_channel_outbox_schema,
+)
+from ..chat_router import (
+    MSG_BUSY as CHAT_MSG_BUSY,
+    ChatBusyError,
+    ChatRouter,
+    ensure_chat_schema,
+    get_thread as get_chat_thread,
+    issue_meta as chat_issue_meta,
+    list_messages as list_chat_messages,
+    list_threads as list_chat_threads,
+    mark_read as mark_chat_read,
+    parse_thread_key,
+    public_thread,
+    virtual_thread,
 )
 from ..company_backup import (
     build_workflow_retrospective,
@@ -100,7 +114,7 @@ from ..office_ops import (
     run_three_team_acceptance_tests,
 )
 from ..question_files import ATTACHMENT_PATH_RE
-from .chu_routes import router as chu_router
+from .chu_routes import chi_chu, kiem_chu, router as chu_router
 from .lemo_opuscar_routes import router as lemo_opuscar_router
 from ..question_watch import (
     QUESTION_GET_PATH_RE,
@@ -292,6 +306,17 @@ class InterviewMessageRequest(BaseModel):
     noi_dung: str = Field(min_length=1, max_length=8000)
 
 
+CHAT_SEND_MAX_CHARS = 8000
+
+
+class ChatSendRequest(BaseModel):
+    # Giới hạn 8 000 ký tự kiểm trong đường gửi (400 kèm lời tiếng Việt); `max_length` ở đây chỉ chặn sớm
+    # thân yêu cầu quá cỡ (422) trước khi xử lý.
+    content: str = Field(max_length=64000)
+    lane: str = "auto"
+    decision_id: str | None = Field(default=None, max_length=200)
+
+
 class ProposalDecisionRequest(BaseModel):
     quyet_dinh: str
     ghi_chu: str = Field(default="", max_length=2000)
@@ -446,6 +471,7 @@ class QuestionEnqueueRequest(BaseModel):
     # Files the asker showed the owner in this turn (SendUserFile): paths, checked again against the company folder.
     tep_kem: list[Any] = Field(default_factory=list)
     loi_kem: str = ""
+    nguoi_nhan: str = "chu"  # "nguoi_cai_dat": technical ask, not counted in the owner's pending numbers
 
 
 class QuestionAnswerRequest(BaseModel):
@@ -771,6 +797,22 @@ def _seed_starter_memories_if_empty(store: OfficeMemoryStore) -> None:
 
 
 _LOCK_FREE_API_PATHS = frozenset({"/api/v5/truc-ban/su-kien", "/api/v5/video/tep", "/api/v5/phieu/tep"})
+# GET only. A chat thread's SSE stream stays open for minutes and reads on its own connection.
+_LOCK_FREE_API_PATTERNS: tuple[re.Pattern[str], ...] = (re.compile(r"^/api/v5/chats/[^/]+/stream$"),)
+
+
+def _is_lock_free_api_path(method: str, path: str) -> bool:
+    """API paths served outside the API lock (`_serialize_sqlite_api_requests`)."""
+    if path in _LOCK_FREE_API_PATHS:
+        return True
+    if method != "GET":
+        return False
+    # The AskUserQuestion hook polls its question several times a second; behind the API lock one slow
+    # request made it give up while the web still offered the question (docs/22, 2026-12-07).
+    # A question's attached video streams for minutes: never behind the lock either.
+    if QUESTION_GET_PATH_RE.match(path) or ATTACHMENT_PATH_RE.match(path):
+        return True
+    return any(pattern.match(path) for pattern in _LOCK_FREE_API_PATTERNS)
 
 
 def _sse_snapshot(db_path: str, after_id: int) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -788,6 +830,76 @@ def _sse_snapshot(db_path: str, after_id: int) -> tuple[list[dict[str, Any]], di
     return replies, status
 
 
+def _chat_sse_snapshot(
+    db_path: str, thread_key: str, after_id: int
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Messages after `after_id` (at most 100) + the thread's run state, on a private connection.
+    Read only (no schema check, no `mark_read`): a writer holding the database never blocks it."""
+    import sqlite3
+
+    conn = sqlite3.connect(db_path, timeout=10.0)
+    conn.row_factory = sqlite3.Row
+    try:
+        page = list_chat_messages(conn, thread_key, after_id=after_id, limit=100)
+        thread = get_chat_thread(conn, thread_key)
+    finally:
+        conn.close()
+    status = {
+        "run_status": (thread or {}).get("run_status") or "idle",
+        "active_lane": (thread or {}).get("active_lane") or "cli_stream",
+        "unread_count": int((thread or {}).get("unread_count") or 0),
+    }
+    return page["messages"], status
+
+
+def _chat_sse_start_id(last_event_id: str | None, after_id: int) -> int:
+    """Resume point: the `Last-Event-ID` header when it is a number, else `after_id`."""
+    header = (last_event_id or "").strip()
+    if header:
+        try:
+            return int(header)
+        except ValueError:
+            pass
+    return int(after_id)
+
+
+def _chat_router_key(db_path: str) -> str:
+    """One `ChatRouter` per database file: key by the resolved, case-normalized path."""
+    if db_path == ":memory:":
+        return db_path
+    return os.path.normcase(str(Path(db_path).resolve()))
+
+
+async def _chat_sse_events(
+    db_path: str,
+    thread_key: str,
+    start_id: int,
+    is_disconnected: Callable[[], Awaitable[bool]],
+    *,
+    tick: float = 1.0,
+) -> AsyncIterator[bytes]:
+    """SSE of one chat thread: `tin` per new message (with `id:` for `Last-Event-ID`), `trang_thai` when the
+    run state changes, `: ping` after 15 idle ticks. Runs outside the API lock (`_LOCK_FREE_API_PATTERNS`)."""
+    last_id = max(0, int(start_id))
+    last_status = ""
+    idle_ticks = 0
+    yield b"retry: 3000\n\n"
+    while not await is_disconnected():
+        messages, status = await asyncio.to_thread(_chat_sse_snapshot, db_path, thread_key, last_id)
+        for item in messages:
+            last_id = int(item["id"])
+            payload = json.dumps(item, ensure_ascii=False)
+            yield f"id: {last_id}\nevent: tin\ndata: {payload}\n\n".encode("utf-8")
+        status_json = json.dumps(status, ensure_ascii=False, sort_keys=True)
+        if status_json != last_status:
+            last_status = status_json
+            yield f"event: trang_thai\ndata: {status_json}\n\n".encode("utf-8")
+        idle_ticks = 0 if messages else idle_ticks + 1
+        if idle_ticks and idle_ticks % 15 == 0:
+            yield b": ping\n\n"
+        await asyncio.sleep(tick)
+
+
 def create_app(
     office_root: Path | None = None,
     db_path: Path | str | None = None,
@@ -795,6 +907,8 @@ def create_app(
     seed_if_empty: bool | None = None,
     enable_neural: bool = True,
     roster_preset: str | None = None,
+    chu_secret: str | None = None,
+    chu_secret_file: Path | None = None,
 ) -> FastAPI:
     effective_seed = (
         os.environ.get("AI_OFFICE_SEED_DEMO", "").strip() == "1"
@@ -809,6 +923,7 @@ def create_app(
     ensure_web_interview_schema(store.conn)
     ensure_backup_schema(store.conn)
     ensure_github_sync_schema(store.conn)
+    ensure_chat_schema(store.conn)
     ops_engine = OfficeOperationsEngine(store, roster_preset=roster_preset)
     if effective_seed:
         _seed_starter_memories_if_empty(store)
@@ -859,9 +974,18 @@ def create_app(
 
     @asynccontextmanager
     async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        # Chat worker threads hand their choreography to this loop so it runs under the API lock.
+        _app.state.loop = asyncio.get_running_loop()
         try:
             yield
         finally:
+            _app.state.loop = None
+            # Dừng mọi lượt chat đang chạy (giết cả cây tiến trình `claude`) trước khi đóng kho.
+            for router in list(getattr(_app.state, "chat_routers", {}).values()):
+                try:
+                    await asyncio.to_thread(router.shutdown)
+                except Exception:  # noqa: BLE001
+                    pass
             with db_lock:
                 try:
                     store.close()
@@ -879,6 +1003,62 @@ def create_app(
     app.state.office_root = root
     app.state.decisions_file = decisions_file
     app.state.db_lock = db_lock
+    # Mã chủ shop: đường nào ghi lời duyệt của chủ đều đòi tiêu đề X-VanPhong-Chu bằng mã này (xem `chi_chu`).
+    app.state.chu_secret = (chu_secret or "").strip() or None
+    # Có tệp mã thì mã đọc lại từ tệp (xoay mã có hiệu lực ngay, mã cũ bị từ chối); `chu_secret` chỉ dùng khi không có tệp.
+    app.state.chu_secret_file = Path(chu_secret_file) if chu_secret_file else None
+    app.state.chu_secret_cache = None
+    app.state.loop = None
+
+    def _emit_chat_choreo(**kw: Any) -> None:
+        """Choreography from a chat worker thread. `emit_choreography` writes on the shared `store.conn`, so it
+        runs under the API lock on the server loop (fire-and-forget: a worker never waits on a slow request,
+        and a request that itself emits cannot deadlock). No loop yet or any more: directly under `db_lock`.
+        Errors are swallowed: choreography must never break a chat turn."""
+
+        async def _under_api_lock() -> None:
+            try:
+                async with api_lock:
+                    await asyncio.to_thread(ops_engine.emit_choreography, **kw)
+            except Exception:  # noqa: BLE001
+                pass
+
+        loop = getattr(app.state, "loop", None)
+        if loop is not None and loop.is_running():
+            coro = _under_api_lock()
+            try:
+                asyncio.run_coroutine_threadsafe(coro, loop)
+                return
+            except RuntimeError:  # the loop closed in between
+                coro.close()
+        try:
+            with db_lock:
+                ops_engine.emit_choreography(**kw)
+        except Exception:  # noqa: BLE001
+            pass
+
+    app.state.emit_chat_choreo = _emit_chat_choreo
+    # Exactly one router per database, kept across company switches: a router's constructor turns threads
+    # left `running` into `idle`, so building a second one for a DB would break a worker that still owns a turn.
+    # `app.state.chat_router` is always the router of the active store. Tests swap `chat_router_factory`.
+    app.state.chat_routers = {}
+    app.state.chat_router_factory = ChatRouter
+
+    def _chat_router_for(db_path: str, office_root: Path, decisions: Path) -> ChatRouter:
+        key = _chat_router_key(db_path)
+        routers: dict[str, ChatRouter] = app.state.chat_routers
+        router = routers.get(key)
+        if router is None:
+            router = app.state.chat_router_factory(
+                db_path=db_path,
+                office_root=office_root,
+                decisions_file=decisions,
+                emit=_emit_chat_choreo,
+            )
+            routers[key] = router
+        return router
+
+    app.state.chat_router = _chat_router_for(store.db_path_str, root, decisions_file)
 
     question_watch = QuestionWatch()
     app.state.question_watch = question_watch
@@ -887,13 +1067,7 @@ def create_app(
     app.include_router(chu_router)
 
     def _lock_free(request: Request) -> bool:
-        path = request.url.path
-        if path in _LOCK_FREE_API_PATHS:
-            return True
-        # The AskUserQuestion hook polls its question several times a second; behind the API lock one slow
-        # request made it give up while the web still offered the question (docs/22, 2026-12-07).
-        # A question's attached video streams for minutes: never behind the lock either.
-        return request.method == "GET" and bool(QUESTION_GET_PATH_RE.match(path) or ATTACHMENT_PATH_RE.match(path))
+        return _is_lock_free_api_path(request.method, request.url.path)
 
     @app.middleware("http")
     async def _serialize_sqlite_api_requests(request: Request, call_next: Any) -> Response:
@@ -1011,7 +1185,7 @@ def create_app(
         )
         return {**res, "decisions": list_decisions(decisions_file)}
 
-    @app.post("/api/decisions/verdict")
+    @app.post("/api/decisions/verdict", dependencies=[Depends(chi_chu)])
     def api_decision_verdict(req: DecisionVerdictRequest) -> dict[str, Any]:
         clean_did = nfc(req.decision_id).strip().upper()
         act = nfc(req.action).strip().lower()
@@ -1438,7 +1612,7 @@ def create_app(
             "ceo_copy_command": build_ceo_copy_command(f"Hoàn tất vận hành phiếu {task_code}"),
         }
 
-    @app.post("/api/v4/tasks/{task_code}/move-status")
+    @app.post("/api/v4/tasks/{task_code}/move-status", dependencies=[Depends(chi_chu)])
     def api_v4_move_task_status(
         task_code: str,
         req: TaskKanbanMoveRequest,
@@ -1461,7 +1635,7 @@ def create_app(
         )
         return res
 
-    @app.post("/api/v4/tasks/{task_code}/ceo-verdict")
+    @app.post("/api/v4/tasks/{task_code}/ceo-verdict", dependencies=[Depends(chi_chu)])
     def api_v4_ceo_task_verdict(
         task_code: str,
         req: CeoTaskVerdictRequest,
@@ -1492,7 +1666,7 @@ def create_app(
             "ceo_copy_command": build_ceo_copy_command(summary),
         }
 
-    @app.post("/api/v4/wiki/approve")
+    @app.post("/api/v4/wiki/approve", dependencies=[Depends(chi_chu)])
     def api_v4_wiki_approve(req: WikiApproveRequest) -> dict[str, Any]:
         try:
             res = approve_canonical_wiki_page(
@@ -1540,7 +1714,9 @@ def create_app(
         }
 
     @app.put("/api/v4/wiki/page")
-    def api_v4_wiki_save(req: WikiSaveRequest) -> dict[str, Any]:
+    def api_v4_wiki_save(req: WikiSaveRequest, request: Request) -> dict[str, Any]:
+        if req.approve_immediately:
+            kiem_chu(request)
         try:
             res = save_canonical_wiki_page(
                 store,
@@ -1739,6 +1915,7 @@ def create_app(
                 role_title=req.role_title,
                 questions=req.questions,
                 attachments=clean_attachments(app.state.office_root, req.tep_kem, req.loi_kem),
+                nguoi_nhan=req.nguoi_nhan,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1803,7 +1980,11 @@ def create_app(
         return FileResponse(path, media_type=media_type, filename=path.name, content_disposition_type="inline")
 
     @app.post("/api/v4/questions/{question_id}/answer")
-    def api_v4_question_answer(question_id: str, req: QuestionAnswerRequest) -> dict[str, Any]:
+    def api_v4_question_answer(question_id: str, req: QuestionAnswerRequest, request: Request) -> dict[str, Any]:
+        # Chuyển trạng thái của hệ thống (hook báo cho_web / het_han) không phải lời chủ: không đòi mã.
+        # Mọi lựa chọn của chủ (trả lời, để Claude tự quyết, giao Claude, bỏ qua) thì đòi.
+        if nfc(str(req.action or "")).strip().lower() not in {QUESTION_DEFERRED, QUESTION_EXPIRED}:
+            kiem_chu(request)
         before = ops_engine.get_question(question_id)
         try:
             q = ops_engine.resolve_question(
@@ -1841,7 +2022,7 @@ def create_app(
         _push_question_sync("pending" if q["status"] == QUESTION_DEFERRED else "resolved", q)
         return {"ok": True, "question": q, "inbox_id": delivered}
 
-    @app.post("/api/v4/onboarding/brand-survey")
+    @app.post("/api/v4/onboarding/brand-survey", dependencies=[Depends(chi_chu)])
     def api_v4_onboarding_brand_survey(req: BrandSurveySubmitRequest) -> dict[str, Any]:
         return _apply_brand_survey(req)
 
@@ -2016,7 +2197,7 @@ def create_app(
     def api_v4_onboarding() -> dict[str, Any]:
         return {"ok": True, "steps": ops_engine.get_onboarding_progress()}
 
-    @app.post("/api/v4/onboarding/step")
+    @app.post("/api/v4/onboarding/step", dependencies=[Depends(chi_chu)])
     def api_v4_onboarding_step(req: OnboardingStepRequest) -> dict[str, Any]:
         try:
             return ops_engine.update_onboarding_step(
@@ -2152,7 +2333,7 @@ def create_app(
     def api_v4_scan_3h() -> dict[str, Any]:
         return ops_engine.scan_stuck_tasks_3h()
 
-    @app.post("/api/v4/trust/promote")
+    @app.post("/api/v4/trust/promote", dependencies=[Depends(chi_chu)])
     def api_v4_trust_promote(req: TrustPromoteRequest) -> dict[str, Any]:
         try:
             res = ops_engine.promote_trust_level(
@@ -2225,7 +2406,7 @@ def create_app(
             "mo_doi": _team_open(),
         }
 
-    @app.post("/api/v5/truc-ban/lenh")
+    @app.post("/api/v5/truc-ban/lenh", dependencies=[Depends(chi_chu)])
     def api_v5_truc_ban_enqueue(req: TrucBanInstructionRequest) -> dict[str, Any]:
         cur = app.state.store
         try:
@@ -2270,7 +2451,7 @@ def create_app(
         inbox_id = start_interview(cur.conn)
         return {"ok": True, "inbox_id": inbox_id, "truc_ban": bridge_status(cur.conn)}
 
-    @app.post("/api/v5/phong-van/tin-nhan")
+    @app.post("/api/v5/phong-van/tin-nhan", dependencies=[Depends(chi_chu)])
     def api_v5_interview_message(req: InterviewMessageRequest) -> dict[str, Any]:
         cur = app.state.store
         try:
@@ -2279,7 +2460,7 @@ def create_app(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"ok": True, "inbox_id": inbox_id, "truc_ban": bridge_status(cur.conn)}
 
-    @app.post("/api/v5/de-xuat/{proposal_id}/quyet-dinh")
+    @app.post("/api/v5/de-xuat/{proposal_id}/quyet-dinh", dependencies=[Depends(chi_chu)])
     def api_v5_proposal_decide(proposal_id: int, req: ProposalDecisionRequest) -> dict[str, Any]:
         cur = app.state.store
         before = get_proposal(cur.conn, proposal_id)
@@ -2442,6 +2623,93 @@ def create_app(
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
+    # --- Chat 2 làn theo luồng (docs/30). `GET /api/v5/chats` khai báo trước các đường `{thread_key:path}/…`.
+
+    def _chat_key_or_400(thread_key: str) -> tuple[str, str]:
+        try:
+            return parse_thread_key(thread_key)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    def _desktop_online(conn: Any) -> bool:
+        return bool(bridge_status(conn).get("online"))
+
+    @app.get("/api/v5/chats")
+    def api_v5_chats() -> dict[str, Any]:
+        conn = app.state.store.conn
+        threads = [public_thread(t) for t in list_chat_threads(conn)]
+        return {"ok": True, "threads": threads, "desktop_online": _desktop_online(conn)}
+
+    @app.get("/api/v5/chats/{thread_key:path}/messages")
+    def api_v5_chat_messages(
+        thread_key: str,
+        before_id: int | None = None,
+        after_id: int | None = None,
+        limit: int = 40,
+    ) -> dict[str, Any]:
+        kind, value = _chat_key_or_400(thread_key)
+        conn = app.state.store.conn
+        page = list_chat_messages(conn, thread_key, before_id=before_id, after_id=after_id, limit=limit)
+        thread = get_chat_thread(conn, thread_key)
+        if thread is not None:
+            mark_chat_read(conn, thread_key)
+            thread = get_chat_thread(conn, thread_key) or thread
+        return {
+            "ok": True,
+            "thread": public_thread(thread) if thread is not None else virtual_thread(thread_key),
+            "messages": page["messages"],
+            "has_more": page["has_more"],
+            "issue": chat_issue_meta(conn, value) if kind == "issue" else None,
+            "desktop_online": _desktop_online(conn),
+        }
+
+    @app.post("/api/v5/chats/{thread_key:path}/send", dependencies=[Depends(chi_chu)])
+    def api_v5_chat_send(thread_key: str, req: ChatSendRequest) -> dict[str, Any]:
+        _chat_key_or_400(thread_key)
+        if len(nfc(req.content).strip()) > CHAT_SEND_MAX_CHARS:
+            raise HTTPException(
+                status_code=400,
+                detail="Tin nhắn dài quá 8 000 ký tự; anh/chị chia nhỏ rồi gửi lại.",
+            )
+        try:
+            result = app.state.chat_router.send(
+                thread_key, req.content, lane=req.lane, decision_id=req.decision_id
+            )
+        except ChatBusyError as exc:
+            raise HTTPException(status_code=409, detail=CHAT_MSG_BUSY) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"ok": True, **result}
+
+    @app.post("/api/v5/chats/{thread_key:path}/stop", dependencies=[Depends(chi_chu)])
+    def api_v5_chat_stop(thread_key: str) -> dict[str, Any]:
+        _chat_key_or_400(thread_key)
+        return {"ok": True, "stopped": bool(app.state.chat_router.stop(thread_key))}
+
+    @app.get("/api/v5/chats/{thread_key:path}/stream")
+    async def api_v5_chat_stream(request: Request, thread_key: str, after_id: int = 0) -> StreamingResponse:
+        """SSE of one thread; resumes from `Last-Event-ID` (else `after_id`). Own SQLite connection per tick,
+        exempt from the API lock (`_LOCK_FREE_API_PATTERNS`)."""
+        _chat_key_or_400(thread_key)
+        start_id = _chat_sse_start_id(request.headers.get("last-event-id"), after_id)
+        return StreamingResponse(
+            _chat_sse_events(app.state.store.db_path_str, thread_key, start_id, request.is_disconnected),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    @app.get("/api/v5/lich-tu-chay")
+    def api_v5_schedules() -> dict[str, Any]:
+        """Lịch tự chạy (Windows Task Scheduler) và các bước vòng tuần Fanpage, chỉ để xem."""
+        from ai_office import vong_tuan
+        from ai_office.headless_runner import SCHEDULE_CATALOG
+
+        lich = [
+            {"ma": ma, "vai": vai, "ky_nang": ky_nang, "mo_ta": mo_ta}
+            for ma, (vai, ky_nang, mo_ta) in SCHEDULE_CATALOG.items()
+        ]
+        return {"ok": True, "lich": lich, "vong_tuan": list(vong_tuan.BUOC)}
+
     @app.post("/api/v4/orders/create")
     def api_v4_create_order(req: CreateOrderRequest) -> dict[str, Any]:
         raw_code = req.order_code.strip()
@@ -2540,7 +2808,7 @@ def create_app(
             linked_ref=req.linked_ref,
         )
 
-    @app.post("/api/v4/finance/adjustments/apply")
+    @app.post("/api/v4/finance/adjustments/apply", dependencies=[Depends(chi_chu)])
     def api_v4_finance_apply_adjustment(req: LedgerAdjustmentApplyRequest) -> dict[str, Any]:
         return apply_ledger_adjustment(
             ops_engine,
@@ -2793,6 +3061,8 @@ def create_app(
         ensure_channel_outbox_schema(new_store.conn)
         ensure_backup_schema(new_store.conn)
         ensure_github_sync_schema(new_store.conn)
+        ensure_chat_schema(new_store.conn)
+        new_chat_router = _chat_router_for(new_store.db_path_str, new_root, new_decisions)
 
         company_meta_path = new_root / "company.json"
         next_preset = roster_preset
@@ -2817,6 +3087,7 @@ def create_app(
             app.state.store = new_store
             app.state.ops = new_ops
             app.state.decisions_file = new_decisions
+            app.state.chat_router = new_chat_router
 
             try:
                 old_store.close()
@@ -2988,7 +3259,7 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    @app.post("/api/v4/skills/proposals/{proposal_code}/verdict")
+    @app.post("/api/v4/skills/proposals/{proposal_code}/verdict", dependencies=[Depends(chi_chu)])
     def api_v4_skill_proposal_verdict(
         proposal_code: str,
         req: SkillProposalVerdictRequest,

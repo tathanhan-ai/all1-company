@@ -79,6 +79,7 @@ from .video_pipeline import (
 )
 from .tunnel import (
     ensure_standalone_token,
+    standalone_token_path,
     get_tunnel_status,
     merged_tunnel_env,
     notify_ceo_tunnel_url,
@@ -522,6 +523,17 @@ def main(argv: list[str] | None = None) -> int:
     p_vid_run.add_argument("script_name")
     p_vid_run.add_argument("extra_args", nargs=argparse.REMAINDER)
 
+    p_vf = sub.add_parser("videoflow", help="Nối VanPhongAI vào ALL1 WorkFlow (noi, trang-thai)")
+    vf_sub = p_vf.add_subparsers(dest="videoflow_cmd", required=True)
+    p_vf_noi = vf_sub.add_parser(
+        "noi", help="Đăng ký MCP, dời skill TTA mức máy, tạo thư mục làm việc, ghi company.json"
+    )
+    p_vf_noi.add_argument("--workspace", dest="vf_workspace", type=Path, default=None)
+    p_vf_noi.add_argument("--app", type=Path, default=None, help="Đường dẫn ứng dụng ALL1 WorkFlow")
+    p_vf_noi.add_argument("--giu-skill-tta", dest="giu_skill_tta", action="store_true", help="Không dời skill TTA mức máy")
+    p_vf_noi.add_argument("--dry-run", dest="vf_dry_run", action="store_true", help="Không ghi gì")
+    vf_sub.add_parser("trang-thai", help="Trạng thái ALL1 WorkFlow (JSON)")
+
     p_rtask = sub.add_parser(
         "run-task",
         help="Chạy 1 phiếu việc office_tasks bằng claude -p headless (chỉ công ty đang active)",
@@ -550,12 +562,40 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_watch.add_argument("--dry-run", action="store_true", help="Chỉ in việc sẽ làm, không mở gì")
 
+    p_vt = sub.add_parser(
+        "vong-tuan",
+        help="Một bước của vòng tuần fanpage (Windows Task Scheduler gọi): in kết quả dạng JSON",
+    )
+    p_vt.add_argument(
+        "buoc",
+        choices=["lap-ke-hoach", "san-xuat", "gui-lo", "hen-gio", "kiem-da-len", "nhac", "gac"],
+        help="Bước cần chạy",
+    )
+    p_vt.add_argument("--root", type=Path, default=None, help="Thư mục công ty (mặc định: công ty đang hoạt động)")
+
+    p_db = sub.add_parser(
+        "dang-bai",
+        help="Việc tay của người cài đặt với sổ đăng bài fanpage (chot: ghi lại bài đã gỡ khỏi lịch, đã hẹn hay lỗi)",
+    )
+    p_db.add_argument("viec", choices=["chot"], help="chot: ghi một dòng sổ đăng bài cho bản chủ đồng ý mới nhất")
+    p_db.add_argument("ma_bai", help="Mã bài, ví dụ T1214-04")
+    p_db_tt = p_db.add_mutually_exclusive_group(required=True)
+    p_db_tt.add_argument("--go-khoi-lich", dest="trang_thai", action="store_const", const="go_khoi_lich",
+                         help="Đã gỡ bài khỏi Đã lên lịch trên Facebook: bài được hẹn lại ở lượt sau")
+    p_db_tt.add_argument("--da-hen", dest="trang_thai", action="store_const", const="da_hen",
+                         help="Bài đang có trong Đã lên lịch trên Facebook")
+    p_db_tt.add_argument("--loi", dest="trang_thai", action="store_const", const="loi", help="Bài không hẹn được")
+    p_db.add_argument("--link", default="", help="Link bài trên facebook.com (nếu có)")
+    p_db.add_argument("--root", type=Path, default=None, help="Thư mục công ty (mặc định: công ty đang hoạt động)")
+
     p_tg = sub.add_parser("telegram", help="Bot Telegram của chủ: cài token, ghép tài khoản, chạy bot (giai đoạn 5)")
     p_tg.add_argument(
         "viec",
-        choices=["cai-token", "ma-ghep", "trang-thai", "chay", "xoa"],
-        help="cai-token (gõ token ẩn), ma-ghep (mã 6 số sống 10 phút), trang-thai, chay (chạy bot), xoa (xoá token)",
+        choices=["cai-token", "ma-ghep", "trang-thai", "chay", "xoa", "nguoi-cai-dat"],
+        help="cai-token (gõ token ẩn), ma-ghep (mã 6 số sống 10 phút), trang-thai, chay (chạy bot), xoa (xoá token), nguoi-cai-dat (thêm kênh người cài đặt)",
     )
+    p_tg.add_argument("--chat-id", default=None, help="Với `nguoi-cai-dat`: chat id Telegram của người cài đặt")
+    p_tg.add_argument("--xoa", action="store_true", help="Với `nguoi-cai-dat`: bỏ chat id này khỏi danh sách")
     p_tg.add_argument("--may-chu", default="http://127.0.0.1:8080", help="Địa chỉ máy chủ văn phòng")
     p_tg.add_argument("--xac-nhan", action="store_true", help="Bắt buộc với `xoa`")
 
@@ -1044,6 +1084,25 @@ def main(argv: list[str] | None = None) -> int:
         _emit_json(res)
         return 0 if res.get("ok") else 1
 
+    if args.cmd == "videoflow":
+        from . import all1_workflow
+
+        if args.videoflow_cmd == "trang-thai":
+            _emit_json(all1_workflow.trang_thai())
+            return 0
+        from . import all1_workflow_cai
+        from .desktop_watchdog import active_workspace
+        from .lemo_opuscar import ai_office_home
+
+        ws_vf = getattr(args, "vf_workspace", None) or args.workspace
+        root_vf = Path(ws_vf).expanduser().resolve() if ws_vf else active_workspace()
+        profile_vf = Path(os.environ.get("USERPROFILE", "").strip() or str(Path.home()))
+        _emit_json(all1_workflow_cai.noi(
+            root=root_vf, app=args.app, giu_skill_tta=args.giu_skill_tta,
+            dry_run=args.vf_dry_run, profile=profile_vf, home=ai_office_home(),
+        ))
+        return 0
+
     if args.cmd == "run-task":
         try:
             timeout_sec = _validate_timeout_sec(args.timeout)
@@ -1191,6 +1250,22 @@ def main(argv: list[str] | None = None) -> int:
             if not status["da_ghep"]:
                 print("Bước tiếp: trên web bấm 'Tạo mã ghép' hoặc chạy `ai-office telegram ma-ghep`, rồi nhắn /start <mã> cho bot.")
             return 0
+        if args.viec == "nguoi-cai-dat":
+            try:
+                chat_id = int(str(args.chat_id).strip())
+            except (TypeError, ValueError):
+                print("Cần --chat-id là một số nguyên (chat id Telegram của người cài đặt).")
+                return 1
+            cfg = tg.load_config()
+            ids = [int(i) for i in (cfg.get("installer_chat_ids") or []) if str(i).lstrip("-").isdigit()]
+            if args.xoa:
+                ids = [i for i in ids if i != chat_id]
+            elif chat_id not in ids:
+                ids.append(chat_id)
+            cfg["installer_chat_ids"] = ids
+            tg.save_config(cfg)
+            print(f"Kênh người cài đặt hiện có {len(ids)} chat id.")
+            return 0
         if args.viec == "xoa":
             if not args.xac_nhan:
                 print("Thêm --xac-nhan để xoá token và tài khoản đã ghép.")
@@ -1215,13 +1290,72 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(run_once(ws, dry_run=args.dry_run), ensure_ascii=False))
         return 0
 
+    if args.cmd == "vong-tuan":
+        from . import so_duyet, vong_tuan
+        from .desktop_watchdog import active_workspace
+
+        ws = Path(args.root).expanduser().resolve() if args.root else active_workspace()
+        if ws is None or not ws.is_dir():
+            print(json.dumps({"buoc": args.buoc, "da_gui": False, "inbox_id": None, "ly_do": "chưa có công ty đang hoạt động"}, ensure_ascii=False))
+            return 0
+        gio = so_duyet.bay_gio()
+        try:
+            kq = vong_tuan.chay(ws, args.buoc, gio)
+        except Exception as exc:  # noqa: BLE001 - Task Scheduler cần mã thoát khác 0, người cài đặt cần được báo
+            vong_tuan.bao_loi_buoc(ws, args.buoc, gio, exc)
+            print(json.dumps({"buoc": args.buoc, "da_gui": False, "inbox_id": None, "ly_do": f"lỗi: {exc.__class__.__name__}"}, ensure_ascii=False))
+            return 1
+        print(json.dumps(kq, ensure_ascii=False))
+        return 0
+
+    if args.cmd == "dang-bai":
+        import sqlite3
+
+        from . import dang_bai_cong_cu, so_duyet
+        from .desktop_watchdog import active_workspace
+
+        ws = Path(args.root).expanduser().resolve() if args.root else active_workspace()
+        db = ws / ".memory" / "office_brain.db" if ws is not None else None
+        if db is None or not db.is_file():
+            print("Chưa có công ty đang hoạt động (không thấy .memory/office_brain.db), chưa ghi gì.")
+            return 1
+        conn = sqlite3.connect(str(db), timeout=15.0)
+        try:
+            so_duyet.ensure_so_duyet_schema(conn)
+            kq = dang_bai_cong_cu.chot_tay(ws, conn, args.ma_bai, args.trang_thai, args.link)
+        finally:
+            conn.close()
+        if not kq["ok"]:
+            print("Chưa ghi: " + kq["ly_do"])
+            return 1
+        ban = kq["ma_bam"][:12]
+        if kq["trang_thai"] == "go_khoi_lich":
+            cau = f"Đã ghi: bài {kq['ma_bai']} (bản {ban}) đã gỡ khỏi lịch Facebook."
+            cau += (
+                " Bài hẹn giờ lại được ở lượt sau (khi không tạm dừng và còn cách giờ đăng ít nhất 30 phút)."
+                if kq["con_chan"] is None
+                else f" Bài vẫn bị chặn bởi dòng \"{kq['con_chan']}\" ghi sau đó."
+            )
+        elif kq["trang_thai"] == "da_hen":
+            cau = f"Đã ghi: bài {kq['ma_bai']} (bản {ban}) đang có trong Đã lên lịch của Facebook; hệ thống không hẹn lại bài này."
+        else:
+            cau = f"Đã ghi lỗi cho bài {kq['ma_bai']} (bản {ban})."
+        print(cau)
+        return 0
+
     if args.cmd == "serve":
         import uvicorn
 
         from .webapp.server import create_app
 
         uvicorn.run(
-            create_app(office_root=root, seed_if_empty=True if args.seed_demo else None),
+            # Luôn khoá các đường duyệt của chủ bằng mã web đứng riêng (Task 7b): AI chạy curl không có mã này.
+            create_app(
+                office_root=root,
+                seed_if_empty=True if args.seed_demo else None,
+                chu_secret=ensure_standalone_token(),
+                chu_secret_file=standalone_token_path(),
+            ),
             host=args.host,
             port=args.port,
             log_level="info",

@@ -1,0 +1,110 @@
+"""Báo tin Telegram: tin thường cho chủ shop, tin kỹ thuật cho kênh người cài đặt.
+
+* `gui_chu`: tiếng Việt đời thường, có link tới trang điện thoại của chủ (không bao giờ kèm token).
+* `gui_nguoi_cai_dat`: mọi lỗi kỹ thuật, chỉ gửi tới `installer_chat_ids`, không bao giờ tới chat của chủ.
+Chưa cấu hình hoặc Telegram lỗi thì trả `False`, không ném lỗi (trừ lỗi lời lẽ của `gui_chu`).
+"""
+from __future__ import annotations
+
+import logging
+import re
+from pathlib import Path
+from typing import Any
+
+from .owner_telegram import (
+    DEFAULT_OFFICE_URL,
+    TelegramApi,
+    TelegramError,
+    _short,
+    load_config,
+)
+from .text_vn import nfc
+from .tunnel import read_tunnel_state
+
+log = logging.getLogger(__name__)
+
+WORDING_ERROR = "tin kỹ thuật đi kênh người cài đặt"
+
+# Từ nguyên vẹn (không nằm trong từ dài hơn).
+_WORDS = (
+    "vai", "phiếu", "Làn Đỏ", "Lv", "OPUS", "token", "session", "viral", "bùng nổ",
+    "PowerShell", "terminal", "cmd", "chạy lệnh", "chép tệp", "sửa tệp", "cài lại",
+    "khởi động lại máy", "Claude Code",
+)
+# Chuỗi tìm theo kiểu chứa.
+_SUBSTRINGS = (".ps1", ".py", "C:\\")
+
+_LETTER = r"[^\W\d_]"
+_WORD_RES = [
+    (w, re.compile(rf"(?<!{_LETTER}){re.escape(w.lower())}(?!{_LETTER})")) for w in _WORDS
+]
+# "đôi vai" (bộ phận cơ thể) không phải vai trò.
+_BODY_VAI = re.compile(rf"(?<!{_LETTER})đôi vai(?!{_LETTER})")
+
+
+def loi_ky_thuat(text: str) -> list[str]:
+    """Các từ không được xuất hiện trong tin gửi chủ shop (rỗng = sạch)."""
+    low = nfc(text).lower()
+    low_vai = _BODY_VAI.sub("đôi _", low)
+    found: list[str] = []
+    for word, rx in _WORD_RES:
+        if rx.search(low_vai):
+            found.append(word)
+    for sub in _SUBSTRINGS:
+        if sub.lower() in low:
+            found.append(sub)
+    return found
+
+
+def _base_url(cfg: dict[str, Any]) -> str:
+    state = read_tunnel_state() or {}
+    base = str(state.get("public_url") or "").strip() or str(cfg.get("office_url") or "").strip() or DEFAULT_OFFICE_URL
+    return base.rstrip("/")
+
+
+def _api(cfg: dict[str, Any], api: Any) -> Any:
+    return api if api is not None else TelegramApi(str(cfg.get("token") or ""))
+
+
+def gui_chu(text: str, the: str | None = None, *, api: Any = None, home: Path | None = None) -> bool:
+    """Gửi tin cho chủ shop. `the` thêm link `<địa chỉ>/?the=<the>` (không kèm token)."""
+    bad = loi_ky_thuat(text)
+    if bad:
+        raise ValueError(WORDING_ERROR)
+    cfg = load_config(home)
+    chat = cfg.get("owner_chat_id")
+    if not cfg.get("token") or not chat:
+        return False
+    body = nfc(text).strip()
+    if the:
+        link = f"\n{_base_url(cfg)}/?the={the}"
+        body = _short(body, 3500 - len(link)) + link
+    else:
+        body = _short(body)
+    try:
+        _api(cfg, api).call("sendMessage", {"chat_id": chat, "text": body})
+    except TelegramError as exc:
+        log.warning("Không gửi được tin cho chủ: %s", exc)
+        return False
+    return True
+
+
+def gui_nguoi_cai_dat(text: str, *, api: Any = None, home: Path | None = None) -> bool:
+    """Gửi tin kỹ thuật tới mọi `installer_chat_ids` (trừ chat của chủ). True nếu ít nhất một nơi nhận được."""
+    cfg = load_config(home)
+    if not cfg.get("token"):
+        return False
+    owner = cfg.get("owner_chat_id")
+    ids = [i for i in (cfg.get("installer_chat_ids") or []) if i != owner]
+    if not ids:
+        return False
+    client = _api(cfg, api)
+    body = _short(text)
+    ok = False
+    for chat in ids:
+        try:
+            client.call("sendMessage", {"chat_id": chat, "text": body})
+            ok = True
+        except TelegramError as exc:
+            log.warning("Không gửi được tin cho người cài đặt %s: %s", chat, exc)
+    return ok

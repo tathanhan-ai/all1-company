@@ -46,6 +46,7 @@ import {
 import { useEffect, useState } from 'react';
 
 import type { OfficeTaskItem } from '../../../vn/vnOfficeDrawerHelpers.js';
+import { GoiYTuanNay } from '../../features/chu/GoiYTuanNay.js';
 
 export type KanbanColumnId =
   | 'pending'
@@ -468,12 +469,15 @@ function SortableTaskCard({
   lockedByDep,
   onSelect,
   onQuickAction,
+  onMoTuanNay,
 }: {
   task: OfficeTaskItem;
   currentColumnId: KanbanColumnId;
   lockedByDep: boolean;
   onSelect: (task: OfficeTaskItem) => void;
   onQuickAction: (intent: KanbanDropIntent) => void;
+  /** Có thì phiếu này đã làm ra bài đăng: thêm lời nhắc mở trang Tuần này (nút duyệt, trả sửa vẫn như mọi phiếu). */
+  onMoTuanNay?: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.task_code,
@@ -529,6 +533,16 @@ function SortableTaskCard({
       </div>
 
       <TaskPipelineBadges task={task} lockedByDep={lockedByDep} />
+
+      {onMoTuanNay ? (
+        <div
+          className="mt-1.5"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <GoiYTuanNay testId={`kanban-goi-y-tuan-nay-${task.task_code}`} onMo={onMoTuanNay} />
+        </div>
+      ) : null}
 
       {revisionReason ? (
         <div className="mt-1.5 rounded border border-amber-500/30 bg-amber-500/8 px-2 py-1 text-[11px] leading-snug text-amber-900 dark:text-amber-200">
@@ -623,6 +637,8 @@ function DroppableKanbanColumn({
   isTargetColumn,
   onSelectTask,
   onQuickAction,
+  phieuTuanNay,
+  onMoTuanNay,
 }: {
   column: KanbanColumnDef;
   allTasks: readonly OfficeTaskItem[];
@@ -630,6 +646,8 @@ function DroppableKanbanColumn({
   isTargetColumn: boolean;
   onSelectTask: (task: OfficeTaskItem) => void;
   onQuickAction: (intent: KanbanDropIntent) => void;
+  phieuTuanNay?: ReadonlySet<string>;
+  onMoTuanNay?: () => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: column.id,
@@ -709,6 +727,7 @@ function DroppableKanbanColumn({
                 lockedByDep={isUpstreamDependencyLocked(task, allTasks)}
                 onSelect={onSelectTask}
                 onQuickAction={onQuickAction}
+                onMoTuanNay={phieuTuanNay?.has(task.task_code) ? onMoTuanNay : undefined}
               />
             ))
           )}
@@ -737,9 +756,18 @@ export interface KanbanBoardProps {
   tasks: readonly OfficeTaskItem[];
   onSelectTask: (task: OfficeTaskItem) => void;
   onGuardedAction?: (intent: KanbanDropIntent) => void;
+  /** Mã các phiếu đã làm ra bài đăng (bài duyệt ở trang Tuần này). */
+  phieuTuanNay?: ReadonlySet<string>;
+  onMoTuanNay?: () => void;
 }
 
-export function KanbanBoard({ tasks, onSelectTask, onGuardedAction }: KanbanBoardProps) {
+export function KanbanBoard({
+  tasks,
+  onSelectTask,
+  onGuardedAction,
+  phieuTuanNay,
+  onMoTuanNay,
+}: KanbanBoardProps) {
   const [columns, setColumns] = useState<KanbanColumnDef[]>(() =>
     groupTasksIntoKanbanColumns(tasks),
   );
@@ -911,6 +939,8 @@ export function KanbanBoard({ tasks, onSelectTask, onGuardedAction }: KanbanBoar
               isTargetColumn={overColId === col.id}
               onSelectTask={onSelectTask}
               onQuickAction={(intent) => onGuardedAction?.(intent)}
+              phieuTuanNay={phieuTuanNay}
+              onMoTuanNay={onMoTuanNay}
             />
           ))}
         </div>

@@ -143,4 +143,7 @@ def test_local_browser_url_carries_token_and_autostart_is_offered() -> None:
     assert "\x0b" not in kdn and "\r" not in kdn.replace("\r\n", "")
 
     start = (VPS_DIR / "start-office.ps1").read_text(encoding="utf-8-sig")
-    assert "Get-PixelOfficeLocalUrl -Port $PixelPort" in start
+    # 5.2.0 (Task 7c): start-office shows the tokened URL only on a real console, via Get-PixelOfficeShownUrl,
+    # which wraps Get-PixelOfficeLocalUrl; redirected output (cap-nhat.log) gets the bare URL.
+    assert "Get-PixelOfficeShownUrl -Port $PixelPort" in start
+    assert "Get-PixelOfficeLocalUrl -Port $Port" in common

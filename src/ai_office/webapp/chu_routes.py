@@ -6,19 +6,69 @@ Khoá `/api/*` đã do middleware giữ, nên ở đây không tự khoá thêm.
 
 from __future__ import annotations
 
+import base64
+import hmac
+import logging
 import re
 from datetime import date, timedelta
 from typing import Any
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
-from .. import luot_hen_gio, rui_ro, so_duyet
-from ..bai_tuan import BaiDang, content_hash, gio_bang_chu, load_week, monday_of, tuan_mac_dinh
+from .. import luot_hen_gio, rui_ro, so_duyet, thong_bao
+from ..bai_tuan import BaiDang, _gio_vn, cac_tuan_hien, content_hash, gio_bang_chu, load_week, monday_of
 from ..den_trang_thai import tinh_den
 from ..bridges.decision_writer import list_decisions
 from ..desktop_bridge import enqueue_web_instruction
+
+TIEU_DE_CHU = "X-VanPhong-Chu"
+LOI_CHI_CHU = "Chỉ chủ shop bấm trên web mới duyệt được"
+
+
+def _doc_ma_tu_tep(request: Request, tep: Any) -> str | None:
+    """Mã chủ hiện hành trong tệp, nhớ theo mtime+kích thước (xoay mã bằng --rotate-token có hiệu lực ngay).
+    Thiếu tệp hay mã hỏng thì trả None (từ chối, không tự tạo mã mới)."""
+    from ..tunnel import USABLE_TOKEN_RE
+
+    try:
+        st = tep.stat()
+        khoa = (st.st_mtime_ns, st.st_size)
+        nho = getattr(request.app.state, "chu_secret_cache", None)
+        if nho and nho[0] == khoa:
+            return nho[1]
+        ma = tep.read_text(encoding="utf-8").strip()
+    except OSError:
+        request.app.state.chu_secret_cache = None
+        return None
+    ma = ma if USABLE_TOKEN_RE.match(ma) else None
+    request.app.state.chu_secret_cache = (khoa, ma)
+    return ma
+
+
+def kiem_chu(request: Request) -> None:
+    """Đòi tiêu đề `X-VanPhong-Chu` đúng bằng mã chủ. Không đặt mã thì không đòi (test cũ, chạy thử).
+    Nếu máy chủ biết tệp mã (`chu_secret_file`) thì mã đọc lại từ tệp theo mtime; tệp mất thì từ chối."""
+    state = request.app.state
+    tep = getattr(state, "chu_secret_file", None)
+    if tep is not None:
+        secret = _doc_ma_tu_tep(request, tep)
+        if not secret:
+            raise HTTPException(status_code=403, detail=LOI_CHI_CHU)
+    else:
+        secret = getattr(state, "chu_secret", None)
+        if not secret:
+            return
+    gui = request.headers.get(TIEU_DE_CHU, "")
+    if not hmac.compare_digest(gui.encode("utf-8"), str(secret).encode("utf-8")):
+        raise HTTPException(status_code=403, detail=LOI_CHI_CHU)
+
+
+def chi_chu(request: Request) -> None:
+    """Phụ thuộc FastAPI cho mọi đường ghi lời duyệt của chủ: `dependencies=[Depends(chi_chu)]`."""
+    kiem_chu(request)
+
 
 router = APIRouter(prefix="/api/v5/chu", tags=["chu"])
 
@@ -42,6 +92,37 @@ class TamDungRequest(BaseModel):
     ly_do: str = ""
 
 
+SO_ANH_TOI_DA = 5
+ANH_TOI_DA_BYTE = 10 * 1024 * 1024
+_DAU_ANH = ((b"\xff\xd8\xff", "jpg"), (b"\x89PNG\r\n\x1a\n", "png"))  # nhận theo nội dung, không tin tên tệp
+_LOI_LOAI_ANH = "Anh/chị chỉ gửi ảnh JPG hoặc PNG giúp em"
+_LOI_ANH_NANG = "Có ảnh nặng quá 10 MB, anh/chị chọn ảnh nhỏ hơn giúp em"
+
+
+class TepAnh(BaseModel):
+    ten: str = ""
+    du_lieu: str  # base64
+
+
+class GuiAnhRequest(BaseModel):
+    anh: list[TepAnh]
+
+
+def _giai_anh(tep: TepAnh) -> tuple[bytes, str]:
+    if len(tep.du_lieu) > ANH_TOI_DA_BYTE * 4 // 3 + 4:
+        raise HTTPException(status_code=400, detail=_LOI_ANH_NANG)
+    try:
+        noi_dung = base64.b64decode(tep.du_lieu, validate=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=_LOI_LOAI_ANH) from exc
+    if len(noi_dung) > ANH_TOI_DA_BYTE:
+        raise HTTPException(status_code=400, detail=_LOI_ANH_NANG)
+    for dau, duoi in _DAU_ANH:
+        if noi_dung.startswith(dau):
+            return noi_dung, duoi
+    raise HTTPException(status_code=400, detail=_LOI_LOAI_ANH)
+
+
 def can_xac_nhan_gia(bai: BaiDang) -> bool:
     """Bài đỏ có từ giá/khuyến mãi hoặc có ngày thì chủ phải đánh dấu đã kiểm đúng."""
     if bai.mau != "do":
@@ -53,10 +134,6 @@ def can_xac_nhan_gia(bai: BaiDang) -> bool:
 
 def _hom_nay() -> date:
     return so_duyet.bay_gio().date()
-
-
-def _tuan_mac_dinh(root) -> date:
-    return tuan_mac_dinh(root, _hom_nay())
 
 
 def _doc_tuan(tuan: str) -> date:
@@ -81,11 +158,12 @@ def _tep_url(rel: str) -> str:
     return "/api/v5/phieu/tep?duong=" + quote(rel, safe="")
 
 
-def _bai_json(root, conn, b: BaiDang) -> dict[str, Any]:
+def _bai_json(root, conn, b: BaiDang, tuan: date) -> dict[str, Any]:
     ma_bam = content_hash(root, b)
     lan = so_duyet.lan_len_gan_nhat(conn, b.ma_bai)
     return {
         "ma_bai": b.ma_bai,
+        "tuan": tuan.isoformat(),  # thứ Hai của lô chứa bài: web gửi lại khi duyệt (trang có thể hiện hai lô)
         "gio_dang": b.gio_dang.isoformat(),
         "loai": b.loai,
         "mau": b.mau,
@@ -116,12 +194,24 @@ def _tam_dung_json(conn) -> dict[str, Any]:
 def tuan_nay(request: Request, tuan: str = "") -> dict[str, Any]:
     root = request.app.state.office_root
     conn = request.app.state.store.conn
-    thu_hai = _doc_tuan(tuan) if tuan else _tuan_mac_dinh(root)
-    bai = load_week(root, thu_hai)
+    if tuan:
+        thu_hai = _doc_tuan(tuan)
+        bai = load_week(root, thu_hai)
+        hien = [(b, thu_hai) for b in bai]
+    else:
+        # Chủ nhật từ 17:00 đã có lô tuần sau: trang sang tuần sau, nhưng bài còn chưa tới giờ của tuần này hiện trước.
+        gio = so_duyet.bay_gio()
+        cac_tuan = cac_tuan_hien(root, gio)
+        thu_hai = cac_tuan[-1]
+        bai = load_week(root, thu_hai)
+        con_lai = [
+            (b, t) for t in cac_tuan[:-1] for b in load_week(root, t) if _gio_vn(b.gio_dang) > gio
+        ]
+        hien = con_lai + [(b, thu_hai) for b in bai]
     return {
         "tuan": thu_hai.isoformat(),
         "tieu_de": _tieu_de(thu_hai, bai),
-        "bai": [_bai_json(root, conn, b) for b in bai],
+        "bai": [_bai_json(root, conn, b, t) for b, t in hien],
         **_tam_dung_json(conn),
     }
 
@@ -139,7 +229,38 @@ def _tim_bai(root, ma_bai: str, tuan: str) -> BaiDang | None:
     return None
 
 
-@router.post("/bai/{ma_bai}")
+GHI_CHU_PHIEU_DA_QUYET = "Chủ đã quyết bài ở Tuần này"
+GHI_CHU_PHIEU_BO_HET = "Chủ bỏ hết bài"
+
+
+def _dong_phieu_neu_du_bai(request: Request, ma_phieu: str) -> None:
+    """Mọi bài của phiếu (tuần này và tuần sau) đã `dong_y`/`bo` thì chỉ chuyển trạng thái phiếu `awaiting_ceo` sang `done`.
+
+    Không phải lời duyệt phiếu: `ma_phieu` do AI ghi nên không ghi DUYỆT, không đụng đề xuất gắn với phiếu
+    (đề xuất vẫn chờ chủ quyết ở trang Cần duyệt). Lỗi chỉ ghi nhật ký.
+    """
+    ma = (ma_phieu or "").strip()
+    if not ma:
+        return
+    try:
+        root = request.app.state.office_root
+        conn = request.app.state.store.conn
+        cac_bai = so_duyet.bai_cua_phieu(root, ma)
+        if not cac_bai:
+            return
+        trang_thai = [so_duyet.trang_thai_bai(conn, b.ma_bai, content_hash(root, b)) for b in cac_bai]
+        if any(t not in ("dong_y", "bo") for t in trang_thai):
+            return
+        row = conn.execute("SELECT status FROM office_tasks WHERE task_code = ?", (ma,)).fetchone()
+        if row is None or str(row[0]) != "awaiting_ceo":
+            return
+        ghi_chu = GHI_CHU_PHIEU_DA_QUYET if "dong_y" in trang_thai else GHI_CHU_PHIEU_BO_HET
+        request.app.state.ops.close_awaiting_ceo_status_only(ma, note=ghi_chu)
+    except Exception:  # noqa: BLE001 - lời duyệt bài đã ghi, không để việc đóng phiếu làm hỏng cú bấm của chủ
+        logging.getLogger(__name__).exception("Không đóng được phiếu %s sau khi chủ duyệt bài", ma)
+
+
+@router.post("/bai/{ma_bai}", dependencies=[Depends(chi_chu)])
 def duyet_bai(ma_bai: str, req: DuyetBaiRequest, request: Request) -> dict[str, Any]:
     root = request.app.state.office_root
     conn = request.app.state.store.conn
@@ -173,10 +294,33 @@ def duyet_bai(ma_bai: str, req: DuyetBaiRequest, request: Request) -> dict[str, 
             kind="chi_dao",
             meta={"ma_bai": ma_bai, "nguon": "chu-duyet-bai"},
         )
+    if req.hanh_dong in {"dong_y", "bo", "hoan_tac"}:
+        _dong_phieu_neu_du_bai(request, bai.ma_phieu)
     return {"ok": True, "id": dong, "ma_bai": ma_bai, "trang_thai": so_duyet.trang_thai_bai(conn, ma_bai, req.ma_bam)}
 
 
-@router.post("/tam-dung")
+def _bao_go_bai_dang_hen(request: Request) -> None:
+    """Chủ vừa bật tạm dừng: báo người cài đặt MỘT tin liệt kê bài đang hẹn trên Facebook để gỡ tay.
+
+    Tạm dừng không tự kéo được bài khỏi lịch Facebook (bài đã hẹn vẫn lên đúng giờ). Lỗi chỉ ghi nhật ký, không làm hỏng việc tạm dừng.
+    """
+    try:
+        root = request.app.state.office_root
+        conn = request.app.state.store.conn
+        cac_bai = so_duyet.bai_dang_hen(conn, root, so_duyet.bay_gio())
+        if not cac_bai:
+            return
+        ds = "; ".join(f"{b.ma_bai} ({gio_bang_chu(b.gio_dang)})" for b in cac_bai)
+        thong_bao.gui_nguoi_cai_dat(
+            f"Chủ vừa bấm Tạm dừng đăng bài. {len(cac_bai)} bài đang hẹn trên Facebook vẫn sẽ lên đúng giờ nếu không gỡ: {ds}. "
+            "Cần mở Business Suite, Content, Đã lên lịch, gỡ từng bài, rồi ghi lại mỗi bài bằng lệnh "
+            "\"ai-office dang-bai chot <mã bài> --go-khoi-lich\"."
+        )
+    except Exception:  # noqa: BLE001 - tạm dừng đã có hiệu lực, tin báo hỏng thì chỉ ghi nhật ký
+        logging.getLogger(__name__).exception("Không báo được người cài đặt gỡ bài đang hẹn khi tạm dừng")
+
+
+@router.post("/tam-dung", dependencies=[Depends(chi_chu)])
 def tam_dung(req: TamDungRequest, request: Request) -> dict[str, Any]:
     conn = request.app.state.store.conn
     dang_dung, _ = so_duyet.paused(conn)
@@ -186,13 +330,15 @@ def tam_dung(req: TamDungRequest, request: Request) -> dict[str, Any]:
             try:
                 enqueue_web_instruction(
                     conn,
-                    "Chủ vừa bấm tạm dừng đăng bài: gỡ mọi bài đã hẹn giờ về bản nháp và không hẹn thêm bài nào.",
+                    "Chủ vừa bấm tạm dừng đăng bài: không hẹn thêm bài nào. Bài đã hẹn trên Facebook do người cài đặt "
+                    "gỡ tay (đã được báo kèm danh sách bài).",
                     kind="he_thong",
                     meta={"vai": "dang-bai", "buoc": "go-khoi-lich"},
                 )
             except Exception as exc:  # noqa: BLE001
                 raise HTTPException(status_code=500, detail="Chưa tạm dừng được, anh/chị bấm lại giúp em") from exc
             so_duyet.set_paused(conn, True, req.ly_do)
+            _bao_go_bai_dang_hen(request)
         # Đang tạm dừng vẫn cần quyền ghi trên Chrome để gỡ bài đã hẹn về nháp: mở lượt "go-khoi-lich" 45 phút.
         # Bấm lại chỉ ghi lượt mới khi chưa có lượt "go-khoi-lich" còn hạn (chữa lần trước ghi lỗi, không kéo dài mãi).
         try:
@@ -209,6 +355,39 @@ def tam_dung(req: TamDungRequest, request: Request) -> dict[str, Any]:
     return {"ok": True, "paused": tam_dung_nay, "tam_dung": tam_dung_nay, "ly_do": ly_do}
 
 
+@router.post("/anh", dependencies=[Depends(chi_chu)])
+def gui_anh(req: GuiAnhRequest, request: Request) -> dict[str, Any]:
+    """Ảnh sản phẩm chủ gửi từ điện thoại: lưu vào `dau-vao/anh-chu/` rồi xếp một lệnh cho đội."""
+    if not 1 <= len(req.anh) <= SO_ANH_TOI_DA:
+        raise HTTPException(status_code=400, detail=f"Anh/chị gửi từ 1 đến {SO_ANH_TOI_DA} ảnh mỗi lần")
+    anh = [_giai_anh(t) for t in req.anh]  # kiểm đủ mọi tệp rồi mới lưu
+    root = request.app.state.office_root
+    thu_muc = root / "dau-vao" / "anh-chu"
+    moc = so_duyet.bay_gio().strftime("%Y%m%d-%H%M%S")
+    da_luu: list[str] = []
+    n = 1
+    try:
+        thu_muc.mkdir(parents=True, exist_ok=True)
+        for noi_dung, duoi in anh:
+            while any(thu_muc.glob(f"{moc}-{n}.*")):
+                n += 1
+            dich = thu_muc / f"{moc}-{n}.{duoi}"
+            with dich.open("xb") as f:
+                da_luu.append(f"dau-vao/anh-chu/{dich.name}")
+                f.write(noi_dung)
+        enqueue_web_instruction(
+            request.app.state.store.conn,
+            f"Chủ gửi {len(da_luu)} ảnh mới: {', '.join(da_luu)}",
+            kind="chi_dao",
+            meta={"nguon": "chu-gui-anh", "tep": da_luu},
+        )
+    except Exception as exc:  # noqa: BLE001 - lưu hay báo lỗi thì gỡ ảnh vừa lưu để chủ gửi lại từ đầu
+        for duong in da_luu:
+            (root / duong).unlink(missing_ok=True)
+        raise HTTPException(status_code=500, detail="Chưa nhận được ảnh, anh/chị gửi lại giúp em") from exc
+    return {"ok": True, "tep": da_luu}
+
+
 @router.get("/cho-duyet")
 def cho_duyet(request: Request) -> dict[str, Any]:
     root = request.app.state.office_root
@@ -218,7 +397,9 @@ def cho_duyet(request: Request) -> dict[str, Any]:
     return {
         "bai": bai,
         "de_xuat": de_xuat,
-        "cau_hoi": len(request.app.state.ops.list_questions(status="pending")),
+        "cau_hoi": sum(
+            1 for q in request.app.state.ops.list_questions(status="pending") if q.get("nguoi_nhan", "chu") == "chu"
+        ),
         **_tam_dung_json(conn),
     }
 
@@ -226,3 +407,17 @@ def cho_duyet(request: Request) -> dict[str, Any]:
 @router.get("/den")
 def den(request: Request) -> dict[str, Any]:
     return tinh_den(request.app.state.store.conn, request.app.state.office_root, so_duyet.bay_gio())
+
+
+@router.post("/khoi-dong-lai-workflow", dependencies=[Depends(chi_chu)])
+def khoi_dong_lai_workflow(request: Request) -> dict[str, Any]:
+    """Nút "Mở lại ứng dụng làm video": ghi cờ để bộ canh (watchdog) mở lại ứng dụng."""
+    from .. import all1_workflow
+
+    root = request.app.state.office_root
+    if all1_workflow.cau_hinh_cong_ty(root) is None:
+        raise HTTPException(status_code=404, detail="Văn phòng này chưa dùng ứng dụng làm video.")
+    duoc, ly_do = all1_workflow.dat_co_khoi_dong_lai(root, so_duyet.bay_gio(), "chu")
+    if not duoc:
+        raise HTTPException(status_code=429, detail=ly_do)
+    return {"ok": True, "cau": "Em đang mở lại ứng dụng, khoảng 2–3 phút là xong."}

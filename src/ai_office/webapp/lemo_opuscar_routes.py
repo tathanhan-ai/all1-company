@@ -14,10 +14,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from .. import lemo_opuscar
+from .chu_routes import chi_chu
 
 router = APIRouter(prefix="/api/v5/ky-nang-ngoai/lemo-opuscar", tags=["ky-nang-ngoai"])
 
@@ -32,7 +33,7 @@ def lemo_opuscar_trang_thai(request: Request) -> dict[str, Any]:
     return lemo_opuscar.status(request.app.state.office_root)
 
 
-@router.post("/cai")
+@router.post("/cai", dependencies=[Depends(chi_chu)])
 def lemo_opuscar_cai(req: CaiLemoOpuscarRequest, request: Request) -> dict[str, Any]:
     if req.dong_y is not True:
         raise HTTPException(status_code=400, detail="Cần chủ doanh nghiệp đồng ý điều khoản của LemoLab trước khi cài.")

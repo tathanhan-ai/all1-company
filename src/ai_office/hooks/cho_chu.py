@@ -112,6 +112,107 @@ def _inside(token: str, root: Path, cwd: Path) -> bool:
     return target == root_r or root_r in target.parents
 
 
+_PIXEL_LOG = re.compile(r"(?:^|/)pixel-[^/]*\.log")
+_WILDCARD = re.compile(r"[*?\[]")
+
+
+def _touches_pixel_log(tok: str) -> bool:
+    """A token naming a pixel server log (or a wildcard inside nhat-ky/runtime that would match one): once held the web token."""
+    low = tok.replace("\\", "/").lower()
+    return bool(_PIXEL_LOG.search(low)) or ("nhat-ky/runtime" in low and bool(_WILDCARD.search(low)))
+
+
+# Commands that print file CONTENT (a log can hold secrets): kept to a named file, never a folder, a search tree or a pipe.
+_CONTENT_READERS = frozenset(
+    {"cat", "head", "tail", "type", "more", "get-content", "gc", "grep", "rg", "select-string", "sls", "findstr", "sort",
+     "uniq", "jq"}
+)
+_SHORT_FLAG_READERS = frozenset({"grep", "rg", "head", "tail", "sort", "uniq", "jq"})
+_RECURSE_LONG = frozenset({"-recurse", "-recursive", "--recursive", "-rec", "-recur", "/s"})
+
+
+def _is_recursive_flag(name: str, tok: str) -> bool:
+    low = tok.lower()
+    if low in _RECURSE_LONG or (low.startswith("-rec") and len(low) > 3 and "recurse".startswith(low[1:])):
+        return True
+    return name in _SHORT_FLAG_READERS and bool(re.fullmatch(r"-[a-z0-9]+", low)) and "r" in low
+
+
+def _references_nhat_ky(tok: str) -> bool:
+    return "nhat-ky" in tok.replace("\\", "/").lower().split("/")
+
+
+_GLOBBY = re.compile(r"[*?\[\]~]")
+
+
+def _bare(tok: str) -> str:
+    return tok.replace('"', "").replace("'", "")
+
+
+def _under(path: Path, base: Path) -> bool:
+    p, q = os.path.normcase(str(path)), os.path.normcase(str(base))
+    return p == q or p.startswith(q.rstrip("\\/") + os.sep)
+
+
+def _hidden_dot_component(raw: str) -> bool:
+    """A path component ending in '.' (Windows drops it, so `nhat-ky.` is nhat-ky) other than '.' and '..'."""
+    return any(c.endswith(".") and c not in (".", "..") for c in re.split(r"[\/]", raw) if c)
+
+
+def _reader_reads_too_much(name: str, toks: list[str], root: Path, here: Path, after_pipe: bool) -> bool:
+    """Content readers are auto-allowed only on plain, named FILES of the company outside nhat-ky/ and .memory/:
+    never behind a pipe, recursive, aimed at a folder, a wildcard, a short name or a disguised spelling."""
+    if after_pipe:
+        return True
+    args = [t for t in toks[1:] if t]
+    if any(_is_recursive_flag(name, t) for t in args if t.startswith(("-", "/"))):
+        return True
+    root_r = root.resolve()
+    forbidden = (root_r / "nhat-ky", root_r / ".memory")
+    try:
+        here_r = here.resolve()
+    except (OSError, ValueError):
+        return True
+    if any(_under(here_r, f) for f in forbidden):
+        return True
+    candidates: list[str] = []
+    for tok in args:
+        clean = _bare(tok)
+        if "," in clean or _GLOBBY.search(clean) or _references_nhat_ky(clean):
+            return True  # a comma is a list separator in PowerShell: never split, never auto-allow
+        if tok.startswith("-"):
+            cut = [i for i in (clean.find(":"), clean.find("=")) if i >= 0]
+            value = clean[min(cut) + 1 :] if cut else ""
+            if not cut and re.search(r"[\\/]", clean):
+                return True  # `-fPATH`: the rest of a short flag is its value (grep -f reads it as a file name)
+        elif name == "findstr" and tok.startswith("/"):
+            if ":" not in clean and "=" not in clean and re.search(r"[\\/]", clean[1:]):
+                return True
+            continue
+        else:
+            value = clean
+        if value:
+            if _hidden_dot_component(value) or _references_nhat_ky(value):
+                return True
+            candidates.append(value)
+    for value in candidates:
+        target = Path(value) if Path(value).is_absolute() else here / value
+        try:
+            if not os.path.lexists(target):
+                continue
+            if _looks_like_path(value) and not _inside(value, root, here):
+                return True
+            resolved = target.resolve()
+            if not resolved.is_file() or not _under(resolved, root_r) or any(_under(resolved, f) for f in forbidden):
+                return True
+        except (OSError, ValueError):
+            return True
+    if name == "rg":
+        plain = [t for t in args if not t.startswith("-")]
+        return not any(_looks_like_path(t) for t in plain[1:])
+    return False
+
+
 def readonly_shell_command(command: str, project_root: Path, cwd: str | None = None) -> bool:
     """True only for a command that surely just reads inside the company folder."""
     text = nfc(str(command or "")).strip()
@@ -119,7 +220,7 @@ def readonly_shell_command(command: str, project_root: Path, cwd: str | None = N
         return False
     root = Path(project_root)
     here = Path(cwd) if cwd else root
-    for segment in text.split("|"):
+    for index, segment in enumerate(text.split("|")):
         toks = _tokens(segment.strip())
         if not toks:
             return False
@@ -130,10 +231,14 @@ def readonly_shell_command(command: str, project_root: Path, cwd: str | None = N
             return False
         if name == "find" and _FIND_WRITES.search(segment):
             return False
+        if name in _CONTENT_READERS and _reader_reads_too_much(name, toks, root, here, index > 0):
+            return False
         for tok in toks[1:]:
             if not tok or tok.startswith("-"):
                 continue
             if _PROVIDER.match(tok):
+                return False
+            if _touches_pixel_log(tok):
                 return False
             if _looks_like_path(tok) and not _inside(tok, root, here):
                 return False

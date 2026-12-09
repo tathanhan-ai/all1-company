@@ -1,4 +1,5 @@
 import { SpatialWorkspaceHost } from '@v2/components/spatial/SpatialWorkspaceHost.js';
+import { readThemePref,resolveInitialSection } from '@v2/lib/portalNav.js';
 import { PortalV2App, resolvePortalVersion } from '@v2/PortalV2App.js';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
@@ -202,16 +203,22 @@ function App() {
       search: typeof window !== 'undefined' ? window.location.search : '',
     }),
   );
-  const [crmSection, setCrmSection] = useState<CrmSectionId>('overview');
+  // Màn rộng mở thẳng Tổng quan; màn hẹp hoặc link ?the= mở trang chủ `chu`.
+  const [crmSection, setCrmSection] = useState<CrmSectionId>(() =>
+    typeof window === 'undefined'
+      ? 'chu'
+      : resolveInitialSection(window.location.search, window.innerWidth),
+  );
+  // Mặc định tối; trang `chu` vẫn sáng cho tới khi chủ tự chọn (xem useDarkFor).
   const [crmTheme, setCrmTheme] = useState<CrmThemeMode>(() => {
     try {
-      const saved =
+      const storage =
         typeof window !== 'undefined' && typeof window.localStorage?.getItem === 'function'
-          ? window.localStorage.getItem('vn_v2_theme')
+          ? window.localStorage
           : null;
-      return saved === 'dark' ? 'dark' : 'light';
+      return readThemePref(storage).theme;
     } catch {
-      return 'light';
+      return 'dark';
     }
   });
   const [viewMode, setViewMode] = useState<OfficeViewMode>('flat');

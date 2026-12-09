@@ -118,17 +118,26 @@ describe('Stage 1 — Adaptive 4-tier Shell, Auto-collapse Sidebar, @container &
     const sidebarHtml = renderToStaticMarkup(
       <SidebarProvider>
         <PortalSidebar
-          activeSection="tasks"
-          onSelectSection={vi.fn()}
-          onOpenSpatialFull={vi.fn()}
+          activeView={{ kind: 'page', page: 'issues' }}
+          onNavigate={vi.fn()}
+          onNewIssue={vi.fn()}
+          onOpenCommand={vi.fn()}
+          viewLayout="crm"
+          onViewLayoutChange={vi.fn()}
           onOpenOnboarding={vi.fn()}
           workspaces={[]}
           activeCompanySlug="vanphong-ai"
           onSwitchCompany={vi.fn()}
-          badges={{ activeRolesCount: 8, openTasksCount: 2, attentionCount: 2 }}
+          roster={[]}
+          projects={[]}
+          chatThreads={{}}
+          onAddAgent={vi.fn()}
+          onAddProject={vi.fn()}
+          badges={{ inboxCount: 2, openTasksCount: 2 }}
         />
       </SidebarProvider>,
     );
     expect(sidebarHtml).toContain('data-testid="mobile-sidebar-close-btn"');
+    expect(sidebarHtml).toContain('data-testid="v2-portal-sidebar"');
   });
 });

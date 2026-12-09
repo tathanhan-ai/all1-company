@@ -216,3 +216,135 @@ def test_api_lists_what_waits_in_desktop(tmp_path: Path, monkeypatch: pytest.Mon
         record_notice(ws / ".memory" / "office_brain.db", session_id="s1", kind="elicitation_url_dialog", message="Đăng nhập")
         body = client.get("/api/v5/cho-chu").json()
         assert [(c["loai_ten"], c["noi_dung"], c["link"]) for c in body["cho"]] == [("Đăng nhập qua trình duyệt", "Đăng nhập", "")]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "Get-Content nhat-ky\\runtime\\pixel-3100.out.log",
+        "cat nhat-ky/runtime/pixel-3100.out.log",
+        "Get-Content NHAT-KY\\Runtime\\PIXEL-3100.OUT.LOG -Tail 5",
+        "cat nhat-ky\\runtime/pixel-3100.err.log",
+        'Get-Content "{root}\\nhat-ky\\runtime\\pixel-3100.out.log"',
+        "Get-Content nhat-ky/runtime/pixel-*.log",
+    ],
+)
+def test_pixel_runtime_logs_are_not_auto_allowed(company: Path, command: str) -> None:
+    (company / "nhat-ky" / "runtime").mkdir(parents=True, exist_ok=True)
+    assert not readonly_shell_command(command.format(root=company), company)
+
+
+def test_other_reads_stay_auto_allowed_next_to_pixel_logs(company: Path) -> None:
+    (company / "ops").mkdir(exist_ok=True)
+    assert readonly_shell_command("cat ops/STATE.md", company)
+    # Round 1: nothing under nhat-ky/ is read as content without asking (cat on a listing of it is a prompt too).
+    assert not readonly_shell_command("cat nhat-ky/runtime/core-8080.out.log", company)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "Get-ChildItem nhat-ky/runtime | Get-Content",
+        "grep -r token nhat-ky",
+        "grep -rn token .",
+        "rg token",
+        "Select-String token -Path nhat-ky\\runtime\\*",
+        "Get-ChildItem . -Recurse | Select-String token",
+        "cat nhat-ky/ghi-chu.md",
+        "Get-Content -Recurse ops",
+        "grep -n token ops",
+        "Get-ChildItem ops | Get-Content",
+        "findstr /s token *.md",
+        "ls | head -5",
+    ],
+)
+def test_content_readers_cannot_sweep_folders_or_pipes(company: Path, command: str) -> None:
+    (company / "nhat-ky" / "runtime").mkdir(parents=True, exist_ok=True)
+    (company / "ops").mkdir(exist_ok=True)
+    assert not readonly_shell_command(command, company)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cat ops/STATE.md",
+        "grep -n DUYỆT ops/DECISIONS.md",
+        "ls nhat-ky",
+        "Get-ChildItem ops",
+        "Get-ChildItem nhat-ky\\runtime",
+        "rg -n DUYỆT ops/DECISIONS.md",
+        "Get-Content ops\\STATE.md | Select-Object -First 5",
+    ],
+)
+def test_listings_and_named_file_reads_stay_auto_allowed(company: Path, command: str) -> None:
+    (company / "nhat-ky" / "runtime").mkdir(parents=True, exist_ok=True)
+    (company / "ops").mkdir(exist_ok=True)
+    assert readonly_shell_command(command, company)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "Get-Content -Path:nhat-ky\\runtime\\x",
+        "Get-Content -Path:'nhat-ky'\\runtime\\x",
+        "cat n*/runtime/p*",
+        "cat nhat-k[y]/runtime/p*",
+        "sls token nhat-ky.\\runtime\\p*",
+        "cat nhat-ky./runtime/p*",
+        "cat NHAT-K~1/runtime/p*",
+        "cat *",
+        "grep token *",
+        "cat .memory/office_brain.db",
+        "Get-Content -Path:.memory\\office_brain.db",
+        "cat ../ngoai.txt",
+    ],
+)
+def test_content_readers_reject_hidden_spellings_and_wildcards(company: Path, command: str) -> None:
+    (company / "nhat-ky" / "runtime").mkdir(parents=True, exist_ok=True)
+    (company / "nhat-ky" / "runtime" / "pixel-3100.out.log").write_text("x", encoding="utf-8")
+    (company / ".memory").mkdir(exist_ok=True)
+    (company / ".memory" / "office_brain.db").write_text("x", encoding="utf-8")
+    assert not readonly_shell_command(command, company)
+
+
+def test_content_readers_still_read_plain_named_files(company: Path) -> None:
+    (company / "ops").mkdir(exist_ok=True)
+    for name in ("STATE.md", "DECISIONS.md"):
+        (company / "ops" / name).write_text("x", encoding="utf-8")
+    for command in ("cat ops/STATE.md", "grep -n DUYỆT ops/DECISIONS.md", "Get-Content ops\\STATE.md | Select-Object -First 5",
+                    "Get-Content -Path:ops\\STATE.md -TotalCount 5", "head -n 5 ops/STATE.md"):
+        assert readonly_shell_command(command, company), command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "Get-Content -Path ops\\STATE.md,nhat-ky\\runtime\\other.txt",
+        "cat ops/STATE.md,nhat-ky/runtime/other.txt",
+        "cat ops/STATE.md,lnk/runtime/other.txt",
+        "grep --file=nhat-ky/runtime/other.txt ops/STATE.md",
+    ],
+)
+def test_content_readers_reject_comma_lists_and_flag_equals_values(company: Path, command: str) -> None:
+    (company / "ops").mkdir(exist_ok=True)
+    (company / "ops" / "STATE.md").write_text("x", encoding="utf-8")
+    (company / "nhat-ky" / "runtime").mkdir(parents=True, exist_ok=True)
+    (company / "nhat-ky" / "runtime" / "other.txt").write_text("x", encoding="utf-8")
+    assert not readonly_shell_command(command, company)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "grep -fnhat-ky/runtime/other.txt ops/STATE.md",
+        "grep -flnk/runtime/other.txt ops/STATE.md",
+        "grep -f./lnk/runtime/other.txt ops/STATE.md",
+        "grep -flnk\\runtime\\other.txt ops/STATE.md",
+    ],
+)
+def test_content_readers_reject_short_flag_with_attached_path(company: Path, command: str) -> None:
+    (company / "ops").mkdir(exist_ok=True)
+    (company / "ops" / "STATE.md").write_text("x", encoding="utf-8")
+    (company / "nhat-ky" / "runtime").mkdir(parents=True, exist_ok=True)
+    (company / "nhat-ky" / "runtime" / "other.txt").write_text("x", encoding="utf-8")
+    assert not readonly_shell_command(command, company)

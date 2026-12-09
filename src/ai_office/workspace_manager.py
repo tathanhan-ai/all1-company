@@ -860,6 +860,12 @@ def ensure_truc_ban_settings(workspace_root: Path, engine_root: Path) -> bool:
                 if rule not in allow:
                     allow.append(rule)
                     changed = True
+        deny = perms.setdefault("deny", [])
+        if isinstance(deny, list):
+            for rule in wanted["permissions"]["deny"]:
+                if rule not in deny:
+                    deny.append(rule)
+                    changed = True
 
     if changed:
         _write_json_atomic(settings_path, data)
@@ -924,8 +930,33 @@ ELICITATION_MATCHER = "*"
 SHELL_TOOLS_MATCHER = "Bash|PowerShell"
 # Claude in Chrome: every call passes the Fanpage gate (office_hook.handle_chrome_tool).
 CHROME_TOOLS_MATCHER = "mcp__claude-in-chrome__.*"
+# Sổ đăng bài: chỉ vai Đăng bài ghi được (office_hook.handle_dang_bai_ghi_so).
+DANG_BAI_GHI_SO_MATCHER = "mcp__ai-office-memory__dang_bai_(ghi_so|canh_bao)"
+# Vai Đăng bài bị chặn cứng các công cụ này trong hook (office_hook._cam_voi_dang_bai).
+DANG_BAI_CAM_MATCHER = "WebSearch|WebFetch|NotebookEdit|mcp__terminal__.*|mcp__tta-videoflow__.*"
 # Notification types meaning "something waits for the owner inside Claude Desktop" (hooks/cho_chu.py).
 NOTIFICATION_MATCHER = "agent_needs_input|elicitation_dialog|elicitation_url_dialog|permission_prompt"
+
+
+def chu_token_deny_rules() -> list[str]:
+    """Deny rules keeping AI sessions off the owner's web token: the whole `~/.pixel-agents/` folder (the token lives in
+    `standalone-token`, `server.json` and `servers/<pid>-<port>.json`).
+
+    Both the home-relative `~/` form and the absolute `//c/Users/...` form (Claude Code's `//` = filesystem root)
+    are listed, so a rule still bites if one syntax is not read on this platform. Best effort: a same-user process can
+    still read the files outside Claude Code; the shell hook adds a second layer."""
+    rel = ".pixel-agents/**"
+    rules = [f"Read(~/{rel})", f"Edit(~/{rel})"]
+    try:
+        home = Path.home().as_posix()
+    except RuntimeError:
+        home = ""
+    if home:
+        m = re.match(r"^([A-Za-z]):(/.*)?$", home)
+        absolute = f"//{m.group(1).lower()}{m.group(2) or ''}" if m else f"/{home}" if home.startswith("/") else ""
+        if absolute:
+            rules += [f"Read({absolute}/{rel})", f"Edit({absolute}/{rel})"]
+    return rules
 
 
 def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str, Any]:
@@ -964,6 +995,10 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 "Bash(git push --force*)",
                 "Bash(git reset --hard*)",
                 "Bash(git clean -fd*)",
+                # .memory/ do Python giữ (lượt hẹn giờ, cảnh báo Facebook, khoá Chrome): AI không tự ghi.
+                "Write(./.memory/**)",
+                "Edit(./.memory/**)",
+                *chu_token_deny_rules(),
             ],
         },
         "hooks": {
@@ -1018,6 +1053,14 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 {
                     "matcher": CHROME_TOOLS_MATCHER,
                     "hooks": [{"type": "command", "command": hook_cmd, "timeout": 30}],
+                },
+                {
+                    "matcher": DANG_BAI_GHI_SO_MATCHER,
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                },
+                {
+                    "matcher": DANG_BAI_CAM_MATCHER,
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 5}],
                 },
             ],
             "PostToolUse": [

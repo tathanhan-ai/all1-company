@@ -57,6 +57,12 @@ INCLUDE_DIRS: tuple[str, ...] = (
 PIXEL_OFFICE_FILES: tuple[str, ...] = ("pixel-office/package.json",)
 PIXEL_OFFICE_OPTIONAL_FILES: tuple[str, ...] = ("pixel-office/package-lock.json",)
 PIXEL_OFFICE_DIST_DIR = "pixel-office/dist"
+# Bản dựng pixel-office cũ (dist/ không nằm trong git) thì không đóng gói: máy chủ phải chuyển tiêu đề chủ shop,
+# trang web phải có thẻ Tuần này. Chạy `npm run build` ở gốc pixel-office trước khi đóng gói.
+PIXEL_BUILD_MARKERS: tuple[tuple[str, str], ...] = (
+    ("pixel-office/dist/cli.js", "x-vanphong-chu"),
+    ("pixel-office/dist/webview", "Tuần này"),
+)
 
 REQUIRED_PREFLIGHT_FILES: tuple[str, ...] = (
     ".claude-plugin/marketplace.json",
@@ -476,9 +482,45 @@ def _posix_mode_for_entry(rel_posix: str) -> int:
     return 0o100644
 
 
-def _prepare_release_plan(repo_root: Path) -> tuple[dict[str, Any] | None, dict[str, Any]]:
-    """Run template validation, file collection, and archive self-audit."""
+def check_pixel_build_fresh(repo_root: Path) -> list[str]:
+    """Missing build markers (empty = fresh). A file must contain its marker; a directory needs it in some .js/.html file."""
     root = Path(repo_root).resolve()
+    missing: list[str] = []
+    for rel, marker in PIXEL_BUILD_MARKERS:
+        target = root / rel
+        needle = marker.encode("utf-8")
+        if target.is_dir():
+            candidates = sorted(p for p in target.rglob("*") if p.is_file() and p.suffix.lower() in (".js", ".html"))
+        else:
+            candidates = [target]
+        found = False
+        for path in candidates:
+            try:
+                if needle in path.read_bytes():
+                    found = True
+                    break
+            except OSError:
+                continue
+        if not found:
+            missing.append(f"{rel} thiếu \"{marker}\"")
+    return missing
+
+
+def _prepare_release_plan(repo_root: Path) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    """Run template validation, the pixel-office build freshness guard, file collection, and archive self-audit."""
+    root = Path(repo_root).resolve()
+
+    stale = check_pixel_build_fresh(root)
+    if stale:
+        return (
+            {
+                "ok": False,
+                "error": "pixel_office_build_stale",
+                "hint": "Chạy `npm run build` ở gốc pixel-office (dựng lại dist/cli.js, dist/hooks, dist/webview) rồi đóng gói lại.",
+                "missing_markers": stale,
+            },
+            {},
+        )
 
     validate_template_tree = _load_validate_template_tree(root)
     tpl_report = validate_template_tree(root / "templates")

@@ -19,6 +19,7 @@ import * as path from 'path';
 import { agentCreatedMessage } from './agentMessages.js';
 import { createAgentState } from './agentState.js';
 import type { AgentStateStore } from './agentStateStore.js';
+import { MAX_OWNER_PHOTOS_BODY_SIZE } from './constants.js';
 import type { AgentState, AgentVisualProfile } from './types.js';
 import {
   bearerTokenValid,
@@ -1168,6 +1169,50 @@ function verifyBridgeHttpPrivilege(
   return { ok: true };
 }
 
+/** Header the Python core demands on owner-action endpoints (approvals): only the owner's own click may carry it. */
+const OWNER_HEADER = 'x-vanphong-chu';
+
+function isTokenParam(part: string): boolean {
+  const key = part.split('=', 1)[0] ?? '';
+  try {
+    return decodeURIComponent(key.replace(/\+/g, ' ')) === 'token';
+  } catch {
+    return key === 'token';
+  }
+}
+
+/** `rawUrl` without any `token` query parameter (other parameters and their order are kept). */
+function stripTokenQuery(rawUrl: string): string {
+  const q = rawUrl.indexOf('?');
+  if (q === -1) return rawUrl;
+  const kept = rawUrl
+    .slice(q + 1)
+    .split('&')
+    .filter((part) => part !== '' && !isTokenParam(part));
+  return kept.length > 0 ? `${rawUrl.slice(0, q)}?${kept.join('&')}` : rawUrl.slice(0, q);
+}
+
+/**
+ * Does THIS request prove the owner's token (bearer, `pa_session` cookie or `?token=`)? Being a loopback peer is
+ * never enough: an AI shell's curl to 127.0.0.1:3100 is loopback too, so `verifyBridgeHttpPrivilege`'s bare-loopback
+ * pass is deliberately NOT reused here.
+ */
+function requestProvesOwner(
+  request: FastifyRequest,
+  rawUrl: string,
+  serverToken: string,
+  allowedHostnames: ReadonlySet<string>,
+): boolean {
+  if (!serverToken) return false;
+  if (!isHostnameAllowed(normalizeHostname(request.headers.host), allowedHostnames)) return false;
+  if (!isAllowedWebSocketOrigin(request.headers.origin, request.headers.host)) return false;
+  return (
+    bearerTokenValid(request.headers.authorization, serverToken) ||
+    cookieTokenValid(request.headers.cookie, serverToken) ||
+    standaloneTokenValid(rawUrl, serverToken)
+  );
+}
+
 export function registerVnOfficeBridgeRoutes(
   app: FastifyInstance,
   store: AgentStateStore,
@@ -1364,7 +1409,8 @@ export function registerVnOfficeBridgeRoutes(
       return;
     }
     try {
-      const upstream = await fetch(`${pythonBaseUrl}${rawUrl}`, { method: 'GET' });
+      // Same rule as the API proxy: `?token=` (the owner's approval key) never reaches the core's access log.
+      const upstream = await fetch(`${pythonBaseUrl}${stripTokenQuery(rawUrl)}`, { method: 'GET' });
       const rawBuf = Buffer.from(await upstream.arrayBuffer());
       const upstreamCt = upstream.headers.get('content-type') ?? 'application/octet-stream';
       reply.code(upstream.status).header('content-type', upstreamCt).send(rawBuf);
@@ -1406,86 +1452,161 @@ export function registerVnOfficeBridgeRoutes(
       },
     );
 
-    proxyScope.route({
-      method: ['GET', 'POST', 'PUT', 'DELETE'],
-      url: '/api/*',
-      handler: async (request: FastifyRequest, reply: FastifyReply) => {
-        const rawUrl = request.raw.url ?? request.url;
-        if (!isProxiedPath(rawUrl)) {
-          reply.code(404).send({ ok: false, error: 'Unknown API endpoint' });
+    const chuyenTiep = async (request: FastifyRequest, reply: FastifyReply) => {
+      const rawUrl = request.raw.url ?? request.url;
+      if (!isProxiedPath(rawUrl)) {
+        reply.code(404).send({ ok: false, error: 'Unknown API endpoint' });
+        return;
+      }
+      const authCheck = verifyBridgeHttpPrivilege(
+        request,
+        rawUrl,
+        serverToken,
+        effectiveAllowedHosts,
+      );
+      if (!authCheck.ok) {
+        reply.code(authCheck.status).send({ ok: false, error: authCheck.error });
+        return;
+      }
+      // The owner token is now the approval key: never forward `?token=` (the core's access log is AI-readable).
+      const targetUrl = `${pythonBaseUrl}${stripTokenQuery(rawUrl)}`;
+      try {
+        const headers: Record<string, string> = {};
+        const ct = request.headers['content-type'];
+        if (typeof ct === 'string') {
+          headers['content-type'] = ct;
+        }
+        const auth = request.headers['authorization'];
+        if (typeof auth === 'string') {
+          headers['authorization'] = auth;
+        }
+        const sepaySig = request.headers['x-sepay-signature'];
+        if (typeof sepaySig === 'string') {
+          headers['x-sepay-signature'] = sepaySig;
+        }
+        // Owner header: never copied from the client (it is simply not in the allowlist above); added only
+        // when this request itself proves the owner's token.
+        if (requestProvesOwner(request, rawUrl, serverToken, effectiveAllowedHosts)) {
+          headers[OWNER_HEADER] = serverToken;
+        }
+        // Video playback (/api/v5/video/tep): Safari on iPhone plays MP4 only through range requests.
+        const range = request.headers['range'];
+        if (typeof range === 'string') {
+          headers['range'] = range;
+        }
+
+        // SSE resume: the browser's EventSource sends Last-Event-ID on reconnect.
+        const lastEventId = request.headers['last-event-id'];
+        if (typeof lastEventId === 'string') {
+          headers['last-event-id'] = lastEventId;
+        }
+
+        const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
+        let bodyPayload: BodyInit | undefined;
+        if (hasBody && request.body !== undefined && request.body !== null) {
+          if (Buffer.isBuffer(request.body)) {
+            bodyPayload = request.body.length > 0 ? new Uint8Array(request.body) : undefined;
+          } else if (typeof request.body === 'string') {
+            bodyPayload = request.body;
+          } else {
+            bodyPayload = JSON.stringify(request.body);
+          }
+        }
+
+        // Release the upstream only when the client is really gone: the response socket closed before the
+        // response finished. (`request.raw` 'close' fires once a request body is read, so it is not used.)
+        const upstreamAbort = new AbortController();
+        reply.raw.on('close', () => {
+          if (!reply.raw.writableFinished) upstreamAbort.abort();
+        });
+        const upstream = await fetch(targetUrl, {
+          method: request.method,
+          headers,
+          body: bodyPayload,
+          signal: upstreamAbort.signal,
+        });
+        const upstreamCt =
+          upstream.headers.get('content-type') ?? 'application/json; charset=utf-8';
+        if (upstreamCt.toLowerCase().startsWith('text/event-stream') && upstream.body) {
+          reply.hijack();
+          const raw = reply.raw;
+          const reader = upstream.body.getReader();
+          try {
+            raw.writeHead(upstream.status, {
+              'content-type': upstreamCt,
+              'cache-control': 'no-cache',
+              'x-accel-buffering': 'no',
+              connection: 'keep-alive',
+            });
+            raw.flushHeaders();
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done || raw.destroyed) break;
+              if (!raw.write(value)) {
+                await new Promise<void>((resolve) => {
+                  const finish = (): void => {
+                    raw.off('drain', finish);
+                    raw.off('close', finish);
+                    resolve();
+                  };
+                  raw.once('drain', finish);
+                  raw.once('close', finish);
+                });
+              }
+            }
+          } catch {
+            // upstream dropped or the browser left: just end below
+          } finally {
+            upstreamAbort.abort();
+            if (!raw.writableEnded) raw.end();
+          }
           return;
         }
+        const respBuf = Buffer.from(await upstream.arrayBuffer());
+        const disp = upstream.headers.get('content-disposition');
+        let rep = reply.code(upstream.status).header('content-type', upstreamCt);
+        if (disp) {
+          rep = rep.header('content-disposition', disp);
+        }
+        for (const name of ['content-range', 'accept-ranges']) {
+          const value = upstream.headers.get(name);
+          if (value) {
+            rep = rep.header(name, value);
+          }
+        }
+        rep.send(respBuf);
+      } catch (err) {
+        reply.code(502).send({
+          ok: false,
+          error: 'Python AI Office Core (:8080) unavailable',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    };
+
+    // Ảnh của chủ shop nặng hơn nhiều so với giới hạn chung (64 KB) nên đường này có giới hạn riêng.
+    // Người lạ bị chặn trước khi máy chủ nhận cả thân yêu cầu.
+    proxyScope.route({
+      method: 'POST',
+      url: '/api/v5/chu/anh',
+      bodyLimit: MAX_OWNER_PHOTOS_BODY_SIZE,
+      onRequest: async (request: FastifyRequest, reply: FastifyReply) => {
         const authCheck = verifyBridgeHttpPrivilege(
           request,
-          rawUrl,
+          request.raw.url ?? request.url,
           serverToken,
           effectiveAllowedHosts,
         );
         if (!authCheck.ok) {
-          reply.code(authCheck.status).send({ ok: false, error: authCheck.error });
-          return;
-        }
-        const targetUrl = `${pythonBaseUrl}${rawUrl}`;
-        try {
-          const headers: Record<string, string> = {};
-          const ct = request.headers['content-type'];
-          if (typeof ct === 'string') {
-            headers['content-type'] = ct;
-          }
-          const auth = request.headers['authorization'];
-          if (typeof auth === 'string') {
-            headers['authorization'] = auth;
-          }
-          const sepaySig = request.headers['x-sepay-signature'];
-          if (typeof sepaySig === 'string') {
-            headers['x-sepay-signature'] = sepaySig;
-          }
-          // Video playback (/api/v5/video/tep): Safari on iPhone plays MP4 only through range requests.
-          const range = request.headers['range'];
-          if (typeof range === 'string') {
-            headers['range'] = range;
-          }
-
-          const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
-          let bodyPayload: BodyInit | undefined;
-          if (hasBody && request.body !== undefined && request.body !== null) {
-            if (Buffer.isBuffer(request.body)) {
-              bodyPayload = request.body.length > 0 ? new Uint8Array(request.body) : undefined;
-            } else if (typeof request.body === 'string') {
-              bodyPayload = request.body;
-            } else {
-              bodyPayload = JSON.stringify(request.body);
-            }
-          }
-
-          const upstream = await fetch(targetUrl, {
-            method: request.method,
-            headers,
-            body: bodyPayload,
-          });
-          const respBuf = Buffer.from(await upstream.arrayBuffer());
-          const upstreamCt =
-            upstream.headers.get('content-type') ?? 'application/json; charset=utf-8';
-          const disp = upstream.headers.get('content-disposition');
-          let rep = reply.code(upstream.status).header('content-type', upstreamCt);
-          if (disp) {
-            rep = rep.header('content-disposition', disp);
-          }
-          for (const name of ['content-range', 'accept-ranges']) {
-            const value = upstream.headers.get(name);
-            if (value) {
-              rep = rep.header(name, value);
-            }
-          }
-          rep.send(respBuf);
-        } catch (err) {
-          reply.code(502).send({
-            ok: false,
-            error: 'Python AI Office Core (:8080) unavailable',
-            detail: err instanceof Error ? err.message : String(err),
-          });
+          return reply.code(authCheck.status).send({ ok: false, error: authCheck.error });
         }
       },
+      handler: chuyenTiep,
+    });
+    proxyScope.route({
+      method: ['GET', 'POST', 'PUT', 'DELETE'],
+      url: '/api/*',
+      handler: chuyenTiep,
     });
   });
 }

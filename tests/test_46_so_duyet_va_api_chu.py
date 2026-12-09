@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import sqlite3
 from datetime import date, datetime, timedelta
@@ -163,6 +164,33 @@ def test_default_week_is_this_monday_and_sunday_rolls_over(client_factory, monke
     nxt.mkdir()
     (nxt / "lo-bai.json").write_text(json.dumps({"bai": [dict(BAI_XANH, ma_bai="T1221-01", tep=[])]}), encoding="utf-8")
     assert _week(tc)["tuan"] == "2026-12-21"
+
+
+def test_sunday_flips_only_from_17h_and_keeps_this_weeks_evening_post_first(client_factory, monkeypatch):
+    cn = dict(BAI_XANH, ma_bai="T1214-06", gio_dang="2026-12-20T20:00:00+07:00", chu_thich="Bài Chủ nhật tối.")
+    da_qua = dict(BAI_XANH, ma_bai="T1214-05", gio_dang="2026-12-20T09:00:00+07:00", chu_thich="Bài sáng nay.")
+    app, tc, ws = client_factory([cn, da_qua])
+    nxt = ws / "campaigns" / "tuan-2026-12-21"
+    nxt.mkdir()
+    (nxt / "lo-bai.json").write_text(json.dumps({"bai": [dict(BAI_XANH, ma_bai="T1221-01", gio_dang="2026-12-21T11:30:00+07:00")]}), encoding="utf-8")
+    gio = {"t": datetime(2026, 12, 20, 0, 30, tzinfo=VN_TZ)}
+    monkeypatch.setattr(so_duyet, "bay_gio", lambda: gio["t"])
+    # 00:30 Chủ nhật: lô tuần sau đã có từ thứ Sáu nhưng trang vẫn là tuần này.
+    d = _week(tc)
+    assert d["tuan"] == TUAN and [b["ma_bai"] for b in d["bai"]] == ["T1214-05", "T1214-06"]
+    assert tc.get("/api/v5/chu/cho-duyet").json()["bai"] == 2
+    # 17:30: sang tuần sau, bài 20:00 tối nay vẫn hiện trước và vẫn được đếm; bài sáng nay đã qua thì không.
+    gio["t"] = datetime(2026, 12, 20, 17, 30, tzinfo=VN_TZ)
+    d = _week(tc)
+    assert d["tuan"] == "2026-12-21"
+    assert [(b["ma_bai"], b["tuan"]) for b in d["bai"]] == [("T1214-06", TUAN), ("T1221-01", "2026-12-21")]
+    assert d["tieu_de"].startswith("Tuần 21–27/12 · 1 bài")
+    assert tc.get("/api/v5/chu/cho-duyet").json()["bai"] == 2
+    # Duyệt bài Chủ nhật bằng lô của chính nó (web gửi b["tuan"]).
+    b = d["bai"][0]
+    r = tc.post("/api/v5/chu/bai/T1214-06", json={"hanh_dong": "dong_y", "ma_bam": b["ma_bam"], "tuan": b["tuan"]})
+    assert r.status_code == 200 and r.json()["trang_thai"] == "dong_y"
+    assert tc.get("/api/v5/chu/cho-duyet").json()["bai"] == 1
 
 
 def test_approve_red_needs_price_check(client_factory):
@@ -440,3 +468,301 @@ def test_pause_writes_go_khoi_lich_round(client_factory):
     luot_hen_gio.ghi_luot(root, loai="go-khoi-lich", bai=[], het_han=now - timedelta(minutes=1))
     tc.post("/api/v5/chu/tam-dung", json={"bat": True, "ly_do": "đi vắng"})
     assert luot_hen_gio.doc_luot(root, so_duyet.bay_gio()) is not None
+
+
+# ---------- ảnh chủ gửi (Task 11) ----------
+
+JPEG = b"\xff\xd8\xff\xe0" + b"anh" * 10
+PNG = b"\x89PNG\r\n\x1a\n" + b"anh" * 10
+
+
+def _anh(*noi_dung: bytes, ten: str = "anh.jpg") -> dict:
+    return {"anh": [{"ten": ten, "du_lieu": base64.b64encode(b).decode("ascii")} for b in noi_dung]}
+
+
+def _tep_da_luu(ws: Path) -> list[str]:
+    d = ws / "dau-vao" / "anh-chu"
+    return sorted(p.name for p in d.iterdir()) if d.exists() else []
+
+
+def test_owner_photos_are_saved_and_queued_once(client_factory):
+    app, tc, ws = client_factory([BAI_XANH])
+    before = _count_events(app, "web_chi_dao")
+    r = tc.post("/api/v5/chu/anh", json=_anh(JPEG, PNG))
+    assert r.status_code == 200, r.text
+    assert _tep_da_luu(ws) == ["20261215-090000-1.jpg", "20261215-090000-2.png"]
+    assert (ws / "dau-vao" / "anh-chu" / "20261215-090000-2.png").read_bytes() == PNG
+    assert r.json()["tep"] == ["dau-vao/anh-chu/20261215-090000-1.jpg", "dau-vao/anh-chu/20261215-090000-2.png"]
+    assert _count_events(app, "web_chi_dao") == before + 1
+    text = app.state.store.conn.execute(
+        "SELECT content_text FROM channel_outbox WHERE event_kind = 'web_chi_dao' ORDER BY id DESC LIMIT 1"
+    ).fetchone()[0]
+    assert text == (
+        "Chủ gửi 2 ảnh mới: dau-vao/anh-chu/20261215-090000-1.jpg, dau-vao/anh-chu/20261215-090000-2.png"
+    )
+    # gửi thêm trong cùng một giây thì không đè ảnh cũ
+    assert tc.post("/api/v5/chu/anh", json=_anh(JPEG)).status_code == 200
+    assert len(_tep_da_luu(ws)) == 3
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        _anh(b"MZ\x90\x00 chuong trinh", ten="la.exe"),
+        _anh(b"MZ\x90\x00 chuong trinh", ten="gia-lam-anh.jpg"),
+        _anh(JPEG, b"khong phai anh"),
+        _anh(),
+        _anh(*[JPEG] * 6),
+        _anh(JPEG + b"0" * (10 * 1024 * 1024)),
+        {"anh": [{"ten": "x.jpg", "du_lieu": "không phải base64"}]},
+    ],
+    ids=["exe", "exe-doi-duoi", "mot-tep-hong", "khong-co-anh", "qua-5-anh", "qua-10-mb", "base64-hong"],
+)
+def test_owner_photos_reject_bad_files(client_factory, body):
+    app, tc, ws = client_factory([BAI_XANH])
+    before = _count_events(app, "web_chi_dao")
+    r = tc.post("/api/v5/chu/anh", json=body)
+    assert r.status_code == 400, r.text
+    assert "anh/chị" in r.json()["detail"].lower()
+    assert _tep_da_luu(ws) == []  # một tệp sai thì không lưu tệp nào
+    assert _count_events(app, "web_chi_dao") == before
+
+
+# ---------- chủ đồng ý bài thì đóng phiếu việc; phiếu bài đăng chỉ duyệt ở Tuần này ----------
+
+MA_PHIEU = "261208-CT07"
+
+
+def _bai_phieu(ma_bai: str, **kw) -> dict:
+    return dict(BAI_XANH, ma_bai=ma_bai, ma_phieu=MA_PHIEU, **kw)
+
+
+def _tao_phieu(app, status: str = "awaiting_ceo", decision_id: str | None = None) -> str:
+    app.state.ops.create_delegated_task(
+        title="Viết bài fanpage tuần 14/12", assignee_slug="media", delegated_by="ceo", ticket_type="le",
+        requires_ceo_approval=True, task_code=MA_PHIEU,
+    )
+    c = app.state.store.conn
+    c.execute("UPDATE office_tasks SET status = ?, decision_id = ? WHERE task_code = ?", (status, decision_id, MA_PHIEU))
+    c.commit()
+    return MA_PHIEU
+
+
+def _trang_thai_phieu(app) -> str:
+    return app.state.store.conn.execute(
+        "SELECT status FROM office_tasks WHERE task_code = ?", (MA_PHIEU,)
+    ).fetchone()[0]
+
+
+def _bam(tc, ma_bai: str) -> str:
+    return next(b["ma_bam"] for b in _week(tc, TUAN)["bai"] if b["ma_bai"] == ma_bai)
+
+
+def _bam_hanh_dong(tc, ma_bai: str, hanh_dong: str):
+    return tc.post(
+        f"/api/v5/chu/bai/{ma_bai}", json={"hanh_dong": hanh_dong, "ma_bam": _bam(tc, ma_bai), "ghi_chu": "ok"}
+    )
+
+
+def test_ticket_closes_only_when_every_post_of_it_is_decided(client_factory):
+    app, tc, _ = client_factory([_bai_phieu("P-1"), _bai_phieu("P-2")])
+    _tao_phieu(app)
+    assert _bam_hanh_dong(tc, "P-1", "dong_y").status_code == 200
+    assert _trang_thai_phieu(app) == "awaiting_ceo"
+    assert _bam_hanh_dong(tc, "P-2", "dong_y").status_code == 200
+    assert _trang_thai_phieu(app) == "done"
+
+
+def test_ticket_closes_with_one_approved_and_one_dropped(client_factory):
+    app, tc, _ = client_factory([_bai_phieu("P-1"), _bai_phieu("P-2")])
+    _tao_phieu(app)
+    assert _bam_hanh_dong(tc, "P-1", "dong_y").status_code == 200
+    assert _bam_hanh_dong(tc, "P-2", "bo").status_code == 200
+    assert _trang_thai_phieu(app) == "done"
+
+
+def test_ticket_stays_when_a_post_is_sent_back_for_edit(client_factory):
+    app, tc, _ = client_factory([_bai_phieu("P-1"), _bai_phieu("P-2")])
+    _tao_phieu(app)
+    assert _bam_hanh_dong(tc, "P-1", "sua").status_code == 200
+    assert _bam_hanh_dong(tc, "P-2", "dong_y").status_code == 200
+    assert _trang_thai_phieu(app) == "awaiting_ceo"
+
+
+def test_ticket_not_awaiting_ceo_is_left_alone(client_factory):
+    app, tc, _ = client_factory([_bai_phieu("P-1")])
+    _tao_phieu(app, status="in_progress")
+    assert _bam_hanh_dong(tc, "P-1", "dong_y").status_code == 200
+    assert _trang_thai_phieu(app) == "in_progress"
+
+
+def test_missing_ticket_does_not_fail_the_click(client_factory):
+    app, tc, _ = client_factory([_bai_phieu("P-1")])
+    assert _bam_hanh_dong(tc, "P-1", "dong_y").status_code == 200
+
+
+def _decisions_md(ws: Path) -> str:
+    p = ws / "ops" / "DECISIONS.md"
+    return p.read_text(encoding="utf-8") if p.exists() else ""
+
+
+def _dong_de_xuat(ws: Path, did: str) -> str:
+    return next((line for line in _decisions_md(ws).splitlines() if did in line), "")
+
+
+def test_all_posts_dropped_closes_ticket_without_duyet(client_factory):
+    app, tc, ws = client_factory([_bai_phieu("P-1"), _bai_phieu("P-2")])
+    _tao_phieu(app)
+    assert _bam_hanh_dong(tc, "P-1", "bo").status_code == 200
+    assert _trang_thai_phieu(app) == "awaiting_ceo"
+    assert _bam_hanh_dong(tc, "P-2", "bo").status_code == 200
+    assert _trang_thai_phieu(app) == "done"
+    assert "**DUYỆT**" not in _decisions_md(ws)
+    ev = app.state.store.conn.execute(
+        "SELECT bubble_text FROM choreography_events WHERE event_type = 'task_closed_by_owner_posts'"
+    ).fetchall()
+    assert [r[0] for r in ev] == [f"[{MA_PHIEU}] Chủ bỏ hết bài"]
+
+
+def test_ticket_close_note_when_a_post_is_approved(client_factory):
+    app, tc, _ = client_factory([_bai_phieu("P-1"), _bai_phieu("P-2")])
+    _tao_phieu(app)
+    _bam_hanh_dong(tc, "P-1", "bo")
+    _bam_hanh_dong(tc, "P-2", "dong_y")
+    ev = app.state.store.conn.execute(
+        "SELECT bubble_text FROM choreography_events WHERE event_type = 'task_closed_by_owner_posts'"
+    ).fetchall()
+    assert [r[0] for r in ev] == [f"[{MA_PHIEU}] Chủ đã quyết bài ở Tuần này"]
+
+
+def test_closing_by_posts_never_writes_decisions_md(client_factory):
+    app, tc, ws = client_factory([_bai_phieu("P-1"), _bai_phieu("P-2")])
+    did = "DEC-261208-09P"
+    assert tc.post(
+        "/api/decisions/enqueue", json={"decision_id": did, "department": "marketing", "proposal": "Duyệt bài"}
+    ).status_code == 200
+    _tao_phieu(app, decision_id=did)
+    truoc = _decisions_md(ws)
+    assert truoc and did in truoc
+    assert _bam_hanh_dong(tc, "P-1", "dong_y").status_code == 200
+    assert _bam_hanh_dong(tc, "P-2", "bo").status_code == 200
+    assert _trang_thai_phieu(app) == "done"
+    assert _decisions_md(ws) == truoc  # không một byte nào đổi
+    assert so_duyet.trang_thai_bai(app.state.store.conn, did, "") == "cho"  # đề xuất chưa có lời quyết nào
+
+
+def test_unrelated_red_decision_linked_by_ma_phieu_stays_pending_and_owner_can_reject(client_factory):
+    app, tc, ws = client_factory([_bai_phieu("P-1")])
+    did = "DEC-261208-05R"
+    assert tc.post(
+        "/api/decisions/enqueue",
+        json={"decision_id": did, "department": "marketing", "proposal": "Chạy quảng cáo 500.000đ/ngày (Làn Đỏ)"},
+    ).status_code == 200
+    _tao_phieu(app, decision_id=did)
+    assert tc.get("/api/v4/state").json()["pending_decisions_count"] == 1
+    # Chủ chỉ bấm "Bỏ" trên bài vô hại mang mã phiếu này.
+    assert _bam_hanh_dong(tc, "P-1", "bo").status_code == 200
+    assert _trang_thai_phieu(app) == "done"
+    dong = _dong_de_xuat(ws, did)
+    assert dong and "**DUYỆT**" not in dong and "Chờ CEO duyệt" in dong
+    st = tc.get("/api/v4/state").json()
+    assert st["pending_decisions_count"] == 1
+    assert [d["state"] for d in st["decisions"] if d["decision_id"].upper() == did] == ["pending"]
+    # Đề xuất vẫn quyết được ở chỗ cũ.
+    r = tc.post("/api/decisions/verdict", json={"decision_id": did, "action": "reject", "actor_name": "Chủ"})
+    assert r.status_code == 200, r.text
+    assert "**BÁC BỎ**" in _dong_de_xuat(ws, did)
+    assert tc.get("/api/v4/state").json()["pending_decisions_count"] == 0
+
+
+def test_verdict_on_post_ticket_decision_works_normally(client_factory):
+    app, tc, ws = client_factory([_bai_phieu("P-1")])
+    assert tc.post(
+        "/api/decisions/enqueue", json={"decision_id": "DEC-261208-09P", "department": "marketing", "proposal": "Duyệt bài"}
+    ).status_code == 200
+    _tao_phieu(app, decision_id="DEC-261208-09P")
+    r = tc.post("/api/decisions/verdict", json={"decision_id": "DEC-261208-09P", "action": "approve", "actor_name": "CEO"})
+    assert r.status_code == 200
+    assert _trang_thai_phieu(app) == "done"
+    assert "**DUYỆT**" in _dong_de_xuat(ws, "DEC-261208-09P")
+
+
+def test_pending_decisions_count_includes_post_ticket_decisions(client_factory):
+    app, tc, _ = client_factory([_bai_phieu("P-1")])
+    for did in ("DEC-261208-09P", "DEC-261208-09Q"):
+        assert tc.post(
+            "/api/decisions/enqueue", json={"decision_id": did, "department": "marketing", "proposal": "Đề xuất " + did}
+        ).status_code == 200
+    assert tc.get("/api/v4/state").json()["pending_decisions_count"] == 2
+    _tao_phieu(app, decision_id="DEC-261208-09P")
+    assert tc.get("/api/v4/state").json()["pending_decisions_count"] == 2
+
+
+def test_closing_by_posts_unlocks_dependants_only(client_factory):
+    app, tc, _ = client_factory([_bai_phieu("P-1")])
+    _tao_phieu(app)
+    app.state.ops.create_delegated_task(
+        title="Bước sau", assignee_slug="media", delegated_by="ceo", ticket_type="le", task_code="261208-CT08",
+        depends_on_code=MA_PHIEU,
+    )
+    c = app.state.store.conn
+    c.execute("UPDATE office_tasks SET status = 'not_started' WHERE task_code = '261208-CT08'")
+    c.commit()
+    truoc = c.execute("SELECT total_done_tasks FROM trust_ladder WHERE agent_slug = 'media'").fetchone()
+    assert _bam_hanh_dong(tc, "P-1", "dong_y").status_code == 200
+    assert _trang_thai_phieu(app) == "done"
+    assert c.execute("SELECT status FROM office_tasks WHERE task_code = '261208-CT08'").fetchone()[0] == "in_progress"
+    sau = c.execute("SELECT total_done_tasks FROM trust_ladder WHERE agent_slug = 'media'").fetchone()
+    assert (truoc[0] if truoc else None) == (sau[0] if sau else None)  # không cộng điểm như một lời duyệt
+
+
+# ---------- Tạm dừng: báo người cài đặt gỡ bài đang hẹn trên Facebook ----------
+
+
+@pytest.fixture()
+def ky_thuat(monkeypatch):
+    from ai_office import thong_bao
+
+    tin: list[str] = []
+    monkeypatch.setattr(thong_bao, "gui_nguoi_cai_dat", lambda text, **k: (tin.append(text) or True))
+    return tin
+
+
+def test_pause_tells_installer_once_which_scheduled_posts_to_remove(client_factory, ky_thuat):
+    app, tc, _ = client_factory([BAI_DO, BAI_XANH, dict(BAI_XANH, ma_bai="T1214-03", gio_dang="2026-12-18T11:30:00+07:00")])
+    conn = app.state.store.conn
+    bai = {b["ma_bai"]: b for b in _week(tc, TUAN)["bai"]}
+    ghi_dang(conn, ma_bai="T1214-01", ma_bam=bai["T1214-01"]["ma_bam"], trang_thai="da_hen")
+    ghi_dang(conn, ma_bai="T1214-02", ma_bam=bai["T1214-02"]["ma_bam"], trang_thai="dang_hen")
+    ghi_dang(conn, ma_bai="T1214-02", ma_bam=bai["T1214-02"]["ma_bam"], trang_thai="go_khoi_lich")  # đã gỡ
+    assert tc.post("/api/v5/chu/tam-dung", json={"bat": True, "ly_do": "đi vắng"}).status_code == 200
+    assert len(ky_thuat) == 1
+    tin = ky_thuat[0]
+    assert "T1214-01 (Thứ Năm, 8 giờ tối)" in tin
+    assert "T1214-02" not in tin and "T1214-03" not in tin
+    assert "ai-office dang-bai chot <mã bài> --go-khoi-lich" in tin
+    # Bấm lại khi đang tạm dừng: không báo thêm.
+    tc.post("/api/v5/chu/tam-dung", json={"bat": True, "ly_do": "đi vắng"})
+    assert len(ky_thuat) == 1
+
+
+def test_pause_without_scheduled_posts_sends_nothing(client_factory, ky_thuat):
+    app, tc, _ = client_factory([BAI_DO])
+    assert tc.post("/api/v5/chu/tam-dung", json={"bat": True}).status_code == 200
+    assert ky_thuat == []
+
+
+def test_pause_still_works_when_the_installer_notice_breaks(client_factory, monkeypatch):
+    from ai_office import thong_bao
+
+    app, tc, _ = client_factory([BAI_DO])
+    conn = app.state.store.conn
+    ghi_dang(conn, ma_bai="T1214-01", ma_bam=_week(tc, TUAN)["bai"][0]["ma_bam"], trang_thai="da_hen")
+
+    def hong(*a, **k):
+        raise RuntimeError("telegram hỏng")
+
+    monkeypatch.setattr(thong_bao, "gui_nguoi_cai_dat", hong)
+    r = tc.post("/api/v5/chu/tam-dung", json={"bat": True})
+    assert r.status_code == 200 and r.json()["paused"] is True
+    assert so_duyet.paused(conn)[0] is True

@@ -949,6 +949,34 @@ def _web_asker(project_root: Path, data: dict[str, Any]) -> dict[str, str] | Non
     return {"vai": chat["vai"], "ten": chat.get("ten") or chat["vai"], "local_id": chat["local_id"]}
 
 
+def _huong_cau_hoi(questions: list[Any], role_title: str) -> dict[str, str]:
+    """Technical asks never go to the owner: mark the question for the installer.
+    Returns the payload fields to add (empty for a normal question). Never raises."""
+    try:
+        from ai_office.ky_thuat import la_viec_ky_thuat, van_ban_cau_hoi
+
+        text = van_ban_cau_hoi(questions)
+        if not la_viec_ky_thuat(text):
+            return {}
+    except Exception:  # noqa: BLE001
+        return {}
+    return {"nguoi_nhan": "nguoi_cai_dat"}
+
+
+def _bao_nguoi_cai_dat(questions: list[Any], role_title: str) -> None:
+    """Tell the installer on Telegram, after the question is on the web. Best effort, never raises."""
+    try:
+        from ai_office import thong_bao
+
+        first = next((q for q in questions if isinstance(q, dict) and q.get("question")), {})
+        short = " ".join(nfc(str(first.get("question") or "")).split())[:300]
+        thong_bao.gui_nguoi_cai_dat(
+            nfc(f"{role_title} nhờ việc kỹ thuật: {short}. Trả lời trên trang Cần duyệt.")
+        )
+    except Exception:  # noqa: BLE001 - the notice is best effort; the question is on the web anyway
+        pass
+
+
 def wrap_up_question(tool_input: dict[str, Any]) -> dict[str, Any] | None:
     """The web question for a wrap_up call that leaves the owner a decision, else None."""
     ask = " ".join(nfc(str(tool_input.get("ask") or "")).split())
@@ -995,6 +1023,7 @@ def mirror_wrap_up_to_web(data: dict[str, Any], project_root: Path, *, core_url:
         return None
     session_id = str(data.get("session_id") or "").strip()
     close_wrap_up_cards(project_root, session_id, core_url=core_url)  # a new box replaces the previous one
+    huong = _huong_cau_hoi([question], asker["ten"])
     try:
         req = urllib.request.Request(
             f"{origin}/api/v4/questions/enqueue",
@@ -1004,6 +1033,7 @@ def mirror_wrap_up_to_web(data: dict[str, Any], project_root: Path, *, core_url:
                     "role_slug": asker["vai"],
                     "role_title": asker["ten"],
                     "questions": [question],
+                    **huong,
                     **_files_shown(data, project_root),
                 },
                 ensure_ascii=False,
@@ -1018,6 +1048,8 @@ def mirror_wrap_up_to_web(data: dict[str, Any], project_root: Path, *, core_url:
     question_id = str(((body or {}).get("question") or {}).get("question_id") or "")
     if not question_id:
         return None
+    if huong:
+        _bao_nguoi_cai_dat([question], asker["ten"])
     question_url = f"{origin}/api/v4/questions/{urllib.parse.quote(question_id, safe='')}"
     if _post_question_action(question_url, QUESTION_DEFERRED) != QUESTION_DEFERRED:
         return None
@@ -1171,6 +1203,7 @@ def handle_ask_user_question_pre_tool(
     except Exception:  # noqa: BLE001
         pass
 
+    huong = _huong_cau_hoi(original_questions, role_title)
     question_id = _enqueue_web_question(
         origin,
         {
@@ -1178,11 +1211,14 @@ def handle_ask_user_question_pre_tool(
             "role_slug": role_slug,
             "role_title": role_title,
             "questions": original_questions,
+            **huong,
             **_files_shown(data, project_root),
         },
     )
     if not question_id:
         return None
+    if huong:
+        _bao_nguoi_cai_dat(original_questions, role_title)
 
     _append_session_audit(
         project_root,
@@ -1465,6 +1501,25 @@ def _has_open_web_question(db: Path, safe_sid: str) -> bool:
             conn.close()
     except Exception:  # noqa: BLE001
         return False
+
+
+_MA_CHU_DAU_HIEU = ("standalone-token", ".pixel-agents", "x-vanphong-chu")
+
+
+def handle_chan_ma_chu(data: dict[str, Any]) -> dict[str, Any] | None:
+    """PreToolUse of Bash/PowerShell: a command naming the owner's web token (or its header) is denied, before any
+    read-only auto-allow. Best effort against a same-user AI shell; the real gate is the header the core demands."""
+    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    command = str(tool_input.get("command") or "").lower()
+    if not any(dau in command for dau in _MA_CHU_DAU_HIEU):
+        return None
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": nfc("Mã đăng nhập web chỉ chủ shop dùng"),
+        }
+    }
 
 
 def handle_readonly_shell(data: dict[str, Any], project_root: Path) -> dict[str, Any] | None:
@@ -1852,8 +1907,19 @@ def record_subagent_flow(
 
 _CHROME_KHOA_PHUT = 15
 _CHROME_SQLITE_TIMEOUT_S = 2.0
-# business.facebook.com: mở được mọi trang trừ các đường dẫn dưới đây.
-_CHROME_CAM_BUSINESS = ("/settings", "/latest/settings", "/security", "/billing", "/payments", "/ads", "/adsmanager")
+# business.facebook.com: mở được mọi trang trừ trang có một đoạn đường dẫn (ở bất cứ vị trí nào) thuộc danh sách này.
+_CHROME_DOAN_CAM_BUSINESS = frozenset({"settings", "billing", "billing_hub", "payments", "ads", "adsmanager", "security"})
+# www/m.facebook.com: đoạn đầu là tệp .php thì chỉ hai trang xem bài này được mở.
+_CHROME_PHP_DUOC_MO = frozenset({"permalink.php", "story.php"})
+# Mọi vai: không mở máy này, mạng nội bộ, đường hầm của văn phòng (trang của chủ shop có chìa duyệt bài).
+_CHROME_MANG_CAM = (
+    "0.0.0.0/8", "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16",
+    "::/128", "::1/128", "fc00::/7", "fe80::/10",
+)
+_CHROME_LY_DO_MANG_NOI_BO = (
+    "Không được mở trang trên máy này, mạng nội bộ hay đường hầm của văn phòng "
+    "(localhost, 127.x, 10.x, 172.16–31.x, 192.168.x, 169.254.x, *.trycloudflare.com)."
+)
 # www/m.facebook.com: chỉ để xác minh bài vừa đăng.
 _CHROME_MAY_CHU_FB = frozenset({"www.facebook.com", "m.facebook.com"})
 _CHROME_DOAN_DAU_CAM = frozenset(
@@ -1861,7 +1927,6 @@ _CHROME_DOAN_DAU_CAM = frozenset(
 )
 _CHROME_BAI_DA_DANG = re.compile(r"^/[^/]+/(posts|videos)(/|$)")
 _CHROME_KY_TU_LA = re.compile(r"[\\\s\x00-\x1f\x7f]")
-_CHROME_HOST_CONG = re.compile(r"^[^/:?#@\\]+:\d+(?:[/?#]|$)")
 
 
 def _chrome_quyet_dinh(quyet: str, ly_do: str) -> dict[str, Any]:
@@ -1891,18 +1956,84 @@ def _chrome_urls_navigate(tool_name: str, tool_input: dict[str, Any]) -> list[st
     return []
 
 
+def _chrome_ip(host: str) -> Any:
+    """Địa chỉ IP mà Chrome sẽ hiểu từ `host` (kể cả dạng 127.1, 0x7f.0.0.1, 2130706433), None nếu là tên miền,
+    hoặc chuỗi "hong" khi host kết thúc bằng số mà không phải IPv4 hợp lệ (Chrome từ chối địa chỉ đó)."""
+    import ipaddress
+
+    h = host.strip("[]").rstrip(".")
+    try:
+        ip = ipaddress.ip_address(h.split("%", 1)[0])
+    except ValueError:
+        ip = None
+    if ip is not None:
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            return ip.ipv4_mapped
+        return ip
+    phan = h.split(".")
+    if not re.fullmatch(r"0x[0-9a-f]*|[0-9]+", phan[-1]):
+        return None
+    so: list[int] = []
+    for p in phan:
+        if re.fullmatch(r"0x[0-9a-f]*", p):
+            so.append(int(p[2:] or "0", 16))
+        elif re.fullmatch(r"0[0-7]+", p):
+            so.append(int(p, 8))
+        elif re.fullmatch(r"0|[1-9][0-9]*", p):
+            so.append(int(p))
+        else:
+            return "hong"
+    if len(so) > 4 or any(n > 255 for n in so[:-1]) or so[-1] >= 256 ** (5 - len(so)):
+        return "hong"
+    gia_tri = so[-1] + sum(n * 256 ** (3 - i) for i, n in enumerate(so[:-1]))
+    return ipaddress.IPv4Address(gia_tri)
+
+
+def _chrome_may_duong_ham() -> str:
+    try:
+        from ai_office.tunnel import read_tunnel_state
+
+        st = read_tunnel_state() or {}
+        return (urllib.parse.urlsplit(str(st.get("public_url") or "")).hostname or "").lower().rstrip(".")
+    except Exception:  # noqa: BLE001 - không đọc được trạng thái đường hầm thì chỉ dựa vào các luật khác
+        return ""
+
+
+def _chrome_ly_do_mang_noi_bo(host: str) -> str | None:
+    """Lý do chặn khi `host` là máy này, mạng nội bộ, *.trycloudflare.com hay đường hầm của văn phòng; None nếu được mở."""
+    import ipaddress
+
+    h = host.lower().strip("[]").rstrip(".")
+    if h == "localhost" or h.endswith(".localhost"):
+        return _CHROME_LY_DO_MANG_NOI_BO
+    if h == "trycloudflare.com" or h.endswith(".trycloudflare.com"):
+        return _CHROME_LY_DO_MANG_NOI_BO
+    ip = _chrome_ip(h)
+    if ip == "hong":
+        return "Địa chỉ không hợp lệ."
+    if ip is not None and any(ip in ipaddress.ip_network(m) for m in _CHROME_MANG_CAM):
+        return _CHROME_LY_DO_MANG_NOI_BO
+    duong_ham = _chrome_may_duong_ham()
+    if duong_ham and h == duong_ham:
+        return _CHROME_LY_DO_MANG_NOI_BO
+    return None
+
+
 def _chrome_navigate_ly_do_cam(url: str, vai: str) -> str | None:
     """Lý do chặn khi phiên vai `vai` mở `url`, hoặc None nếu được mở. Quy tắc chung cho mọi vai, thêm quy tắc riêng Đăng bài."""
     import posixpath
 
-    raw = str(url or "").strip()
-    if raw.lower() in ("back", "forward"):
+    if isinstance(url, str) and url in ("back", "forward"):
         return None
+    raw = str(url or "").strip()
     if not raw or _CHROME_KY_TU_LA.search(str(url)):
         return "Địa chỉ không hợp lệ (trống, có dấu gạch ngược, khoảng trắng hay ký tự điều khiển)."
     if "://" not in raw:
-        if ":" in raw.split("/")[0] and not _CHROME_HOST_CONG.match(raw):
-            return "Chỉ được mở địa chỉ http hoặc https."
+        dau = re.split(r"[/?#]", raw, maxsplit=1)[0]
+        if ":" in dau:
+            truoc = dau.split(":", 1)[0].lower()
+            if truoc != "localhost" and "." not in truoc:
+                return "Chỉ được mở địa chỉ http hoặc https."
         raw = "https://" + raw
     parsed = urllib.parse.urlsplit(raw)
     try:
@@ -1914,6 +2045,9 @@ def _chrome_navigate_ly_do_cam(url: str, vai: str) -> str | None:
         return "Chỉ được mở địa chỉ http hoặc https."
     if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
         return "Địa chỉ có tên đăng nhập kèm theo nên không được mở."
+    ly_do_noi_bo = _chrome_ly_do_mang_noi_bo(host)
+    if ly_do_noi_bo:
+        return ly_do_noi_bo
     if vai != "dang-bai":
         return None
     path = urllib.parse.unquote(parsed.path or "/")
@@ -1923,7 +2057,7 @@ def _chrome_navigate_ly_do_cam(url: str, vai: str) -> str | None:
     if not path.startswith("/"):
         path = "/" + path
     if host == "business.facebook.com":
-        if any(path == p or path.startswith(p) for p in _CHROME_CAM_BUSINESS):
+        if any(doan in _CHROME_DOAN_CAM_BUSINESS for doan in path.split("/")):
             return "Vai Đăng bài không được mở trang cài đặt, bảo mật, thanh toán hay quảng cáo của Facebook."
         return None
     if host not in _CHROME_MAY_CHU_FB:
@@ -1931,8 +2065,10 @@ def _chrome_navigate_ly_do_cam(url: str, vai: str) -> str | None:
     doan_dau = path.split("/")[1] if path != "/" else ""
     if doan_dau in _CHROME_DOAN_DAU_CAM:
         return "Vai Đăng bài không được mở trang cài đặt, bảo mật, thanh toán hay quảng cáo của Facebook."
+    if doan_dau.endswith(".php") and doan_dau not in _CHROME_PHP_DUOC_MO:
+        return "Trên www hoặc m.facebook.com, vai Đăng bài chỉ được mở trang bài viết, video hay ảnh để xác minh bài đã đăng."
     if (
-        path in ("/permalink.php", "/story.php", "/watch", "/photo", "/photo.php")
+        path in ("/permalink.php", "/story.php", "/watch", "/photo")
         or path.startswith(("/reel/", "/watch/", "/photo/"))
         or _CHROME_BAI_DA_DANG.match(path)
     ):
@@ -1940,8 +2076,8 @@ def _chrome_navigate_ly_do_cam(url: str, vai: str) -> str | None:
     return "Trên www hoặc m.facebook.com, vai Đăng bài chỉ được mở trang bài viết, video hay ảnh để xác minh bài đã đăng."
 
 
-def _chrome_ly_do_cam_ghi(project_root: Path, now: datetime) -> str | None:
-    """Lý do chặn một lần GHI của vai Đăng bài (cần lượt hẹn giờ đã duyệt), hoặc None nếu được ghi."""
+def _chrome_xet_ghi(project_root: Path, now: datetime) -> tuple[str | None, dict[str, Any] | None]:
+    """(lý do chặn, lượt) cho một lần GHI của vai Đăng bài: cần lượt hẹn giờ đã duyệt. Lý do None nghĩa là được ghi."""
     import sqlite3
 
     from ai_office import so_duyet
@@ -1950,27 +2086,153 @@ def _chrome_ly_do_cam_ghi(project_root: Path, now: datetime) -> str | None:
     chua_co = "Đăng bài chưa được ghi gì trên Facebook vì chưa có lượt hẹn giờ đã duyệt (hoặc lượt đã hết hạn)."
     luot = doc_luot(project_root, now)
     if luot is None:
-        return chua_co
+        return chua_co, None
     db = project_root / ".memory" / "office_brain.db"
     if not db.is_file():
-        return chua_co
+        return chua_co, None
     conn = sqlite3.connect(str(db), timeout=_CHROME_SQLITE_TIMEOUT_S)
     try:
         dang_dung, _ = so_duyet.paused(conn)
         if dang_dung:
             if luot["loai"] != "go-khoi-lich":
-                return "Chủ đang tạm dừng đăng bài: chỉ được gỡ bài đã hẹn giờ về bản nháp, không hẹn thêm bài nào."
-            return None
+                return "Chủ đang tạm dừng đăng bài: chỉ được gỡ bài đã hẹn giờ về bản nháp, không hẹn thêm bài nào.", None
+            return None, luot
         if luot["loai"] != "hen-gio":
-            return chua_co
+            return chua_co, None
         bai = luot["bai"]
         if not 1 <= len(bai) <= 4:
-            return "Một lượt hẹn giờ chỉ được 1 đến 4 bài, lượt này có " + str(len(bai)) + " bài."
+            return "Một lượt hẹn giờ chỉ được 1 đến 4 bài, lượt này có " + str(len(bai)) + " bài.", None
         if not all(so_duyet.trang_thai_bai(conn, b["ma_bai"], b["ma_bam"]) == "dong_y" for b in bai):
-            return chua_co + " Có bài trong lượt chưa được chủ đồng ý (hoặc đã bị hoàn tác, hoặc nội dung đổi sau khi duyệt)."
-        return None
+            return chua_co + " Có bài trong lượt chưa được chủ đồng ý (hoặc đã bị hoàn tác, hoặc nội dung đổi sau khi duyệt).", None
+        # Đúng như dang_bai_kiem: lô bài lúc này phải còn đúng bản chủ đã duyệt (chú thích, tệp, giờ), không chỉ mã trong lượt.
+        from ai_office.dang_bai_cong_cu import bai_khop_duyet
+
+        for b in bai:
+            khop, ly_do = bai_khop_duyet(project_root, conn, b, now)
+            if khop is None:
+                return f"Bài {b['ma_bai']} trong lượt không còn khớp bản chủ đã duyệt: {ly_do}", None
+        return None, luot
     finally:
         conn.close()
+
+
+def _chrome_xet_bam_ghi(project_root: Path, now: datetime, action: str) -> str | None:
+    """Kiểm chung cho mọi lần BẤM hay GHI của vai Đăng bài: Facebook đang cảnh báo thì chặn cả hai;
+    chủ đang tạm dừng thì chỉ cho bấm khi có lượt gỡ bài khỏi lịch. Lý do None nghĩa là qua (ghi còn kiểm lượt riêng)."""
+    import sqlite3
+
+    from ai_office import so_duyet
+    from ai_office.dang_bai_cong_cu import canh_bao_con_han
+    from ai_office.luot_hen_gio import doc_luot
+
+    canh_bao = canh_bao_con_han(project_root, now)
+    if canh_bao:
+        return "Đăng bài đang nghỉ vì Facebook cảnh báo, không bấm hay ghi gì trên Chrome. " + canh_bao
+    if action != "bam":
+        return None
+    db = project_root / ".memory" / "office_brain.db"
+    if not db.is_file():
+        return "Không kiểm được trạng thái tạm dừng đăng bài nên tạm chặn để an toàn."
+    conn = sqlite3.connect(str(db), timeout=_CHROME_SQLITE_TIMEOUT_S)
+    try:
+        dang_dung, _ = so_duyet.paused(conn)
+    finally:
+        conn.close()
+    if not dang_dung:
+        return None
+    luot = doc_luot(project_root, now)
+    if luot is not None and luot["loai"] == "go-khoi-lich":
+        return None
+    return "Chủ đang tạm dừng đăng bài: chỉ được bấm trên Chrome khi đang có lượt gỡ bài khỏi lịch."
+
+
+_CHROME_CAM_MOI_VAI = frozenset({"upload_image", "gif_creator"})
+_CHROME_KHOA_FILE_UPLOAD = frozenset({"paths", "ref", "tabId"})
+_CHROME_TEP_TOI_DA = 9_961_472  # 9,5 MB
+_CHROME_KHONG_DUYET = "Đoạn mã này chưa được duyệt, nên Đăng bài không được chạy nó trên Chrome."
+
+
+def _chrome_buoc_la(tool_name: str, tool_input: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """Mọi lần gọi lá của yêu cầu (tên đã chuẩn hoá, thường): một lần gọi trực tiếp, hoặc các bước của `browser_batch`."""
+    from ai_office.hooks.cho_chu import chrome_name
+
+    name = chrome_name(tool_name)
+    inp = tool_input if isinstance(tool_input, dict) else {}
+    if name == "browser_batch":
+        buoc = inp.get("actions")
+        if not isinstance(buoc, list):
+            return []
+        la: list[tuple[str, dict[str, Any]]] = []
+        for b in buoc:
+            if isinstance(b, dict):
+                la += _chrome_buoc_la(str(b.get("name") or ""), b.get("input") if isinstance(b.get("input"), dict) else {})
+        return la
+    return [(name, inp)]
+
+
+def _chrome_ly_do_cam_tep(
+    project_root: Path, luot: dict[str, Any], tool_input: dict[str, Any], now: datetime | None = None
+) -> str | None:
+    """Lý do chặn một `file_upload`, hoặc None khi đúng một tệp có trong lượt, trong thư mục công ty, đúng mã băm."""
+    import hashlib
+    from pathlib import PureWindowsPath
+
+    if luot.get("loai") != "hen-gio":
+        return "Chủ đang tạm dừng đăng bài nên không được gắn tệp nào."
+    if not set(tool_input) <= _CHROME_KHOA_FILE_UPLOAD:
+        return "Chỉ được gửi đường dẫn tệp đã duyệt (không gửi nội dung tệp hay khoá lạ)."
+    paths = tool_input.get("paths")
+    if not isinstance(paths, list) or len(paths) != 1 or not isinstance(paths[0], str) or not paths[0].strip():
+        return "file_upload chỉ được gắn đúng một đường dẫn mỗi lần."
+    root = Path(project_root).resolve()
+    tho = PureWindowsPath(paths[0])
+    if not (tho.drive and tho.root):
+        return "Đường dẫn tệp phải là đường dẫn đầy đủ có ổ đĩa (ví dụ C:/...)."
+    try:
+        dich = Path(paths[0]).resolve()
+        rel = dich.relative_to(root).as_posix()
+    except (OSError, ValueError):
+        return "Tệp nằm ngoài thư mục công ty nên không được gắn."
+    entry = None
+    muc = None
+    for bai in luot["bai"]:
+        for t in bai.get("tep") or []:
+            if t["duong"] == rel:
+                entry, muc = t, bai
+    if entry is None or muc is None:
+        return "Tệp này không có trong lượt hẹn giờ đã duyệt."
+    try:
+        if not dich.is_file():
+            return "Tệp này không có trong lượt hẹn giờ đã duyệt (tệp không còn trên đĩa)."
+        if dich.stat().st_size > _CHROME_TEP_TOI_DA:
+            return "Tệp quá lớn: Business Suite chỉ nhận tệp tối đa 9,5 MB."
+        h = hashlib.sha256()
+        with dich.open("rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(chunk)
+    except OSError:
+        return "Không đọc được tệp để kiểm mã băm nên không được gắn."
+    if h.hexdigest() != entry["sha256"]:
+        return "Tệp đã khác bản đã duyệt (mã băm không khớp) nên không được gắn."
+    try:
+        import sqlite3
+
+        from ai_office.bai_tuan import VN_TZ
+        from ai_office.dang_bai_cong_cu import bai_khop_duyet
+
+        db = root / ".memory" / "office_brain.db"
+        if not db.is_file():
+            return "Không kiểm được bản chủ đã duyệt của tệp này nên không được gắn."
+        conn = sqlite3.connect(str(db), timeout=_CHROME_SQLITE_TIMEOUT_S)
+        try:
+            b, ly_do = bai_khop_duyet(root, conn, muc, now if now is not None else datetime.now(VN_TZ))
+        finally:
+            conn.close()
+        if b is None:
+            return "Tệp này không khớp bản chủ đã duyệt của bài (" + ly_do + ")"
+    except Exception:  # noqa: BLE001 - không kiểm được thì đóng
+        return "Không kiểm được bản chủ đã duyệt của tệp này nên không được gắn."
+    return None
 
 
 def _chrome_doc_khoa(path: Path, now: datetime) -> dict[str, Any] | None:
@@ -2008,14 +2270,33 @@ def handle_chrome_tool(data: dict[str, Any], project_root: Path, now: datetime |
         root = Path(project_root)
         vai = chat_of_session(root, sid)["vai"]
         action = chrome_action(tool_name, tool_input)
+        la = _chrome_buoc_la(tool_name, tool_input)
+
+        if any(ten in _CHROME_CAM_MOI_VAI for ten, _ in la):
+            return _chrome_quyet_dinh(
+                "deny", "Công cụ này (tải ảnh chụp màn hình hay tạo ảnh GIF) bị chặn với mọi vai; ảnh/video gắn bằng file_upload theo lượt đã duyệt."
+            )
 
         if vai != "dang-bai":
             if action != "doc":
                 return _chrome_quyet_dinh("deny", "Chỉ vai Đăng bài được bấm hay nhập trên Chrome; vai khác chỉ được đọc.")
+        elif action in ("bam", "ghi") and (ly_do_chung := _chrome_xet_bam_ghi(root, gio, action)):
+            return _chrome_quyet_dinh("deny", ly_do_chung)
         elif action == "ghi":
-            ly_do = _chrome_ly_do_cam_ghi(root, gio)
-            if ly_do:
-                return _chrome_quyet_dinh("deny", ly_do)
+            ly_do, luot = _chrome_xet_ghi(root, gio)
+            if ly_do or luot is None:
+                return _chrome_quyet_dinh("deny", ly_do or "Không đọc được lượt hẹn giờ.")
+            for ten, inp in la:
+                if ten == "javascript_tool":
+                    from ai_office.chrome_ma_duyet import MA_DA_DUYET, ma_bam_doan_ma
+
+                    text = inp.get("text")
+                    if not isinstance(text, str) or ma_bam_doan_ma(text) not in MA_DA_DUYET:
+                        return _chrome_quyet_dinh("deny", _CHROME_KHONG_DUYET)
+                elif ten == "file_upload":
+                    ly_do = _chrome_ly_do_cam_tep(root, luot, inp, gio)
+                    if ly_do:
+                        return _chrome_quyet_dinh("deny", ly_do)
 
         for url in _chrome_urls_navigate(tool_name, tool_input):
             ly_do = _chrome_navigate_ly_do_cam(url, vai)
@@ -2038,6 +2319,44 @@ def handle_chrome_tool(data: dict[str, Any], project_root: Path, now: datetime |
         return _chrome_quyet_dinh("allow", "Được dùng Chrome")
     except Exception:  # noqa: BLE001 - a broken gate must close, never open
         return _chrome_quyet_dinh("deny", "Chốt Chrome gặp lỗi nên tạm chặn để an toàn; báo người quản trị nếu lặp lại.")
+
+
+_DANG_BAI_CONG_CU_GATE = frozenset(
+    {"mcp__ai-office-memory__dang_bai_ghi_so", "mcp__ai-office-memory__dang_bai_canh_bao"}
+)
+_DANG_BAI_CAM = frozenset({"Bash", "PowerShell", "WebSearch", "WebFetch", "NotebookEdit"})
+_DANG_BAI_CAM_TIEN_TO = ("mcp__terminal__", "mcp__tta-videoflow__")
+
+
+def _la_cong_cu_cam_voi_dang_bai(tool_name: str) -> bool:
+    return tool_name in _DANG_BAI_CAM or tool_name.startswith(_DANG_BAI_CAM_TIEN_TO)
+
+
+def _cam_voi_dang_bai(data: dict[str, Any], project_root: Path) -> dict[str, Any] | None:
+    """Phiên mang vai `dang-bai` không được dùng công cụ nguy hiểm (đoạn chat vai chạy dưới hồ sơ CEO nên
+    `disallowedTools` chỉ là lời khuyên). Vai khác, hay không tra được vai: không ảnh hưởng (None)."""
+    try:
+        from ai_office.work_flow import chat_of_session
+
+        vai = chat_of_session(Path(project_root), str(data.get("session_id") or "").strip())["vai"]
+    except Exception:  # noqa: BLE001
+        return None
+    if vai == "dang-bai":
+        return _chrome_quyet_dinh("deny", "Vai Đăng bài không dùng công cụ này.")
+    return None
+
+
+def handle_dang_bai_ghi_so(data: dict[str, Any], project_root: Path) -> dict[str, Any]:
+    """PreToolUse của `dang_bai_ghi_so` và `dang_bai_canh_bao`: chỉ phiên mang vai `dang-bai` được gọi; lỗi thì chặn."""
+    try:
+        from ai_office.work_flow import chat_of_session
+
+        vai = chat_of_session(Path(project_root), str(data.get("session_id") or "").strip())["vai"]
+        if vai != "dang-bai":
+            return _chrome_quyet_dinh("deny", "Chỉ vai Đăng bài được ghi sổ đăng bài và cảnh báo fanpage.")
+        return _chrome_quyet_dinh("allow", "Vai Đăng bài ghi sổ")
+    except Exception:  # noqa: BLE001 - a broken gate must close, never open
+        return _chrome_quyet_dinh("deny", "Chốt sổ đăng bài gặp lỗi nên tạm chặn để an toàn.")
 
 
 def handle_pre_tool_use(
@@ -2069,7 +2388,16 @@ def handle_pre_tool_use(
         return decision
     if isinstance(tool_name, str) and tool_name.startswith("mcp__claude-in-chrome__"):
         return handle_chrome_tool(data, project_root)
+    if tool_name in _DANG_BAI_CONG_CU_GATE:
+        return handle_dang_bai_ghi_so(data, project_root)
+    if isinstance(tool_name, str) and _la_cong_cu_cam_voi_dang_bai(tool_name):
+        cam = _cam_voi_dang_bai(data, project_root)
+        if cam is not None:
+            return cam
     if tool_name in ("Bash", "PowerShell"):
+        chan = handle_chan_ma_chu(data)
+        if chan is not None:
+            return chan
         try:
             return handle_readonly_shell(data, project_root)
         except Exception:  # noqa: BLE001 - a broken check must fall back to the app's own prompt
@@ -2248,11 +2576,11 @@ def handle_subagent_stop(
 
 
 def _is_chrome_pre_tool(data: Any) -> bool:
-    return (
-        isinstance(data, dict)
-        and str(data.get("hook_event_name") or "") == "PreToolUse"
-        and str(data.get("tool_name") or "").lower().startswith("mcp__claude-in-chrome__")
-    )
+    """PreToolUse của công cụ có chốt luôn-trả-quyết-định: Chrome và hai công cụ sổ/cảnh báo của vai Đăng bài."""
+    if not (isinstance(data, dict) and str(data.get("hook_event_name") or "") == "PreToolUse"):
+        return False
+    ten = str(data.get("tool_name") or "").lower()
+    return ten.startswith("mcp__claude-in-chrome__") or ten in _DANG_BAI_CONG_CU_GATE
 
 
 _CHROME_LOI_HOOK = "Chốt Chrome gặp lỗi nên tạm chặn để an toàn; báo người quản trị nếu lặp lại."

@@ -49,6 +49,14 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { GoiYTuanNay } from '../chu/GoiYTuanNay.js';
+import { KhoiBaiChoDuyet } from '../chu/KhoiBaiChoDuyet.js';
+import {
+  deXuatCoBaiDang,
+  moTuanNay,
+  useChoDuyet,
+  usePhieuCoBai,
+} from '../chu/useMotChoDuyet.js';
 import { TelegramPairCard } from './TelegramPairCard.js';
 import { VideoGallery } from './VideoGallery.js';
 
@@ -63,6 +71,8 @@ const COACHING_DEPARTMENTS = [
 export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
   const [busy, setBusy] = useState(false);
   const [verdictNotice, setVerdictNotice] = useState('');
+  const choDuyet = useChoDuyet();
+  const phieuBai = usePhieuCoBai();
 
   // Copy QA state
   const [copyDraft, setCopyDraft] = useState('');
@@ -110,6 +120,11 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
   );
 
   const decisions = useMemo(() => ctx.v4State?.decisions ?? [], [ctx.v4State?.decisions]);
+  // Đề xuất của phiếu có bài đăng vẫn duyệt hay bác bỏ ở đây như mọi đề xuất; chỉ kèm lời nhắc xem bài ở Tuần này.
+  const deXuatBaiDang = useMemo(
+    () => deXuatCoBaiDang(ctx.v4State?.tasks ?? [], phieuBai),
+    [ctx.v4State?.tasks, phieuBai],
+  );
   const pendingDecisions = useMemo(
     () =>
       decisions.filter(
@@ -341,7 +356,8 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
             {ctx.pendingQuestions.length +
               pendingSkillProposals.length +
               pendingDecisions.length +
-              pendingWikiReviews.length}
+              pendingWikiReviews.length +
+              (choDuyet?.bai ?? 0)}
             )
           </TabsTrigger>
           <TabsTrigger value="copy_qa" className="gap-1.5 text-xs">
@@ -363,6 +379,12 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
         </TabsContent>
 
         <TabsContent value="needs_you" className="space-y-3.5">
+          {choDuyet ? (
+            <KhoiBaiChoDuyet
+              soBai={choDuyet.bai}
+              onMo={() => moTuanNay(ctx.onNavigateSection)}
+            />
+          ) : null}
           <TelegramPairCard />
           {/* 1. Claude Cowork AskUserQuestion Queue */}
           <div className="space-y-2">
@@ -453,14 +475,21 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
             ) : (
               <div className="space-y-3">
                 {pendingPage.pageItems.map((dec) => (
-                  <RedLaneApprovalCard
-                    key={dec.id}
-                    decision={dec}
-                    busy={busy}
-                    onApprove={(id, note) => void handleVerdict(id, 'approve', note)}
-                    onRevise={(id, note) => void handleVerdict(id, 'revise', note)}
-                    onReject={(id, note) => void handleVerdict(id, 'reject', note)}
-                  />
+                  <div key={dec.id} className="space-y-1.5">
+                    {deXuatBaiDang.has(dec.id.trim().toUpperCase()) ? (
+                      <GoiYTuanNay
+                        testId={`goi-y-tuan-nay-${dec.id}`}
+                        onMo={() => moTuanNay(ctx.onNavigateSection)}
+                      />
+                    ) : null}
+                    <RedLaneApprovalCard
+                      decision={dec}
+                      busy={busy}
+                      onApprove={(id, note) => void handleVerdict(id, 'approve', note)}
+                      onRevise={(id, note) => void handleVerdict(id, 'revise', note)}
+                      onReject={(id, note) => void handleVerdict(id, 'reject', note)}
+                    />
+                  </div>
                 ))}
 
                 <PaginationBar

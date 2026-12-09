@@ -260,7 +260,7 @@ def test_no_stale_brain_paths_or_nfd_in_templates() -> None:
     assert report["ok"] is True, f"validate_template_tree failed: {report}"
     assert report["core_skills_count"] >= 40
     assert report["module_skills_count"] >= 45
-    assert report["agents_count"] == 16
+    assert report["agents_count"] == 17
     assert report["wiki_count"] == 13
     assert report["stale_brain_refs"] == []
     assert report["nfd_files"] == []
@@ -1255,7 +1255,8 @@ def test_c1_catalog_default_skills_and_schedule_catalog_exist_on_disk() -> None:
     for role in SIXTEEN_CANONICAL_ROLES:
         slug = role["slug"]
         role_valid_skills = core_skills | module_skills_by_role.get(slug, set())
-        assert len(role["default_skills"]) >= 3, f"{slug} must have >= 3 canonical default_skills"
+        # dang-bai (fanpage 1a) có đúng một skill: hen-gio-business-suite
+        assert len(role["default_skills"]) >= (1 if slug == "dang-bai" else 3), f"{slug} must have >= {1 if slug == 'dang-bai' else 3} canonical default_skills"
         for skill_slug in role["default_skills"]:
             assert skill_slug in role_valid_skills, (
                 f"Role {slug!r} default_skill {skill_slug!r} missing from templates/skills or templates/modules/{slug}/skills"
@@ -1365,9 +1366,9 @@ def test_all1_93_skills_and_lifecycle_parity_and_init_provisioning(
     }
     assert lifecycle_skills == expected_lifecycle
     assert len(core_skills) == 44  # +truc-ban, +phong-van-web (docs/21), +bang-canh-flow (docs/26)
-    assert len(module_skills) == 46  # +dung-video-flow (docs/26)
+    assert len(module_skills) == 47  # +dung-video-flow (docs/26), +hen-gio-business-suite (fanpage 1a)
     assert len(lifecycle_skills - core_skills) == 7
-    assert len(core_skills | module_skills | lifecycle_skills) == 97  # 44 core + 46 module + 8 lifecycle - 1 shared (xuat-tai-lieu)
+    assert len(core_skills | module_skills | lifecycle_skills) == 98  # 44 core + 47 module + 8 lifecycle - 1 shared (xuat-tai-lieu)
 
     # Verify VanPhongAI v5 adaptations inside cai-dat and van-phong lifecycle skills
     cai_dat_text = (TEMPLATES_ROOT / "lifecycle-skills" / "cai-dat" / "SKILL.md").read_text(encoding="utf-8")

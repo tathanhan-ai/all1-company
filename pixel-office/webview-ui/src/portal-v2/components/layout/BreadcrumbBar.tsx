@@ -1,6 +1,5 @@
-// typescript ~5.9 / src/portal-v2/components/layout/PortalHeader.tsx / Adapted from satnaing/shadcn-admin Header & CommandMenu (MIT)
+// typescript ~5.9 / src/portal-v2/components/layout/BreadcrumbBar.tsx / Thanh breadcrumb mảnh kiểu Paperclip (nền shadcn-admin Header & CommandMenu, MIT)
 import { extractSeatUid } from '@v2/api/portalApi.js';
-import { Badge } from '@v2/components/ui/badge.js';
 import { Button } from '@v2/components/ui/button.js';
 import {
   CommandDialog,
@@ -17,13 +16,18 @@ import {
   formatRoleDisplayName,
   formatWikiDocMeta,
 } from '@v2/lib/humanizeBusinessText.js';
+import type { Crumb, PortalView } from '@v2/lib/portalNav.js';
+import { cn } from '@v2/lib/utils.js';
 import {
   BellRing,
   Bot,
   Boxes,
+  ChevronRight,
   FileText,
   KanbanSquare,
   Moon,
+  PanelRightClose,
+  PanelRightOpen,
   PictureInPicture2,
   RefreshCw,
   Search,
@@ -39,8 +43,12 @@ import type {
   WikiPageStatusItem,
 } from '../../../vn/vnOfficeDrawerHelpers.js';
 
-export interface PortalHeaderProps {
-  sectionTitle: string;
+export interface BreadcrumbBarProps {
+  crumbs: readonly Crumb[];
+  onNavigate: (view: PortalView) => void;
+  propertiesAvailable: boolean;
+  propertiesOpen: boolean;
+  onToggleProperties: () => void;
   viewLayout: CrmViewLayout;
   onViewLayoutChange: (next: CrmViewLayout) => void;
   theme: CrmThemeMode;
@@ -60,8 +68,62 @@ export interface PortalHeaderProps {
   onJumpToAgentDesk: (roleSlug: string, seatUid?: string) => void;
 }
 
-export function PortalHeader({
-  sectionTitle,
+function CrumbTrail({
+  crumbs,
+  onNavigate,
+}: {
+  crumbs: readonly Crumb[];
+  onNavigate: (view: PortalView) => void;
+}) {
+  return (
+    <nav aria-label="Đường dẫn trang" className="min-w-0 flex-1">
+      <ol className="flex min-w-0 items-center gap-1 text-sm">
+        {crumbs.map((crumb, i) => {
+          const last = i === crumbs.length - 1;
+          const target = crumb.view;
+          return (
+            <li
+              key={`${i}-${crumb.label}`}
+              className={cn('flex items-center gap-1', last ? 'min-w-0' : 'shrink-0')}
+            >
+              {i > 0 ? (
+                <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+              ) : null}
+              {target ? (
+                <button
+                  type="button"
+                  data-testid={`breadcrumb-crumb-${i}`}
+                  className="max-w-48 truncate rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+                  onClick={() => onNavigate(target)}
+                >
+                  {crumb.label}
+                </button>
+              ) : (
+                <span
+                  data-testid={`breadcrumb-crumb-${i}`}
+                  aria-current={last ? 'page' : undefined}
+                  className={cn(
+                    'truncate',
+                    last ? 'font-semibold text-foreground' : 'text-muted-foreground',
+                  )}
+                >
+                  {crumb.label}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+export function BreadcrumbBar({
+  crumbs,
+  onNavigate,
+  propertiesAvailable,
+  propertiesOpen,
+  onToggleProperties,
   viewLayout,
   onViewLayoutChange,
   theme,
@@ -79,7 +141,7 @@ export function PortalHeader({
   wikiPages,
   onNavigateSection,
   onJumpToAgentDesk,
-}: PortalHeaderProps) {
+}: BreadcrumbBarProps) {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -94,49 +156,34 @@ export function PortalHeader({
 
   return (
     <>
-      <header className="@container/header sticky top-0 z-30 flex h-13 shrink-0 items-center justify-between gap-2 border-b bg-background/95 px-3 backdrop-blur sm:h-13.5 sm:gap-2.5 sm:px-6">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
-          <SidebarTrigger className="size-8 shrink-0" />
-          <Separator orientation="vertical" className="hidden h-4 shrink-0 @md/header:block" />
-          <h1 className="hidden min-w-0 truncate text-sm font-semibold text-foreground @md/header:block">
-            {sectionTitle}
-          </h1>
-          <Badge variant="secondary" className="hidden shrink-0 text-[11px] @6xl/header:inline-flex">
-            Claude Cowork
-          </Badge>
+      <header
+        data-testid="breadcrumb-bar"
+        className="@container/header sticky top-0 z-30 flex h-11 shrink-0 items-center justify-between gap-2 border-b bg-background px-2 sm:px-3"
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <SidebarTrigger className="size-7 shrink-0" />
+          <Separator orientation="vertical" className="h-4 shrink-0" />
+          <CrumbTrail crumbs={crumbs} onNavigate={onNavigate} />
         </div>
 
-        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             size="icon"
             title="Tìm nhanh (Ctrl+K)"
+            aria-label="Tìm nhanh"
             onClick={() => onCommandOpenChange(true)}
-            className="size-7 sm:size-8 @5xl/header:hidden"
+            className="size-7"
           >
             <Search className="size-3.5" />
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => onCommandOpenChange(true)}
-            className="hidden h-8 w-44 justify-between px-2.5 text-xs text-muted-foreground @5xl/header:inline-flex"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <Search className="size-3.5" />
-              Tìm nhanh...
-            </span>
-            <kbd className="rounded border bg-muted px-1.5 py-0.5 text-[10px]">Ctrl+K</kbd>
           </Button>
 
           {pendingQuestionsCount > 0 ? (
             <Button
               type="button"
               size="sm"
-              className="h-7 gap-1 px-2 text-[11px] sm:h-8 sm:gap-1.5 sm:px-2.5 sm:text-xs"
+              className="h-7 gap-1 px-2 text-[11px] sm:text-xs"
               data-testid="crm-pending-questions-btn"
               onClick={onOpenQuestionModal}
             >
@@ -151,7 +198,7 @@ export function PortalHeader({
               type="button"
               variant="destructive"
               size="sm"
-              className="h-7 gap-1 px-2 text-[11px] sm:h-8 sm:gap-1.5 sm:px-2.5 sm:text-xs"
+              className="h-7 gap-1 px-2 text-[11px] sm:text-xs"
               onClick={onOpenApprovals}
             >
               <ShieldAlert className="size-3.5 shrink-0" />
@@ -160,7 +207,7 @@ export function PortalHeader({
             </Button>
           ) : null}
 
-          {/* Mobile Compact Mini 2D/3D Toggle (< sm) */}
+          {/* Màn hẹp: một nút bật/tắt cửa sổ nhỏ 2D/3D */}
           <Button
             type="button"
             variant={viewLayout === 'crm_pip' ? 'default' : 'outline'}
@@ -173,17 +220,17 @@ export function PortalHeader({
             <span>2D/3D</span>
           </Button>
 
-          {/* Compact & Desktop Segmented Layout Switcher (@xl/header+) */}
+          {/* Màn vừa trở lên: cụm chuyển chế độ không gian */}
           <div
             role="group"
             aria-label="Chế độ không gian"
-            className="hidden items-center rounded-lg border bg-muted/50 p-0.5 @xl/header:inline-flex"
+            className="hidden items-center rounded-md border bg-muted/50 p-0.5 @xl/header:inline-flex"
           >
             <Button
               type="button"
               variant={viewLayout === 'crm' ? 'default' : 'ghost'}
               size="sm"
-              className="h-7 px-2 text-xs @4xl/header:px-2.5"
+              className="h-6 px-2 text-xs"
               data-testid="crm-layout-pure-btn"
               onClick={() => onViewLayoutChange('crm')}
             >
@@ -194,34 +241,37 @@ export function PortalHeader({
               type="button"
               variant={viewLayout === 'crm_pip' ? 'default' : 'ghost'}
               size="sm"
-              className="h-7 gap-1 px-2 text-xs @4xl/header:px-2.5"
+              className="h-6 gap-1 px-2 text-xs"
               data-testid="crm-layout-pip-btn"
+              title="PiP 2D/3D"
               onClick={() => onViewLayoutChange('crm_pip')}
             >
               <PictureInPicture2 className="size-3.5 shrink-0" />
-              <span className="@4xl/header:hidden">Chia 2D/3D</span>
-              <span className="hidden @4xl/header:inline">Mini 2D/3D</span>
+              <span className="@4xl/header:hidden">PiP</span>
+              <span className="hidden @4xl/header:inline">PiP 2D/3D</span>
             </Button>
             <Button
               type="button"
               variant={viewLayout === 'spatial' ? 'default' : 'ghost'}
               size="sm"
-              className="h-7 gap-1 px-2 text-xs @4xl/header:px-2.5"
+              className="h-6 gap-1 px-2 text-xs"
               data-testid="crm-layout-spatial-btn"
+              title="Văn phòng 2D / 3D"
               onClick={() => onViewLayoutChange('spatial')}
             >
               <Boxes className="size-3.5 shrink-0" />
-              <span className="@4xl/header:hidden">Full</span>
-              <span className="hidden @4xl/header:inline">2D/3D Full</span>
+              <span className="@4xl/header:hidden">2D/3D</span>
+              <span className="hidden @4xl/header:inline">Văn phòng 2D / 3D</span>
             </Button>
           </div>
 
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             size="icon"
-            className="size-7 sm:size-8"
+            className="size-7"
             title={theme === 'light' ? 'Chuyển sang Giao diện Tối' : 'Chuyển sang Giao diện Sáng'}
+            aria-label={theme === 'light' ? 'Chuyển sang Giao diện Tối' : 'Chuyển sang Giao diện Sáng'}
             onClick={onToggleTheme}
           >
             {theme === 'light' ? <Moon className="size-3.5" /> : <Sun className="size-3.5" />}
@@ -229,14 +279,35 @@ export function PortalHeader({
 
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             size="icon"
-            className="hidden size-8 sm:inline-flex"
+            className="hidden size-7 sm:inline-flex"
             title="Làm mới dữ liệu"
+            aria-label="Làm mới dữ liệu"
             onClick={onRefresh}
           >
             <RefreshCw className={loading ? 'size-3.5 animate-spin' : 'size-3.5'} />
           </Button>
+
+          {propertiesAvailable ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-7"
+              data-testid="breadcrumb-properties-toggle"
+              aria-pressed={propertiesOpen}
+              title={propertiesOpen ? 'Ẩn cột Thuộc tính' : 'Hiện cột Thuộc tính'}
+              aria-label={propertiesOpen ? 'Ẩn cột Thuộc tính' : 'Hiện cột Thuộc tính'}
+              onClick={onToggleProperties}
+            >
+              {propertiesOpen ? (
+                <PanelRightClose className="size-3.5" />
+              ) : (
+                <PanelRightOpen className="size-3.5" />
+              )}
+            </Button>
+          ) : null}
         </div>
       </header>
 
@@ -365,3 +436,6 @@ export function PortalHeader({
     </>
   );
 }
+
+export { BreadcrumbBar as PortalHeader };
+export type { BreadcrumbBarProps as PortalHeaderProps };

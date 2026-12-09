@@ -4,6 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { StationDrawerTab } from '../office/diorama/DioramaCanvas.js';
 import { useClientPagination } from '../portal-v2/components/ui/pagination-bar.js';
+import {
+  deXuatCoBaiDang,
+  GOI_Y_TUAN_NAY,
+  phieuCoBaiDang,
+  usePhieuCoBai,
+} from '../portal-v2/features/chu/useMotChoDuyet.js';
 import { confirmRoleToggle } from '../portal-v2/features/workforce/roleToggleCopy.js';
 import {
   formatRoleDisplayName,
@@ -714,6 +720,9 @@ export function VnOfficeDrawer({
   const approvedWikiCount = wikiPages.filter((w) => w.approval_status === 'ĐÃ DUYỆT').length;
   const drawerDecisions = useMemo(() => v4State?.decisions ?? [], [v4State?.decisions]);
   const drawerTasks = useMemo(() => v4State?.tasks ?? [], [v4State?.tasks]);
+  // Phiếu và đề xuất có bài đăng vẫn duyệt như mọi phiếu; chỉ kèm lời nhắc: bài xem và đồng ý ở Tuần này.
+  const phieuBai = usePhieuCoBai();
+  const deXuatBaiDang = deXuatCoBaiDang(drawerTasks, phieuBai);
   const decisionsPager = useClientPagination(drawerDecisions, 5);
   const tasksPager = useClientPagination(drawerTasks, 8);
   const memPager = useClientPagination(memResults, 6);
@@ -814,7 +823,12 @@ export function VnOfficeDrawer({
                           )}
                         </div>
                       )}
-                      {d.state === 'pending' && (
+                      {deXuatBaiDang.has(d.id.trim().toUpperCase()) ? (
+                        <p className="vn-muted" style={{ margin: 0 }}>
+                          {GOI_Y_TUAN_NAY}
+                        </p>
+                      ) : null}
+                      {d.state === 'pending' ? (
                         <div className="vn-btn-row">
                           <button
                             type="button"
@@ -834,7 +848,7 @@ export function VnOfficeDrawer({
                             Bác bỏ
                           </button>
                         </div>
-                      )}
+                      ) : null}
                     </div>
                   );
                 })}
@@ -1244,6 +1258,9 @@ export function VnOfficeDrawer({
                         </button>
                       )
                     )}
+                    {phieuCoBaiDang(t, phieuBai) ? (
+                      <span className="vn-muted">{GOI_Y_TUAN_NAY}</span>
+                    ) : null}
                   </div>
                 ))}
               </div>

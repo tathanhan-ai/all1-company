@@ -49,6 +49,8 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $AiOfficeHome = Get-AiOfficeHome
 $script:LogPath = Join-Path (Join-Path $AiOfficeHome 'logs') 'cap-nhat.log'
 $script:GhiLog = -not $DryRun
+# Nhật ký cũ có thể còn địa chỉ kèm mã đăng nhập: xoá mã trước khi AI có thể đọc.
+if ($script:GhiLog) { Hide-TokenInLogs -Folder (Split-Path -Parent $script:LogPath) }
 
 function Write-CapNhat([string]$Text) {
     $line = '[cap-nhat] ' + $Text

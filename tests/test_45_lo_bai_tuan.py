@@ -162,6 +162,23 @@ def test_load_week_strict_flags(tmp_path):
     assert b.co_nguoi_ai is False
 
 
+def test_hash_covers_post_time_normalised_to_vn(tmp_path):
+    from datetime import timedelta, timezone
+
+    root = _make_week(tmp_path)
+    b = load_week(root, date(2026, 12, 15))[1]
+    h = content_hash(root, b)
+    gio = b.gio_dang
+    # Cùng thời điểm, viết theo UTC hay không kèm múi (coi là giờ VN): cùng mã.
+    b.gio_dang = gio.astimezone(timezone.utc)
+    assert content_hash(root, b) == h
+    b.gio_dang = gio.replace(tzinfo=None)
+    assert content_hash(root, b) == h
+    # Dời giờ đăng sau khi duyệt: bản mới, chủ phải đồng ý lại.
+    b.gio_dang = gio + timedelta(minutes=30)
+    assert content_hash(root, b) != h
+
+
 def test_hash_changes_with_file_bytes_and_missing_file_marker(tmp_path):
     root = _make_week(tmp_path)
     b = load_week(root, date(2026, 12, 15))[1]

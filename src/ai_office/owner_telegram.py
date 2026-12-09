@@ -28,7 +28,9 @@ from pathlib import Path
 from typing import Any
 
 from .text_vn import nfc
+from .tunnel import read_standalone_token
 
+CHU_HEADER = "X-VanPhong-Chu"
 CONFIG_NAME = "telegram.json"
 STATE_NAME = "telegram-bot.json"
 TOKEN_RE = re.compile(r"^\d{5,15}:[A-Za-z0-9_-]{30,64}$")
@@ -117,7 +119,8 @@ def set_token(token: str, bot_username: str, home: Path | None = None) -> dict[s
         raise ValueError("Token không đúng dạng <số>:<chuỗi> do @BotFather cấp.")
     cfg = load_config(home)
     if cfg.get("token") != clean:
-        cfg = {"token": clean}
+        keep = {k: cfg[k] for k in ("installer_chat_ids",) if k in cfg}
+        cfg = {"token": clean, **keep}
     cfg["bot_username"] = str(bot_username or "").lstrip("@")
     save_config(cfg, home)
     return public_status(home)
@@ -201,10 +204,16 @@ class OfficeApi:
 
     def request(self, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
         data = None if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8")
+        headers = {"Content-Type": "application/json; charset=utf-8"}
+        # Bot của chủ là một trong hai nơi duy nhất được gửi lời duyệt: kèm mã web đứng riêng (đọc lúc gọi, không ghi log).
+        # Chỉ ĐỌC, không bao giờ tạo tệp mã: thiếu/rỗng thì gửi không mã; máy chủ từ chối đường duyệt bằng 403.
+        token = read_standalone_token()
+        if token:
+            headers[CHU_HEADER] = token
         req = urllib.request.Request(
             self._base + path,
             data=data,
-            headers={"Content-Type": "application/json; charset=utf-8"},
+            headers=headers,
             method=method,
         )
         try:

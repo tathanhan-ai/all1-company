@@ -14,6 +14,9 @@ from ai_office import rui_ro
 # Việt Nam không có giờ mùa hè nên độ lệch cố định là đúng (máy không có tzdata).
 VN_TZ = timezone(timedelta(hours=7), "ICT")
 
+TEP_TOI_DA = 9_961_472  # 9,5 MB, trần của file_upload qua hook
+DONG_AI = "Video có sử dụng AI"
+
 _THU = ("Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật")
 
 
@@ -35,14 +38,32 @@ def monday_of(d: date) -> date:
     return d - timedelta(days=d.weekday())
 
 
-def tuan_mac_dinh(root: Path, hom_nay: date) -> date:
-    """Thứ Hai của tuần mặc định: tuần này; Chủ nhật thì sang tuần sau nếu lô bài tuần sau đã có."""
+GIO_DOI_TUAN = 17  # Chủ nhật 17:00: giờ gửi lô tuần sau cho chủ, trang mới chuyển sang tuần sau
+
+
+def tuan_mac_dinh(root: Path, luc: date | datetime) -> date:
+    """Thứ Hai của tuần mặc định: tuần này; Chủ nhật từ 17:00 (giờ VN) thì sang tuần sau nếu lô bài tuần sau đã có.
+
+    Truyền một ngày (không có giờ) thì coi là đầu ngày, nên Chủ nhật vẫn là tuần này.
+    """
+    if isinstance(luc, datetime):
+        t = _gio_vn(luc)
+        hom_nay, gio = t.date(), t.hour
+    else:
+        hom_nay, gio = luc, 0
     thu_hai = monday_of(hom_nay)
-    if hom_nay.weekday() == 6:
+    if hom_nay.weekday() == 6 and gio >= GIO_DOI_TUAN:
         sau = thu_hai + timedelta(days=7)
         if (Path(root) / _tuan_dir(sau)).is_file():
             return sau
     return thu_hai
+
+
+def cac_tuan_hien(root: Path, luc: datetime) -> list[date]:
+    """Các tuần trang chủ shop đang hiện: [tuần này], hoặc Chủ nhật đã chuyển thì [tuần này (bài còn lại), tuần sau]."""
+    nay = monday_of(_gio_vn(luc).date())
+    mac_dinh = tuan_mac_dinh(root, luc)
+    return [nay] if mac_dinh == nay else [nay, mac_dinh]
 
 
 def _sha(data: bytes) -> str:
@@ -149,9 +170,14 @@ def _resolve_inside(root: Path, rel: str) -> Path | None:
 
 
 def content_hash(root: Path, bai: BaiDang) -> str:
-    """sha256 của (sha256 chú thích NFC + sha256 từng tệp theo thứ tự). Tệp thiếu -> "THIEU:<path>"."""
+    """sha256 của (sha256 chú thích NFC + giờ đăng ISO theo giờ VN +07:00 + sha256 từng tệp theo thứ tự).
+
+    Tệp thiếu -> "THIEU:<path>". Đổi giờ đăng sau khi chủ đồng ý cũng là bản mới (chủ đồng ý cả giờ lên bài).
+    Giờ không kèm múi coi là giờ VN, nên cùng một thời điểm viết bằng múi khác vẫn ra cùng mã.
+    """
     h = hashlib.sha256()
     h.update(_sha(_nfc(bai.chu_thich).encode("utf-8")).encode("ascii"))
+    h.update(b"\ngio_dang:" + _gio_vn(bai.gio_dang).isoformat().encode("ascii"))
     for rel in bai.tep:
         full = _resolve_inside(root, rel)
         if full is not None and full.is_file():
@@ -160,6 +186,29 @@ def content_hash(root: Path, bai: BaiDang) -> str:
             part = f"THIEU:{rel}"
         h.update(b"\n" + part.encode("utf-8"))
     return h.hexdigest()
+
+
+def kiem_tinh(root: Path, bai: BaiDang, *, bao_tep_khong_doc_duoc: bool = True) -> list[str]:
+    """Điều kiện tĩnh để Business Suite nhận bài: tệp ≤ 9,5 MB, bài có AI thì chú thích có dòng nhãn AI.
+
+    Dùng chung cho `validate` (lô bài, gui-lo), `hen-gio` và `dang_bai_kiem`. Rỗng nghĩa là đạt.
+    """
+    errs: list[str] = []
+    if bai.co_ai and DONG_AI not in bai.chu_thich:
+        errs.append(f"Bài có dùng AI nhưng chú thích thiếu dòng \"{DONG_AI}\".")
+    for rel in bai.tep:
+        full = _resolve_inside(root, rel)
+        if full is None:
+            continue
+        try:
+            kich_thuoc = full.stat().st_size
+        except OSError:
+            if bao_tep_khong_doc_duoc:
+                errs.append(f"Không đọc được tệp {rel}.")
+            continue
+        if kich_thuoc > TEP_TOI_DA:
+            errs.append(f"Tệp {rel} quá lớn: Business Suite chỉ nhận tối đa 9,5 MB.")
+    return errs
 
 
 def validate(root: Path, bai: BaiDang) -> list[str]:
@@ -177,4 +226,5 @@ def validate(root: Path, bai: BaiDang) -> list[str]:
             errs.append(f"Tệp nằm ngoài thư mục công ty: {rel}")
         elif not full.is_file():
             errs.append(f"Thiếu tệp {rel}")
+    errs.extend(kiem_tinh(root, bai, bao_tep_khong_doc_duoc=False))
     return errs

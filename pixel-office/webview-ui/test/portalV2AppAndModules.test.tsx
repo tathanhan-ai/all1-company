@@ -295,7 +295,7 @@ describe('PortalV2App & 6 Enterprise AI-Workforce Modules', () => {
         wsResolvedQuestionIds={new Set(['Q-DONE'])}
       />,
     );
-    expect(html).toContain('Mini 2D/3D');
+    expect(html).toContain('PiP 2D/3D');
     expect(html).toContain('v2-mobile-bottom-nav');
     expect(html).toContain('Đội AI');
     expect(html).toContain('Cần duyệt');
