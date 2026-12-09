@@ -19,7 +19,7 @@ import { DenTrangThai } from './DenTrangThai.js';
 import { KetQuaTab } from './KetQuaTab.js';
 import { TheQuangCaoHomNayTuDong } from './KhoiQuangCao.js';
 import { NhanAiTab } from './NhanAiTab.js';
-import { tongCanDuyet } from './quangCaoLogic.js';
+import { soHuyHieuTuanNay } from './quangCaoLogic.js';
 import { TuanNayTab } from './TuanNayTab.js';
 import { hanhDongTuViec, type TheId, useTheParam } from './useTheParam.js';
 import { xuLyKhoiDongLai } from './xuLyKhoiDongLai.js';
@@ -102,7 +102,8 @@ export function ChuHomePage({ ctx, denBanDau, choDuyetBanDau }: ChuHomePageProps
     await taiLai();
   };
 
-  const soBaiCho = tongCanDuyet(choDuyet);
+  // Huy hiệu "Tuần này" chỉ đếm bài: đề nghị quảng cáo hiện ngay trong thẻ "Quảng cáo hôm nay".
+  const soBaiCho = soHuyHieuTuanNay(choDuyet);
 
   return (
     <div

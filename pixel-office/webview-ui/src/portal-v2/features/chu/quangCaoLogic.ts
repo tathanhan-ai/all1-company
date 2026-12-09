@@ -180,10 +180,18 @@ export function hanHoanTac(da: QcDaLam, bayGioMs: number): boolean {
   return bayGioMs < da.het_luc;
 }
 
-/** Số việc chờ chủ trên huy hiệu: các số cũ giữ nguyên nghĩa, cộng thêm đề nghị quảng cáo. */
+/** Số việc chờ chủ trên huy hiệu của trang Cần duyệt: các số cũ giữ nguyên nghĩa, cộng thêm đề nghị quảng cáo. */
 export function tongCanDuyet(cd: ChoDuyet | null): number {
   if (!cd) return 0;
   return (cd.bai ?? 0) + (cd.quang_cao ?? 0);
+}
+
+/**
+ * Huy hiệu của thẻ "Tuần này" trên trang chính: chỉ bài đăng chờ duyệt. Đề nghị quảng cáo không nằm trong thẻ đó
+ * (chúng hiện ngay trong thẻ "Quảng cáo hôm nay"), nên không cộng vào đây.
+ */
+export function soHuyHieuTuanNay(cd: ChoDuyet | null): number {
+  return cd?.bai ?? 0;
 }
 
 /** Chỉ "Duyệt" và "Sửa số" hoàn tác được; máy chủ chỉ hoàn tác lời đồng ý, nên "Bỏ" không có nút. */

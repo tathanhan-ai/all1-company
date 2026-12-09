@@ -446,14 +446,20 @@ export function DieuKhienQuangCaoTuDong() {
 export function TheQuangCaoHomNay({
   tongQuan,
   dieuKhien,
+  theChoDuyet,
 }: {
   tongQuan: QcTongQuan | null;
   /** Nút Dừng và Tắt hết (do thẻ có trạng thái truyền vào; để trống khi chỉ xem). */
   dieuKhien?: ReactNode;
+  /** Khối thẻ chờ duyệt (Duyệt, Bỏ, Sửa số) hiện ngay trong thẻ, để chủ duyệt được trên điện thoại. */
+  theChoDuyet?: ReactNode;
 }) {
   if (
     !tongQuan ||
-    (tongQuan.tien_te.length === 0 && tongQuan.nhan_su.length === 0 && !tongQuan.dung_khan_cap?.bat)
+    (tongQuan.tien_te.length === 0 &&
+      tongQuan.nhan_su.length === 0 &&
+      !tongQuan.dung_khan_cap?.bat &&
+      tongQuan.so_cho_duyet === 0)
   )
     return null;
   return (
@@ -467,20 +473,22 @@ export function TheQuangCaoHomNay({
         </p>
       ))}
       <p className="text-[16px]">{`Em tự làm ${tongQuan.so_viec_tu_lam_hom_nay} việc trong phạm vi anh/chị cho phép`}</p>
-      {tongQuan.so_cho_duyet > 0 ? (
+      {tongQuan.so_cho_duyet > 0 && !theChoDuyet ? (
         <p className="text-[16px] font-semibold">{`${tongQuan.so_cho_duyet} đề nghị đang chờ anh/chị duyệt`}</p>
       ) : null}
+      {theChoDuyet}
       {dieuKhien}
     </section>
   );
 }
 
-/** Thẻ có trạng thái cho ChuHomePage: hỏi cùng nhịp 15 giây. */
+/** Thẻ có trạng thái cho ChuHomePage: hỏi cùng nhịp 15 giây; các thẻ chờ duyệt hiện ngay trong thẻ. */
 export function TheQuangCaoHomNayTuDong() {
   const { duLieu: tq, taiLai } = useHoiDinhKyCoTai(fetchQcTongQuan, NHIP_QC_MS);
   return (
     <TheQuangCaoHomNay
       tongQuan={tq}
+      theChoDuyet={<KhoiQuangCao />}
       dieuKhien={<DieuKhienQuangCao dung={tq?.dung_khan_cap} taiLai={taiLai} />}
     />
   );
