@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-// typescript ~5.9 / src/portal-v2/PortalV2App.tsx / Main Enterprise AI CRM v2 Shell (shadcn-admin + paperclip + kaneo)
+// typescript ~5.9 / src/portal-v2/PortalV2App.tsx / Main Enterprise AI CRM v2 Shell (shadcn-admin + paperclip)
 import './styles/portal-v2.css';
 
 import {

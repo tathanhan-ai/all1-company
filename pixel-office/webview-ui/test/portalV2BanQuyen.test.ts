@@ -68,4 +68,20 @@ describe('bản quyền Paperclip', () => {
       }
     }
   });
+
+  it('ghi_chu_ban_quyen_co_pham_vi_moi', () => {
+    const notices = fs.readFileSync(path.resolve(__dirname, '../../../THIRD-PARTY-NOTICES.md'), 'utf8');
+    expect(notices).toContain('e77fbbee');
+    expect(notices).toContain('giao việc kiểu Paperclip');
+    expect(notices).toContain('MIT License');
+    expect(notices).toContain('Copyright (c) 2025 Paperclip AI');
+  });
+
+  it('khong_con_kaneo', () => {
+    for (const p of docTep(GOC)) {
+      expect(fs.readFileSync(p, 'utf8').toLowerCase().includes('kaneo'), p).toBe(false);
+    }
+    const notices = fs.readFileSync(path.resolve(__dirname, '../../../THIRD-PARTY-NOTICES.md'), 'utf8');
+    expect(notices).not.toContain('usekaneo/kaneo');
+  });
 });
