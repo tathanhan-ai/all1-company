@@ -76,7 +76,7 @@ Ghi vào `campaigns/muc-tieu-okr.md` và các phiếu trong `tasks/`. Gửi ch�
 Trưởng phòng chia việc trong phòng sau khi anh/chị duyệt.
 
 Anh/chị sẽ duyệt [số] lần: [tên các việc].
-[Hỏi duyệt bằng biểu mẫu (`AskUserQuestion`): `Duyệt kế hoạch` (Đề xuất), `Sửa`, `Chưa làm`. Thiếu dòng nào trong 6 dòng thì hỏi dòng đó trước, cũng bằng biểu mẫu.]
+[Hỏi bằng biểu mẫu (`AskUserQuestion`), không đặt lựa chọn `Duyệt` trong biểu mẫu hỏi đáp: `Làm theo kế hoạch` (Đề xuất), `Sửa`, `Chưa làm`. Việc cần anh/chị duyệt thì khi tới lượt anh/chị bấm nút ở Hộp thư hoặc gõ `Duyệt <mã>`. Thiếu dòng nào trong 6 dòng thì hỏi dòng đó trước, cũng bằng biểu mẫu.]
 ```
 
 ## Danh sách kiểm

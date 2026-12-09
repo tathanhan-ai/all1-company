@@ -70,3 +70,24 @@ def test_khong_con_cum_dan_ceo_tu_ghi_loi_duyet():
         text = p.read_text(encoding="utf-8")
         loi += [f"{p.relative_to(ROOT)}: {c}" for c in cu if c in text]
     assert not loi, loi
+
+
+def test_ceo_khong_con_hang_sua_kem_ma_phieu():
+    ceo = _doc("templates/agents/ceo.md")
+    assert '| "Sửa" kèm mã phiếu |' not in ceo
+    assert "nhắc chủ bấm Sửa ở Hộp thư" not in ceo
+    assert "Sửa một phiếu đã xong: tạo phiếu mới" in ceo
+    assert len((ROOT / "templates/agents/ceo.md").read_bytes()) < 24_000
+
+
+def test_bieu_mau_khong_dat_lua_chon_duyet():
+    import re
+
+    lua_chon = re.compile(r"`(Duyệt[^`<]*)`")
+    loi = []
+    for p in sorted((ROOT / "templates").rglob("*.md")):
+        for so, dong in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+            if ("AskUserQuestion" not in dong and "biểu mẫu" not in dong) or "không đặt lựa chọn" in dong:
+                continue
+            loi += [f"{p.relative_to(ROOT)}:{so}: {m}" for m in lua_chon.findall(dong) if m.strip() != "Duyệt"]
+    assert not loi, loi

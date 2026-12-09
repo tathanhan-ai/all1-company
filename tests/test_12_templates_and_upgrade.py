@@ -1820,7 +1820,8 @@ def test_all1_v013_v014_child_ticket_clock_and_ask_user_form_parity() -> None:
         "lifecycle-skills/nang-cap/SKILL.md": (
             "### Mã phiếu con (từ bản 0.13.0)",
             "AskUserQuestion",
-            "`Duyệt cả bảng`",
+            "`Cả bảng`",
+            "`Duyệt <mã>`",
             "Trùng mã phiếu",
         ),
         "lifecycle-skills/them-nhan-su/SKILL.md": (
@@ -1838,20 +1839,20 @@ def test_all1_v013_v014_child_ticket_clock_and_ask_user_form_parity() -> None:
         ),
         "skills/phong-van-thuong-hieu/SKILL.md": (
             "AskUserQuestion",
-            "`Duyệt hồ sơ`",
+            "`Sửa một mục`",
             "mỗi lượt một biểu mẫu không quá 3 câu",
         ),
         "skills/de-xuat-doi-hinh/SKILL.md": (
             "AskUserQuestion",
-            "`Duyệt đội hình`",
+            "`Dùng đội hình này`",
         ),
         "skills/dua-doi-vao-viec/SKILL.md": (
             "AskUserQuestion",
-            "`Duyệt trang`",
+            "`Duyệt <mã phiếu>`",
         ),
         "skills/lap-ke-hoach-muc-tieu/SKILL.md": (
             "AskUserQuestion",
-            "`Duyệt kế hoạch`",
+            "`Làm theo kế hoạch`",
         ),
         "skills/mo-doan-chat/SKILL.md": (
             "AskUserQuestion",

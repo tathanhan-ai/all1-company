@@ -22,7 +22,7 @@ except ImportError:  # Windows
     fcntl = None  # type: ignore[assignment]
     import msvcrt
 
-from ..security import chia_o_quyet_dinh, o_co_ma_quyet_dinh, trang_thai_o_quyet_dinh
+from ..security import chia_o_quyet_dinh, cot_dong_quyet_dinh, o_co_ma_quyet_dinh, trang_thai_o_quyet_dinh
 from ..text_vn import nfc
 
 DECISION_ID_RE = re.compile(r"\b((?:DEC|RED|YEL)-[A-Za-z0-9_-]+)\b", flags=re.IGNORECASE)
@@ -61,16 +61,12 @@ def list_decisions(decisions_file: Path) -> list[dict[str, Any]]:
     data_row_idx = 0
     for line_no, raw_line in enumerate(decisions_file.read_text(encoding="utf-8").splitlines(), start=1):
         line = nfc(raw_line).strip()
-        if not line.startswith("|"):
-            continue
-        cols = [c.strip() for c in line.strip("|").split("|")]
-        if len(cols) < 6:
-            continue
-        if cols[0].lower() in ("ngày", "date") or set(cols[0]) <= {":", "-", " "}:
+        cols = cot_dong_quyet_dinh(line)  # cùng quy tắc chọn dòng và chọn ô với cổng Làn Đỏ
+        if cols is None:
             continue
         data_row_idx += 1
         did = _extract_row_id(line, data_row_idx)
-        _o_ma, ceo_col = chia_o_quyet_dinh(cols) or ([], "")  # cùng quy tắc chọn ô với cổng Làn Đỏ
+        _o_ma, ceo_col = chia_o_quyet_dinh(cols) or ([], "")
         state = trang_thai_o_quyet_dinh(ceo_col)
 
         clean_lane = re.sub(r"^[\U0001F300-\U0001FAFF\u2600-\u27BF\s]+", "", cols[2]).strip() or "Làn Đỏ"

@@ -60,7 +60,7 @@ Phiếu con tạo từ bản này mang mã phiếu phòng cha cộng một chữ
 
 ## Bước 2: Trình chủ duyệt bảng thay đổi
 
-Lệnh dry-run thuộc Làn Đỏ `modify_rules_agents_skills`. Trình bảng tổng hợp từ JSON trả về, rồi hỏi duyệt bằng biểu mẫu theo mục 12 của `CLAUDE.md` (`AskUserQuestion`): câu chính có lựa chọn `Duyệt cả bảng` (Đề xuất), `Duyệt từng dòng`, `Chưa nâng cấp`. Có dòng `custom_modified`, `unknown` hay `Trùng mã phiếu` thì thêm một câu chọn nhiều cho các file hoặc phiếu đó. Chủ chọn `Duyệt từng dòng`: hỏi tiếp bằng câu chọn nhiều, mỗi lựa chọn một dòng của bảng.
+Lệnh dry-run thuộc Làn Đỏ `modify_rules_agents_skills`. Trình bảng tổng hợp từ JSON trả về và lập phiếu cần chủ duyệt như mọi việc Làn Đỏ (mục 8 của `CLAUDE.md`), ghi mã phiếu và đúng bảng sẽ áp. Mời chủ bấm nút ở Hộp thư hoặc gõ `Duyệt <mã>` / `Sửa <mã>: <lý do>`; không đặt lựa chọn `Duyệt` trong biểu mẫu hỏi đáp. Biểu mẫu (`AskUserQuestion`, mục 12) chỉ hỏi phạm vi: `Cả bảng` (Đề xuất), `Từng dòng`, `Chưa nâng cấp`. Có dòng `custom_modified`, `unknown` hay `Trùng mã phiếu` thì thêm một câu chọn nhiều cho các file hoặc phiếu đó. Chủ chọn `Từng dòng`: hỏi tiếp bằng câu chọn nhiều, mỗi lựa chọn một dòng của bảng.
 
 ```markdown
 ## Nâng cấp workspace lên Engine [SCHEMA_VERSION]

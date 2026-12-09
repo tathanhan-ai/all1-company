@@ -40,7 +40,8 @@ def test_cho_duyet_van_false(tmp_path: Path) -> None:
 
 
 def test_ma_trong_o_dai_khop_theo_token(tmp_path: Path) -> None:
-    f = _write(tmp_path, "| `[DEC-001]` *(Mẫu)* Xác nhận bảng giá | A/B | **DUYỆT** (CEO) |\n")
+    # Đủ 6 cột như bộ ghi sinh ra: cổng Làn Đỏ chỉ xét dòng ≥ 6 cột (cùng quy tắc với list_decisions).
+    f = _write(tmp_path, "| 2026-12-09 | marketing | 🔴 | `[DEC-001]` *(Mẫu)* Xác nhận bảng giá | A/B | **DUYỆT** (CEO) |\n")
     assert verify_red_lane_approval("DEC-001", f) is True
     assert verify_red_lane_approval("DEC-00", f) is False
 

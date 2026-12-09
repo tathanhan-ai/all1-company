@@ -266,41 +266,54 @@ def trang_thai_o_quyet_dinh(cell: str) -> str:
     return "pending"
 
 
+def cot_dong_quyet_dinh(line: str) -> list[str] | None:
+    """Các ô của một dòng dữ liệu bảng `ops/DECISIONS.md`, hoặc None. Một quy tắc chọn dòng chung cho `list_decisions`
+    và cổng Làn Đỏ: dòng bảng đủ 6 cột (đúng dạng `decision_writer` viết), không phải dòng tiêu đề hay dòng kẻ. Dòng
+    ngắn hơn (kể cả một dòng `| RED-… | DUYỆT |` chèn thêm) không bao giờ được tính."""
+    text = nfc(str(line or "")).strip()
+    if not text.startswith("|"):
+        return None
+    cols = [c.strip() for c in text.strip("|").split("|")]
+    if len(cols) < 6:
+        return None
+    if cols[0].lower() in ("ngày", "date") or set(cols[0]) <= {":", "-", " "}:
+        return None
+    return cols
+
+
 def chia_o_quyet_dinh(cols: list[str]) -> tuple[list[str], str] | None:
-    """(các ô mã, ô quyết định) của một dòng bảng `ops/DECISIONS.md`, một quy tắc chung cho `list_decisions` và cổng
-    Làn Đỏ. Bảng đủ 6 cột (cách `decision_writer` viết): ô quyết định là cột 6, ô mã là 5 cột đầu, cột thừa phía sau
-    (ghi chú viết tay) không tính. Bảng ngắn hơn: ô quyết định là cột cuối. Ít hơn 2 cột: None."""
-    if len(cols) >= 6:
-        return cols[:5], cols[5]
-    if len(cols) >= 2:
-        return cols[:-1], cols[-1]
-    return None
+    """(các ô mã, ô quyết định) của một dòng đủ 6 cột: ô quyết định là cột 6, ô mã là 5 cột đầu, cột thừa phía sau
+    (ghi chú viết tay) không tính. Dòng ngắn hơn: None. Dùng chung cho `list_decisions` và cổng Làn Đỏ."""
+    if len(cols) < 6:
+        return None
+    return cols[:5], cols[5]
 
 
 def verify_red_lane_approval(decision_id: str, decisions_file: Path) -> bool:
     """
-    Verify that `ops/DECISIONS.md` contains an explicit row matching `decision_id` whose verdict cell
-    (`chia_o_quyet_dinh`, same rule as `list_decisions`) is approved by its LABEL only (`trang_thai_o_quyet_dinh(o) == "approved"`): `**DUYỆT** (…)` or a hand-written
-    `DUYỆT`. Free text after the label never counts, so `**BÁC BỎ** (…): đã duyệt bản khác` stays blocked.
+    Cổng Làn Đỏ: True khi `ops/DECISIONS.md` có ít nhất một dòng mang `decision_id` và MỌI dòng mang mã đó đều đã duyệt.
+    Chỉ xét dòng như `list_decisions` xét (`cot_dong_quyet_dinh`: đủ 6 cột, không tiêu đề/dòng kẻ); ô quyết định chọn
+    bằng `chia_o_quyet_dinh`; trạng thái chỉ từ NHÃN đầu ô (`trang_thai_o_quyet_dinh(o) == "approved"`). Ghi chú tự do
+    phía sau nhãn không bao giờ được tính, nên `**BÁC BỎ** (…): đã duyệt bản khác` vẫn bị chặn.
     """
     if not decision_id or not decisions_file.exists():
         return False
     if ma_quyet_dinh_re(decision_id) is None:
         return False
+    co_dong = False
     for raw_line in decisions_file.read_text(encoding="utf-8").splitlines():
-        line = nfc(raw_line)
-        if not line.strip().startswith("|"):
-            continue
-        chia = chia_o_quyet_dinh([c.strip() for c in line.strip().strip("|").split("|")])
+        cols = cot_dong_quyet_dinh(raw_line)
+        chia = chia_o_quyet_dinh(cols) if cols is not None else None
         if chia is None:
             continue
         o_ma, o_quyet_dinh = chia
         # Mã phải nằm trong một ô mã, không phải ô quyết định.
         if not o_co_ma_quyet_dinh(decision_id, o_ma):
             continue
-        if trang_thai_o_quyet_dinh(o_quyet_dinh) == "approved":
-            return True
-    return False
+        if trang_thai_o_quyet_dinh(o_quyet_dinh) != "approved":
+            return False  # còn một dòng cùng mã chưa duyệt (chủ thấy "Chờ" trên web): cổng chưa mở
+        co_dong = True
+    return co_dong
 
 
 def require_red_lane_approval(action_name: str, decision_id: str | None, decisions_file: Path) -> None:

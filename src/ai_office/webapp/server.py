@@ -1307,7 +1307,8 @@ def create_app(
                     ma_bam="",
                     hanh_dong=_so_hanh_dong,
                     ghi_chu=req.note,
-                    nguon="web-de-xuat",
+                    # Lời chủ gõ qua chat (hook) ghi đúng nguồn "chat"; nút web, Telegram giữ "web-de-xuat" như cũ.
+                    nguon="chat" if str(req.nguon).strip().lower() == "chat" else "web-de-xuat",
                 )
             except Exception:  # noqa: BLE001 - sổ duyệt không được làm hỏng phán quyết đã ghi
                 import logging

@@ -19,6 +19,7 @@ là lời duyệt đã có hiệu lực. Bài Fanpage tuần không duyệt bằ
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import time
@@ -73,9 +74,18 @@ _TU_DAU_RE = re.compile(r"(\S+)\s+(.+)\Z")
 _SAU_DUYET_RE = re.compile(rf"(?P<ma>{_MA})\Z")
 _SAU_SUA_RE = re.compile(rf"(?P<ma>{_MA})(?:\s*[:\-–]\s*(?P<ly_do>.*))?\Z")
 _SAU_BAC_BO_RE = re.compile(rf"(?P<ma>{_MA})(?:\s*:\s*(?P<ly_do>.*))?\Z")
-_MA_QUYET_DINH_RE = re.compile(r"^(?:DEC|RED|YEL)-", re.IGNORECASE)
-# Mã bài Fanpage trong lo-bai.json: "T" + ngày thứ Hai MMDD + số thứ tự (T1214-02, skill lich-noi-dung-tuan).
+# Chỉ các dạng mã hệ thống sinh ra (đợt sửa cuối, M1 + M10):
+# - quyết định: `(DEC|RED|YEL)-…` có chữ số (`DEC-<mã phiếu>`, `RED-ESC-<mã phiếu>`, hậu tố `-R<n>`,
+#   `RED-SKILL-001`, `DEC-001` của `decision_writer`);
+# - phiếu: `YYMMDD-NN` (`_generate_task_code`), phiếu con thêm chữ thường (`phieu_giao._ma_phieu_con`, `261209-03a`);
+# - bài Fanpage trong lo-bai.json: "T" + ngày thứ Hai MMDD + số thứ tự (`T1214-02`, skill lich-noi-dung-tuan);
+# - đề nghị quảng cáo: `QC-<YYYYMMDD>-<NNN>` (`quang_cao.de_nghi`), lên cấp `QC-CAP-<vai>-<cấp>` (`quang_cao.cap`).
+_MA_QUYET_DINH_RE = re.compile(r"^(?:DEC|RED|YEL)-[A-Z0-9-]*\d[A-Z0-9-]*$", re.IGNORECASE)
+_MA_PHIEU_RE = re.compile(r"^\d{6}-\d{2,3}[a-z]{0,3}$", re.IGNORECASE)
 _MA_BAI_FANPAGE_RE = re.compile(r"^T\d{4}-\d{2}$", re.IGNORECASE)
+_MA_QUANG_CAO_RE = re.compile(r"^QC-(?:\d{8}-\d{3,}|CAP-[A-Z0-9_-]+-\d+)$", re.IGNORECASE)
+# Mã chỉ để trả câu hướng dẫn (không bao giờ ghi qua chat), và chỉ với hành động Duyệt.
+_LOAI_CHI_HUONG_DAN = frozenset({"fanpage", "quang_cao"})
 
 _ACTION = {"duyet": "approve", "sua": "revise", "bac_bo": "reject"}
 _VERDICT_PHIEU = {"duyet": "DUYỆT", "sua": "SỬA", "bac_bo": "BÁC BỎ"}
@@ -86,6 +96,23 @@ CAU_FANPAGE = (
     "Bài Fanpage duyệt bằng nút Đồng ý trên thẻ Tuần này (lời đồng ý gắn với đúng nội dung bài); "
     "gõ trong chat không ghi gì."
 )
+CAU_QUANG_CAO = (
+    "Đề nghị quảng cáo duyệt bằng nút Duyệt trên trang chủ hoặc Telegram (cần chữ ký của chủ); "
+    "gõ trong chat không ghi gì."
+)
+
+
+def loai_ma(ma: str) -> str | None:
+    """Loại mã theo đúng dạng hệ thống sinh: "quyet_dinh", "phieu", "fanpage", "quang_cao", hoặc None."""
+    if _MA_QUYET_DINH_RE.match(ma):
+        return "quyet_dinh"
+    if _MA_PHIEU_RE.match(ma):
+        return "phieu"
+    if _MA_BAI_FANPAGE_RE.match(ma):
+        return "fanpage"
+    if _MA_QUANG_CAO_RE.match(ma):
+        return "quang_cao"
+    return None
 
 
 @dataclass(frozen=True)
@@ -130,14 +157,17 @@ def _mot_dong(dong: str) -> LenhDuyet | None:
     if not m3:
         return None
     ma = m3.group("ma").rstrip(".")  # "Duyệt RED-1." : dấu chấm cuối câu không thuộc mã
-    if not any(ch.isdigit() for ch in ma):
-        return None  # mọi mã thật đều có chữ số; "Sửa caption", "Duyệt xong" là chữ thường của đội
+    loai = loai_ma(ma)
+    if loai is None:
+        return None  # "Sửa H1: ngắn hơn", "Duyệt 2", "Sửa caption": lời dặn thường của đội, không phải mã hệ thống
+    if loai in _LOAI_CHI_HUONG_DAN and hanh_dong != "duyet":
+        return None  # "Sửa T1214-02: đổi ảnh": lời dặn sửa bài, AI tự xử lý
     return LenhDuyet(hanh_dong, ma, (m3.groupdict().get("ly_do") or "").strip(), dong)
 
 
 def tach_lenh(prompt: str) -> list[LenhDuyet]:
-    """Các dòng khớp TRỌN một lệnh duyệt (không nhận lệnh giữa câu, trong trích dẫn hay trong khối ```); mã phải có
-    chữ số; bỏ trùng, giữ dòng đầu."""
+    """Các dòng khớp TRỌN một lệnh duyệt (không nhận lệnh giữa câu, trong trích dẫn hay trong khối ```); mã phải đúng
+    dạng hệ thống sinh (`loai_ma`); bỏ trùng, giữ dòng đầu."""
     out: list[LenhDuyet] = []
     da_co: set[tuple[str, str]] = set()
     trong_khoi = False
@@ -158,7 +188,8 @@ def tach_lenh(prompt: str) -> list[LenhDuyet]:
 
 def _ghi_chu(lenh: LenhDuyet) -> str:
     note = f"Chủ gõ trong chat: {lenh.nguyen_van}"
-    return f"{note}. Lý do: {lenh.ly_do}" if lenh.ly_do else note
+    # Lý do đã nằm trong nguyên văn (luôn vậy khi tách từ dòng chủ gõ) thì không nối lặp.
+    return f"{note}. Lý do: {lenh.ly_do}" if lenh.ly_do and lenh.ly_do not in lenh.nguyen_van else note
 
 
 def _than_de_xuat(lenh: LenhDuyet, decision_id: str) -> dict[str, Any]:
@@ -199,16 +230,19 @@ def _ghi_de_xuat_theo_ma(lenh: LenhDuyet, api: Any) -> str:
 def ap_lenh(lenh: LenhDuyet, *, api: Any) -> str:
     """Áp một lệnh qua đường của nút web; trả một câu tiếng Việt. Chỉ câu "Đã ghi …" là lời duyệt đã có hiệu lực."""
     ma = lenh.ma
+    loai = loai_ma(ma)
+    if loai == "fanpage":
+        return f"{ma}: {CAU_FANPAGE}"
+    if loai == "quang_cao":
+        return f"{ma}: {CAU_QUANG_CAO}"
     try:
-        if _MA_QUYET_DINH_RE.match(ma):
+        if loai == "quyet_dinh":
             return _ghi_de_xuat_theo_ma(lenh, api)
         try:
             phieu = api.get(f"/api/v6/phieu/{_q(ma)}").get("phieu") or {}
         except Exception as exc:  # noqa: BLE001 - 404 là "không có phiếu", lỗi khác xử lý ở dưới
             if getattr(exc, "status", None) != 404:
                 raise
-            if _MA_BAI_FANPAGE_RE.match(ma):
-                return f"{ma}: {CAU_FANPAGE}"
             return f"Không có phiếu {ma}; không ghi gì."
         if phieu.get("trang_thai_goc") != "awaiting_ceo":
             dang = phieu.get("nhan_trang_thai") or phieu.get("trang_thai_goc") or "không rõ"
@@ -338,9 +372,11 @@ def _cau_khong_xac_nhan(ma: str) -> str:
 
 
 def co_dong_duyet(gia_tri: Any, *, sau: int = 0) -> bool:
-    """Có chuỗi nào (kể cả lồng trong dict/list) chứa trọn một dòng lệnh duyệt không. Lồng quá sâu thì coi là có."""
+    """Có chuỗi nào (kể cả lồng trong dict/list) chứa trọn một dòng lệnh duyệt ghi được (mã quyết định hay mã phiếu)
+    không. Dòng `Duyệt <mã bài Fanpage / mã quảng cáo>` chỉ nhận câu hướng dẫn nên không tính. Lồng quá sâu thì coi
+    là có."""
     if isinstance(gia_tri, str):
-        return bool(tach_lenh(gia_tri))
+        return any(loai_ma(x.ma) in ("quyet_dinh", "phieu") for x in tach_lenh(gia_tri))
     if sau > 32:
         return True
     if isinstance(gia_tri, Mapping):
@@ -389,11 +425,14 @@ def _doc_ban_cho(f: Path, luc: float) -> tuple[str, float] | None:
     if not isinstance(ban, dict):
         return None
     pid = ban.get("prompt_id")
-    try:
-        tao = float(ban.get("tao_luc"))
-    except (TypeError, ValueError):
+    tao = ban.get("tao_luc")
+    # Chỉ nhận một số giây hợp lệ: không chuỗi, không bool, hữu hạn, dương, không ở tương lai.
+    if isinstance(tao, bool) or not isinstance(tao, (int, float)):
         return None
-    if not isinstance(pid, str) or not pid.strip() or tao != tao or tao > luc + 5:
+    tao = float(tao)
+    if not math.isfinite(tao) or tao <= 0 or tao > luc + 5:
+        return None
+    if not isinstance(pid, str) or not pid.strip():
         return None
     return pid.strip(), tao
 
@@ -603,32 +642,41 @@ def xac_nhan_va_ap(
     goi: _GoiCoHan | None = None
     out: list[str] = []
     for f, pid, tao in cua_phien:
-        dong = dong_theo.get(pid) or []
-        ma = _ma_de_bao(dong) or f"lời duyệt gõ lúc {time.strftime('%H:%M', time.localtime(tao))}"
-        if luc - tao > HAN_CHO:
+        # Mỗi bản chờ một `try`: một bản lỗi không làm hỏng các bản khác, câu kết quả đã có vẫn được trả.
+        try:
+            dong = dong_theo.get(pid) or []
+            # `tao` đã kiểm ở `_doc_ban_cho` (số hữu hạn, dương, không ở tương lai) trước khi đưa vào localtime.
+            ma = _ma_de_bao(dong) or f"lời duyệt gõ lúc {time.strftime('%H:%M', time.localtime(tao))}"
+            if luc - tao > HAN_CHO:
+                _xoa(f)
+                out.append(
+                    f"Không ghi {ma}: quá 15 phút chưa xác nhận được đây là chữ chủ tự gõ. "
+                    "Anh/chị gõ lại hoặc bấm nút trên Hộp thư."
+                )
+                continue
+            if not tin_duoc:
+                _xoa(f)
+                out.append(_cau_khong_xac_nhan(ma))
+                continue
+            if not dong:
+                continue  # bản ghi phiên chưa có dòng của prompt này: giữ tới lần sau
+            _xoa(f)
+            if not _danh_dau_da_ap(kho, pid):
+                continue  # prompt này đã xử lý rồi
+            chu = dong_chu_go(dong, now=luc)
+            lenh = tach_lenh(_chu_cua_dong(chu)) if chu is not None else []
+            if not lenh:
+                out.append(_cau_khong_xac_nhan(ma))
+                continue
+            if goi is None:
+                goi = _GoiCoHan(_api_mac_dinh(moi_truong) if api is None else api, dat_gio=api is None)
+            out.extend(_ap_voi(lenh, goi))
+        except Exception:  # noqa: BLE001 - lỗi của một bản chờ: báo chung, đi tiếp
             _xoa(f)
             out.append(
-                f"Không ghi {ma}: quá 15 phút chưa xác nhận được đây là chữ chủ tự gõ. "
-                "Anh/chị gõ lại hoặc bấm nút trên Hộp thư."
+                "Không xử lý được một lời duyệt gõ trong chat (lỗi hệ thống). "
+                "Anh/chị kiểm Hộp thư và bấm nút nếu việc vẫn đang chờ."
             )
-            continue
-        if not tin_duoc:
-            _xoa(f)
-            out.append(_cau_khong_xac_nhan(ma))
-            continue
-        if not dong:
-            continue  # bản ghi phiên chưa có dòng của prompt này: giữ tới lần sau
-        _xoa(f)
-        if not _danh_dau_da_ap(kho, pid):
-            continue  # prompt này đã xử lý rồi
-        chu = dong_chu_go(dong, now=luc)
-        lenh = tach_lenh(_chu_cua_dong(chu)) if chu is not None else []
-        if not lenh:
-            out.append(_cau_khong_xac_nhan(ma))
-            continue
-        if goi is None:
-            goi = _GoiCoHan(_api_mac_dinh(moi_truong) if api is None else api, dat_gio=api is None)
-        out.extend(_ap_voi(lenh, goi))
     return out
 
 

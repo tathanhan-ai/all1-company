@@ -1075,6 +1075,10 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 # tasks/<mã>.md là bản sao chỉ đọc do máy chủ sinh từ bảng: AI đổi phiếu bằng công cụ phiếu.
                 "Write(./tasks/**)",
                 "Edit(./tasks/**)",
+                # ops/DECISIONS.md do máy chủ ghi (đề xuất: tra_loi_web loai de_xuat; lời duyệt: nút hay chat qua hook):
+                # cổng Làn Đỏ đọc tệp này nên AI không sửa thẳng.
+                "Write(./ops/DECISIONS.md)",
+                "Edit(./ops/DECISIONS.md)",
                 *chu_token_deny_rules(),
                 *ban_ghi_phien_deny_rules(),
                 *secrets_deny_rules(),

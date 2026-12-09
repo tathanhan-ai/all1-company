@@ -42,7 +42,7 @@ Trang trước được chủ duyệt rồi mới mở phiếu cho trang sau.
 | h | `tuyen-noi-dung.md` | `leader` | Skill `tuyen-noi-dung` |
 
 1. Trang do nhân sự viết: qua chấm chéo từ 8 điểm rồi mới gửi chủ.
-2. Gửi chủ toàn văn trang, hỏi duyệt bằng biểu mẫu (`AskUserQuestion`): `Duyệt trang` (Đề xuất), `Sửa`, `Để sau`. Chủ sửa: ghi điểm sửa vào phiếu, giao lại người làm.
+2. Gửi chủ toàn văn trang kèm mã phiếu, mời chủ duyệt như bước 3 (nút, hoặc gõ `Duyệt <mã phiếu>` / `Sửa <mã phiếu>: <lý do>` khi phiếu đang chờ); không đặt lựa chọn `Duyệt` trong biểu mẫu hỏi đáp. Biểu mẫu (`AskUserQuestion`) chỉ hỏi `Sửa` hay `Để sau`. Chủ sửa: ghi điểm sửa vào phiếu, giao lại người làm.
 3. Chủ duyệt: chủ bấm nút Duyệt trên trang wiki ở web (hoặc Hộp thư; phiếu chờ chủ duyệt thì chủ gõ được `Duyệt <mã phiếu>`). Bạn không tự ghi lời duyệt và không tự đổi trạng thái `ĐÃ DUYỆT`; hệ thống ghi "Lịch sử duyệt" khi chủ duyệt. Trang không có dòng trạng thái thì chủ duyệt bằng phiếu, bạn chỉ ghi ngày và mã phiếu vào dòng "Cập nhật" sau khi thấy dòng "Hệ thống duyệt qua chat: … đã ghi" hoặc chủ bấm nút. Với trang b, giao lại phiếu để `nghien-cuu` ghi các nơi quét đã duyệt vào bảng, kèm ngày và mã phiếu duyệt.
 
 ### Bước 5: Huấn luyện từng vai

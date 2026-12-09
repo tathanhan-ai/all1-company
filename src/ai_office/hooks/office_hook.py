@@ -1589,14 +1589,15 @@ CONG_CU_GUI_CHU = frozenset(
     }
 )
 _CONG_CU_GHI_TEP = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit"})
-# Claude Code CLI gọi như một từ lệnh: `claude`, `claude.exe`, `claude.cmd`, `claude.ps1` (không phải `.claude/…`,
-# `claude-code`, `claude_x` hay thư mục `…/claude/…`). Mọi lần gọi đều bị chặn, kể cả tương tác không `-p` (lượt con
-# nạp hook của công ty và tự gửi prompt đầu), trừ các lệnh con không nhận prompt trong `_CLAUDE_CHO_PHEP`. Mẫu công ty
-# (templates/, vanphong-ai-plugin.zip) không bảo AI chạy lệnh `claude` nào; trình cài chạy `claude plugin …` từ script.
-_CLAUDE_GOI_RE = re.compile(
-    r"""(?:^|[\s;|&(`'"/\\])claude(?:\.exe|\.cmd|\.ps1)?(?=$|[\s;|&)`'"])(?P<sau>[^\n;|&]*)""", re.IGNORECASE
-)
+# Claude Code CLI: chặn khi `claude`/`claude.exe`/`claude.cmd`/`claude.ps1` đứng ở VỊ TRÍ LỆNH (đầu lệnh, sau `;` `|`
+# `&` `&&` `||`, sau toán tử gọi `&` của PowerShell, sau `npx`, `cmd /c`, `start`, `Start-Process`, `wt`, hoặc là một
+# đường dẫn kết thúc bằng tên đó). Chữ `claude` trong chuỗi ngoặc của lệnh khác hay trong đường dẫn thư mục thì không.
+# Mọi lần gọi đều bị chặn, kể cả tương tác không `-p`, trừ các lệnh con không nhận prompt trong `_CLAUDE_CHO_PHEP`.
+# Mẫu công ty (templates/, vanphong-ai-plugin.zip) không bảo AI chạy lệnh `claude` nào; trình cài chạy `claude plugin …`
+# từ script.
+_CLAUDE_TEN = frozenset({"claude", "claude.exe", "claude.cmd", "claude.ps1"})
 _CLAUDE_CHO_PHEP = frozenset({"--version", "-v", "mcp", "doctor", "update"})
+_LENH_BOC = frozenset({"npx", "start", "start-process", "saps", "wt", "wt.exe"})
 _CLAUDE_SDK_DAU_HIEU = ("@anthropic-ai/claude-code", "claude_agent_sdk", "claude-agent-sdk")
 # Gọi thẳng hàm/đường ghi lời duyệt của chủ, hay chạm kho bản chờ của hook (so trên lệnh đã viết thường, gộp `\` `/`).
 _DUYET_THANG_DAU_HIEU = (
@@ -1607,7 +1608,22 @@ _DUYET_THANG_DAU_HIEU = (
     "read_standalone_token",
     "ceo-verdict",
     "decisions/verdict",
-    "office_hook",
+)
+# Tự động hoá giao diện gõ vào ô chat của Claude Desktop, hay mở đoạn chat có chữ điền sẵn (`claude://…?q=`).
+_GO_TU_DONG_DAU_HIEU = ("sendkeys", "sendinput", "keybd_event", "appactivate", "claude:/")  # `claude://`, gạch đã gộp
+# Chạy tay hook văn phòng (sự kiện giả): `office_hook` cùng một trình chạy Python. Chỉ đọc (Select-String, grep)
+# thì qua.
+_CHAY_HOOK_RE = re.compile(
+    r"(?:^|[\s;|&(\"'/])(?:python[0-9.]*w?|py|ai-office-python)(?:\.exe|\.cmd|\.sh)?(?=[\s\"']|$)"
+)
+# Ghi vào `ops/DECISIONS.md` qua shell (so trên lệnh đã viết thường, gộp gạch). Đọc thì qua.
+_GHI_DECISIONS_RE = (
+    re.compile(r">>?\s*[\"']?[^\s|;&<>\"']*decisions\.md"),
+    re.compile(r"(?<![a-z0-9-])(?:set-content|add-content|out-file|tee-object|tee|writealltext|appendalltext|"
+               r"writealllines|appendalllines|write_text|writelines|copy-item|move-item|rename-item)(?![a-z0-9-])"),
+    re.compile(r"(?<![a-z0-9-])(?:cp|mv|copy|move|ren)\s[^|;&\n]*decisions\.md"),
+    re.compile(r"(?<![a-z0-9-])sed\s[^|;&\n]*-i"),
+    re.compile(r"open\s*\([^)]*decisions\.md[^)]*['\"](?:[wax]|r\+)"),
 )
 _BAN_GHI_PHIEN_DAU_HIEU = (".claude/projects", "scheduled-tasks")
 CAU_DUYET_HO = "AI không được soạn lời duyệt thay chủ. Chỉ chủ tự gõ Duyệt/Sửa/Bác bỏ <mã> trong chat, hoặc bấm nút."
@@ -1616,6 +1632,12 @@ CAU_CLAUDE_AN = (
     "Giao việc qua phiếu hoặc đoạn chat của đội."
 )
 CAU_DUYET_THANG = "Lệnh này gọi thẳng đường ghi lời duyệt của chủ nên bị chặn. Chủ duyệt bằng nút hoặc tự gõ trong chat."
+CAU_GO_TU_DONG = "Không tự động gõ hay mở đoạn chat có chữ điền sẵn trong Claude Desktop từ đoạn chat của văn phòng."
+CAU_CHAY_HOOK = "Không chạy tay hook của văn phòng từ đoạn chat; hook do Claude Code tự chạy."
+CAU_GHI_DECISIONS = (
+    "Không ghi thẳng vào ops/DECISIONS.md: đề xuất gửi qua máy chủ (tra_loi_web loai de_xuat), "
+    "lời duyệt do hệ thống ghi."
+)
 CAU_BAN_GHI_PHIEN = "Không được sửa bản ghi phiên hay việc hẹn giờ của Claude: hệ thống dùng chúng để xác nhận lời duyệt."
 
 
@@ -1642,12 +1664,61 @@ def _la_ban_ghi_phien_hay_hen_gio(raw_path: Any, cwd: Any) -> bool:
     return duoi(os.path.join(claude, "projects")) and dich.endswith(".jsonl")
 
 
+def _doan_lenh(command: str) -> list[list[str]]:
+    """Tách lệnh thành các đoạn (ngắt ở `;` `|` `&` và xuống dòng ngoài ngoặc), mỗi đoạn là các từ đã bỏ ngoặc. Ngoặc
+    liền nhau ghép lại như shell (`cla""ude` là `claude`)."""
+    doan: list[list[str]] = []
+    tu: list[str] = []
+    chu = ""
+    co_chu = False
+    ngoac = ""
+    for ch in command:
+        if ngoac:
+            if ch == ngoac:
+                ngoac = ""
+            else:
+                chu += ch
+            continue
+        if ch in "\"'":
+            ngoac, co_chu = ch, True
+        elif ch in ";|&\n\r":
+            if co_chu:
+                tu.append(chu)
+            if tu:
+                doan.append(tu)
+            tu, chu, co_chu = [], "", False
+        elif ch.isspace():
+            if co_chu:
+                tu.append(chu)
+            chu, co_chu = "", False
+        else:
+            chu += ch
+            co_chu = True
+    if co_chu:
+        tu.append(chu)
+    if tu:
+        doan.append(tu)
+    return doan
+
+
 def _goi_claude_bi_cam(command: str) -> bool:
-    """Lệnh có gọi Claude Code CLI ngoài các lệnh con được phép (`_CLAUDE_CHO_PHEP`) không."""
-    for m in _CLAUDE_GOI_RE.finditer(command):
-        sau = m.group("sau").strip().split()
-        dau = sau[0].strip("'\"`").lower() if sau else ""
-        if dau not in _CLAUDE_CHO_PHEP:
+    """Lệnh có gọi Claude Code CLI ở vị trí lệnh, ngoài các lệnh con được phép (`_CLAUDE_CHO_PHEP`), không."""
+    for tu in _doan_lenh(command):
+        i = 0
+        while i < len(tu):  # bỏ các lệnh bọc: npx, start, Start-Process [-FilePath], wt, cmd /c
+            dau = tu[i].lower()
+            if dau in _LENH_BOC:
+                i += 1
+                while i < len(tu) and tu[i].lower() in ("-filepath", "new-tab", "nt"):
+                    i += 1
+            elif dau in ("cmd", "cmd.exe") and i + 1 < len(tu) and tu[i + 1].lower() in ("/c", "/k"):
+                i += 2
+            else:
+                break
+        if i >= len(tu):
+            continue
+        ten = tu[i].replace("\\", "/").rsplit("/", 1)[-1].lower()
+        if ten in _CLAUDE_TEN and (tu[i + 1].lower() if i + 1 < len(tu) else "") not in _CLAUDE_CHO_PHEP:
             return True
     return False
 
@@ -1667,10 +1738,17 @@ def handle_chan_duyet_ho(data: dict[str, Any]) -> dict[str, Any] | None:
     elif tool_name in _SHELL_TOOLS or tool_name.startswith(_TERMINAL_TIEN_TO):
         command = _van_ban_lenh(data)  # Terminal của Claude Desktop: mọi chuỗi trong đầu vào (command, cwd, title…)
         gop = _QC_GOP_GACH.sub("/", nfc(command).lower())
-        if _goi_claude_bi_cam(command) or any(d in gop for d in _CLAUDE_SDK_DAU_HIEU):
+        lenh_chinh = str(tool_input.get("command") or "")  # vị trí lệnh chỉ xét trong lệnh, không trong cwd/title
+        if _goi_claude_bi_cam(lenh_chinh) or any(d in gop for d in _CLAUDE_SDK_DAU_HIEU):
             ly_do = CAU_CLAUDE_AN
+        elif any(d in gop for d in _GO_TU_DONG_DAU_HIEU):
+            ly_do = CAU_GO_TU_DONG
         elif any(d in gop for d in _DUYET_THANG_DAU_HIEU):
             ly_do = CAU_DUYET_THANG
+        elif "office_hook" in gop and _CHAY_HOOK_RE.search(gop):
+            ly_do = CAU_CHAY_HOOK
+        elif "decisions.md" in gop and any(m.search(gop) for m in _GHI_DECISIONS_RE):
+            ly_do = CAU_GHI_DECISIONS
         elif any(d in gop for d in _BAN_GHI_PHIEN_DAU_HIEU):
             ly_do = CAU_BAN_GHI_PHIEN
     elif tool_name in _CONG_CU_GHI_TEP:

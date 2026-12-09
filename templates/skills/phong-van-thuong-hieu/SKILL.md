@@ -29,8 +29,8 @@ Hỏi trước, dựng sau. Đội chỉ làm đúng khi hồ sơ doanh nghiệp
 4. Sau mỗi lượt, chép nguyên văn câu trả lời vào `nhat-ky/phong-van-<YYYY-MM-DD>.md`. Làm ngay, không đợi cuối buổi.
 5. Câu trả lời mơ hồ thì hỏi lại đúng một lần bằng một ví dụ cụ thể. Chủ nói "chưa có" thì ghi "chưa có dữ liệu" và đi tiếp.
 6. Hết 6 lượt: viết `wiki/ho-so-doanh-nghiep.md` theo đúng các mục có sẵn trong trang. Dài tối đa một trang.
-7. Gửi chủ toàn văn hồ sơ, rồi hỏi duyệt bằng biểu mẫu: `Duyệt hồ sơ` (Đề xuất), `Sửa một mục` (chủ gõ số mục và chỗ sửa ở ô "Khác"), `Để sau`.
-8. Chủ duyệt: đổi dòng trạng thái thành `ĐÃ DUYỆT`, ghi ngày vào "Lịch sử duyệt". Chủ sửa: sửa đúng mục đó rồi hỏi duyệt lại.
+7. Gửi chủ toàn văn hồ sơ, mời chủ bấm nút Duyệt trên trang wiki ở web; không đặt lựa chọn `Duyệt` trong biểu mẫu hỏi đáp. Biểu mẫu chỉ hỏi: `Sửa một mục` (chủ gõ số mục và chỗ sửa ở ô "Khác"), `Để sau`.
+8. Chủ bấm Duyệt: hệ thống ghi trạng thái và "Lịch sử duyệt"; bạn không tự đổi trạng thái `ĐÃ DUYỆT`. Chủ sửa: sửa đúng mục đó rồi mời duyệt lại.
 
 ## Mẫu đầu ra
 

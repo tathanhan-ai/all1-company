@@ -730,7 +730,13 @@ from ai_office.bai_tuan import VN_TZ, content_hash
 L2_TUAN = "2026-12-14"  # Thứ Hai
 L2_NOW = datetime(2026, 12, 15, 10, 0, tzinfo=VN_TZ)  # Thứ Ba
 L2_PHIEU = "261212-03"
-L2_DECISIONS = "| Mã | Việc | Chủ |\n|---|---|---|\n| D-9 | Đăng video kênh khác | DUYỆT |\n"
+# Đúng dạng 6 cột mà decision_writer sinh ra: cổng Làn Đỏ chỉ xét dòng ≥ 6 cột, như list_decisions.
+L2_DECISIONS = (
+    "| Ngày | Phòng | Làn | Đề xuất | Phương án | Quyết định CEO |\n|---|---|---|---|---|---|\n"
+    "| 2026-12-09 | social | Làn Đỏ | `[D-9]` Đăng video kênh khác | A | **DUYỆT** (Chủ — 2026-12-09 09:00) |\n"
+)
+L2_D7_DUYET = "| 2026-12-09 | social | Làn Đỏ | `[D-7]` Đăng TikTok | A | **DUYỆT** (Chủ — 2026-12-09 09:00) |\n"
+L2_D7_CHO = "| 2026-12-09 | social | Làn Đỏ | `[D-7]` Đăng TikTok | A | *(Chờ CEO duyệt)* |\n"
 L2_READ = "mở trang thống kê fanpage đọc số người theo dõi"
 L2_OTHER = "/dang-da-kenh-tu-dong video.mp4 tt"
 
@@ -1606,7 +1612,7 @@ def _l2_ticket(c: sqlite3.Connection, code: str, decision_id: str | None, assign
 
 def test_ticket_decision_id_unlocks_red_lane_without_request_id(l2):
     ws, c = l2
-    (ws / "ops" / "DECISIONS.md").write_text(L2_DECISIONS + "| D-7 | Đăng TikTok | DUYỆT |\n", encoding="utf-8")
+    (ws / "ops" / "DECISIONS.md").write_text(L2_DECISIONS + L2_D7_DUYET, encoding="utf-8")
     _l2_ticket(c, "T1", "D-7")
     p = _l2_plan(ws, c, "issue:T1", "/dang-da-kenh-tu-dong T1 tiktok")
     assert p["action"] == "queued" and p["path"] == "red_lane", p
@@ -1618,7 +1624,7 @@ def test_ticket_decision_id_unlocks_red_lane_without_request_id(l2):
 
 def test_ticket_decision_id_without_duyet_row_is_blocked(l2):
     ws, c = l2
-    (ws / "ops" / "DECISIONS.md").write_text(L2_DECISIONS + "| D-7 | Đăng TikTok | CHỜ |\n", encoding="utf-8")
+    (ws / "ops" / "DECISIONS.md").write_text(L2_DECISIONS + L2_D7_CHO, encoding="utf-8")
     _l2_ticket(c, "T1", "D-7")
     p = _l2_plan(ws, c, "issue:T1", "/dang-da-kenh-tu-dong T1 tiktok")
     assert p["action"] == "blocked" and p["path"] == "red_lane"

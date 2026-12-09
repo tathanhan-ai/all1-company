@@ -114,7 +114,7 @@ Gửi chủ trong chat:
 
 **Bộ não:** [vai: bộ não], theo gói [tên gói].
 
-[Hỏi duyệt bằng biểu mẫu (`AskUserQuestion`): `Duyệt đội hình` (Đề xuất), `Sửa phòng ban`, `Đổi vai bật`. Cần chọn gói Claude hay vai module thì thêm một câu chọn nhiều.]
+[Hỏi bằng biểu mẫu (`AskUserQuestion`), không đặt lựa chọn `Duyệt` trong biểu mẫu hỏi đáp: `Dùng đội hình này` (Đề xuất), `Sửa phòng ban`, `Đổi vai bật`. Cần chọn gói Claude hay vai module thì thêm một câu chọn nhiều. Việc cần chủ duyệt có phiếu thì mời chủ bấm nút ở Hộp thư hoặc gõ `Duyệt <mã>`.]
 ```
 
 ## Danh sách kiểm
