@@ -231,3 +231,31 @@ def test_hook_khong_hong_khi_thieu_bang(tmp_path, monkeypatch):
     _so_phien(tmp_path)
     assert _hook({"hook_event_name": "UserPromptSubmit", "session_id": "S2", "prompt": "x"}, monkeypatch, tmp_path) == (0, "", "")
     assert _hook({"hook_event_name": "Stop", "session_id": "S2", "last_assistant_message": "x"}, monkeypatch, tmp_path)[0] in (0, 2)
+
+
+def test_session_start_ngat_luot_cu_cua_vai(ops, tmp_path, monkeypatch):
+    """App khởi động lại giữa lượt: SessionStart đóng lượt cũ thành bị ngắt, lời đánh thức sau mở lượt mới."""
+    _so_phien(tmp_path)
+    touch_heartbeat(_db(ops), session_id="S2", role="phien", state="cho_lenh")
+    cu = lc.bat_dau_luot(ops.conn, vai="content", session_id="S2", ly_do="giao_viec", luc=_iso(7200))
+    # SessionStart nguồn khác (không phải khởi động lại) không đụng lượt.
+    assert _hook({"hook_event_name": "SessionStart", "session_id": "S2", "source": "compact"}, monkeypatch, tmp_path) == (0, "", "")
+    assert _luot(ops)[0]["ket_qua"] == "dang_chay"
+    ma = _tao(ops)  # lời giao việc đang chờ cho content
+    code, _, err = _hook({"hook_event_name": "SessionStart", "session_id": "S2", "source": "resume"}, monkeypatch, tmp_path)
+    assert code == 2 and "[ĐÁNH THỨC #" in err
+    dong = {r["id"]: r for r in _luot(ops)}
+    assert dong[cu]["ket_qua"] == "bi_ngat" and dong[cu]["ket_thuc_luc"]
+    moi = [r for i, r in dong.items() if i != cu]
+    assert len(moi) == 1 and moi[0]["ket_qua"] == "dang_chay" and moi[0]["ma_phieu"] == ma
+
+
+def test_session_start_ngat_luot_cu_cua_truc_ban(ops, tmp_path, monkeypatch):
+    start_duty(tmp_path, "S1")
+    touch_heartbeat(_db(ops), session_id="S1", role="ceo", state="cho_lenh")
+    cu = lc.bat_dau_luot(ops.conn, vai="ceo", session_id="S1", ly_do="chu_go")
+    lc.bat_dau_luot(ops.conn, vai="content", session_id="S2", ly_do="chu_go")
+    assert _hook({"hook_event_name": "SessionStart", "session_id": "S1", "source": "startup"}, monkeypatch, tmp_path)[0] in (0, 2)
+    kq = {r["session_id"]: r["ket_qua"] for r in _luot(ops)}
+    assert kq == {"S1": "bi_ngat", "S2": "dang_chay"}
+    assert [r["id"] for r in _luot(ops) if r["ket_qua"] == "bi_ngat"] == [cu]

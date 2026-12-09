@@ -230,10 +230,27 @@ def _duty_session(data: dict[str, Any], root: Path) -> str | None:
     return session_id
 
 
+def _ngat_luot_cu(root: Path, session_id: str) -> None:
+    """Lượt đang chạy của phiên chết theo tiến trình cũ: đóng thành bị ngắt trước khi chờ; mọi lỗi nuốt."""
+    try:
+        db = _db_path(root)
+        if not session_id or not db.is_file():
+            return
+        conn = _connect(db)
+        try:
+            luot_chay.ngat_luot_cua_phien(conn, session_id=session_id)
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def handle_session_start(data: dict[str, Any], root: Path) -> tuple[int, str, str]:
     """Claude Desktop started (or restarted) a chat's process: the Trực ban (or a role's chat) goes back to waiting."""
     if str(data.get("source") or "").strip().lower() not in RESTART_SOURCES:
         return 0, "", ""
+    # The old process is gone: its run cannot finish (otherwise the waiter's fresh heartbeats keep it "running").
+    _ngat_luot_cu(root, str(data.get("session_id") or "").strip())
     if os.environ.get("AI_OFFICE_TRUC_BAN_MODE", "async").strip().lower() == "block":
         return 0, "", ""  # SessionStart cannot block; the next Stop takes over
     session_id = _duty_session(data, root)

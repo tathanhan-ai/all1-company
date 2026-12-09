@@ -208,6 +208,17 @@ def dem_cong_cu(transcript_path: str, tu_luc: str) -> tuple[int, bool]:
     return so, loi
 
 
+def ngat_luot_cua_phien(conn: sqlite3.Connection, *, session_id: str, luc: str | None = None) -> int:
+    """Tiến trình của đoạn chat vừa khởi động lại (`SessionStart` startup/resume): lượt đang chạy của phiên đã chết
+    theo tiến trình cũ, thành `bi_ngat`. Trả số lượt đã đóng."""
+    cur = conn.execute(
+        "UPDATE luot_chay SET ket_qua = 'bi_ngat', ket_thuc_luc = ? WHERE session_id = ? AND ket_qua = 'dang_chay'",
+        (luc or now_iso(), str(session_id or "").strip()),
+    )
+    conn.commit()
+    return int(cur.rowcount or 0)
+
+
 def don_luot_bi_ngat(conn: sqlite3.Connection, *, now: dt.datetime | None = None) -> int:
     """Lượt `dang_chay` mà đoạn chat đã đóng, hoặc quá `BUSY_STALE_SEC` không có tin gì, thành `bi_ngat`."""
     if now is None:
