@@ -45,10 +45,10 @@ import type { ElementType } from 'react';
 
 import type { CrmViewLayout } from '../../../crm/crmTypes.js';
 import type {
-  OfficeTaskItem,
   OnboardingStepItem,
   RosterRoleItem,
 } from '../../../vn/vnOfficeDrawerHelpers.js';
+import type { DuAn } from '../../api/phieuApi.js';
 import type { ChatThread } from '../../features/chat/chatApi.js';
 import { agentThreadKey } from '../../features/chat/chatApi.js';
 import { CompanySwitcher, type WorkspaceSummaryItem } from './CompanySwitcher.js';
@@ -67,7 +67,7 @@ export interface PortalSidebarProps {
   switchingCompany?: boolean;
   onSwitchCompany: (slug: string) => void;
   roster: readonly RosterRoleItem[];
-  projects: readonly OfficeTaskItem[];
+  duAn: readonly DuAn[];
   onboarding?: readonly OnboardingStepItem[];
   chatThreads: Readonly<Record<string, ChatThread>>;
   onAddAgent: () => void;
@@ -96,13 +96,6 @@ const COMPANY_ITEMS: readonly PageItem[] = [
   { page: 'activity', testId: 'sidebar-nav-activity', title: 'Nhật ký', icon: Activity },
   { page: 'settings', testId: 'sidebar-nav-settings', title: 'Bộ não & Cài đặt', icon: Brain },
 ];
-
-function statusDotClass(status: string): string {
-  if (status === 'done') return 'bg-emerald-500';
-  if (status === 'in_progress') return 'bg-sky-500';
-  if (status.startsWith('awaiting_')) return 'bg-amber-400';
-  return 'bg-zinc-500';
-}
 
 function GroupHeader({
   label,
@@ -160,7 +153,7 @@ export function PortalSidebar({
   switchingCompany,
   onSwitchCompany,
   roster,
-  projects,
+  duAn,
   onboarding,
   chatThreads,
   onAddAgent,
@@ -181,7 +174,7 @@ export function PortalSidebar({
   const pageView = (page: PortalPageId): PortalView => ({ kind: 'page', page });
 
   const doneSteps = (onboarding ?? []).filter((s) => s.status === 'done').length;
-  const phongTasks = projects.filter((t) => t.ticket_type === 'phong');
+  const duAnThuong = duAn.filter((d) => d.dac_biet !== 'khoi_tao');
   const activeRoles = roster.filter((r) => r.active !== false);
 
   const renderPage = (item: PageItem) => {
@@ -352,22 +345,34 @@ export function PortalSidebar({
                       </span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
-                  {phongTasks.map((t) => (
-                    <SidebarMenuItem key={t.task_code}>
+                  {duAnThuong.map((d) => (
+                    <SidebarMenuItem key={d.id}>
                       <SidebarMenuButton
-                        isActive={isActive({ kind: 'project', taskCode: t.task_code })}
-                        tooltip={t.title}
-                        data-testid={`sidebar-project-${t.task_code}`}
+                        isActive={isActive({ kind: 'project', duAnId: d.id })}
+                        tooltip={d.ten}
+                        data-testid={`sidebar-project-${d.id}`}
                         className="max-md:min-h-10 max-md:py-2"
-                        onClick={() => go({ kind: 'project', taskCode: t.task_code })}
+                        onClick={() => go({ kind: 'project', duAnId: d.id })}
                       >
                         <span
-                          className={`size-2 shrink-0 rounded-full ${statusDotClass(t.status)}`}
+                          className="size-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: d.mau }}
                         />
-                        <span className="flex-1 truncate">{t.title}</span>
+                        <span className="flex-1 truncate">{d.ten}</span>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                   ))}
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      isActive={isActive(pageView('projects'))}
+                      tooltip="Tất cả dự án"
+                      data-testid="sidebar-nav-projects"
+                      className="max-md:min-h-10 max-md:py-2 text-muted-foreground"
+                      onClick={() => go(pageView('projects'))}
+                    >
+                      <span className="flex-1 truncate">Tất cả dự án</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
                 </SidebarMenu>
               </SidebarGroupContent>
             </CollapsibleContent>

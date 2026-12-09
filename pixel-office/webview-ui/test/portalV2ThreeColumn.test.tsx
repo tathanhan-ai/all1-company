@@ -27,7 +27,7 @@ import { vi } from 'vitest';
 import { describe, expect, it } from 'vitest';
 
 import type { CrmSectionId } from '../src/crm/crmTypes.js';
-import type { OfficeTaskItem, RosterRoleItem } from '../src/vn/vnOfficeDrawerHelpers.js';
+import type { RosterRoleItem } from '../src/vn/vnOfficeDrawerHelpers.js';
 
 const store = (o: Record<string, string>) => ({ getItem: (k: string) => o[k] ?? null });
 
@@ -131,9 +131,9 @@ function renderSidebar(over: Partial<PortalSidebarProps> = {}): string {
     activeCompanySlug: 'vanphong-ai',
     onSwitchCompany: vi.fn(),
     roster: [role('seo', 'Chuyên viên SEO'), role('noi-dung', 'Biên tập'), role('cu', 'Vai cũ', false)],
-    projects: [
-      { task_code: 'P-1', title: 'Dự án một', status: 'in_progress', ticket_type: 'phong' },
-    ] as unknown as OfficeTaskItem[],
+    duAn: [
+      { id: 7, ten: 'Dự án một', mau: '#3b82f6', mo_ta: '', trang_thai: 'in_progress', thu_muc: '', dac_biet: '', tao_luc: '' },
+    ],
     onboarding: [
       { step_number: 1, title: 'a', owner_role: 'x', status: 'done' },
       { step_number: 2, title: 'b', owner_role: 'x', status: 'pending' },
@@ -165,7 +165,7 @@ describe('PortalSidebar (Paperclip 5 blocks)', () => {
       '24/7',
       'sidebar-group-projects',
       'sidebar-project-onboarding',
-      'sidebar-project-P-1',
+      'sidebar-project-7',
       'sidebar-group-agents',
       'sidebar-agent-seo',
       'sidebar-nav-org',
@@ -424,11 +424,25 @@ describe('remaining sidebar pages', () => {
   it('Routines, Goals, Project, Activity and Skills pages render', () => {
     const ctx = pageCtx();
     expect(renderToStaticMarkup(<RoutinesPage ctx={ctx} />)).toContain('routines-page');
-    const goals = renderToStaticMarkup(<GoalsPage ctx={ctx} />);
+    const goals = renderToStaticMarkup(
+      <GoalsPage
+        mucTieu={[{ id: 3, ten: 'Mục tiêu A', mo_ta: '', trang_thai: 'active', nguon_goal_title: null, tao_luc: '', so_phieu: 2, so_xong: 1 }]}
+        onOpenGoal={vi.fn()}
+        onTaoMucTieu={vi.fn()}
+        onGiaoCeo={vi.fn()}
+      />,
+    );
     expect(goals).toContain('goals-page');
-    expect(goals).toContain('goal-0');
+    expect(goals).toContain('goal-3');
     expect(goals).toContain('1/2');
-    const project = renderToStaticMarkup(<ProjectView ctx={ctx} taskCode="P-1" />);
+    const project = renderToStaticMarkup(
+      <ProjectView
+        duAn={{ id: 7, ten: 'Dự án một', mau: '#3b82f6', mo_ta: '', trang_thai: 'in_progress', thu_muc: '', dac_biet: '', tao_luc: '' }}
+        phieu={[{ ma: 'T-2', tieu_de: 'Việc hai', trang_thai: 'todo', uu_tien: 'medium', du_an_id: 7, buoc_con: null, bi_tra_ve: false, dang_chay: false } as never]}
+        onOpenIssue={vi.fn()}
+        onNewIssue={vi.fn()}
+      />,
+    );
     expect(project).toContain('project-view');
     expect(project).toContain('T-2');
     expect(renderToStaticMarkup(<ActivityPage ctx={ctx} />)).toContain('activity-page');

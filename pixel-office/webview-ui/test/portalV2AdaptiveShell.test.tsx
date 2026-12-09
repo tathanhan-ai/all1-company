@@ -129,7 +129,7 @@ describe('Stage 1 — Adaptive 4-tier Shell, Auto-collapse Sidebar, @container &
           activeCompanySlug="vanphong-ai"
           onSwitchCompany={vi.fn()}
           roster={[]}
-          projects={[]}
+          duAn={[]}
           chatThreads={{}}
           onAddAgent={vi.fn()}
           onAddProject={vi.fn()}

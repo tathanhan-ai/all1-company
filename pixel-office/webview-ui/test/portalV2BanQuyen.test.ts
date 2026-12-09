@@ -28,6 +28,10 @@ export const TEP_CHUYEN_THE: Record<string, string[]> = {
   'features/org/soDoLayout.ts': ['ui/src/pages/org-chart/layout.ts'],
   'components/org-chart/OrgChartControls.tsx': ['ui/src/components/OrgChartControls.tsx'],
   'features/org/SoDoToChucPage.tsx': ['ui/src/pages/OrgChart.tsx'],
+  'features/projects/ProjectsPage.tsx': ['ui/src/pages/Projects.tsx'],
+  'features/projects/ProjectView.tsx': ['ui/src/pages/ProjectDetail.tsx'],
+  'features/goals/GoalsPage.tsx': ['ui/src/pages/Goals.tsx'],
+  'features/goals/GoalView.tsx': ['ui/src/pages/GoalDetail.tsx'],
 };
 
 const GOC = path.resolve(__dirname, '../src/portal-v2');

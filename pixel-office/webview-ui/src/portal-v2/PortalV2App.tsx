@@ -63,6 +63,7 @@ import { FinanceReportsPage } from '@v2/features/finance/FinanceReportsPage.js';
 import type { MauGiaoViec } from '@v2/features/giao-viec/giaoViec.js';
 import { GiaoViecDialog } from '@v2/features/giao-viec/GiaoViecDialog.js';
 import { GoalsPage } from '@v2/features/goals/GoalsPage.js';
+import { GoalViewLive } from '@v2/features/goals/GoalView.js';
 import { inboxCountOf,InboxPage } from '@v2/features/inbox/InboxPage.js';
 import { IssueDetailLive } from '@v2/features/issues/IssueDetailView.js';
 import { IssuesPageLive } from '@v2/features/issues/IssuesPage.js';
@@ -71,7 +72,9 @@ import { type KetQuaPhieu, usePhieu } from '@v2/features/issues/usePhieu.js';
 import { KnowledgeBackupPage } from '@v2/features/knowledge-backup/KnowledgeBackupPage.js';
 import { SoDoToChucPage, type TheSoDo } from '@v2/features/org/SoDoToChucPage.js';
 import { TongQuanLive } from '@v2/features/overview/TongQuanPage.js';
-import { ProjectView } from '@v2/features/projects/ProjectView.js';
+import { ProjectsPage } from '@v2/features/projects/ProjectsPage.js';
+import { ProjectViewLive } from '@v2/features/projects/ProjectView.js';
+import { type LoaiTaoNhanh, TaoNhanhDialog } from '@v2/features/projects/TaoNhanhDialog.js';
 import { AgentProperties } from '@v2/features/properties/AgentProperties.js';
 import { IssuePropertiesLive } from '@v2/features/properties/IssueProperties.js';
 import { RoutinesPage } from '@v2/features/routines/RoutinesPage.js';
@@ -177,6 +180,12 @@ export interface PortalV2Context {
   nhanSu?: readonly NhanSu[];
   duAn?: readonly DuAn[];
   mucTieu?: readonly MucTieu[];
+  /** Mở hộp Khởi tạo công ty (có khi vỏ cung cấp). */
+  onOpenOnboarding?: () => void;
+  onOpenProject?: (id: number) => void;
+  onOpenGoal?: (id: number) => void;
+  /** Mở hộp tạo nhanh một dự án hoặc một mục tiêu. */
+  onTaoNhanh?: (loai: LoaiTaoNhanh) => void;
   onAnswerQuestion: (
     questionId: string,
     action: 'answer' | 'delegate_to_claude' | 'claude_tu_quyet' | 'skip',
@@ -250,7 +259,10 @@ function renderPortalView(
     );
   }
   if (view.kind === 'project') {
-    return <ProjectView key={view.taskCode} ctx={ctx} taskCode={view.taskCode} />;
+    return <ProjectViewLive key={view.duAnId} duAnId={view.duAnId} ctx={ctx} />;
+  }
+  if (view.kind === 'goal') {
+    return <GoalViewLive key={view.mucTieuId} mucTieuId={view.mucTieuId} ctx={ctx} />;
   }
   if (view.kind === 'page') {
     switch (view.page) {
@@ -273,7 +285,24 @@ function renderPortalView(
       case 'routines':
         return <RoutinesPage ctx={ctx} />;
       case 'goals':
-        return <GoalsPage ctx={ctx} />;
+        return (
+          <GoalsPage
+            mucTieu={ctx.mucTieu ?? []}
+            onOpenGoal={(id) => onNavigate({ kind: 'goal', mucTieuId: id })}
+            onTaoMucTieu={() => ctx.onTaoNhanh?.('muc_tieu')}
+            onGiaoCeo={() => ctx.onNewIssue?.({ nguoiNhan: 'ceo', moSauDong: true })}
+          />
+        );
+      case 'projects':
+        return (
+          <ProjectsPage
+            duAn={ctx.duAn ?? []}
+            soBuocKhoiTao={(ctx.v4State?.onboarding ?? []).filter((s) => s.status === 'done').length}
+            onOpenProject={(id) => onNavigate({ kind: 'project', duAnId: id })}
+            onOpenOnboarding={() => ctx.onOpenOnboarding?.()}
+            onTaoDuAn={() => ctx.onTaoNhanh?.('du_an')}
+          />
+        );
       case 'activity':
         return <ActivityPage ctx={ctx} />;
       case 'skills':
@@ -718,6 +747,7 @@ export function PortalV2App({
   const duAnV6 = danhSach(useV6('giao-viec-du-an', (f) => layDuAn(f)));
   const mucTieuV6 = danhSach(useV6('giao-viec-muc-tieu', (f) => layMucTieu(f)));
   const nhanSuV6 = nhanSuHienCo(nhanSuKq, effectiveRoster, chat.threads);
+  const [taoNhanh, setTaoNhanh] = useState<LoaiTaoNhanh | null>(null);
   const moGiaoViec = (mau?: MauGiaoViec): void => setGiaoViec(mau ?? {});
   usePhimTat({ bat: phimTatBat(activeSection, viewLayout), onGiaoViec: () => moGiaoViec() });
 
@@ -748,11 +778,17 @@ export function PortalV2App({
     nhanSu: nhanSuV6,
     duAn: duAnV6,
     mucTieu: mucTieuV6,
+    onOpenOnboarding: () => setShowOnboarding(true),
+    onOpenProject: (id) => navigate({ kind: 'project', duAnId: id }),
+    onOpenGoal: (id) => navigate({ kind: 'goal', mucTieuId: id }),
+    onTaoNhanh: setTaoNhanh,
   };
 
   const crumbs = breadcrumbsFor(view, {
     taskTitle: (code) => (v4State?.tasks ?? []).find((t) => t.task_code === code)?.title,
     roleName: (slug) => effectiveRoster.find((r) => r.slug === slug)?.display_name,
+    projectName: (id) => duAnV6.find((d) => d.id === id)?.ten,
+    goalName: (id) => mucTieuV6.find((m) => m.id === id)?.ten,
   });
 
   // Cột Thuộc tính: cố định 320px trên máy tính, ngăn trượt Sheet trên màn hẹp (mặc định đóng để không che bài).
@@ -831,14 +867,14 @@ export function PortalV2App({
             switchingCompany={switchingCompany}
             onSwitchCompany={(slug) => void handleSwitchCompany(slug)}
             roster={effectiveRoster}
-            projects={(v4State?.tasks ?? []).filter((t) => t.ticket_type === 'phong')}
+            duAn={duAnV6}
             onboarding={v4State?.onboarding}
             chatThreads={chat.threads}
             onAddAgent={() => {
               navigate({ kind: 'page', page: 'org' });
               setOrgThe('them_vai');
             }}
-            onAddProject={() => navigate({ kind: 'page', page: 'issues' })}
+            onAddProject={() => setTaoNhanh('du_an')}
             badges={{
               inboxCount: inboxCountOf(ctx),
               openTasksCount,
@@ -1056,6 +1092,17 @@ export function PortalV2App({
           ) : null}
         </CredenzaContent>
       </Credenza>
+
+      <TaoNhanhDialog
+        loai={taoNhanh}
+        onClose={() => setTaoNhanh(null)}
+        onRefresh={refreshAll}
+        onDaTao={(id) => {
+          const loai = taoNhanh;
+          setTaoNhanh(null);
+          navigate(loai === 'muc_tieu' ? { kind: 'goal', mucTieuId: id } : { kind: 'project', duAnId: id });
+        }}
+      />
 
       <OnboardingModalV2
         open={hienKhoiTao(showOnboarding, activeSection)}
