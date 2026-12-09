@@ -1,0 +1,216 @@
+"""Đợt sửa sau lượt kiểm cả nhánh (kế hoạch 2, phần mã).
+
+Dòng tác giả không lọt sang tiến trình khác; phiếu chủ giao CEO đi tới Hộp thư; phiếu phòng không tự gộp; lời cũ
+không trả cho hook; phiếu từ mục tiêu 6 dòng được đánh thức; lỗi ghi tệp sao sau commit không làm hỏng việc vừa ghi;
+gia cố công cụ phiếu.
+"""
+from __future__ import annotations
+
+import errno
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+
+import pytest
+
+from ai_office import cong_cu_phieu as ccp
+from ai_office import hang_viec as hv
+from ai_office import luot_chay as lc
+from ai_office import phieu_tep
+from ai_office.desktop_bridge import touch_heartbeat
+from ai_office.hang_viec import dat_tam_dung, nhan_danh_thuc
+from ai_office.memory_store import OfficeMemoryStore, now_iso
+from ai_office.office_ops import OfficeOperationsEngine
+from ai_office.phieu_giao import liet_ke_binh_luan, liet_ke_hoat_dong, tao_phieu_cua_chu
+from ai_office.phieu_kho import MOC_DA_CHUYEN, dat_moc, doc_moc
+from ai_office.phieu_tep import duong_tep_phieu, ma_phieu_hop_le
+from ai_office.task_files import list_task_files
+
+DAU_SO = "| Đoạn chat | Nằm dưới | Vai | Địa chỉ nhắn | Mã phiên | Bộ não | Mở ngày | Trạng thái |"
+DONG_SO = (
+    "| Content | Phòng Chiến lược và Nội dung | content | local_c | S2 | sonnet | 2026-12-09 | ĐANG DÙNG |",
+    "| Leader | Phòng Chiến lược và Nội dung | leader | local_l | S3 | sonnet | 2026-12-09 | ĐANG DÙNG |",
+    "| Social | Phòng Kinh doanh | social | local_s | S4 | sonnet | 2026-12-09 | ĐANG DÙNG |",
+)
+NHAP = "3 giây đầu gọi đúng nỗi đau quên việc của chủ shop và hướng dẫn 3 bước xử lý ngay."
+DAT = dict(yeu_cau=2, du_kien=2, thuong_hieu=2, dung_duoc_ngay=2, trong_quyen_han=2)
+TRUOT = dict(yeu_cau=1, du_kien=1, thuong_hieu=1, dung_duoc_ngay=1, trong_quyen_han=1)
+SECRET = "chu-secret-0123456789abcdef"
+HDR = {"X-VanPhong-Chu": SECRET}
+SAU_DONG = {
+    "muc_tieu": "Ra 3 bài giới thiệu cà phê rang mộc",
+    "han": "3 ngày",
+    "ngan_sach_vnd": 0,
+    "rang_buoc": "Đúng bộ nhận diện",
+    "xong_khi": "Đạt >= 8/10 điểm chấm chéo",
+    "can_toi_duyet": "Bài đăng cuối",
+}
+
+
+@pytest.fixture()
+def ops(tmp_path: Path):
+    (tmp_path / "tasks").mkdir()
+    store = OfficeMemoryStore(db_path=tmp_path / ".memory" / "office_brain.db", office_root=tmp_path, enable_neural=False)
+    eng = OfficeOperationsEngine(store, roster_preset="modular_v5")
+    eng.enable_role("content")
+    eng.enable_role("leader")
+    eng.enable_role("social", department_name="Kinh doanh")
+    p = tmp_path / "ops" / "so-phien.md"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(
+        "# Sổ phiên\n\n## Đoạn chat đang dùng\n\n" + DAU_SO + "\n|---|---|---|---|---|---|---|---|\n"
+        + "".join(d + "\n" for d in DONG_SO) + "\n## Đoạn chat đã lưu trữ\n",
+        encoding="utf-8",
+    )
+    for sid in ("S2", "S3", "S4"):
+        touch_heartbeat(store.db_path_str, session_id=sid, role="phien", state="cho_lenh")
+    try:
+        yield eng
+    finally:
+        store.close()
+
+
+@pytest.fixture()
+def web(tmp_path, monkeypatch):
+    monkeypatch.setenv("AI_OFFICE_DISABLE_HTTP_PUSH", "1")
+    from fastapi.testclient import TestClient
+
+    from ai_office.webapp.server import create_app
+
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    app = create_app(
+        office_root=ws, enable_neural=False, seed_if_empty=False, roster_preset="modular_v5", chu_secret=SECRET
+    )
+    with TestClient(app) as tc:
+        app.state.ops.enable_role("content")
+        yield app, tc, ws
+
+
+def _tao(ops, **kw) -> str:
+    kw.setdefault("tieu_de", "Viết bài")
+    kw.setdefault("nguoi_nhan", "content")
+    return tao_phieu_cua_chu(ops, **kw)["task_code"]
+
+
+def _dat(ops, ma: str, **cot) -> None:
+    gan = ", ".join(f"{k} = ?" for k in cot)
+    ops.conn.execute(f"UPDATE office_tasks SET {gan} WHERE task_code = ?", (*cot.values(), ma))
+    ops.conn.commit()
+
+
+def _phieu(ops, ma: str) -> sqlite3.Row:
+    return ops.conn.execute("SELECT * FROM office_tasks WHERE task_code = ?", (ma,)).fetchone()
+
+
+def _loi(ops, ma: str, ly_do: str) -> list[str]:
+    rows = ops.conn.execute(
+        "SELECT vai FROM danh_thuc WHERE ma_phieu = ? AND ly_do = ? ORDER BY id", (ma, ly_do)
+    ).fetchall()
+    return [str(r[0]) for r in rows]
+
+
+def _hoat_dong(ops, ma: str, loai: str) -> list[dict]:
+    return [h for h in liet_ke_hoat_dong(ops.conn, ma) if h["loai"] == loai]
+
+
+def _nop(ops, ma: str, vai: str = "content") -> dict:
+    return ccp.nop_ket_qua(ops, vai=vai, ma=ma, ket_qua=NHAP, tu_cham=DAT)
+
+
+# --- Mục 1: dòng tác giả không lọt sang tiến trình khác ---------------------------------------------------
+
+
+def _dem_tac_gia_tam(db: str) -> int:
+    c = sqlite3.connect(db)
+    try:
+        return int(c.execute("SELECT COUNT(*) FROM phieu_tac_gia_tam").fetchone()[0])
+    finally:
+        c.close()
+
+
+@pytest.fixture()
+def nhin_tu_ngoai(ops, monkeypatch) -> list[int]:
+    """Mỗi lần `_sync_tasks_markdown` chạy (vài giây ở máy thật), một kết nối khác đọc `phieu_tac_gia_tam`."""
+    thay: list[int] = []
+    goc = ops._sync_tasks_markdown
+
+    def boc(**kw):
+        thay.append(_dem_tac_gia_tam(ops.store.db_path_str))
+        return goc(**kw)
+
+    monkeypatch.setattr(ops, "_sync_tasks_markdown", boc)
+    return thay
+
+
+def _khong_lot(thay: list[int]) -> None:
+    assert thay, "công cụ phải đi qua _sync_tasks_markdown"
+    assert set(thay) == {0}, thay
+    thay.clear()
+
+
+def test_bon_cong_cu_khong_de_lo_dong_tac_gia(ops, nhin_tu_ngoai):
+    cha = _tao(ops, tieu_de="Chiến dịch Tết", nguoi_nhan="leader")
+    _dat(ops, cha, ticket_type="phong")
+    nhin_tu_ngoai.clear()
+
+    con = ccp.tao_viec_con(ops, vai="leader", tieu_de="Viết bài", nguoi_nhan="content", phieu_cha=cha)
+    assert con["ok"] is True
+    _khong_lot(nhin_tu_ngoai)
+    ma = con["ma"]
+    assert _hoat_dong(ops, ma, "tao")[0]["tac_gia"] == "leader"
+
+    assert ccp.nhan_phieu(ops, vai="content", ma=ma)["ok"] is True
+    _dat(ops, ma, requires_ceo_approval=0, requires_ops_handoff=1)
+    nhin_tu_ngoai.clear()
+
+    assert _nop(ops, ma)["ok"] is True
+    _khong_lot(nhin_tu_ngoai)
+    assert _hoat_dong(ops, ma, "doi_trang_thai")[-1]["tac_gia"] == "content"
+
+    r = ccp.cham_cheo(ops, vai="leader", ma=ma, **DAT)
+    assert r["ok"] is True and _phieu(ops, ma)["status"] == "awaiting_ops"
+    _khong_lot(nhin_tu_ngoai)
+    assert _hoat_dong(ops, ma, "doi_trang_thai")[-1]["tac_gia"] == "leader"
+
+    r = ccp.dan_link_van_hanh(ops, vai="content", ma=ma, link="https://facebook.com/p/1")
+    assert r["ok"] is True and _phieu(ops, ma)["status"] == "done"
+    _khong_lot(nhin_tu_ngoai)
+    hd = _hoat_dong(ops, ma, "doi_trang_thai")[-1]
+    assert hd["den"] == "done" and hd["tac_gia"] == "content"
+    assert _dem_tac_gia_tam(ops.store.db_path_str) == 0
+
+
+def test_chu_dan_link_tren_web_luc_vai_dang_nop_van_danh_thuc(ops, tmp_path, monkeypatch):
+    """Kịch bản Z/Y: chủ dán link phiếu Z trên web đúng lúc content đang nộp; phiếu Y chờ Z phải được đánh thức."""
+    store_web = OfficeMemoryStore(
+        db_path=tmp_path / ".memory" / "office_brain.db", office_root=tmp_path, enable_neural=False
+    )
+    try:
+        tren_web = OfficeOperationsEngine(store_web, roster_preset="modular_v5")
+        x = _tao(ops, tieu_de="Bài của content")
+        z = _tao(ops, tieu_de="Đăng bài", nguoi_nhan="social")
+        y = _tao(ops, tieu_de="Bài sau khi đăng")
+        _dat(ops, y, depends_on_code=z)
+        _dat(ops, z, status="awaiting_ops")
+        assert ccp.nhan_phieu(ops, vai="content", ma=x)["ok"] is True
+
+        goc = ops._sync_tasks_markdown
+        da_chen: list[int] = []
+
+        def boc(**kw):
+            if not da_chen:
+                da_chen.append(1)
+                tren_web.complete_ops_handoff(z, evidence_url="https://facebook.com/p/9")
+            return goc(**kw)
+
+        monkeypatch.setattr(ops, "_sync_tasks_markdown", boc)
+        assert _nop(ops, x)["ok"] is True
+        assert da_chen
+        assert _phieu(ops, y)["status"] == "in_progress"
+        assert _loi(ops, y, "het_bi_chan") == ["content"]
+        hd = _hoat_dong(ops, z, "doi_trang_thai")[-1]
+        assert hd["den"] == "done" and hd["tac_gia"] != "content"
+        assert _hoat_dong(ops, x, "doi_trang_thai")[-1]["tac_gia"] == "content"
+    finally:
+        store_web.close()

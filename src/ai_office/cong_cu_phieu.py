@@ -5,8 +5,10 @@ chốt `ma_phien` đúng là mã phiên của đoạn chat gọi (`office_hook.h
 
 * Mỗi hàm nhận `ops` và `vai` đã xác định (`chay_cong_cu` lấy vai từ mã phiên, không bao giờ từ tham số), trả dict.
   Lỗi nghiệp vụ trả `{"ok": False, "loi": "<câu tiếng Việt>"}`, không ném.
-* Mọi thay đổi phiếu chạy trong `tac_gia(conn, vai)`, nên dòng hoạt động do trigger ghi mang tên vai, và vai làm
-  trên phiếu của chính mình không tự đánh thức mình.
+* Thay đổi bằng SQL cục bộ (không commit giữa chừng) chạy trong `tac_gia(conn, vai)`, nên dòng hoạt động do trigger
+  ghi mang tên vai, và vai làm trên phiếu của chính mình không tự đánh thức mình. Hàm của office_ops tự commit (rồi
+  sinh tệp sao, định tuyến vài giây) nên gọi NGOÀI `tac_gia`: dòng tác giả tạm không bao giờ được commit, tiến trình
+  khác không thấy nó. Sau đó dòng trigger của đúng phiếu đó được gán lại tên vai (`_gan_tac_gia`).
 * Lời đánh thức do đổi trạng thái (bị trả về, cần chấm, hết bị chặn, việc con xong) do trigger của `hang_viec` ghi;
   ở đây chỉ `tao_viec_con` gọi `danh_thuc(..., ly_do="giao_viec")`.
 * Có `ma_phien` thì phiếu vừa chạm được gắn vào lượt chạy đang mở của phiên (`luot_chay.gan_phieu`).
@@ -17,7 +19,8 @@ from __future__ import annotations
 
 import functools
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -203,6 +206,31 @@ def _gan(ops: "OfficeOperationsEngine", ma_phien: str, ma: str) -> None:
     sid = _sach(ma_phien)
     if sid and ma:
         luot_chay.gan_phieu(ops.conn, session_id=sid, ma_phieu=ma)
+
+
+def _moc_hoat_dong(ops: "OfficeOperationsEngine") -> int:
+    return int(ops.conn.execute("SELECT COALESCE(MAX(id), 0) FROM phieu_hoat_dong").fetchone()[0])
+
+
+@contextmanager
+def _huy_khi_loi(conn: Any) -> Iterator[None]:
+    """Hàm ops ném giữa chừng thì bỏ phần ghi dở chưa commit (như `tac_gia` vẫn làm)."""
+    try:
+        yield
+    except BaseException:
+        conn.rollback()
+        raise
+
+
+def _gan_tac_gia(ops: "OfficeOperationsEngine", ma: str, vai: str, moc: int, *, commit: bool = True) -> None:
+    """Dòng hoạt động trigger ghi cho phiếu `ma` sau mốc `moc` khi không có dòng tác giả tạm (tác giả rỗng): gán vai."""
+    ops.conn.execute(
+        "UPDATE phieu_hoat_dong SET tac_gia = ? WHERE ma_phieu = ? AND id > ? AND tac_gia = '' "
+        "AND loai IN ('doi_trang_thai', 'giao_lai')",
+        (nfc(vai), ma, int(moc)),
+    )
+    if commit:
+        ops.conn.commit()
 
 
 def _sau_khi_ghi(ops: "OfficeOperationsEngine", ma: str) -> None:
@@ -393,14 +421,17 @@ def nop_ket_qua(
         return _loi("Kết quả (ket_qua) không được để trống")
     dang = _sach(dang_noi_dung) or "general"
     conn = ops.conn
-    with tac_gia(conn, vai):
+    moc = _moc_hoat_dong(ops)
+    with _huy_khi_loi(conn):  # tự commit: ngoài `tac_gia`
         kq = ops.submit_task_draft_and_self_check(task_code=ma, draft_text=van_ban, content_format=dang)
-        if not kq.get("ok"):
-            return _loi(
-                str(kq.get("message") or "Kết quả chưa qua kiểm văn mẫu tiếng Việt"),
-                issues=kq.get("issues") or [],
-                qa_score=kq.get("qa_score"),
-            )
+    if not kq.get("ok"):
+        return _loi(
+            str(kq.get("message") or "Kết quả chưa qua kiểm văn mẫu tiếng Việt"),
+            issues=kq.get("issues") or [],
+            qa_score=kq.get("qa_score"),
+        )
+    with tac_gia(conn, vai):
+        _gan_tac_gia(ops, ma, vai, moc, commit=False)
         conn.execute(
             "UPDATE office_tasks SET diem_tu_cham = ?, tu_cham_json = ?, gui_vai_ke_tiep = ?, updated_at = ? "
             "WHERE task_code = ?",
@@ -457,8 +488,10 @@ def cham_cheo(
     if isinstance(diem_sua, str):
         diem_sua = [diem_sua]
     sua = [_sach(x) for x in (diem_sua or []) if _sach(x)]
-    with tac_gia(ops.conn, vai):
+    moc = _moc_hoat_dong(ops)
+    with _huy_khi_loi(ops.conn):  # tự commit: ngoài `tac_gia`
         kq = ops.submit_peer_review(task_code=ma, **diem, three_fixes=sua or None)
+    _gan_tac_gia(ops, ma, vai, moc)
     _gan(ops, ma_phien, ma)
     return _ket_qua(ops, ma, dat=bool(kq["passed"]), tong=int(kq["total_score"]))
 
@@ -529,9 +562,11 @@ def tao_viec_con(
     )
     if _sach(xong_khi):
         tham_so["done_criteria"] = _sach(xong_khi)
-    with tac_gia(conn, vai):
+    # Tự commit: ngoài `tac_gia`; dòng `tao` lấy tác giả từ `delegated_by` (chính vai này).
+    with _huy_khi_loi(conn):
         kq = ops.create_delegated_task(**tham_so)
-        ma = str(kq["task_code"])
+    ma = str(kq["task_code"])
+    with tac_gia(conn, vai):
         conn.execute(
             "UPDATE office_tasks SET mo_ta = ?, uu_tien = ?, loai_viec = ?, duong_dung = ?, dau_vao = ?, "
             "du_an_id = ?, muc_tieu_id = ?, updated_at = ? WHERE task_code = ?",
@@ -576,8 +611,10 @@ def dan_link_van_hanh(
     url = _sach(link)
     if not url:
         return _loi("Link vận hành (link) không được để trống")
-    with tac_gia(ops.conn, vai):
+    moc = _moc_hoat_dong(ops)
+    with _huy_khi_loi(ops.conn):  # tự commit: ngoài `tac_gia`
         ops.complete_ops_handoff(ma, evidence_url=url, operator_note=_sach(ghi_chu))
+    _gan_tac_gia(ops, ma, vai, moc)
     _gan(ops, ma_phien, ma)
     return _ket_qua(ops, ma)
 
