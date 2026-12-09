@@ -40,8 +40,11 @@ if __package__ in (None, ""):
     if _SRC_DIR not in sys.path:
         sys.path.insert(0, _SRC_DIR)
 
+from ai_office import luot_chay  # noqa: E402
 from ai_office.desktop_bridge import (  # noqa: E402
     CHAT_CLOSED_STATE,
+    _connect,
+    parse_session_register,
     SESSION_HEARTBEAT_ROLE,
     TRUC_BAN_ROLE,
     bump_generation,
@@ -56,6 +59,7 @@ from ai_office.desktop_bridge import (  # noqa: E402
 from ai_office.hang_viec import (  # noqa: E402
     cau_danh_thuc,
     cho_danh_thuc,
+    LY_DO_SANG_LUOT,
     danh_thuc_trong_loi,
     la_the_he_moi,
     nhan_danh_thuc_theo_ma,
@@ -100,6 +104,80 @@ def _float_env(name: str, default: float) -> float:
         return default
 
 
+def _vai_an_toan(root: Path, session_id: str) -> str | None:
+    try:
+        return vai_cua_phien(root, session_id)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _local_id(root: Path, session_id: str) -> str | None:
+    for row in parse_session_register(root).get("rows", []):
+        if str(row.get("ma_phien") or "") == session_id and row.get("local_id"):
+            return str(row["local_id"])
+    return None
+
+
+def _mo_luot(root: Path, session_id: str, vai: str, ly_do: str, ma_phieu: str | None = None) -> None:
+    """Mở lượt chạy của phiên; mọi lỗi nuốt, hook không bao giờ hỏng vì lượt chạy."""
+    try:
+        db = _db_path(root)
+        if not db.is_file():
+            return
+        conn = _connect(db)
+        try:
+            luot_chay.bat_dau_luot(
+                conn,
+                vai=vai,
+                session_id=session_id,
+                ly_do=ly_do,
+                ma_phieu=ma_phieu,
+                local_id=_local_id(root, session_id),
+            )
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _dong_luot(root: Path, data: dict[str, Any], session_id: str) -> None:
+    """Đóng lượt đang chạy của phiên khi `Stop`; mọi lỗi nuốt."""
+    try:
+        db = _db_path(root)
+        if not db.is_file():
+            return
+        conn = _connect(db)
+        try:
+            cu = luot_chay.luot_dang_chay(conn, session_id)
+            if cu is None:
+                return
+            cuoi = str(data.get("last_assistant_message") or "")
+            so, co_loi = luot_chay.dem_cong_cu(str(data.get("transcript_path") or ""), str(cu["bat_dau_luc"]))
+            luot_chay.ket_thuc_luot(
+                conn,
+                session_id=session_id,
+                tom_tat=cuoi,
+                so_cong_cu=so,
+                loi=co_loi or cuoi.startswith("API Error"),
+            )
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _mo_luot_tu_loi(root: Path, session_id: str, vai: str, items: list[dict[str, Any]]) -> None:
+    """Lượt mở từ lời đánh thức: lý do và phiếu theo lời đầu (cũ nhất)."""
+    dau = items[0] if items else {}
+    _mo_luot(
+        root,
+        session_id,
+        vai,
+        LY_DO_SANG_LUOT.get(str(dau.get("ly_do") or ""), "khac"),
+        str(dau.get("ma_phieu") or "") or None,
+    )
+
+
 def handle_user_prompt_submit(data: dict[str, Any], root: Path) -> None:
     prompt = str(data.get("prompt") or "")
     session_id = str(data.get("session_id") or "").strip()
@@ -120,9 +198,21 @@ def handle_user_prompt_submit(data: dict[str, Any], root: Path) -> None:
         # Đoạn chat phòng / thành viên: web vẽ trạng thái từng nhánh của cây.
         touch_heartbeat(_db_path(root), session_id=session_id, role=SESSION_HEARTBEAT_ROLE, state="dang_lam")
     danh_thuc_id = danh_thuc_trong_loi(prompt)
+    loi = None
     if danh_thuc_id is not None:
         # Trực ban chuyển lời đánh thức sang đoạn chat này: lời đó đã có người nhận.
-        nhan_danh_thuc_theo_ma(_db_path(root), danh_thuc_id, session_id=session_id)
+        loi = nhan_danh_thuc_theo_ma(_db_path(root), danh_thuc_id, session_id=session_id)
+    if STOP_RE.search(prompt) or START_RE.search(prompt):
+        return  # lệnh nhận/nghỉ trực không phải một lượt làm việc
+    try:
+        vai = vai_cua_phien(root, session_id)
+    except Exception:  # noqa: BLE001
+        vai = None
+    if vai:
+        if loi is not None:
+            _mo_luot_tu_loi(root, session_id, vai, [loi])
+        else:
+            _mo_luot(root, session_id, vai, "chu_go")
 
 
 def mark_session_idle(data: dict[str, Any], root: Path) -> None:
@@ -162,6 +252,8 @@ def handle_stop(data: dict[str, Any], root: Path) -> tuple[int, str, str]:
     session_id = str(data.get("session_id") or "").strip()
     state = read_truc_ban_state(root)
     mode = os.environ.get("AI_OFFICE_TRUC_BAN_MODE", "async").strip().lower()
+    if session_id and (_vai_an_toan(root, session_id) is not None):
+        _dong_luot(root, data, session_id)
     if not session_id or not state or state.get("session_id") != session_id:
         # Đoạn chat của một vai (không phải phiên trực): chờ hàng đánh thức riêng của vai.
         vai = vai_cua_phien(root, session_id) if session_id else None
@@ -203,7 +295,22 @@ def _wait_for_role(root: Path, session_id: str, vai: str) -> tuple[int, str, str
                 db, session_id=session_id, role=SESSION_HEARTBEAT_ROLE, state=CHAT_CLOSED_STATE, detail="phien da dong"
             )
         return 0, "", ""
+    _mo_luot_tu_loi(root, session_id, vai, items)
     return 2, "", cau_danh_thuc(items, session_id=session_id)
+
+
+def _mo_luot_tu_lenh(root: Path, session_id: str, item: dict[str, Any]) -> None:
+    """Lượt của Trực ban mở từ lệnh web: lời đánh thức của `ceo` (meta) hoặc lệnh của chủ."""
+    meta = item.get("meta") if isinstance(item.get("meta"), dict) else {}
+    kind = str(item.get("kind") or "")
+    if str(meta.get("vai") or "") == TRUC_BAN_ROLE and meta.get("ly_do"):
+        ly_do = LY_DO_SANG_LUOT.get(str(meta.get("ly_do")), "khac")
+        ma = str(meta.get("ma_phieu") or "") or None
+    elif kind in ("web_chi_dao", "web_phong_van"):
+        ly_do, ma = "chu_go", None
+    else:
+        ly_do, ma = "khac", None
+    _mo_luot(root, session_id, TRUC_BAN_ROLE, ly_do, ma)
 
 
 def _wait_for_web(root: Path, session_id: str, *, mode: str) -> tuple[int, str, str]:
@@ -236,6 +343,7 @@ def _wait_for_web(root: Path, session_id: str, *, mode: str) -> tuple[int, str, 
             should_continue=still_current,
         )
         if item is not None:
+            _mo_luot_tu_lenh(root, session_id, item)
             return 0, json.dumps({"decision": "block", "reason": format_instruction_for_claude(item)}), ""
         if chat_closed():
             return 0, "", ""
@@ -252,6 +360,7 @@ def _wait_for_web(root: Path, session_id: str, *, mode: str) -> tuple[int, str, 
     if item is None:
         chat_closed()
         return 0, "", ""
+    _mo_luot_tu_lenh(root, session_id, item)
     return 2, "", format_instruction_for_claude(item)
 
 

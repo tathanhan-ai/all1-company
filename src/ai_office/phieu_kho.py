@@ -154,6 +154,9 @@ def ensure_phieu_schema(conn: sqlite3.Connection) -> None:
     from .hang_viec import ensure_hang_viec_schema  # hang_viec nhập module này
 
     ensure_hang_viec_schema(conn)
+    from .luot_chay import ensure_luot_chay_schema  # luot_chay nhập module này
+
+    ensure_luot_chay_schema(conn)
 
 
 def doc_moc(conn: sqlite3.Connection, khoa: str) -> str | None:
