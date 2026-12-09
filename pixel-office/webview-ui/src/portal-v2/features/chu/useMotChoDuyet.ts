@@ -9,7 +9,7 @@ const NHIP_CHO_DUYET_MS = 15_000;
 /** Mã phiếu trong lô ít đổi, mà máy chủ phải đọc cả video để tính mã bản: hỏi thưa hơn. */
 const NHIP_LO_TUAN_MS = 60_000;
 
-function useHoiDinhKy<T>(hoi: () => Promise<T | null>, nhip: number): T | null {
+export function useHoiDinhKy<T>(hoi: () => Promise<T | null>, nhip: number): T | null {
   const [duLieu, setDuLieu] = useState<T | null>(null);
   useEffect(() => {
     let conDung = true;

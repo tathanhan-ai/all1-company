@@ -51,6 +51,8 @@ import { useMemo, useState } from 'react';
 
 import { GoiYTuanNay } from '../chu/GoiYTuanNay.js';
 import { KhoiBaiChoDuyet } from '../chu/KhoiBaiChoDuyet.js';
+import { KhoiQuangCao } from '../chu/KhoiQuangCao.js';
+import { tongCanDuyet } from '../chu/quangCaoLogic.js';
 import {
   deXuatCoBaiDang,
   moTuanNay,
@@ -357,7 +359,7 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
               pendingSkillProposals.length +
               pendingDecisions.length +
               pendingWikiReviews.length +
-              (choDuyet?.bai ?? 0)}
+              tongCanDuyet(choDuyet)}
             )
           </TabsTrigger>
           <TabsTrigger value="copy_qa" className="gap-1.5 text-xs">
@@ -385,6 +387,7 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
               onMo={() => moTuanNay(ctx.onNavigateSection)}
             />
           ) : null}
+          <KhoiQuangCao />
           <TelegramPairCard />
           {/* 1. Claude Cowork AskUserQuestion Queue */}
           <div className="space-y-2">
