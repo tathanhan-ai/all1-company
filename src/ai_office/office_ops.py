@@ -61,6 +61,7 @@ from .roster_catalog import (
     resolve_canonical_slug,
 )
 from .bots_tables import sync_bots_tables
+from .phieu_kho import PHIEU_COT_MOI, ensure_phieu_schema
 from .text_vn import fold_vn, nfc
 from .trust_exp import automatic_level, experience_by_role, role_progress
 
@@ -136,6 +137,7 @@ _OFFICE_TASKS_MIGRATION_COLUMNS: tuple[tuple[str, str], ...] = (
     ("decision_id", "TEXT"),
     ("model_used", "TEXT"),
 )
+_OFFICE_TASKS_MIGRATION_COLUMNS = _OFFICE_TASKS_MIGRATION_COLUMNS + PHIEU_COT_MOI
 
 RED_LANE_HARD_CAPPED_ACTIONS: frozenset[str] = frozenset(
     {
@@ -705,6 +707,7 @@ class OfficeOperationsEngine:
         ensure_finance_reconciliation_schema(self.conn)
         ensure_skill_evolution_schema(self.conn)
         self.conn.commit()
+        ensure_phieu_schema(self.conn)
 
     def _seed_nine_staff_trust_ladder(self) -> None:
         now = now_iso()
