@@ -1504,13 +1504,24 @@ def _has_open_web_question(db: Path, safe_sid: str) -> bool:
 
 
 _MA_CHU_DAU_HIEU = ("standalone-token", ".pixel-agents", "x-vanphong-chu")
+# Terminal của Claude Desktop (`mcp__terminal__run_in_terminal`, `open_terminal_tab`…): một shell như Bash/PowerShell.
+_TERMINAL_TIEN_TO = "mcp__terminal__"
+
+
+def _van_ban_lenh(data: dict[str, Any]) -> str:
+    """Chữ cần soát của một lời gọi shell: `command` của Bash/PowerShell; với terminal của Claude Desktop thì mọi chuỗi
+    trong đầu vào (`command`, `cwd`, `title`…, trừ `_consent` do ứng dụng đặt), để lệnh không lọt qua ô khác."""
+    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    if str(data.get("tool_name") or "").startswith(_TERMINAL_TIEN_TO):
+        return "\n".join(str(v) for k, v in tool_input.items() if isinstance(v, str) and k != "_consent")
+    return str(tool_input.get("command") or "")
 
 
 def handle_chan_ma_chu(data: dict[str, Any]) -> dict[str, Any] | None:
-    """PreToolUse of Bash/PowerShell: a command naming the owner's web token (or its header) is denied, before any
-    read-only auto-allow. Best effort against a same-user AI shell; the real gate is the header the core demands."""
-    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
-    command = str(tool_input.get("command") or "").lower()
+    """PreToolUse of Bash/PowerShell (and the app's terminal tools): a command naming the owner's web token (or its
+    header) is denied, before any read-only auto-allow. Best effort against a same-user AI shell; the real gate is the
+    header the core demands."""
+    command = _van_ban_lenh(data).lower()
     if not any(dau in command for dau in _MA_CHU_DAU_HIEU):
         return None
     return {
@@ -1551,10 +1562,9 @@ _QC_MAU = (
 
 
 def handle_chan_quang_cao(data: dict[str, Any]) -> dict[str, Any] | None:
-    """PreToolUse của Bash/PowerShell: chặn lệnh chạm phần chi tiền quảng cáo (xem `_QC_DAU_HIEU`). Lý do không nhắc lại
-    lệnh, không lộ gì."""
-    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
-    command = _QC_GOP_GACH.sub("/", nfc(str(tool_input.get("command") or "")).lower())
+    """PreToolUse của Bash/PowerShell và terminal của Claude Desktop (`mcp__terminal__*`): chặn lệnh chạm phần chi tiền
+    quảng cáo (xem `_QC_DAU_HIEU`). Lý do không nhắc lại lệnh, không lộ gì."""
+    command = _QC_GOP_GACH.sub("/", nfc(_van_ban_lenh(data)).lower())
     if not (
         any(dau in command for dau in _QC_DAU_HIEU)
         # `from ai_office import quang_cao`, `importlib.import_module("ai_office." + "quang_cao")`…
@@ -2371,17 +2381,23 @@ _DANG_BAI_CAM = frozenset({"Bash", "PowerShell", "WebSearch", "WebFetch", "Noteb
 _DANG_BAI_CAM_TIEN_TO = ("mcp__terminal__", "mcp__tta-videoflow__")
 
 
-# Vai quảng cáo (Task 14): không shell, không WebFetch; chỉ dùng công cụ `qc_*` của văn phòng.
+# Vai quảng cáo (Task 14): không shell (Bash, PowerShell, mọi công cụ terminal của Claude Desktop), không WebFetch;
+# chỉ dùng công cụ `qc_*` của văn phòng.
 _VAI_QUANG_CAO = frozenset({"facebook-ads", "tiktok-ads", "google-ads"})
 _QUANG_CAO_CAM = frozenset({"Bash", "PowerShell", "WebFetch"})
+_QUANG_CAO_CAM_TIEN_TO = (_TERMINAL_TIEN_TO,)
 
 
 def _la_cong_cu_cam_voi_dang_bai(tool_name: str) -> bool:
     return tool_name in _DANG_BAI_CAM or tool_name.startswith(_DANG_BAI_CAM_TIEN_TO)
 
 
+def _la_cong_cu_cam_voi_quang_cao(tool_name: str) -> bool:
+    return tool_name in _QUANG_CAO_CAM or tool_name.startswith(_QUANG_CAO_CAM_TIEN_TO)
+
+
 def _la_cong_cu_cam_theo_vai(tool_name: str) -> bool:
-    return _la_cong_cu_cam_voi_dang_bai(tool_name) or tool_name in _QUANG_CAO_CAM
+    return _la_cong_cu_cam_voi_dang_bai(tool_name) or _la_cong_cu_cam_voi_quang_cao(tool_name)
 
 
 def _cam_theo_vai(tool_name: str, data: dict[str, Any], project_root: Path) -> dict[str, Any] | None:
@@ -2395,7 +2411,7 @@ def _cam_theo_vai(tool_name: str, data: dict[str, Any], project_root: Path) -> d
         return None
     if vai == "dang-bai" and _la_cong_cu_cam_voi_dang_bai(tool_name):
         return _chrome_quyet_dinh("deny", "Vai Đăng bài không dùng công cụ này.")
-    if vai in _VAI_QUANG_CAO and tool_name in _QUANG_CAO_CAM:
+    if vai in _VAI_QUANG_CAO and _la_cong_cu_cam_voi_quang_cao(tool_name):
         return _chrome_quyet_dinh(
             "deny", "Nhân sự quảng cáo không dùng công cụ này; chỉ dùng các công cụ qc_* của văn phòng."
         )
@@ -2489,6 +2505,10 @@ def handle_pre_tool_use(
             return handle_readonly_shell(data, project_root)
         except Exception:  # noqa: BLE001 - a broken check must fall back to the app's own prompt
             return None
+    if isinstance(tool_name, str) and tool_name.startswith(_TERMINAL_TIEN_TO):
+        # Terminal của Claude Desktop cũng là shell: cùng hai chốt chuỗi như Bash/PowerShell, cho mọi vai. Không chạm
+        # chuỗi nào thì như trước (không quyết, ứng dụng tự hỏi) — không bao giờ tự cho phép.
+        return handle_chan_ma_chu(data) or handle_chan_quang_cao(data)
     if tool_name not in ("Agent", "Task"):
         return None
 

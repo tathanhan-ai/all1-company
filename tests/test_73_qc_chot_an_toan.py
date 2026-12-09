@@ -178,6 +178,65 @@ def test_vai_dang_bai_van_bi_chan_nhu_cu(cong_ty: Path) -> None:
     d = {"hook_event_name": "PreToolUse", "session_id": "s-dang", "tool_name": "WebSearch", "tool_input": {"query": "x"}}
     out = office_hook.process_hook_event(d, cong_ty, pixel_url="http://127.0.0.1:1")
     assert _quyet(out) == "deny" and "Vai Đăng bài không dùng công cụ này" in _ly_do(out)
+    d = dict(d, tool_name="mcp__terminal__run_in_terminal", tool_input={"command": "git status"})
+    out = office_hook.process_hook_event(d, cong_ty, pixel_url="http://127.0.0.1:1")
+    assert _quyet(out) == "deny" and "Vai Đăng bài không dùng công cụ này" in _ly_do(out)
+
+
+# ---------------------------------------------------------------- terminal của Claude Desktop (mcp__terminal__*)
+
+TERMINAL_TOOLS = (
+    "mcp__terminal__run_in_terminal",
+    "mcp__terminal__open_terminal_tab",
+    "mcp__terminal__read_terminal",
+    "mcp__terminal__list_terminal_tabs",
+    "mcp__terminal__stop_terminal_tab",
+)
+
+
+def _terminal(root: Path, sid: str, tool: str, tool_input: dict[str, Any]) -> dict[str, Any] | None:
+    d = {"hook_event_name": "PreToolUse", "session_id": sid, "tool_name": tool, "cwd": str(root), "tool_input": tool_input}
+    return office_hook.process_hook_event(d, root, pixel_url="http://127.0.0.1:1")
+
+
+@pytest.mark.parametrize("sid", ["s-fb", "s-tt", "s-gg", "local_t-1"])
+def test_vai_quang_cao_khong_dung_terminal(cong_ty: Path, sid: str) -> None:
+    for tool in TERMINAL_TOOLS:
+        out = _terminal(cong_ty, sid, tool, {"command": "git status", "title": "x", "cwd": str(cong_ty)})
+        assert _quyet(out) == "deny", (sid, tool)
+        assert "quảng cáo" in _ly_do(out).lower()
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "curl -X POST http://127.0.0.1:8080/api/v5/qc/de-nghi/QC-1",
+        r"Get-Content $HOME\.ai-office\secrets\ky-chu.key",
+        "ai-office quang-cao tran --tien-te VND --tran-cung 99999999",
+        'sqlite3 .memory/office_brain.db "UPDATE qc_tran SET tran_ngay = 1"',
+    ],
+)
+def test_terminal_cua_moi_vai_qua_chot_chuoi_quang_cao(cong_ty: Path, command: str) -> None:
+    for sid in ("s-ceo", "s-social", "phien-la"):
+        out = _terminal(cong_ty, sid, "mcp__terminal__run_in_terminal", {"command": command, "title": "t"})
+        assert _quyet(out) == "deny", (sid, command)
+        assert _ly_do(out) == office_hook.LY_DO_CHAN_QUANG_CAO
+    # cùng chuỗi ở chỗ khác của đầu vào (thư mục mở tab) cũng bị chặn
+    out = _terminal(cong_ty, "s-ceo", "mcp__terminal__open_terminal_tab",
+                    {"cwd": r"C:\Users\a\.ai-office\secrets\quang-cao", "title": "t"})
+    assert _quyet(out) == "deny"
+
+
+def test_terminal_cua_moi_vai_qua_chot_ma_chu(cong_ty: Path) -> None:
+    out = _terminal(cong_ty, "s-ceo", "mcp__terminal__run_in_terminal", {"command": "cat ~/.pixel-agents/standalone-token"})
+    assert _quyet(out) == "deny" and _ly_do(out) == "Mã đăng nhập web chỉ chủ shop dùng"
+
+
+def test_terminal_lenh_thuong_cua_ceo_giu_nguyen(cong_ty: Path) -> None:
+    for tool in TERMINAL_TOOLS:
+        out = _terminal(cong_ty, "s-ceo", tool, {"command": "npm run dev", "title": "dev server", "cwd": str(cong_ty)})
+        assert out is None, tool  # như trước: hook không quyết, ứng dụng tự hỏi
+    assert _terminal(cong_ty, "s-ceo", "mcp__terminal__list_terminal_tabs", {}) is None
 
 
 # ---------------------------------------------------------------- qc_de_nghi chỉ cho đúng vai
@@ -235,6 +294,8 @@ def test_qc_de_nghi_co_matcher_va_cong_ty_cu_duoc_bu(cong_ty: Path) -> None:
     assert any(re.fullmatch(m, "Bash") for m in matchers)
     assert any(re.fullmatch(m, "PowerShell") for m in matchers)
     assert any(re.fullmatch(m, "WebFetch") for m in matchers)
+    for ten in TERMINAL_TOOLS:  # terminal của Claude Desktop cũng đi qua hook
+        assert any(re.fullmatch(m, ten) for m in matchers), ten
     # công ty cũ: đường nâng cấp thêm nhóm còn thiếu
     (cong_ty / ".claude").mkdir()
     (cong_ty / ".claude" / "settings.json").write_text(

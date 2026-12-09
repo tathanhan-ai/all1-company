@@ -932,8 +932,9 @@ SHELL_TOOLS_MATCHER = "Bash|PowerShell"
 CHROME_TOOLS_MATCHER = "mcp__claude-in-chrome__.*"
 # Sổ đăng bài: chỉ vai Đăng bài ghi được (office_hook.handle_dang_bai_ghi_so).
 DANG_BAI_GHI_SO_MATCHER = "mcp__ai-office-memory__dang_bai_(ghi_so|canh_bao)"
-# Vai Đăng bài bị chặn cứng các công cụ này trong hook (office_hook._cam_theo_vai); vai quảng cáo bị chặn WebFetch qua
-# cùng nhóm này, còn Bash/PowerShell qua SHELL_TOOLS_MATCHER.
+# Vai Đăng bài bị chặn cứng các công cụ này trong hook (office_hook._cam_theo_vai); vai quảng cáo bị chặn WebFetch và
+# mcp__terminal__* qua cùng nhóm này, còn Bash/PowerShell qua SHELL_TOOLS_MATCHER. Lệnh mcp__terminal__* của mọi vai
+# còn qua chốt chuỗi mã chủ/quảng cáo như Bash/PowerShell.
 DANG_BAI_CAM_MATCHER = "WebSearch|WebFetch|NotebookEdit|mcp__terminal__.*|mcp__tta-videoflow__.*"
 # Đề nghị quảng cáo: chỉ phiên mang đúng vai được gửi cho chính mình (office_hook.handle_qc_de_nghi).
 QC_DE_NGHI_MATCHER = "mcp__ai-office-memory__qc_de_nghi"
