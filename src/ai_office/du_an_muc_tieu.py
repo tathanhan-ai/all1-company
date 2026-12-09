@@ -46,6 +46,9 @@ def tao_du_an(
     if trang_thai not in TRANG_THAI_DU_AN:
         raise ValueError(f"Trạng thái dự án không hợp lệ: {trang_thai}")
     duong = _chuan_thu_muc(thu_muc)
+    mau = str(mau or "").strip()
+    if mau and not re.fullmatch(r"#[0-9a-fA-F]{6}", mau):
+        raise ValueError("Màu dự án phải có dạng #RRGGBB")
     if not mau:
         n = conn.execute("SELECT COUNT(*) FROM du_an").fetchone()[0]
         mau = MAU_DU_AN[int(n) % len(MAU_DU_AN)]

@@ -71,3 +71,9 @@ def test_muc_tieu_theo_goal_title(ops):
     assert row["goal_title"] == "Mục tiêu B"
     ml = {x["id"]: x for x in liet_ke_muc_tieu(ops.conn)}
     assert ml[m["id"]]["so_phieu"] == 1 and ml[m["id"]]["so_xong"] == 0
+
+
+def test_mau_du_an_phai_la_ma_hex(ops):
+    with pytest.raises(ValueError):
+        tao_du_an(ops.conn, ten="A", mau="đỏ")
+    assert tao_du_an(ops.conn, ten="B", mau="#AbC123")["mau"] == "#AbC123"

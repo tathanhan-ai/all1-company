@@ -5,6 +5,7 @@ Không import office_ops (office_ops import module này).
 from __future__ import annotations
 
 import sqlite3
+from datetime import date, datetime, timedelta, timezone
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
@@ -193,3 +194,89 @@ def tac_gia(conn: sqlite3.Connection, ten: str) -> Iterator[None]:
     else:
         conn.execute("DELETE FROM phieu_tac_gia_tam WHERE id = 1")
         conn.commit()
+
+
+def phieu_dto(
+    row: Mapping[str, Any],
+    *,
+    ten_vai: Mapping[str, str],
+    so_binh_luan: int = 0,
+    so_viec_con: int = 0,
+) -> dict[str, Any]:
+    """Một dòng office_tasks thành JSON cho web (khoá tiếng Việt, không lộ cột nội bộ)."""
+    ht = trang_thai_hien_thi(row)
+    nhan = str(_get(row, "assignee_slug", "") or "")
+    cham = str(_get(row, "reviewer_slug", "") or "")
+    return {
+        "ma": _get(row, "task_code", ""),
+        "tieu_de": _get(row, "title", ""),
+        "mo_ta": _get(row, "mo_ta", ""),
+        "trang_thai": ht["ma"],
+        "nhan_trang_thai": ht["nhan"],
+        "buoc_con": ht["buoc_con"],
+        "bi_tra_ve": ht["bi_tra_ve"],
+        "trang_thai_goc": ht["goc"],
+        "uu_tien": _get(row, "uu_tien", "medium"),
+        "nhan_uu_tien": NHAN_UU_TIEN.get(str(_get(row, "uu_tien", "medium")), "Vừa"),
+        "nguoi_nhan": nhan,
+        "ten_nguoi_nhan": ten_vai.get(nhan, nhan),
+        "nguoi_cham": cham,
+        "ten_nguoi_cham": ten_vai.get(cham, cham),
+        "nguoi_tao": _get(row, "delegated_by", ""),
+        "du_an_id": _get(row, "du_an_id"),
+        "muc_tieu_id": _get(row, "muc_tieu_id"),
+        "phieu_cha": _get(row, "parent_task_code"),
+        "chan_boi": _get(row, "depends_on_code"),
+        "loai_phieu": _get(row, "ticket_type", "le"),
+        "loai_viec": _get(row, "loai_viec"),
+        "lan_do": _get(row, "nac_quyen"),
+        "decision_id": _get(row, "decision_id"),
+        "han": _get(row, "deadline_str", ""),
+        "ngan_sach": int(_get(row, "budget_vnd", 0) or 0),
+        "diem_tu_cham": _get(row, "diem_tu_cham"),
+        "diem_cham_cheo": _get(row, "review_score"),
+        "vong_cham": int(_get(row, "review_round", 0) or 0),
+        "link_van_hanh": _get(row, "ops_evidence_url"),
+        "tao_luc": _get(row, "created_at"),
+        "bat_dau_luc": _get(row, "bat_dau_luc"),
+        "xong_luc": _get(row, "xong_luc"),
+        "cap_nhat_luc": _get(row, "updated_at"),
+        "so_binh_luan": int(so_binh_luan),
+        "so_viec_con": int(so_viec_con),
+        "dang_chay": False,
+    }
+
+
+def thong_ke_14_ngay(
+    conn: sqlite3.Connection, *, vai: str | None = None, hom_nay: date | None = None
+) -> list[dict[str, Any]]:
+    """14 ngày gần nhất (giờ Việt Nam, ngày cũ trước): số phiếu tạo mỗi ngày theo trạng thái và ưu tiên."""
+    from .bai_tuan import VN_TZ
+
+    hom = hom_nay or datetime.now(VN_TZ).date()
+    ngay = [hom - timedelta(days=13 - i) for i in range(14)]
+    ra: dict[str, dict[str, Any]] = {
+        d.isoformat(): {"ngay": d.isoformat(), "theo_trang_thai": {}, "theo_uu_tien": {}} for d in ngay
+    }
+    sql = "SELECT * FROM office_tasks"
+    args: tuple[Any, ...] = ()
+    if vai:
+        sql += " WHERE assignee_slug = ?"
+        args = (vai,)
+    for r in conn.execute(sql, args).fetchall():
+        keys = r.keys()
+        row = {k: r[k] for k in keys}
+        try:
+            t = datetime.fromisoformat(str(row.get("created_at") or "").replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=timezone.utc)
+        o = ra.get(t.astimezone(VN_TZ).date().isoformat())
+        if o is None:
+            continue
+        tt = trang_thai_hien_thi(row)["ma"]
+        up = str(row.get("uu_tien") or "medium")
+        o["theo_trang_thai"][tt] = o["theo_trang_thai"].get(tt, 0) + 1
+        o["theo_uu_tien"][up] = o["theo_uu_tien"].get(up, 0) + 1
+    return [ra[d.isoformat()] for d in ngay]
