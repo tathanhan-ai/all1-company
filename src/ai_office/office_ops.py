@@ -137,6 +137,15 @@ _OFFICE_TASKS_MIGRATION_COLUMNS: tuple[tuple[str, str], ...] = (
     ("model_used", "TEXT"),
 )
 
+
+def _ky_nang_chi_tien() -> str:
+    from ai_office.quang_cao import cap  # nhập muộn để khỏi vòng nhập
+
+    return cap.KY_NANG
+
+# Chi tiền quảng cáo: các nhóm `spend_money` / `change_ads_budget` dưới đây vẫn khoá cứng Làn Đỏ cho mọi đường
+# chi tiền khác. Riêng cấp chi tiền của vai quảng cáo (kỹ năng `chi-tien-quang-cao`) chỉ đổi qua máy quảng cáo
+# (`quang_cao/cap.py`); xem mục "Chi tiền quảng cáo" trong `templates/LUAT-CHUNG.md`.
 RED_LANE_HARD_CAPPED_ACTIONS: frozenset[str] = frozenset(
     {
         "spend_money",
@@ -1515,9 +1524,10 @@ class OfficeOperationsEngine:
         ).fetchone()
 
     def _recompute_role_trust_summary(self, agent_slug: str, *, commit: bool = True) -> int | None:
+        # Cấp chi tiền quảng cáo do máy quảng cáo giữ riêng, không được kéo cấp chung của vai lên.
         max_row = self.conn.execute(
-            "SELECT MAX(trust_level) AS max_lvl FROM skill_trust_levels WHERE agent_slug = ?",
-            (agent_slug,),
+            "SELECT MAX(trust_level) AS max_lvl FROM skill_trust_levels WHERE agent_slug = ? AND skill_name <> ?",
+            (agent_slug, _ky_nang_chi_tien()),
         ).fetchone()
         if max_row is None or max_row["max_lvl"] is None:
             return None
@@ -1719,6 +1729,8 @@ class OfficeOperationsEngine:
             )
         if target_level < 1 or target_level > 5:
             raise ValueError("target_level must be between 1 and 5")
+        if skill_name is not None and nfc(str(skill_name)).strip() == _ky_nang_chi_tien():
+            raise PermissionError("Cấp chi tiền quảng cáo chỉ đổi qua máy quảng cáo")
 
         resolved_slug = self._resolve_trust_agent_slug(agent_slug)
         row = self.conn.execute("SELECT * FROM trust_ladder WHERE agent_slug = ?", (resolved_slug,)).fetchone()
@@ -1814,6 +1826,13 @@ class OfficeOperationsEngine:
         )
         return {"ok": True, "agent_slug": resolved_slug, "old_level": cur_lvl, "new_level": target_level}
 
+    def _ghi_su_co_chi_tien(self, agent_slug: str, ly_do: str) -> None:
+        """Cầu chì vừa hạ cấp chi tiền quảng cáo: ghi mốc sự cố đúng khuôn của máy quảng cáo (không hạ thêm)."""
+        from ai_office import so_duyet
+        from ai_office.quang_cao import cap
+
+        cap.ghi_su_co(self.conn, agent_slug, ly_do, so_duyet.bay_gio())
+
     def trigger_trust_incident(
         self,
         agent_slug: str,
@@ -1861,6 +1880,8 @@ class OfficeOperationsEngine:
             )
             summary_lvl = self._recompute_role_trust_summary(resolved_slug, commit=False)
             self.conn.commit()
+            if clean_skill == _ky_nang_chi_tien() and old_lvl > new_lvl:
+                self._ghi_su_co_chi_tien(resolved_slug, summary_nfc)
             self._sync_trust_markdown()
 
             dept = self._role_department_key(resolved_slug)
@@ -1890,6 +1911,10 @@ class OfficeOperationsEngine:
 
         old_lvl = int(row["trust_level"])
         new_lvl = min(old_lvl, 3) if old_lvl >= 4 else old_lvl
+        chi_tien_cao = self.conn.execute(
+            "SELECT 1 FROM skill_trust_levels WHERE agent_slug = ? AND skill_name = ? AND trust_level >= 4",
+            (resolved_slug, _ky_nang_chi_tien()),
+        ).fetchone() is not None
 
         self.conn.execute(
             """
@@ -1919,6 +1944,8 @@ class OfficeOperationsEngine:
             (summary_nfc, now, resolved_slug),
         )
         self.conn.commit()
+        if chi_tien_cao:
+            self._ghi_su_co_chi_tien(resolved_slug, summary_nfc)
         self._sync_trust_markdown()
 
         # Record 4-step incident into `ops/LESSONS_BOOK.md` AND coaching engine
@@ -2866,6 +2893,8 @@ class OfficeOperationsEngine:
         return {"ok": True, "task_code": task_code, "status": "review", "self_qa_score": qa_score}
 
     def _tick_skill_canary_pass(self, agent_slug: str, skill_name: str, now: str) -> None:
+        if skill_name == _ky_nang_chi_tien():
+            return  # cấp chi tiền quảng cáo không đi đường canary
         s_row = self.conn.execute(
             "SELECT canary_target_level, canary_remaining FROM skill_trust_levels WHERE agent_slug = ? AND skill_name = ?",
             (agent_slug, skill_name),

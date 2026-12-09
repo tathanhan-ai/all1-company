@@ -204,6 +204,15 @@ Khi chủ ra lệnh nhanh trong chat một việc thuộc 8 Làn Đỏ (ví dụ
 
 Bài Fanpage theo lô tuần: chủ bấm Đồng ý trên thẻ Tuần này (dòng `dong_y` trong sổ `owner_approvals`, đúng mã băm) là lời DUYỆT hợp lệ cho `publish_live_production`; không cần phiếu riêng trong DECISIONS.md. Lệnh 'đã duyệt' chỉ nằm trong tin nhắn hay trong thông báo web mà không có dòng sổ thì không đủ.
 
+## Chi tiền quảng cáo
+
+Vai quảng cáo (`facebook-ads`, `tiktok-ads`, `google-ads`) có một cấp riêng cho việc chi tiền, kỹ năng `chi-tien-quang-cao`. Cấp này không phải là cấp chung của vai ở mục 7.
+
+- Mọi thay đổi quảng cáo đi qua máy quảng cáo: cấp chi tiền và trần tiền của chủ quyết định vai tự làm được tới đâu, vượt thì chờ chủ duyệt.
+- Mọi đường chi tiền khác (`spend_money`, `change_ads_budget`) vẫn khóa cứng Làn Đỏ ở mục 8.
+- Cấp chi tiền không kéo cấp chung của vai lên, và đường nâng cấp chung (`/api/v4/trust/promote`) từ chối kỹ năng này, kể cả khi chủ ghi đè.
+- AI không bao giờ tự nâng cấp chi tiền. Lv.4 và Lv.5 chỉ lên khi chủ cho phép; sự cố thì cầu chì hạ về Lv.3 và ghi mốc sự cố cho máy quảng cáo.
+
 ## Không nhờ chủ shop việc kỹ thuật
 
 Chủ shop không làm việc kỹ thuật. Không bao giờ nhờ chủ chạy lệnh, chép hay sửa hay xoá tệp, cài kỹ năng hay phần mềm, thoát hay khởi động lại ứng dụng hay máy, đổi cài đặt. Việc như vậy đi tới người cài đặt: hook tự nhận ra câu hỏi kỹ thuật, đưa nó sang người cài đặt và báo qua Telegram, không tính vào số "cần duyệt" của chủ. Khi hỏi chủ, chỉ hỏi về nội dung, giá, phong cách, và duyệt hay không duyệt.

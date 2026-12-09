@@ -173,9 +173,11 @@ def len_cap_co_chu(conn: sqlite3.Connection, vai: str, cap_moi: int, now: dateti
     return {"ok": True, "cap": cap_moi}
 
 
-def su_co(conn: sqlite3.Connection, vai: str, ly_do: str, now: datetime) -> int:
-    """Ghi một sự cố; cấp trên 3 thì hạ về 3. Trả cấp mới."""
-    khoi_tao(conn, vai, now)
+def ghi_su_co(conn: sqlite3.Connection, vai: str, ly_do: str, now: datetime) -> None:
+    """Chỉ ghi mốc sự cố (ISO) vào `su_co:<vai>`, không đổi cấp. Là khuôn sự cố duy nhất của phòng quảng cáo."""
+    from ai_office.quang_cao import so
+
+    so.ensure_schema(conn)
     ds = _ds_su_co(conn, vai)
     if ds == [None]:
         ds = []  # giá trị hỏng được thay bằng sự cố mới này
@@ -184,6 +186,13 @@ def su_co(conn: sqlite3.Connection, vai: str, ly_do: str, now: datetime) -> int:
         "INSERT INTO qc_trang_thai (khoa, gia_tri) VALUES (?, ?) ON CONFLICT(khoa) DO UPDATE SET gia_tri = excluded.gia_tri",
         (f"su_co:{vai}", json.dumps(ds)),
     )
+    conn.commit()
+
+
+def su_co(conn: sqlite3.Connection, vai: str, ly_do: str, now: datetime) -> int:
+    """Ghi một sự cố; cấp trên 3 thì hạ về 3. Trả cấp mới."""
+    khoi_tao(conn, vai, now)
+    ghi_su_co(conn, vai, ly_do, now)
     cap = cap_hien_tai(conn, vai)
     moi = min(cap, 3)
     conn.execute(

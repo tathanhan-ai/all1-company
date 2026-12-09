@@ -284,6 +284,7 @@ class TrustPromoteRequest(BaseModel):
     target_level: int = Field(ge=1, le=5)
     action_type: str = "standard_work"
     ceo_override: bool = False
+    skill_name: str | None = None
 
 
 class TrustIncidentRequest(BaseModel):
@@ -2343,6 +2344,7 @@ def create_app(
                 target_level=req.target_level,
                 action_type=req.action_type,
                 ceo_override=req.ceo_override,
+                skill_name=req.skill_name,
             )
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
