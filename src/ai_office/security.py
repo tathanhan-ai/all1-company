@@ -229,9 +229,10 @@ def verify_red_lane_approval(decision_id: str, decisions_file: Path) -> bool:
     if not decision_id or not decisions_file.exists():
         return False
     did = nfc(decision_id).strip()
+    token_re = re.compile(r"(?<![A-Za-z0-9-])" + re.escape(did) + r"(?![A-Za-z0-9-])")
     for raw_line in decisions_file.read_text(encoding="utf-8").splitlines():
         line = nfc(raw_line)
-        if not line.strip().startswith("|") or did not in line:
+        if not line.strip().startswith("|") or not token_re.search(line):
             continue
         cols = [c.strip() for c in line.strip().strip("|").split("|")]
         if not cols:
