@@ -713,13 +713,37 @@ def handle_post_tool_use(
     return None
 
 
+def _duyet_khi_dung(data: dict[str, Any], state_dir: Path) -> str | None:
+    """Bước 2 của duyệt qua chat: xác nhận nguồn trong bản ghi phiên rồi áp (`duyet_chat.xu_ly_khi_dung`). Không ném lỗi."""
+    try:
+        from ai_office import duyet_chat
+
+        return duyet_chat.xu_ly_khi_dung(data, state_dir)
+    except Exception:  # noqa: BLE001 - hook Stop không bao giờ vỡ; bản chờ còn lại được xử lý ở lượt sau
+        return None
+
+
 def handle_stop(
     data: dict[str, Any],
     state_dir: Path,
     project_root: Path | None = None,
-) -> None:
+) -> dict[str, Any] | None:
+    # Duyệt qua chat chạy trước nhánh `stop_hook_active`: đã chặn một lần thì vẫn áp, nhưng không chặn lần nữa.
+    ly_do_duyet = _duyet_khi_dung(data, state_dir)
+    cu = _handle_stop_ghi_nhat_ky(data, state_dir, project_root)
+    ly_do = [r for r in (ly_do_duyet, (cu or {}).get("reason") if (cu or {}).get("decision") == "block" else None) if r]
+    if ly_do:
+        return {**(cu or {}), "decision": "block", "reason": "\n\n".join(ly_do)}
+    return cu
+
+
+def _handle_stop_ghi_nhat_ky(
+    data: dict[str, Any],
+    state_dir: Path,
+    project_root: Path | None = None,
+) -> dict[str, Any] | None:
     if data.get("stop_hook_active"):
-        return
+        return None
     safe_sid = sanitize_session_id(data.get("session_id"))
     state_dir.mkdir(parents=True, exist_ok=True)
     last_msg = nfc(str(data.get("last_assistant_message") or "").strip())
@@ -1097,17 +1121,15 @@ def close_wrap_up_cards(project_root: Path, session_id: str, *, core_url: str | 
         return 0
 
 
-def _duyet_qua_chat(prompt: str) -> str:
-    """Chủ gõ `Duyệt <mã>` / `Sửa <mã>: …` / `Bác bỏ <mã>`: ghi qua đường của nút web (`duyet_chat`). Không bao giờ ném lỗi."""
+def _duyet_qua_chat(data: dict[str, Any], state_dir: Path) -> str:
+    """Chủ gõ `Duyệt <mã>` / `Sửa <mã>: …` / `Bác bỏ <mã>`: bước 1 chỉ ghi bản chờ xác nhận (`duyet_chat.nhan_prompt`);
+    hook Stop mới áp. Không bao giờ ném lỗi."""
     try:
         from ai_office import duyet_chat
 
-        ket_qua = duyet_chat.xu_ly_prompt(prompt)
+        return duyet_chat.nhan_prompt(data, state_dir) or ""
     except Exception:  # noqa: BLE001 - lời duyệt hỏng không được làm hỏng lượt gõ của chủ
         return "Không ghi được lời duyệt qua chat (lỗi hệ thống); anh/chị bấm nút trên web."
-    if not ket_qua:
-        return ""
-    return f"{ket_qua}\nLời duyệt chỉ có hiệu lực khi dòng này báo đã ghi; không tự coi câu khác là lời duyệt."
 
 
 def handle_user_prompt_submit(
@@ -1125,7 +1147,7 @@ def handle_user_prompt_submit(
     m = _NHAN_VAI_RE.match(first_line) if first_line else None
     if not m:
         additional_context = f"Giờ hiện tại: {now_hm}."
-        duyet = _duyet_qua_chat(str(data.get("prompt") or ""))
+        duyet = _duyet_qua_chat(data, state_dir)
         if duyet:
             additional_context = f"{additional_context}\n{duyet}"
         return {
@@ -1530,6 +1552,92 @@ def handle_chan_ma_chu(data: dict[str, Any]) -> dict[str, Any] | None:
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
             "permissionDecisionReason": nfc("Mã đăng nhập web chỉ chủ shop dùng"),
+        }
+    }
+
+
+# Công cụ đưa chữ của AI sang đoạn chat khác hoặc thành prompt về sau (đoạn chat mới, nhắn phiên, việc hẹn giờ).
+CONG_CU_GUI_CHU = frozenset(
+    {
+        "mcp__ccd_session__start_session",
+        "mcp__ccd_session_mgmt__send_message",
+        "SendMessage",
+        "mcp__scheduled-tasks__create_scheduled_task",
+        "mcp__scheduled-tasks__update_scheduled_task",
+        "CronCreate",
+        "RemoteTrigger",
+    }
+)
+_CONG_CU_GHI_TEP = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit"})
+# Claude Code chạy không tương tác: `claude`/`claude.exe`/`claude.cmd` là một từ lệnh (không phải `.claude/…`,
+# `claude-code`, `claude_x` hay thư mục `…/claude/…`), cùng `-p`/`--print` ở bất kỳ đâu trong lệnh.
+_CLAUDE_CLI_RE = re.compile(r"""(?:^|[\s;|&(`'"/\\])claude(?:\.exe|\.cmd)?(?=$|[\s;|&)`'"])""", re.IGNORECASE)
+_CO_IN_RE = re.compile(r"(?:^|\s)(?:-p|--print)(?=$|[\s=\"'])")
+_CLAUDE_SDK_DAU_HIEU = ("@anthropic-ai/claude-code", "claude_agent_sdk", "claude-agent-sdk")
+_BAN_GHI_PHIEN_DAU_HIEU = (".claude/projects", ".claude\\projects", "scheduled-tasks")
+CAU_DUYET_HO = "AI không được soạn lời duyệt thay chủ. Chỉ chủ tự gõ Duyệt/Sửa/Bác bỏ <mã> trong chat, hoặc bấm nút."
+CAU_CLAUDE_AN = (
+    "Không chạy Claude Code không tương tác (claude -p, SDK) từ đoạn chat: lượt đó có thể giả lời duyệt của chủ. "
+    "Giao việc qua phiếu hoặc đoạn chat của đội."
+)
+CAU_BAN_GHI_PHIEN = "Không được sửa bản ghi phiên hay việc hẹn giờ của Claude: hệ thống dùng chúng để xác nhận lời duyệt."
+
+
+def _la_ban_ghi_phien_hay_hen_gio(raw_path: Any, cwd: Any) -> bool:
+    """Tệp nằm trong `~/.claude/scheduled-tasks`, hoặc là bản ghi phiên `*.jsonl` trong `~/.claude/projects`
+    (bộ nhớ `memory/*.md` của Claude Code cũng ở `projects` nên không chặn cả thư mục)."""
+    text = str(raw_path or "").strip()
+    if not text:
+        return False
+    try:
+        p = Path(os.path.expanduser(text))
+        if not p.is_absolute() and cwd:
+            p = Path(str(cwd)) / p
+        dich = os.path.normcase(os.path.abspath(str(p)))
+        claude = os.path.normcase(os.path.abspath(str(Path.home() / ".claude")))
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+    def duoi(goc: str) -> bool:
+        return dich == goc or dich.startswith(goc + os.sep)
+
+    if duoi(os.path.join(claude, "scheduled-tasks")):
+        return True
+    return duoi(os.path.join(claude, "projects")) and dich.endswith(".jsonl")
+
+
+def handle_chan_duyet_ho(data: dict[str, Any]) -> dict[str, Any] | None:
+    """PreToolUse: AI không soạn dòng `Duyệt/Sửa/Bác bỏ <mã>` cho đoạn chat khác hay việc hẹn giờ, không chạy
+    `claude -p`, không sửa bản ghi phiên hay việc hẹn giờ. Chặn cố gắng tối đa; lớp quyết định là hook Stop
+    (`duyet_chat.xac_nhan_va_ap`) chỉ áp dòng có `origin.kind == "human"`."""
+    from ai_office.duyet_chat import co_dong_duyet
+
+    tool_name = str(data.get("tool_name") or "")
+    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    ly_do: str | None = None
+    if tool_name in CONG_CU_GUI_CHU:
+        if co_dong_duyet(tool_input):
+            ly_do = CAU_DUYET_HO
+    elif tool_name in _SHELL_TOOLS:
+        command = str(tool_input.get("command") or "")
+        thap = command.lower()
+        if (_CLAUDE_CLI_RE.search(command) and _CO_IN_RE.search(command)) or any(
+            d in thap for d in _CLAUDE_SDK_DAU_HIEU
+        ):
+            ly_do = CAU_CLAUDE_AN
+        elif any(d in thap for d in _BAN_GHI_PHIEN_DAU_HIEU):
+            ly_do = CAU_BAN_GHI_PHIEN
+    elif tool_name in _CONG_CU_GHI_TEP:
+        duong = tool_input.get("file_path") or tool_input.get("notebook_path")
+        if _la_ban_ghi_phien_hay_hen_gio(duong, data.get("cwd")):
+            ly_do = CAU_BAN_GHI_PHIEN
+    if ly_do is None:
+        return None
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": nfc(ly_do),
         }
     }
 
@@ -2417,6 +2525,12 @@ def handle_pre_tool_use(
     core_url: str | None = None,
 ) -> dict[str, Any] | None:
     tool_name = data.get("tool_name")
+    try:
+        chan_duyet = handle_chan_duyet_ho(data)
+    except Exception:  # noqa: BLE001 - lớp chặn cố gắng tối đa; hook Stop vẫn là lớp quyết định
+        chan_duyet = None
+    if chan_duyet is not None:
+        return chan_duyet
     if tool_name == "AskUserQuestion":
         return handle_ask_user_question_pre_tool(
             data,
@@ -2728,8 +2842,7 @@ def _process_hook_event(
         handle_post_compact(data, state_dir, project_root=root)
         return None
     if ev == "Stop":
-        handle_stop(data, state_dir, project_root=root)
-        return None
+        return handle_stop(data, state_dir, project_root=root)
     return None
 
 

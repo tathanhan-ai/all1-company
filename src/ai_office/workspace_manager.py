@@ -939,6 +939,12 @@ CONG_CU_PHIEU_MATCHER = (
     "mcp__ai-office-memory__(phieu_cua_toi|nhan_phieu|binh_luan|doi_trang_thai|nop_ket_qua|cham_cheo|tao_viec_con|"
     "dan_link_van_hanh)"
 )
+# Công cụ đưa chữ của AI thành prompt về sau (việc hẹn giờ): hook chặn dòng `Duyệt/Sửa/Bác bỏ <mã>` do AI soạn
+# (office_hook.handle_chan_duyet_ho). start_session / send_message / SendMessage đi qua TEAM_SESSION_TOOLS_MATCHER,
+# Bash/PowerShell qua SHELL_TOOLS_MATCHER, NotebookEdit qua DANG_BAI_CAM_MATCHER.
+CHAN_DUYET_HO_MATCHER = (
+    "mcp__scheduled-tasks__create_scheduled_task|mcp__scheduled-tasks__update_scheduled_task|CronCreate|RemoteTrigger"
+)
 # Notification types meaning "something waits for the owner inside Claude Desktop" (hooks/cho_chu.py).
 NOTIFICATION_MATCHER = "agent_needs_input|elicitation_dialog|elicitation_url_dialog|permission_prompt"
 
@@ -961,6 +967,25 @@ def chu_token_deny_rules() -> list[str]:
         absolute = f"//{m.group(1).lower()}{m.group(2) or ''}" if m else f"/{home}" if home.startswith("/") else ""
         if absolute:
             rules += [f"Read({absolute}/{rel})", f"Edit({absolute}/{rel})"]
+    return rules
+
+
+def ban_ghi_phien_deny_rules() -> list[str]:
+    """Deny rules keeping AI sessions from editing Claude Code's session transcripts (`~/.claude/projects/**/*.jsonl`)
+    and scheduled tasks (`~/.claude/scheduled-tasks/**`): the Stop hook reads the transcript to confirm the owner typed
+    an approval (duyet_chat). Only `*.jsonl` under `projects`, so Claude Code's own `memory/*.md` stays writable.
+    Both `~/` and absolute `//c/...` forms, like `chu_token_deny_rules`; Bash/PowerShell are checked by the hook."""
+    rels = (".claude/projects/**/*.jsonl", ".claude/scheduled-tasks/**")
+    rules = [f"Edit(~/{rel})" for rel in rels]
+    try:
+        home = Path.home().as_posix()
+    except RuntimeError:
+        home = ""
+    if home:
+        m = re.match(r"^([A-Za-z]):(/.*)?$", home)
+        absolute = f"//{m.group(1).lower()}{m.group(2) or ''}" if m else f"/{home}" if home.startswith("/") else ""
+        if absolute:
+            rules += [f"Edit({absolute}/{rel})" for rel in rels]
     return rules
 
 
@@ -1009,6 +1034,7 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 "Write(./tasks/**)",
                 "Edit(./tasks/**)",
                 *chu_token_deny_rules(),
+                *ban_ghi_phien_deny_rules(),
             ],
         },
         "hooks": {
@@ -1052,6 +1078,11 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 # (only inside this company; anything else still asks).
                 {
                     "matcher": TEAM_SESSION_TOOLS_MATCHER,
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                },
+                # AI không soạn lời duyệt thay chủ vào việc hẹn giờ (office_hook.handle_chan_duyet_ho).
+                {
+                    "matcher": CHAN_DUYET_HO_MATCHER,
                     "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
                 },
                 # Read-only shell commands inside the company folder run without asking (hooks/cho_chu.py).
