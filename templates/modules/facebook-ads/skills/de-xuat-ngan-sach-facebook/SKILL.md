@@ -43,7 +43,9 @@ Thiếu một dòng, hoặc bản đọc số chưa qua chấm: đặt phiếu `
 
 ## Gửi đề nghị bằng công cụ
 
-Mỗi khối trong tệp đề xuất đi kèm đúng một lần gọi `qc_de_nghi`: `vai` là `facebook-ads`, `tai_khoan`, `doi_tuong`, `loai` (`tat`, `bat`, `ngan_sach` hoặc `gia_thau`), `gia_tri_moi` (số đồng, bỏ trống với `tat` và `bat`), `ly_do` và `dan_chung` (số làm căn cứ lấy từ `qc_so_lieu`). Không gộp nhiều thay đổi vào một lần gọi. Máy quảng cáo xét luật, cấp chi tiền và trần tiền của chủ rồi mới làm hoặc chờ chủ duyệt. Sau đó gọi `qc_trang_thai` xem kết quả: chỉ khi báo `da_lam` mới được viết "đã làm"; chưa thì viết đúng trạng thái đang có. Đề nghị bị từ chối thì ghi lý do vào phiếu, không gửi lại y hệt.
+Chỉ gửi `qc_de_nghi` **sau khi phiếu qua chấm chéo** (người chấm chấm đạt), không gửi trước. Nộp xong (`nop_ket_qua`) thì kết thúc lượt; khi phiếu đạt (CEO nhắn, hoặc `phieu_cua_toi` thấy phiếu đã qua chấm) thì gửi. Không chờ phiếu được duyệt: phần thay đổi tiền không lên `CHỜ DUYỆT`, vì thẻ Duyệt của máy quảng cáo chính là lời duyệt của chủ, và chủ chỉ duyệt mỗi thay đổi một lần.
+
+Mỗi khối trong tệp đề xuất đi kèm đúng một lần gọi `qc_de_nghi`: `vai` là `facebook-ads`, `tai_khoan`, `doi_tuong`, `loai` (`tat`, `bat`, `ngan_sach` hoặc `gia_thau`), `gia_tri_moi` (đơn vị nhỏ nhất của tiền tệ (VND: đồng, USD: cent), bỏ trống với `tat` và `bat`), `ly_do` và `dan_chung` (số làm căn cứ lấy từ `qc_so_lieu`). Không gộp nhiều thay đổi vào một lần gọi. Máy quảng cáo xét luật, cấp chi tiền và trần tiền của chủ rồi mới làm, hoặc gửi thẻ Duyệt cho chủ. Sau đó gọi `qc_trang_thai` xem kết quả: chỉ khi báo `da_lam` mới được viết "đã làm"; chưa thì viết đúng trạng thái đang có. Đề nghị bị từ chối thì ghi lý do vào phiếu, không gửi lại y hệt.
 
 ## Mẫu đầu ra
 
@@ -67,7 +69,7 @@ Ghi vào `thanh-pham/<mã việc>/de-xuat-ngan-sach-facebook.md`:
 
 - Căn cứ: [con số] [nguồn: bản đọc số, bảng, dòng]
 - Đi kèm khối: [số, hoặc "không"] · Gấp: [có, vì sao | không]
-- Chủ duyệt: [để trống cho CEO ghi]
+- Đề nghị: [mã `qc_de_nghi` sau khi gửi; kết quả xem bằng `qc_trang_thai`]
 
 ## Tổng sau đề xuất
 
@@ -123,7 +125,7 @@ Không đạt vì: ghi "đã tăng", "tắt" như việc đã làm; gấp đôi 
 - Không đề xuất tăng tiền cho chiến dịch đang SOÁT SỐ hoặc có chi phí mỗi kết quả đang tăng. Mỗi lần tăng tối đa 30%.
 - Không gộp nhiều thay đổi vào một khối. Chủ duyệt từng khối; khối chưa duyệt thì không ai làm.
 - Không ghi phần trăm đứng một mình. Dòng nào về tiền cũng có số đồng.
-- Thuộc cổng duyệt. Bạn nộp ở `CHỜ CHẤM`; qua chấm chéo, CEO đặt `CHỜ DUYỆT`. Máy quảng cáo chỉ làm các đề nghị đã qua luật và (khi cần) lời duyệt của chủ; khối chưa duyệt thì không ai làm.
+- Một thay đổi tiền chỉ qua một cửa duyệt của chủ. Bạn nộp ở `CHỜ CHẤM`; qua chấm chéo thì gửi `qc_de_nghi` cho từng khối. Phần thay đổi tiền không lên `CHỜ DUYỆT`: thẻ Duyệt của máy quảng cáo là lời duyệt của chủ. Máy quảng cáo chỉ làm các đề nghị đã qua luật và (khi cần) lời duyệt của chủ; khối chưa duyệt thì không ai làm.
 
 | Lý do nghe hợp lý | Thực tế |
 |---|---|

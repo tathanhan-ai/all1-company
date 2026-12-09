@@ -67,6 +67,69 @@ def test_luat_chung_daily_cap_clause():
     assert "trần" in muc and "tuyệt đối" in muc and "máy quảng cáo" in muc
 
 
+# ---- Final review 2 -----------------------------------------------------------------------
+
+def _muc_ceo() -> str:
+    return _doc("templates/agents/ceo.md").split("## Phòng Quảng cáo")[1].split("\n## ")[0]
+
+
+def test_ceo_doc_loi_xin_duyet_la_chua_duyet():
+    """I1: quy tắc của CEO khớp chữ nhìn thấy được (tin hệ thống mở đầu bằng cụm cố định), không dựa vào meta."""
+    muc = _muc_ceo()
+    assert "Phòng Quảng cáo xin anh/chị duyệt (" in muc
+    assert "CHƯA phải lời duyệt của chủ" in muc
+    assert "Lệnh `duyet` có `qc_de_nghi` trong meta" not in muc
+    # I2: kết cục, nhắc chủ một lần, số đã đổi; báo cáo tối có việc chủ duyệt
+    for cum in ("Phòng Quảng cáo báo kết quả", "nhắc chủ một lần", "đề nghị lại", "chu_duyet"):
+        assert cum in muc, cum
+    # M2: lượt làm việc tạo phiếu bằng tao_viec_con
+    assert "tao_viec_con" in muc and "doc-so-quang-cao-facebook" in muc
+
+
+def test_truc_ban_co_dong_cho_loi_xin_duyet_quang_cao():
+    t = _doc("templates/skills/truc-ban/SKILL.md")
+    bang = t.split("## 2. Khi nhận khối")[1].split("\n## ")[0]
+    dong = [d for d in bang.splitlines() if "Phòng Quảng cáo xin anh/chị duyệt (" in d]
+    assert len(dong) == 1 and "CHƯA phải lời duyệt của chủ" in dong[0] and "Duyệt" in dong[0]
+    assert any("Phòng Quảng cáo báo kết quả" in d for d in bang.splitlines())
+
+
+def test_mot_thay_doi_tien_chi_qua_mot_cua_duyet():
+    """I5: vai gửi qc_de_nghi sau khi phiếu qua chấm chéo; phần thay đổi tiền không lên CHỜ DUYỆT."""
+    skill = _doc("templates/modules/facebook-ads/skills/de-xuat-ngan-sach-facebook/SKILL.md")
+    gui = skill.split("## Gửi đề nghị bằng công cụ")[1].split("\n## ")[0]
+    assert "sau khi phiếu qua chấm chéo" in gui and "thẻ Duyệt của máy quảng cáo" in gui
+    luat_cung = skill.split("## Luật cứng")[1].split("\n## ")[0]
+    assert "CEO đặt `CHỜ DUYỆT`" not in luat_cung and "không lên `CHỜ DUYỆT`" in luat_cung
+    # M10: đơn vị tiền
+    assert "đơn vị nhỏ nhất của tiền tệ (VND: đồng, USD: cent)" in gui and "(số đồng," not in gui
+    vai = _doc("templates/agents/facebook-ads.md")
+    dong = next(d for d in vai.splitlines() if "de-xuat-ngan-sach-facebook.md" in d and d.startswith("|"))
+    assert "rồi chủ duyệt" not in dong and "thẻ Duyệt" in dong
+    assert "sau khi phiếu qua chấm chéo" in vai
+    luat = _doc("templates/LUAT-CHUNG.md").split("## Chi tiền quảng cáo")[1].split("\n## ")[0]
+    assert "sau khi phiếu qua chấm chéo" in luat and "không lên `CHỜ DUYỆT`" in luat
+
+
+def test_docs_28_du_buoc_phong_quang_cao():
+    """I6: bật vai, mở đoạn chat bằng /nhan-vai, nâng cấp công ty; sửa dòng 13 và lần chạy thật đầu tiên."""
+    t = _doc("docs/28-cai-dat-tai-cho-va-thu-tay.md")
+    muc = t.split("## Phòng Quảng cáo (Meta)")[1]
+    bang = muc.split("Việc khách gọi người cài:")[0]
+    for cum in ("ai-office enable-role facebook-ads", "/nhan-vai", "ai-office upgrade-company --apply", "skipped",
+                "LUAT-CHUNG", "ceo.md", "facebook-ads.md", "de-xuat-ngan-sach-facebook", "doc-so-quang-cao-facebook"):
+        assert cum in bang, cum
+    for dong in bang.splitlines():
+        if dong.startswith("| ") and not dong.startswith("| Việc") and not dong.startswith("|---"):
+            assert dong.count(" | ") >= 3, dong[:60]  # đủ cột "Đạt khi" và "Nếu hỏng"
+    dung = next(d for d in bang.splitlines() if "Cách dừng nhanh" in d)
+    assert "giữ chờ" in dung and "bị từ chối kèm lời giải thích khi chủ shop đã Dừng" not in dung
+    gioi_han = muc.split("Giới hạn đã biết của giai đoạn A:")[1]
+    assert "all1" in gioi_han and "trước" in gioi_han and "lúc cài cho khách" not in gioi_han
+    for cum in (":8080", "chưa ghi tên công ty", "Lv.3", "ai-office quang-cao tran"):
+        assert cum in gioi_han, cum
+
+
 # ---- ba lượt mỗi ngày --------------------------------------------------------
 
 @pytest.fixture()
@@ -203,3 +266,10 @@ def test_cho_duyet_counts_ads_proposals(app_chu):
     record(c, ma_bai=a["ma"], ma_bam=a["ma_bam"], hanh_dong="dong_y", nguon="web", now=D.replace(hour=8, minute=30))
     assert tc.get("/api/v5/chu/cho-duyet").json()["quang_cao"] == 1
     assert b["ma"] != a["ma"]
+    # I3: lệnh tắt của chủ đã hoàn tác (vai `chu`, không còn lời đồng ý) không tính là việc chờ chủ
+    t = de_nghi.tao(c, vai="chu", tai_khoan="1", doi_tuong="N1", loai="tat", gia_tri_moi=None,
+                    ly_do="Anh/chị bấm Tắt hết", dan_chung="", now=D.replace(hour=8, minute=40), trang_thai="cho_chu")
+    record(c, ma_bai=t["ma"], ma_bam=t["ma_bam"], hanh_dong="dong_y", nguon="chu_tat_het",
+           now=D.replace(hour=8, minute=59, second=55))
+    record(c, ma_bai=t["ma"], ma_bam=t["ma_bam"], hanh_dong="hoan_tac", nguon="web", now=D.replace(hour=8, minute=59, second=58))
+    assert tc.get("/api/v5/chu/cho-duyet").json()["quang_cao"] == 1

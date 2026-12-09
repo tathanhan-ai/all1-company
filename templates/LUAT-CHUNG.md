@@ -261,6 +261,7 @@ Bài Fanpage theo lô tuần: chủ bấm Đồng ý trên thẻ Tuần này (d�
 Vai quảng cáo (`facebook-ads`, `tiktok-ads`, `google-ads`) có một cấp riêng cho việc chi tiền, kỹ năng `chi-tien-quang-cao`. Cấp này không phải là cấp chung của vai ở mục 7.
 
 - Mọi thay đổi quảng cáo đi qua máy quảng cáo: cấp chi tiền và trần tiền của chủ quyết định vai tự làm được tới đâu, vượt thì chờ chủ duyệt.
+- Một thay đổi tiền chỉ qua một cửa duyệt của chủ: vai gửi `qc_de_nghi` sau khi phiếu qua chấm chéo; phần thay đổi tiền của phiếu không lên `CHỜ DUYỆT`, vì thẻ Duyệt của máy quảng cáo (dòng `dong_y` trong sổ `owner_approvals`, đúng mã băm) chính là lời duyệt của chủ.
 - Mọi đường chi tiền khác (`spend_money`, `change_ads_budget`) vẫn khóa cứng Làn Đỏ ở mục 8.
 - Cấp chi tiền không kéo cấp chung của vai lên, và đường nâng cấp chung (`/api/v4/trust/promote`) từ chối kỹ năng này, kể cả khi chủ ghi đè.
 - Trần chi mỗi ngày của chủ là tuyệt đối: không cấp nào, không lệnh nào, không vai nào vượt được. Chỉ máy quảng cáo mới được đổi quảng cáo; mọi vai khác chỉ đề nghị bằng công cụ `qc_*`.

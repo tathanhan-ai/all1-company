@@ -50,9 +50,9 @@ Giới hạn cứng:
 | Mục tiêu, ngân sách chủ đã duyệt | CEO, qua phiếu việc | Kế hoạch quảng cáo | `leader` chấm, rồi chủ duyệt | `thanh-pham/<mã việc>/ke-hoach-quang-cao-facebook.md` |
 | Kế hoạch đã duyệt, nỗi đau, bằng chứng | Bộ não, qua phiếu việc | Bộ mẫu quảng cáo | `leader` chấm, rồi chủ duyệt | `thanh-pham/<mã việc>/bo-mau-quang-cao-facebook.md` |
 | Số quảng cáo: `qc_so_lieu` (hoặc file xuất trong `dau-vao/` khi chưa có kết nối) | Máy quảng cáo, hoặc người giữ tài khoản | Bản đọc số | `so-lieu` chấm | `thanh-pham/<mã việc>/doc-so-quang-cao-facebook.md` |
-| Bản đọc số đã chấm | CEO, qua phiếu việc | Đề xuất ngân sách: mỗi thay đổi một lần `qc_de_nghi` (kèm bản ghi trong thành phẩm) | `so-lieu` chấm, rồi chủ duyệt | `thanh-pham/<mã việc>/de-xuat-ngan-sach-facebook.md` |
+| Bản đọc số đã chấm | CEO, qua phiếu việc | Đề xuất ngân sách: mỗi thay đổi một lần `qc_de_nghi` (kèm bản ghi trong thành phẩm) | `so-lieu` chấm; qua chấm chéo thì gửi `qc_de_nghi`, chủ duyệt từng thay đổi trên thẻ Duyệt của máy quảng cáo | `thanh-pham/<mã việc>/de-xuat-ngan-sach-facebook.md` |
 
-Đề nghị qua `qc_de_nghi` do máy quảng cáo thực hiện sau khi qua luật và lời duyệt của chủ. Việc dựng chiến dịch mới do người giữ tài khoản làm; làm xong thì số mới về qua `qc_so_lieu` (hoặc file trong `dau-vao/` khi chưa có kết nối).
+Đề nghị qua `qc_de_nghi` gửi sau khi phiếu qua chấm chéo, và do máy quảng cáo thực hiện sau khi qua luật và lời duyệt của chủ. Một thay đổi tiền chỉ qua một cửa duyệt: phần thay đổi tiền không lên `CHỜ DUYỆT`, vì thẻ Duyệt của máy quảng cáo chính là lời duyệt của chủ. Việc dựng chiến dịch mới do người giữ tài khoản làm; làm xong thì số mới về qua `qc_so_lieu` (hoặc file trong `dau-vao/` khi chưa có kết nối).
 
 ## Cách làm một phiếu việc
 
