@@ -1,0 +1,231 @@
+"""Chuyển phiếu cũ (tasks/*.md do AI ghi) sang khuôn phiếu mới: trường thêm, bình luận, dự án, mục tiêu."""
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import re
+import shutil
+from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING, Any
+
+from ai_office.bai_tuan import VN_TZ
+from ai_office.du_an_muc_tieu import _GOAL_KHONG_GAN, muc_tieu_theo_goal_title, tao_du_an
+from ai_office.memory_store import now_iso
+from ai_office.phieu_giao import them_binh_luan
+from ai_office.phieu_kho import tac_gia
+from ai_office.text_vn import fold_vn, nfc
+
+if TYPE_CHECKING:
+    from ai_office.office_ops import OfficeOperationsEngine
+
+DONG_NHAT_KY = re.compile(r"^-\s*\[?(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\]?\s+(.+?):\s+(.+)$")
+_TEN_CHUYEN = "chuyen_du_lieu"
+
+
+def _sach(v: Any) -> str:
+    s = nfc(str(v if v is not None else "")).strip()
+    return "" if (not s or "[" in s) else s
+
+
+def doc_phieu_tep(md_path: Path) -> dict[str, Any] | None:
+    from ai_office.office_ops import OfficeOperationsEngine
+
+    base = OfficeOperationsEngine._parse_markdown_task_ticket(Path(md_path))
+    if base is None:
+        return None
+    import yaml
+
+    raw = nfc(Path(md_path).read_text(encoding="utf-8-sig").replace("\r\n", "\n").replace("\r", "\n"))
+    parts = raw.split("---\n", 2)
+    fm = yaml.safe_load(parts[1]) or {}
+    body = parts[2]
+    out = dict(base)
+    nq = re.search(r"\d+", str(fm.get("nac_quyen") or ""))
+    dtc = re.search(r"\d+", str(fm.get("diem_tu_cham") or ""))
+    out["loai_viec"] = _sach(fm.get("loai_viec")) or None
+    out["nac_quyen"] = int(nq.group(0)) if nq else None
+    out["phong"] = _sach(fm.get("phong"))
+    out["duong_dung"] = _sach(fm.get("duong_dung"))
+    out["diem_tu_cham"] = int(dtc.group(0)) if dtc else None
+    out["ban_chung"] = _sach(fm.get("ban_chung")).replace("\\", "/")
+    out["campaign_shared_brief_path"] = out["ban_chung"] or None
+    m = re.search(r"^- \*\*Kết quả cần có:\*\*[ \t]*(.*)$", body, re.M)
+    out["mo_ta"] = _sach(m.group(1)) if m else ""
+    nhat_ky: list[tuple[str, str, str]] = []
+    in_nk = False
+    for dong in body.split("\n"):
+        if dong.startswith("## "):
+            in_nk = dong.strip() == "## Nhật ký"
+            continue
+        if in_nk:
+            k = DONG_NHAT_KY.match(dong.strip())
+            if k:
+                nhat_ky.append((k.group(1), k.group(2).strip(), k.group(3).strip()))
+    out["nhat_ky"] = nhat_ky
+    return out
+
+
+def _chuan_ten(s: str) -> str:
+    t = nfc(s).strip()
+    t = re.sub(r"^phòng\s+", "", t, flags=re.I)
+    t = t.replace("&", " và ")
+    t = re.sub(r"^phong\s+", "", fold_vn(t).lower())
+    return " ".join(t.split())
+
+
+def _tac_gia_dong(tho: str, vai: list[Any]) -> tuple[str, str]:
+    s = nfc(tho).replace("＠[", "").replace("@[", "").replace("]", "").strip()
+    chuan = _chuan_ten(s)
+    if fold_vn(s).lower() in ("chu", "chủ"):
+        return "chu", "chu"
+    for r in vai:
+        slug = str(r["slug"])
+        if chuan in (slug.lower(), _chuan_ten(str(r["display_name"] or ""))):
+            return "vai", slug
+        if int(r["is_department_head"] or 0) == 1 and chuan == _chuan_ten(str(r["department_name"] or "")):
+            return "vai", slug
+    return "he_thong", nfc(tho).strip()
+
+
+def _tao_luc(gio_vn: str) -> str:
+    t = dt.datetime.strptime(gio_vn, "%Y-%m-%d %H:%M").replace(tzinfo=VN_TZ)
+    return t.astimezone(dt.timezone.utc).replace(microsecond=0).isoformat()
+
+
+def _khoa(ma: str, tg: str, noi_dung: str, gio: str) -> str:
+    return f"{ma}:{hashlib.sha1(nfc(f'{gio}|{tg}|{noi_dung}').encode('utf-8')).hexdigest()[:16]}"
+
+
+def _thu_muc_chung(brief: str | None) -> str:
+    if not brief:
+        return ""
+    p = PurePosixPath(brief.replace("\\", "/"))
+    if p.is_absolute() or ".." in p.parts or not p.parts or p.parts[0] != "campaigns" or len(p.parts) < 3:
+        return ""
+    return str(p.parent)
+
+
+def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) -> dict[str, Any]:
+    conn = ops.conn
+    goc = Path(ops.office_root)
+    tasks = goc / "tasks"
+    tep = sorted(p for p in tasks.glob("*.md") if p.name.lower() != "readme.md") if tasks.is_dir() else []
+    vai = list(conn.execute(
+        "SELECT slug, display_name, department_name, is_department_head FROM office_roster WHERE active = 1"
+    ).fetchall())
+
+    phieu: list[tuple[Path, dict[str, Any]]] = []
+    hong: list[Path] = []
+    for p in tep:
+        d = doc_phieu_tep(p)
+        if d is not None:
+            phieu.append((p, d))
+        elif nfc(p.read_text(encoding="utf-8-sig", errors="replace")).lstrip("\ufeff").startswith("---"):
+            hong.append(p)
+
+    def _dem(bang: str) -> int:
+        return int(conn.execute(f"SELECT COUNT(*) FROM {bang}").fetchone()[0])
+
+    if thu:
+        khoa_co = {r[0] for r in conn.execute("SELECT khoa_nguon FROM phieu_binh_luan WHERE khoa_nguon IS NOT NULL")}
+        n_bl = n_da = 0
+        goals: set[str] = set()
+        for _p, d in phieu:
+            for gio, tg, nd in d["nhat_ky"]:
+                if _khoa(d["task_code"], tg, nd, gio) not in khoa_co:
+                    n_bl += 1
+            if d["ticket_type"] == "phong":
+                r = conn.execute("SELECT du_an_id FROM office_tasks WHERE task_code = ?", (d["task_code"],)).fetchone()
+                if r is None or r[0] is None:
+                    n_da += 1
+            g = " ".join(str(d["goal_title"]).split())
+            if g and fold_vn(g).lower().strip() not in _GOAL_KHONG_GAN:
+                if conn.execute("SELECT 1 FROM muc_tieu WHERE nguon_goal_title = ?", (g,)).fetchone() is None:
+                    goals.add(g)
+        return {"ok": True, "thu": True, "sao_luu": None, "da_chuyen": len(phieu), "binh_luan_moi": n_bl,
+                "du_an_moi": n_da, "muc_tieu_moi": len(goals), "khong_doc_duoc": [p.name for p in hong]}
+
+    sao_luu: str | None = None
+    if tasks.is_dir():
+        gio = dt.datetime.now()
+        dich = goc / "luu-tru" / f"truoc-nang-cap-{gio:%y%m%d}-phieu-{gio:%H%M%S}"
+        shutil.copytree(tasks, dich, dirs_exist_ok=True)
+        sao_luu = str(dich)
+
+    bl0, da0, mt0 = _dem("phieu_binh_luan"), _dem("du_an"), _dem("muc_tieu")
+
+    for p, d in phieu:
+        ma = d["task_code"]
+        # tac_gia() chốt giao dịch; bình luận có khối tác giả riêng nên chạy sau, không lồng nhau.
+        with tac_gia(conn, _TEN_CHUYEN):
+            ops.upsert_markdown_task_file(p, commit=False)
+            conn.execute(
+                "UPDATE office_tasks SET loai_viec = ?, nac_quyen = ?, phong = ?, duong_dung = ?, diem_tu_cham = ? "
+                "WHERE task_code = ?",
+                (d["loai_viec"], d["nac_quyen"], d["phong"] or None, d["duong_dung"] or None, d["diem_tu_cham"], ma),
+            )
+            if d["mo_ta"]:
+                conn.execute(
+                    "UPDATE office_tasks SET mo_ta = ? WHERE task_code = ? AND COALESCE(mo_ta, '') = ''", (d["mo_ta"], ma)
+                )
+            if d["campaign_shared_brief_path"]:
+                conn.execute(
+                    "UPDATE office_tasks SET campaign_shared_brief_path = ? WHERE task_code = ?",
+                    (d["campaign_shared_brief_path"], ma),
+                )
+            mt = muc_tieu_theo_goal_title(conn, d["goal_title"])
+            conn.execute("UPDATE office_tasks SET muc_tieu_id = ? WHERE task_code = ?", (mt, ma))
+        for gio_vn, tg_tho, nd in d["nhat_ky"]:
+            loai, ten = _tac_gia_dong(tg_tho, vai)
+            them_binh_luan(
+                ops, ma, noi_dung=nd, tac_gia_loai=loai, tac_gia=ten, nguon="chuyen_du_lieu",
+                khoa_nguon=_khoa(ma, tg_tho, nd, gio_vn), tao_luc=_tao_luc(gio_vn), hieu_ung=False,
+            )
+
+    ten_hong: list[str] = []
+    for p in hong:
+        ten_hong.append(p.name)
+        ma = nfc(p.stem)
+        if conn.execute("SELECT 1 FROM office_tasks WHERE task_code = ?", (ma,)).fetchone() is None:
+            now = now_iso()
+            with tac_gia(conn, _TEN_CHUYEN):
+                conn.execute(
+                    "INSERT INTO office_tasks (task_code, goal_title, title, assignee_slug, reviewer_slug, delegated_by, "
+                    "delegation_depth, status, blocked_reason, requires_ceo_approval, action_type, ticket_type, "
+                    "created_at, updated_at) VALUES (?, 'Phiếu việc Claude Cowork', ?, 'ceo', 'ceo', ?, 1, 'blocked', ?, 0, "
+                    "'standard_work', 'le', ?, ?)",
+                    (ma, ma, _TEN_CHUYEN, nfc(f"chuyển dữ liệu không đọc được: tasks/{p.name}"), now, now),
+                )
+
+    # Dự án cho mỗi phiếu phòng; phiếu con gắn theo cha (kể cả cháu).
+    for p, d in phieu:
+        if d["ticket_type"] != "phong":
+            continue
+        r = conn.execute("SELECT du_an_id FROM office_tasks WHERE task_code = ?", (d["task_code"],)).fetchone()
+        if r is not None and r[0] is None:
+            da = tao_du_an(conn, ten=d["title"][:120], thu_muc=_thu_muc_chung(d["campaign_shared_brief_path"]))
+            with tac_gia(conn, _TEN_CHUYEN):
+                conn.execute("UPDATE office_tasks SET du_an_id = ? WHERE task_code = ?", (da["id"], d["task_code"]))
+    with tac_gia(conn, _TEN_CHUYEN):
+        while conn.execute(
+            "UPDATE office_tasks SET du_an_id = (SELECT c.du_an_id FROM office_tasks c WHERE c.task_code = office_tasks.parent_task_code) "
+            "WHERE du_an_id IS NULL AND parent_task_code IS NOT NULL AND EXISTS "
+            "(SELECT 1 FROM office_tasks c WHERE c.task_code = office_tasks.parent_task_code AND c.du_an_id IS NOT NULL)"
+        ).rowcount:
+            pass
+
+    if ten_hong:
+        try:
+            from ai_office.thong_bao import gui_nguoi_cai_dat
+
+            gui_nguoi_cai_dat(
+                "Chuyển phiếu cũ: không đọc được " + ", ".join(ten_hong) + ". Các phiếu này đã thành phiếu Kẹt để kiểm tra tay."
+            )
+        except Exception:  # noqa: BLE001 - không có Telegram vẫn phải chạy xong
+            pass
+
+    return {
+        "ok": True, "thu": False, "sao_luu": sao_luu, "da_chuyen": len(phieu),
+        "binh_luan_moi": _dem("phieu_binh_luan") - bl0, "du_an_moi": _dem("du_an") - da0,
+        "muc_tieu_moi": _dem("muc_tieu") - mt0, "khong_doc_duoc": ten_hong,
+    }

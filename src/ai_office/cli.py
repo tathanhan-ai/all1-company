@@ -577,6 +577,11 @@ def main(argv: list[str] | None = None) -> int:
     p_db.add_argument("--link", default="", help="Link bài trên facebook.com (nếu có)")
     p_db.add_argument("--root", type=Path, default=None, help="Thư mục công ty (mặc định: công ty đang hoạt động)")
 
+    p_ph = sub.add_parser("phieu", help="Việc tay với phiếu việc (chuyen-du-lieu: chuyển phiếu cũ sang khuôn mới, có sao lưu)")
+    p_ph.add_argument("viec", choices=["chuyen-du-lieu"], help="chuyen-du-lieu: đọc tasks/*.md vào bảng phiếu, bình luận, dự án, mục tiêu")
+    p_ph.add_argument("--thu", action="store_true", help="Chạy thử: chỉ đếm, không ghi gì")
+    p_ph.add_argument("--root", type=Path, default=None, help="Thư mục công ty (mặc định: công ty đang hoạt động)")
+
     p_tg = sub.add_parser("telegram", help="Bot Telegram của chủ: cài token, ghép tài khoản, chạy bot (giai đoạn 5)")
     p_tg.add_argument(
         "viec",
@@ -1275,6 +1280,23 @@ def main(argv: list[str] | None = None) -> int:
             vong_tuan.bao_loi_buoc(ws, args.buoc, gio, exc)
             print(json.dumps({"buoc": args.buoc, "da_gui": False, "inbox_id": None, "ly_do": f"lỗi: {exc.__class__.__name__}"}, ensure_ascii=False))
             return 1
+        print(json.dumps(kq, ensure_ascii=False))
+        return 0
+
+    if args.cmd == "phieu":
+        from . import chuyen_phieu
+        from .desktop_watchdog import active_workspace
+
+        ws = Path(args.root).expanduser().resolve() if args.root else active_workspace()
+        if ws is None or not (ws / ".memory" / "office_brain.db").is_file():
+            print("Chưa có công ty đang hoạt động (không thấy .memory/office_brain.db), chưa chuyển gì.")
+            return 1
+        store = _open_store(ws, enable_neural=False)
+        try:
+            ops = OfficeOperationsEngine(store)
+            kq = chuyen_phieu.chuyen_du_lieu_phieu(ops, thu=bool(args.thu))
+        finally:
+            store.conn.close()
         print(json.dumps(kq, ensure_ascii=False))
         return 0
 
