@@ -228,6 +228,8 @@ def don_luot_bi_ngat(conn: sqlite3.Connection, *, now: dt.datetime | None = None
     dem = 0
     for r in conn.execute("SELECT id, session_id, bat_dau_luc FROM luot_chay WHERE ket_qua = 'dang_chay'").fetchall():
         id_, sid, bat_dau = int(r[0]), str(r[1]), _parse_ts(str(r[2]))
+        if bat_dau is not None and bat_dau.tzinfo is None:
+            bat_dau = bat_dau.replace(tzinfo=dt.timezone.utc)  # mốc không múi giờ (dòng cũ, ghi tay) coi là UTC
         try:
             b = conn.execute("SELECT state, last_seen FROM desktop_heartbeat WHERE session_id = ?", (sid,)).fetchone()
         except sqlite3.Error:

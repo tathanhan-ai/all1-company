@@ -345,7 +345,6 @@ def test_nhan_danh_thuc_bo_loi_da_cu(ops):
     assert ops.conn.execute("SELECT trang_thai FROM danh_thuc WHERE id = ?", (cur.lastrowid,)).fetchone()[0] == "bo"
 
 
-
 # --- Mục 5: phiếu từ mục tiêu 6 dòng được đánh thức ---------------------------------------------------------
 
 
@@ -420,3 +419,107 @@ def test_ghi_tep_sao_loi_khong_de_dong_tep_bi_sua(ops, tmp_path, monkeypatch):
         assert c.execute("SELECT COUNT(*) FROM phieu_hoat_dong WHERE loai = 'tep_bi_sua'").fetchone()[0] == 0
     finally:
         c.close()
+
+
+# --- Mục 9: gia cố công cụ ----------------------------------------------------------------------------------
+
+
+def test_tao_viec_con_chuan_hoa_hanh_dong(ops):
+    r = ccp.tao_viec_con(ops, vai="ceo", tieu_de="Chi quảng cáo", nguoi_nhan="content", hanh_dong="  Spend_Money ")
+    assert r["ok"] is True
+    row = _phieu(ops, r["ma"])
+    assert row["action_type"] == "spend_money" and row["requires_ceo_approval"] == 1
+    r = ccp.tao_viec_con(
+        ops, vai="ceo", tieu_de="Thử ngân sách", nguoi_nhan="content", ngan_sach_vnd=1, hanh_dong="Standard_Work"
+    )
+    assert r["ok"] is True
+    row = _phieu(ops, r["ma"])
+    assert row["action_type"] == "standard_work" and row["requires_ceo_approval"] == 1
+
+
+def test_tao_viec_con_chuyen_vien_bao_dung_luat(ops):
+    r = ccp.tao_viec_con(ops, vai="content", tieu_de="Tự giao", nguoi_nhan="social")
+    assert r == {"ok": False, "loi": "Chỉ CEO hoặc trưởng phòng được tạo phiếu"}
+
+
+def test_nop_ket_qua_khi_bi_chan_hoac_tam_dung(ops):
+    truoc = _tao(ops, tieu_de="Việc trước", nguoi_nhan="social")
+    ma = _tao(ops, tieu_de="Việc sau")
+    _dat(ops, ma, depends_on_code=truoc, status="in_progress")
+    r = _nop(ops, ma)
+    assert r["ok"] is False and r["loi"] == f"Phiếu đang bị chặn bởi {truoc}"
+    assert _phieu(ops, ma)["status"] == "in_progress"
+
+    _dat(ops, ma, depends_on_code=None)
+    dat_tam_dung(ops, "content", True)
+    r = _nop(ops, ma)
+    assert r["ok"] is False and r["loi"] == "Nhân sự đang tạm dừng"
+    assert _phieu(ops, ma)["status"] == "in_progress"
+    dat_tam_dung(ops, "content", False)
+    assert _nop(ops, ma)["ok"] is True
+
+
+@pytest.mark.parametrize("cho", ["awaiting_ceo", "awaiting_ops"])
+def test_khong_bao_ket_khi_dang_o_hop_thu(ops, cho):
+    ma = _tao(ops)
+    _dat(ops, ma, status=cho)
+    r = ccp.doi_trang_thai(ops, vai="content", ma=ma, trang_thai="blocked", ly_do="Thiếu ảnh")
+    assert r["ok"] is False and "Hộp thư" in r["loi"]
+    assert _phieu(ops, ma)["status"] == cho
+
+
+def test_dinh_tuyen_loi_mot_dong_khong_chan_dong_sau(ops, monkeypatch):
+    ma = _tao(ops)
+    ops.conn.execute("DELETE FROM danh_thuc")
+    ids = []
+    for _ in range(2):
+        cur = ops.conn.execute(
+            "INSERT INTO danh_thuc (vai, ma_phieu, ly_do, noi_dung, tao_luc) VALUES ('content', ?, 'giao_viec', '', ?)",
+            (ma, now_iso()),
+        )
+        ids.append(int(cur.lastrowid))
+    ops.conn.commit()
+    goc = hv._dinh_tuyen_mot
+
+    def boc(ops_, r, **kw):
+        if int(r["id"]) == ids[0]:
+            raise sqlite3.OperationalError("hỏng một dòng")
+        return goc(ops_, r, **kw)
+
+    monkeypatch.setattr(hv, "_dinh_tuyen_mot", boc)
+    ket = hv.dinh_tuyen_danh_thuc(ops)
+    assert [k["id"] for k in ket] == [ids[1]]
+    tt = dict(ops.conn.execute("SELECT id, trang_thai FROM danh_thuc").fetchall())
+    assert tt[ids[0]] == "moi" and tt[ids[1]] == "cho"
+
+
+def test_loi_kieu_tham_so_thanh_loi_nghiep_vu(ops):
+    cha = _tao(ops, tieu_de="Chiến dịch", nguoi_nhan="leader")
+    r = ccp.tao_viec_con(ops, vai="leader", tieu_de="Bài", nguoi_nhan="content", phieu_cha=cha, dau_vao=5)
+    assert r["ok"] is False and r["loi"]
+    r = ccp.chay_cong_cu(
+        ops,
+        "tao_viec_con",
+        {"ma_phien": "S3", "tieu_de": "Bài", "nguoi_nhan": "content", "phieu_cha": cha, "dau_vao": 5},
+    )
+    assert r["ok"] is False and r["loi"]
+
+
+def test_don_luot_bat_dau_khong_mui_gio(ops):
+    lc.bat_dau_luot(ops.conn, vai="content", session_id="S8", ly_do="chu_go", luc="2026-01-01T00:00:00")
+    touch_heartbeat(ops.store.db_path_str, session_id="S8", role="phien", state="dang_lam")
+    lc.bat_dau_luot(ops.conn, vai="social", session_id="S9", ly_do="chu_go", luc="2026-01-01T00:00:00")
+    assert lc.don_luot_bi_ngat(ops.conn) == 1
+    kq = dict(ops.conn.execute("SELECT session_id, ket_qua FROM luot_chay").fetchall())
+    assert kq == {"S8": "dang_chay", "S9": "bi_ngat"}
+
+
+def test_ma_phieu_khong_ket_thuc_bang_dau_cham(tmp_path):
+    assert ma_phieu_hop_le("261209-01") and ma_phieu_hop_le("T1.2")
+    assert not ma_phieu_hop_le("261209-01.")
+    with pytest.raises(ValueError):
+        duong_tep_phieu(tmp_path, "261209-01.")
+    (tmp_path / "tasks").mkdir()
+    (tmp_path / "tasks" / "261209-01.md").write_text("---\nma: 261209-01\n---\nNội dung phiếu\n", encoding="utf-8")
+    assert list_task_files(tmp_path, "261209-01")["noi_dung"] == "Nội dung phiếu"
+    assert list_task_files(tmp_path, "261209-01.")["noi_dung"] == ""

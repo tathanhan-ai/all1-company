@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from ai_office.phieu_tep import ma_phieu_hop_le
+from ai_office.phieu_tep import duong_tep_phieu, ma_phieu_hop_le
 from ai_office.question_files import FILE_KINDS
 
 OUTPUT_DIRS = ("thanh-pham", "ban-giao", "campaigns", "de-xuat")
@@ -105,7 +105,10 @@ def list_task_files(root: Path, task_code: str) -> dict[str, Any]:
     if not ma_phieu_hop_le(code):
         return empty
     root_r = Path(root).resolve()
-    ticket = root_r / "tasks" / f"{code}.md"
+    try:
+        ticket = duong_tep_phieu(root_r, code)  # đường duy nhất tới tệp phiếu
+    except ValueError:
+        return empty
     text = ""
     if ticket.is_file():
         try:

@@ -64,9 +64,12 @@ _TEN_THIET_BI = re.compile(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?")
 
 
 def ma_phieu_hop_le(ma: Any) -> bool:
-    """Mã phiếu dùng được làm tên tệp `tasks/<mã>.md`: chữ số Latinh, `.`, `_`, `-`; không `..`, không tên thiết bị."""
+    """Mã phiếu dùng được làm tên tệp `tasks/<mã>.md`: chữ số Latinh, `.`, `_`, `-`; không `..`, không tên thiết bị,
+    không kết thúc bằng `.` (Windows bỏ dấu chấm cuối nên `thanh-pham/<mã>.` trùng thư mục của phiếu khác)."""
     s = str(ma or "")
-    return bool(_MA_HOP_LE.fullmatch(s)) and ".." not in s and not _TEN_THIET_BI.fullmatch(s)
+    return (
+        bool(_MA_HOP_LE.fullmatch(s)) and ".." not in s and not s.endswith(".") and not _TEN_THIET_BI.fullmatch(s)
+    )
 
 
 def duong_tep_phieu(office_root: Path, ma: str) -> Path:

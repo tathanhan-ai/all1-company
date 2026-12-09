@@ -414,7 +414,17 @@ def dinh_tuyen_danh_thuc(ops: "OfficeOperationsEngine", *, now: dt.datetime | No
     nhip = _nhip_tim(conn)
     ket: list[dict[str, Any]] = []
     for r in rows:
-        duong = _dinh_tuyen_mot(ops, r, truc_ban_song=truc_ban_song, so=so, nhip=nhip, hien_tai=hien_tai, now=now)
+        try:
+            duong = _dinh_tuyen_mot(
+                ops, r, truc_ban_song=truc_ban_song, so=so, nhip=nhip, hien_tai=hien_tai, now=now
+            )
+        except Exception:  # noqa: BLE001 - một dòng lỗi không được chặn mọi dòng sau (ORDER BY id); lần sau thử lại
+            log.warning("Không định tuyến được lời đánh thức #%s", r["id"], exc_info=True)
+            try:
+                conn.rollback()
+            except sqlite3.Error:
+                pass
+            continue
         if duong is not None:
             ket.append(
                 {"id": int(r["id"]), "vai": str(r["vai"]), "ma_phieu": r["ma_phieu"] or None, "duong": duong}

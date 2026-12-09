@@ -50,6 +50,7 @@ CAU_CHUA_NHAN_VAI = (
 CAU_KHONG_CO_VIEC = "Không có việc. Trả lời đúng một câu \"Không có việc.\" rồi dừng."
 CAU_TU_CHAM_SAI = "Tự chấm dưới 8 hoặc có trục phủ quyết bằng 0: tự sửa rồi chấm lại (mục 6 của CLAUDE.md)."
 CAU_CHI_KET_HOAC_HUY = "Chỉ đổi được sang Kẹt (kèm lý do) hoặc Huỷ"
+CAU_CHI_CEO_TRUONG_PHONG = "Chỉ CEO hoặc trưởng phòng được tạo phiếu"
 TRUC_CHAM: tuple[str, ...] = ("yeu_cau", "du_kien", "thuong_hieu", "dung_duoc_ngay", "trong_quyen_han")
 CAU_TRUC_SAI = (
     "Cần đủ 5 trục yeu_cau, du_kien, thuong_hieu, dung_duoc_ngay, trong_quyen_han, mỗi trục là 0, 1 hoặc 2."
@@ -73,14 +74,18 @@ def _cau_loi(exc: BaseException) -> str:
     return nfc(str(exc))
 
 
+_LOI_NGHIEP_VU = (ValueError, PermissionError, KeyError, TypeError)
+
+
 def _bat_loi(ham: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
-    """Lỗi nghiệp vụ ném ra từ tầng dưới (ValueError, PermissionError, KeyError) thành `{"ok": False, "loi"}`."""
+    """Lỗi nghiệp vụ ném ra từ tầng dưới (ValueError, PermissionError, KeyError) và tham số sai kiểu (TypeError)
+    thành `{"ok": False, "loi"}`."""
 
     @functools.wraps(ham)
     def boc(ops: "OfficeOperationsEngine", **kw: Any) -> dict[str, Any]:
         try:
             return ham(ops, **kw)
-        except (ValueError, PermissionError, KeyError) as exc:
+        except _LOI_NGHIEP_VU as exc:
             return _loi(_cau_loi(exc))
 
     return boc
@@ -365,6 +370,8 @@ def doi_trang_thai(
             return _loi(f"Chỉ người tạo phiếu ({nguoi_tao}) được Huỷ phiếu")
     if str(row["status"] or "") in ("done", "cancelled"):
         return _loi(f"Phiếu đã {_nhan(row)}, không đổi được nữa")
+    if dich == "blocked" and str(row["status"] or "") in ("awaiting_ceo", "awaiting_ops"):
+        return _loi(f"Phiếu đang {_nhan(row)} ở Hộp thư của chủ, không báo Kẹt được")
     conn = ops.conn
     with tac_gia(conn, vai):
         if dich == "blocked":
@@ -408,6 +415,11 @@ def nop_ket_qua(
     nguoi_lam = str(row["assignee_slug"] or "")
     if vai != nguoi_lam:
         return _loi(f"Chỉ người làm ({nguoi_lam}) được nộp kết quả phiếu này")
+    if hang_viec.dang_tam_dung(ops.conn, vai):
+        return _loi("Nhân sự đang tạm dừng")
+    chan = _chan_boi(ops, row)
+    if chan:
+        return _loi(f"Phiếu đang bị chặn bởi {chan}")
     if str(row["status"] or "") not in _CON_LAM_DUOC:
         return _loi(f"Phiếu đang {_nhan(row)}, không nộp kết quả được")
     diem = _diem_5_truc(tu_cham)
@@ -531,6 +543,10 @@ def tao_viec_con(
 ) -> dict[str, Any]:
     vai = _slug(vai)
     conn = ops.conn
+    if vai != "ceo":
+        nguoi_tao = ops._find_roster_row(vai)
+        if nguoi_tao is None or int(nguoi_tao["is_department_head"] or 0) != 1:
+            return _loi(CAU_CHI_CEO_TRUONG_PHONG)
     ten = " ".join(_sach(tieu_de).split())
     if not 1 <= len(ten) <= 200:
         return _loi("Tiêu đề phải dài 1 đến 200 ký tự")
@@ -565,7 +581,7 @@ def tao_viec_con(
         requires_ceo_approval=True if can_chu_duyet else None,
         requires_ops_handoff=bool(can_ban_giao),
         budget_vnd=ngan_sach,
-        action_type=_sach(hanh_dong) or "standard_work",
+        action_type=_slug(hanh_dong) or "standard_work",
         initial_status="not_started",
     )
     if _sach(xong_khi):
@@ -782,5 +798,5 @@ def chay_cong_cu(ops: "OfficeOperationsEngine", ten: str, args: Mapping[str, Any
     kw = {k: v for k, v in a.items() if k in luoc_do["properties"] and k != "ma_phien"}
     try:
         return ham(ops, vai=vai, ma_phien=ma_phien, **kw)
-    except (ValueError, PermissionError, KeyError) as exc:
+    except _LOI_NGHIEP_VU as exc:
         return _loi(_cau_loi(exc))

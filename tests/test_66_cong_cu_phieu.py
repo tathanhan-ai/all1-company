@@ -400,8 +400,11 @@ def test_tao_viec_con_theo_so_do(ops):
     assert ccp.tao_viec_con(ops, vai="leader", tieu_de="Không có cha", nguoi_nhan="content")["ok"] is False
     assert ccp.tao_viec_con(ops, vai="ceo", tieu_de="Ưu tiên lạ", nguoi_nhan="content", uu_tien="gap")["ok"] is False
 
+    # Chuyên viên không tạo phiếu: báo đúng luật sơ đồ (trước cả câu về phieu_cha).
     r = ccp.tao_viec_con(ops, vai="content", tieu_de="Tự giao", nguoi_nhan="social")
-    assert r["ok"] is False and r["loi"]
+    assert r == {"ok": False, "loi": "Chỉ CEO hoặc trưởng phòng được tạo phiếu"}
+    r = ccp.tao_viec_con(ops, vai="content", tieu_de="Tự giao", nguoi_nhan="social", phieu_cha=cha)
+    assert r == {"ok": False, "loi": "Chỉ CEO hoặc trưởng phòng được tạo phiếu"}
 
 
 def test_create_delegated_task_initial_status(ops):
