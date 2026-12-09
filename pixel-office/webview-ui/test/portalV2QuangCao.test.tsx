@@ -5,12 +5,13 @@ import {
   doiHanhDong,
   guiHanhDongQc,
   hanHoanTac,
+  nhanTien,
   QC_CHO_DUYET_API,
   QC_DE_NGHI_API,
   QC_TONG_QUAN_API,
   type QcDaLam,
   type QcTongQuan,
-  soNguyenTuO,
+  soNhoTuO,
   tongCanDuyet,
 } from '@v2/features/chu/quangCaoLogic.js';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -64,16 +65,37 @@ describe('Quảng cáo trên trang của chủ (Task 15b)', () => {
     const f = giaFetch(200, { ok: true, ma_moi: 'QC-2', ma_bam_moi: 'bam-2' });
     const kq = await guiHanhDongQc(
       'QC-1',
-      { hanh_dong: 'sua', ma_bam: 'bam-1', gia_tri_moi: soNguyenTuO('350000') as number },
+      { hanh_dong: 'sua', ma_bam: 'bam-1', gia_tri_moi: soNhoTuO('350000', 0) as number },
       f as unknown as typeof fetch,
     );
     expect(bodyDau(f)).toEqual({ hanh_dong: 'sua', ma_bam: 'bam-1', gia_tri_moi: 350000 });
     const da = doiHanhDong(DE_NGHI[0], 'sua', kq, 1000);
     expect(da).toMatchObject({ ma: 'QC-2', ma_bam: 'bam-2', loai: 'sua' });
-    expect(soNguyenTuO('350.000')).toBe(350000);
-    expect(soNguyenTuO('3,5')).toBeNull();
-    expect(soNguyenTuO('0')).toBeNull();
-    expect(soNguyenTuO('')).toBeNull();
+    expect(soNhoTuO('350.000', 0)).toBe(350000);
+    expect(soNhoTuO('3,5', 0)).toBeNull();
+    expect(soNhoTuO('0', 0)).toBeNull();
+    expect(soNhoTuO('', 0)).toBeNull();
+    expect(soNhoTuO('-5', 0)).toBeNull();
+    expect(soNhoTuO('abc', 0)).toBeNull();
+  });
+
+  it('Sửa số đổi đúng đơn vị nhỏ nhất theo tiền tệ: VND và USD', () => {
+    expect(soNhoTuO('360.000', 0)).toBe(360000);
+    expect(soNhoTuO('360000', 0)).toBe(360000);
+    expect(soNhoTuO('12,50', 2)).toBe(1250);
+    expect(soNhoTuO('12,5', 2)).toBe(1250);
+    expect(soNhoTuO('12', 2)).toBe(1200);
+    expect(soNhoTuO('1.250,05', 2)).toBe(125005);
+    expect(soNhoTuO('12,505', 2)).toBeNull();
+    expect(soNhoTuO('0,00', 2)).toBeNull();
+    expect(soNhoTuO('12.5', 2)).toBeNull();
+    expect(soNhoTuO('-12,50', 2)).toBeNull();
+    const usd = { ...DE_NGHI[0], tien_te: 'USD', so_mu: 2 };
+    const html = chu(renderToStaticMarkup(<KhoiQuangCaoView deNghi={[usd, DE_NGHI[0]]} daLam={[]} loi="" {...KHONG_LAM} />));
+    expect(nhanTien('USD')).toBe('USD');
+    expect(nhanTien('VND')).toBe('đ');
+    expect(nhanTien(undefined)).toBe('đ');
+    expect(html).toContain('Sửa số');
   });
 
   it('Hoàn tác hiện trong 10 giây rồi hết, và gửi hoan_tac cùng mã', async () => {

@@ -6,11 +6,12 @@ import {
   fetchQcChoDuyet,
   fetchQcTongQuan,
   guiHanhDongQc,
+  nhanTien,
   QC_HOAN_TAC_MS,
   type QcDaLam,
   type QcDeNghi,
   type QcTongQuan,
-  soNguyenTuO,
+  soNhoTuO,
 } from './quangCaoLogic.js';
 import { useHoiDinhKy } from './useMotChoDuyet.js';
 
@@ -25,7 +26,7 @@ export interface KhoiQuangCaoViewProps {
   onHoanTac: (da: QcDaLam) => void;
 }
 
-const LOI_SO = 'Anh/chị gõ số tiền là số nguyên lớn hơn 0 giúp em.';
+const LOI_SO = 'Anh/chị gõ số tiền lớn hơn 0 giúp em, ví dụ 360.000 hoặc 12,50.';
 
 const NHAN_DA_LAM: Record<QcDaLam['loai'], string> = {
   dong_y: 'Em đã ghi nhận anh/chị duyệt',
@@ -52,7 +53,7 @@ function TheDeNghi({
       {dangSua ? (
         <div className="space-y-2">
           <label className="block text-[16px]">
-            Số mới (đ)
+            {`Số mới (${nhanTien(de.tien_te)})`}
             <input
               inputMode="numeric"
               value={so}
@@ -71,7 +72,7 @@ function TheDeNghi({
               disabled={dangGui}
               className={`${nut} bg-primary text-primary-foreground`}
               onClick={() => {
-                const n = soNguyenTuO(so);
+                const n = soNhoTuO(so, de.so_mu ?? 0);
                 if (n === null) {
                   setLoiSo(LOI_SO);
                   return;

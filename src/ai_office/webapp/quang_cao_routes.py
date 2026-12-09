@@ -87,7 +87,14 @@ def _cho_duyet(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     ).fetchall():
         if so_duyet.trang_thai_bai(conn, ma, ma_bam or "") == "dong_y":
             continue
-        ra.append({"ma": ma, "ma_bam": ma_bam, "cau": _cau_cho_chu(conn, ma), "het_han": het_han})
+        try:
+            tien_te = (de_nghi.doc(conn, ma).tien_te or "").upper()
+        except KeyError:
+            tien_te = ""
+        ra.append({
+            "ma": ma, "ma_bam": ma_bam, "cau": _cau_cho_chu(conn, ma), "het_han": het_han,
+            "tien_te": tien_te, "so_mu": tien.SO_MU.get(tien_te, 2),  # để ô "Sửa số" đổi ra đơn vị nhỏ nhất
+        })
     return ra
 
 

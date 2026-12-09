@@ -308,6 +308,7 @@ def test_pending_cards_use_owner_words(env):
     assert len(cards) == 1
     assert cards[0]["ma"] == dn["ma"] and cards[0]["ma_bam"] == dn["ma_bam"] and cards[0]["het_han"] == dn["het_han"]
     assert "300.000đ" in cards[0]["cau"] and "360.000đ" in cards[0]["cau"] and "Áo thun nam" in cards[0]["cau"]
+    assert cards[0]["tien_te"] == "VND" and cards[0]["so_mu"] == 0
     for tu in CAM:
         assert tu not in json.dumps(cards, ensure_ascii=False), tu
 

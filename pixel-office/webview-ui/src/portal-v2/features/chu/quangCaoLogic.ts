@@ -15,6 +15,9 @@ export interface QcDeNghi {
   ma_bam: string;
   cau: string;
   het_han: string | null;
+  /** Tiền tệ ISO và số mũ của đơn vị nhỏ nhất (VND 0, USD 2). Máy cũ chưa gửi thì coi là VND. */
+  tien_te?: string;
+  so_mu?: number;
 }
 
 export interface QcTienTe {
@@ -109,12 +112,26 @@ export async function guiHanhDongQc(
     : { ok: false, status: res.status, data: res.data, loi: loiTuMayChu(res.status, res.data?.detail) };
 }
 
-/** Số nguyên dương từ ô gõ; chấp nhận dấu chấm ngăn nghìn, từ chối số lẻ và số 0. */
-export function soNguyenTuO(text: string): number | null {
-  const sach = text.trim().replace(/\./g, '');
-  if (!/^\d+$/.test(sach)) return null;
-  const n = Number(sach);
+/**
+ * Số tiền anh/chị gõ (đơn vị lớn, kiểu Việt: dấu chấm ngăn nghìn, dấu phẩy thập phân) đổi ra đơn vị nhỏ nhất.
+ * VND (so_mu 0): "360.000" -> 360000. USD (so_mu 2): "12,50" -> 1250. Không phải số, bằng 0, âm, hoặc lẻ quá
+ * đơn vị nhỏ nhất thì trả null.
+ */
+export function soNhoTuO(text: string, soMu: number): number | null {
+  const t = text.trim().replace(/\s+/g, '');
+  const m = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?$/.exec(t);
+  if (!m) return null;
+  const phanThap = m[2] ?? '';
+  if (phanThap.length > soMu) return null;
+  const nguyen = m[1].replace(/\./g, '');
+  const n = Number(nguyen + phanThap.padEnd(soMu, '0'));
   return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+/** Tên tiền hiện cạnh ô gõ: "đ" cho VND, còn lại mã ISO. */
+export function nhanTien(tienTe: string | undefined): string {
+  const ma = (tienTe ?? 'VND').toUpperCase();
+  return ma === 'VND' ? 'đ' : ma;
 }
 
 /** Ghi lại việc vừa làm để hiện Hoàn tác. Sửa số: hoàn tác nhắm vào đề nghị con (ma_moi, ma_bam_moi). */
