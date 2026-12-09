@@ -1408,7 +1408,11 @@ def test_hierarchical_3tier_goal_rollup_and_wip_load_balancing(tmp_path: Path) -
         ]
         assert len(exec_assignees) == len(set(exec_assignees))
 
-        # 3. Auto-rollup: when all 3 `con` children of `umbrella_code` complete, `umbrella_code` auto-rolls up to `done`!
+        # 3. No auto-rollup for a department head's umbrella (R15): when all 3 `con` children complete, the umbrella
+        #    stays open and its head gets ONE `viec_con_xong` wake-up to write the merged result and submit it.
+        umbrella_before = str(
+            store.conn.execute("SELECT status FROM office_tasks WHERE task_code = ?", (umbrella_code,)).fetchone()[0]
+        )
         for ct in con_tickets:
             c_code = ct["task_code"]
             ops.submit_peer_review(
@@ -1428,13 +1432,17 @@ def test_hierarchical_3tier_goal_rollup_and_wip_load_balancing(tmp_path: Path) -
             if st == "awaiting_ops":
                 ops.complete_ops_handoff(c_code, evidence_url="https://facebook.com/brand/post-1")
 
-        umbrella_status = str(
-            store.conn.execute(
-                "SELECT status FROM office_tasks WHERE task_code = ?",
-                (umbrella_code,),
-            ).fetchone()[0]
-        )
-        assert umbrella_status == "done"
+        umbrella_row = store.conn.execute(
+            "SELECT status, draft_output FROM office_tasks WHERE task_code = ?",
+            (umbrella_code,),
+        ).fetchone()
+        assert str(umbrella_row["status"]) == umbrella_before != "done"
+        assert not umbrella_row["draft_output"]
+        wakes = store.conn.execute(
+            "SELECT vai FROM danh_thuc WHERE ma_phieu = ? AND ly_do = 'viec_con_xong'",
+            (umbrella_code,),
+        ).fetchall()
+        assert [str(w[0]) for w in wakes] == ["leader"]
 
         # 4. WIP cap (`max_concurrent_wip=2`) & `select_least_loaded_role` prevent overloading 1 agent
         ops.enable_role("seeding")

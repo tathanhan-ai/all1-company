@@ -252,3 +252,96 @@ def test_phieu_chu_giao_ceo_truot_thi_tra_ve_ceo(ops):
     r = ccp.cham_cheo(ops, vai="content", ma=khac, **DAT)
     assert r["ok"] is False and _phieu(ops, khac)["status"] == "review"
 
+
+
+# --- Mục 4 (R15): phiếu phòng không tự gộp; mục 4b: lời cũ không trả cho hook -------------------------------
+
+
+def _viec_con(ops, cha: str, tieu_de: str) -> str:
+    con = ccp.tao_viec_con(ops, vai="leader", tieu_de=tieu_de, nguoi_nhan="content", phieu_cha=cha)
+    assert con["ok"] is True
+    return con["ma"]
+
+
+def _xong_viec_con(ops, ma: str) -> str:
+    assert ccp.nhan_phieu(ops, vai="content", ma=ma)["ok"] is True
+    _dat(ops, ma, requires_ceo_approval=0)
+    assert _nop(ops, ma)["ok"] is True
+    assert ccp.cham_cheo(ops, vai="leader", ma=ma, **DAT)["ok"] is True
+    assert _phieu(ops, ma)["status"] == "done"
+    return ma
+
+
+def test_phieu_phong_cho_truong_phong_nop_ban_gop(ops):
+    cha = _tao(ops, tieu_de="Chiến dịch Tết", nguoi_nhan="leader")
+    _dat(ops, cha, ticket_type="phong")
+    assert ccp.nhan_phieu(ops, vai="leader", ma=cha)["ok"] is True
+    mot, hai = _viec_con(ops, cha, "Bài một"), _viec_con(ops, cha, "Bài hai")
+    _xong_viec_con(ops, mot)
+    assert _phieu(ops, cha)["status"] == "in_progress"
+    assert _loi(ops, cha, "viec_con_xong") == []
+    _xong_viec_con(ops, hai)
+    row = _phieu(ops, cha)
+    assert row["status"] == "in_progress" and not row["draft_output"]
+    assert _loi(ops, cha, "viec_con_xong") == ["leader"]
+    dong = ops.conn.execute(
+        "SELECT trang_thai FROM danh_thuc WHERE ma_phieu = ? AND ly_do = 'viec_con_xong'", (cha,)
+    ).fetchone()
+    assert dong[0] != "bo"
+
+    r = _nop(ops, cha, vai="leader")
+    assert r["ok"] is True and r["trang_thai"] == "in_review"
+    row = _phieu(ops, cha)
+    assert row["status"] == "review" and row["reviewer_slug"] == "ceo"
+
+
+def test_phieu_cha_cua_ceo_van_tu_gop(ops):
+    cha = _tao(ops, tieu_de="Việc của CEO", nguoi_nhan="ceo")
+    _dat(ops, cha, status="in_progress")
+    con = _tao(ops, tieu_de="Phần của content", phieu_cha=cha)
+    assert _phieu(ops, con)["ticket_type"] == "con"
+    ccp.nhan_phieu(ops, vai="content", ma=con)
+    _dat(ops, con, requires_ceo_approval=0)
+    assert _nop(ops, con)["ok"] is True
+    nguoi_cham = str(_phieu(ops, con)["reviewer_slug"])
+    assert ccp.cham_cheo(ops, vai=nguoi_cham, ma=con, **DAT)["ok"] is True
+    assert _phieu(ops, cha)["status"] == "done"
+
+
+def test_nhan_danh_thuc_bo_loi_da_cu(ops):
+    xong = _tao(ops, tieu_de="Việc đã xong")
+    _dat(ops, xong, status="done")
+    dang = _tao(ops, tieu_de="Việc đang làm")
+    _dat(ops, dang, status="in_progress")
+    ops.conn.execute("DELETE FROM danh_thuc")
+    ids = []
+    for ma, ly_do in (
+        (xong, "can_cham"),
+        (dang, "bi_tra_ve"),
+        (xong, "binh_luan_chu"),
+        (dang, "giao_viec"),
+        (dang, "can_cham"),
+    ):
+        cur = ops.conn.execute(
+            "INSERT INTO danh_thuc (vai, ma_phieu, ly_do, noi_dung, trang_thai, tao_luc) "
+            "VALUES ('content', ?, ?, 'x', 'cho', ?)",
+            (ma, ly_do, now_iso()),
+        )
+        ids.append(int(cur.lastrowid))
+    ops.conn.commit()
+
+    cac = nhan_danh_thuc(ops.store.db_path_str, vai="content", session_id="S2")
+    assert [c["id"] for c in cac] == [ids[2], ids[3]]
+    tt = dict(ops.conn.execute("SELECT id, trang_thai FROM danh_thuc").fetchall())
+    assert [tt[i] for i in ids] == ["bo", "bo", "da_nhan", "da_nhan", "bo"]
+
+    # Chỉ còn lời cũ: không trả gì, lời cũ thành `bo`.
+    cur = ops.conn.execute(
+        "INSERT INTO danh_thuc (vai, ma_phieu, ly_do, noi_dung, trang_thai, tao_luc) "
+        "VALUES ('content', ?, 'can_cham', 'x', 'cho', ?)",
+        (xong, now_iso()),
+    )
+    ops.conn.commit()
+    assert nhan_danh_thuc(ops.store.db_path_str, vai="content", session_id="S2") is None
+    assert ops.conn.execute("SELECT trang_thai FROM danh_thuc WHERE id = ?", (cur.lastrowid,)).fetchone()[0] == "bo"
+

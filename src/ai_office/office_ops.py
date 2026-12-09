@@ -3812,7 +3812,9 @@ class OfficeOperationsEngine:
         )
         unlocked = int(cur.rowcount or 0)
 
-        # Auto-rollup parent `phong` coordination ticket when 100% of its `con` children reach `done`
+        # Auto-rollup parent ticket when 100% of its `con` children reach `done` — only when the parent is the CEO's
+        # own ticket. A department head's `phong` ticket stays open: the trigger wakes the head with `viec_con_xong`,
+        # the head writes `ban-gop.md`, calls `nop_ket_qua`, and the reviewer cross-checks it like any ticket (R15).
         comp_row = self.conn.execute(
             "SELECT parent_task_code FROM office_tasks WHERE task_code = ?",
             (completed_code,),
@@ -3839,6 +3841,7 @@ class OfficeOperationsEngine:
                 ).fetchone()
                 if (
                     parent_row is not None
+                    and str(parent_row["assignee_slug"]) == "ceo"
                     and str(parent_row["status"]) not in ("done", "cancelled", "awaiting_ceo", "awaiting_ops")
                     and not bool(parent_row["requires_ceo_approval"])
                     and not bool(parent_row["requires_ops_handoff"])

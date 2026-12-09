@@ -515,6 +515,7 @@ def nhan_danh_thuc(
     """Nhận (tối đa `toi_da`) lời đang chờ của vai, cũ trước, trong một giao dịch `BEGIN IMMEDIATE`.
 
     Gồm dòng `moi`/`cho`, và dòng `qua_truc_ban`/`chua_ai_nhan` mà dòng hàng Trực ban đi kèm chưa giao.
+    Lời đã cũ theo đúng luật của định tuyến (`_da_cu`) thì đánh dấu `bo` trong cùng giao dịch và không trả ra.
     Vai đang tạm dừng, không có lời, hoặc bảng chưa có: None.
     """
     if not Path(db_path).is_file():
@@ -539,15 +540,25 @@ def nhan_danh_thuc(
                         AND EXISTS (SELECT 1 FROM channel_outbox o
                                      WHERE o.id = d.outbox_id AND o.delivered_at IS NULL)))
              ORDER BY d.id ASC
-             LIMIT ?
             """,
-            (slug, max(1, int(toi_da))),
+            (slug,),
         ).fetchall()
-        if not rows:
-            conn.rollback()
+        lay: list[Any] = []
+        cu = 0
+        for r in rows:
+            if _da_cu(conn, str(r["ma_phieu"]) if r["ma_phieu"] else None, str(r["ly_do"])):
+                conn.execute("UPDATE danh_thuc SET trang_thai = 'bo' WHERE id = ?", (int(r["id"]),))
+                cu += 1
+            elif len(lay) < max(1, int(toi_da)):
+                lay.append(r)
+        if not lay:
+            if cu:
+                conn.commit()
+            else:
+                conn.rollback()
             return None
         luc = now_iso()
-        for r in rows:
+        for r in lay:
             _danh_dau_da_nhan(conn, r, sid, luc)
         conn.commit()
     except sqlite3.Error:
@@ -558,7 +569,7 @@ def nhan_danh_thuc(
         return None
     finally:
         conn.close()
-    return [_loi_dto(r) for r in rows]
+    return [_loi_dto(r) for r in lay]
 
 
 def nhan_danh_thuc_theo_ma(db_path: Path | str, danh_thuc_id: int, *, session_id: str) -> dict[str, Any] | None:
