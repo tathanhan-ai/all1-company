@@ -86,6 +86,8 @@ Những điều dưới đây **chưa sửa** trong 1a. Mỗi điều ghi kèm v
 5. **Video trên 9,5 MB chưa lên được.** Công cụ gắn tệp của Claude in Chrome có trần thực tế khoảng 10 MB; đường chuyển tệp lớn qua cửa sổ bật lên đã thử chạy được (19,9 MB) nhưng chưa đưa vào 1a vì đòi thêm một đường phục vụ tệp và thêm một đoạn mã được duyệt. *Bạn làm gì:* nén video ≤ 9,5 MB (FFmpeg) trước khi vào lô; video lớn hơn bị cổng kiểm loại và bạn nhận tin. Muốn video lớn: dùng đường "Gửi bài để tôi tự đăng" hoặc chờ 1b.
 6. **Chưa có "giờ yên tĩnh" cho tin Telegram gửi chủ shop.** Nhắc duyệt bài, tin kết quả có thể đến vào bất cứ giờ nào. *Bạn làm gì:* dặn chủ shop tắt thông báo bot vào ban đêm trong Telegram (Tắt tiếng), và báo bạn nếu thấy tin lúc nửa đêm để chỉnh giờ chạy tác vụ.
 
+Chủ duyệt bằng gõ chữ trong chat (2026-12-09): chủ gõ đúng một dòng `Duyệt <mã>`, `Sửa <mã>: <lý do>` hoặc `Bác bỏ <mã>` trong chat công ty; hệ thống ghi khi AI trả lời xong lượt đó, sau khi kiểm bản ghi phiên. Gõ từ điện thoại qua Remote Control có thể không được nhận, khi đó chủ bấm nút ở Hộp thư. Khi nâng cấp công ty cũ: cổng Làn Đỏ chỉ nhận ô quyết định mở đầu bằng nhãn DUYỆT, nên các dòng Làn Đỏ viết tay kiểu "CEO đã DUYỆT ngày 1/12" không còn được tính; phải duyệt lại bằng nút.
+
 Một vài giới hạn nhỏ cũng nên biết:
 
 - Bài duyệt sau 21:45 cho giờ đăng 06:30–06:50 sáng hôm sau không kịp hẹn (hệ thống cần cách giờ đăng ít nhất 30 phút ở lượt hẹn).
