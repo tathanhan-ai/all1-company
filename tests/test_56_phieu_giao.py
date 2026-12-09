@@ -129,7 +129,44 @@ def test_tieu_de_ky_tu_la_doc_lai_dung(ops, tmp_path):
     r = tao_phieu_cua_chu(ops, tieu_de=tieu_de, nguoi_nhan="content")
     p = ops._parse_markdown_task_ticket(tmp_path / "tasks" / f"{r['task_code']}.md")
     assert p["title"] == nfc(tieu_de)
+    ops.sync_markdown_task_tickets()
+    assert _dong(ops, r["task_code"])["title"] == nfc(tieu_de)
     ops._sync_tasks_markdown()
+    bang = (tmp_path / "ops" / "TASKS_BOARD.md").read_text(encoding="utf-8")
+    assert nfc(tieu_de).replace("|", "/") in bang
+
+
+def test_gia_tri_co_ngoac_vuong_khong_bi_sync_ghi_de(ops, tmp_path):
+    from ai_office.du_an_muc_tieu import tao_muc_tieu
+
+    m = tao_muc_tieu(ops.conn, ten="[Q1] Tăng đơn")
+    ma = _tao(ops, tieu_de="[Gấp] Viết bài Tết", muc_tieu_id=m["id"])
+    ops.sync_markdown_task_tickets()
+    d = _dong(ops, ma)
+    assert d["title"] == "[Gấp] Viết bài Tết"
+    assert d["goal_title"] == "[Q1] Tăng đơn"
+
+
+def test_o_mau_ngoac_vuong_van_la_o_mau(ops, tmp_path):
+    tep = tmp_path / "tasks" / "261201-07.md"
+    txt = MAU.format(ma="261201-07")
+    for cu, moi in (
+        ("ten: Việc viết tay", 'ten: "[Tên việc]"'),
+        ("nguoi_lam: content", 'nguoi_lam: "[tên vai, ví dụ content]"'),
+        ("muc_tieu: việc lẻ", 'muc_tieu: "[mã mục tiêu]"'),
+        ('han: ""', 'han: "[YYYY-MM-DD HH:mm]"'),
+        ('phieu_phong: ""', 'phieu_phong: "[mã phiếu phòng cha]"'),
+    ):
+        txt = txt.replace(cu, moi)
+    tep.write_text(txt + "\n- **Skill dùng:** [tên skill]\n", encoding="utf-8")
+    p = ops._parse_markdown_task_ticket(tep)
+    assert p["title"] == "261201-07" and p["assignee_slug"] == "content"
+    assert p["goal_title"] == "Phiếu việc Claude Cowork" and p["deadline_str"] is None
+    assert p["parent_task_code"] is None and p["skill_name"] is None
+    tep.write_text(txt.replace('han: "[YYYY-MM-DD HH:mm]"', 'han: "2026-12-20 [gấp]"')
+                   + "\n- **Skill dùng:** viet-bai [v2]\n", encoding="utf-8")
+    p = ops._parse_markdown_task_ticket(tep)
+    assert p["deadline_str"] == "2026-12-20 [gấp]" and p["skill_name"] == "viet-bai [v2]"
 
 
 def test_cap_nhat_dong_tep_chi_doi_mot_dong(ops, tmp_path):

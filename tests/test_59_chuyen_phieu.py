@@ -260,3 +260,67 @@ def test_cli_loi_khong_traceback(tmp_path, capsys, monkeypatch):
     assert cli.main(["phieu", "chuyen-du-lieu", "--root", str(ws)]) == 1
     kq = json.loads(capsys.readouterr().out)
     assert kq["ok"] is False and "loi" in kq
+
+
+# ---- Đợt sửa sau lượt kiểm cả nhánh ----
+@pytest.mark.parametrize("dong", [
+    "trang_thai: KẸT THIEU_CONG_CU: lemo-opuscar",
+    "trang_thai: 'KẸT THIEU_CONG_CU: lemo-opuscar'",
+    'trang_thai: "KET THIEU_CONG_CU: lemo-opuscar"',
+])
+def test_ket_thieu_cong_cu(ops, tmp_path, dong):
+    p = tmp_path / "tasks" / "261208-03.md"
+    p.write_text(_tep(ma="261208-03", nk="- 2026-12-08 09:00 san-xuat: Máy thiếu công cụ.").replace("trang_thai: MỚI", dong),
+                 encoding="utf-8", newline="\n")
+    base = OfficeOperationsEngine._parse_markdown_task_ticket(p)
+    assert base is not None and base["status"] == "blocked"
+    assert base["blocked_reason"] == "THIEU_CONG_CU: lemo-opuscar"
+    d = doc_phieu_tep(p)
+    assert d is not None and d["status"] == "blocked" and len(d["nhat_ky"]) == 1
+    ops.sync_markdown_task_tickets()
+    r = _dong(ops, "261208-03")
+    assert r["status"] == "blocked" and r["blocked_reason"] == "THIEU_CONG_CU: lemo-opuscar"
+    kq = chuyen_du_lieu_phieu(ops)
+    assert "261208-03.md" not in kq["khong_doc_duoc"]
+    assert _dong(ops, "261208-03")["blocked_reason"] == "THIEU_CONG_CU: lemo-opuscar"
+
+
+@pytest.mark.parametrize("dong,ly_do", [
+    ("trang_thai: KẸT", None),
+    ("trang_thai: KẸT: thiếu bảng giá", "thiếu bảng giá"),
+    ("trang_thai: KẸT CHO_CHU", "CHO_CHU"),
+])
+def test_ket_cac_dang_khac(ops, tmp_path, dong, ly_do):
+    p = tmp_path / "tasks" / "261208-04.md"
+    p.write_text(_tep(ma="261208-04").replace("trang_thai: MỚI", dong), encoding="utf-8", newline="\n")
+    base = OfficeOperationsEngine._parse_markdown_task_ticket(p)
+    assert base["status"] == "blocked" and base["blocked_reason"] == ly_do
+
+
+@pytest.mark.parametrize("ma_tho", ["ma: ..\\CLAUDE",'ma: "a/b"', "ma: ..", 'ma: "x..y"', 'ma: "-x"'])
+def test_ma_phieu_la_bi_tu_choi(ops, tmp_path, ma_tho):
+    from ai_office.phieu_tep import cap_nhat_dong_tep, them_nhat_ky_tep
+
+    claude = tmp_path / "CLAUDE.md"
+    claude.write_text("---\ntrang_thai: giữ\n---\n# Hiến pháp\n\n## Nhật ký\n", encoding="utf-8", newline="\n")
+    goc = claude.read_bytes()
+    p = tmp_path / "tasks" / "la.md"
+    p.write_text(_tep(ma="X").replace('ma: "X"', ma_tho), encoding="utf-8", newline="\n")
+    assert OfficeOperationsEngine._parse_markdown_task_ticket(p) is None
+    assert doc_phieu_tep(p) is None
+    ops.sync_markdown_task_tickets()
+    assert ops.conn.execute("SELECT COUNT(*) FROM office_tasks WHERE task_code NOT IN "
+                            "('261206-05','261207-03','261207-03a')").fetchone()[0] == 0
+    kq = chuyen_du_lieu_phieu(ops)
+    assert "la.md" in kq["khong_doc_duoc"] and _dong(ops, "la")["status"] == "blocked"
+    ma_la = ("..\\CLAUDE","../CLAUDE", "a/b", "..", "x..y", "-x", "", "a" * 65)
+    for ma in ma_la:
+        assert cap_nhat_dong_tep(tmp_path, ma, "trang_thai", "XONG") is False
+        assert them_nhat_ky_tep(tmp_path, ma, "- chèn") is False
+    assert claude.read_bytes() == goc
+    from ai_office.phieu_tep import duong_tep_phieu
+
+    for ma in ma_la:
+        with pytest.raises(ValueError):
+            duong_tep_phieu(tmp_path, ma)
+    assert duong_tep_phieu(tmp_path, "261209-01a") == (tmp_path / "tasks" / "261209-01a.md").resolve()

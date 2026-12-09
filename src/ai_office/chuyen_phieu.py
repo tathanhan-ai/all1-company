@@ -13,6 +13,7 @@ from ai_office.du_an_muc_tieu import _GOAL_KHONG_GAN, muc_tieu_theo_goal_title, 
 from ai_office.memory_store import now_iso
 from ai_office.phieu_giao import them_binh_luan
 from ai_office.phieu_kho import tac_gia
+from ai_office.phieu_tep import la_o_mau, tach_trang_thai_ket
 from ai_office.text_vn import fold_vn, nfc
 
 if TYPE_CHECKING:
@@ -24,7 +25,7 @@ _TEN_CHUYEN = "chuyen_du_lieu"
 
 def _sach(v: Any) -> str:
     s = nfc(str(v if v is not None else "")).strip()
-    return "" if (not s or re.fullmatch(r"\[[^\]]*\]", s)) else s
+    return "" if (not s or la_o_mau(s)) else s
 
 
 def doc_phieu_tep(md_path: Path) -> dict[str, Any] | None:
@@ -37,7 +38,7 @@ def doc_phieu_tep(md_path: Path) -> dict[str, Any] | None:
 
     raw = nfc(Path(md_path).read_text(encoding="utf-8-sig").replace("\r\n", "\n").replace("\r", "\n"))
     parts = raw.split("---\n", 2)
-    fm = yaml.safe_load(parts[1]) or {}
+    fm = yaml.safe_load(tach_trang_thai_ket(parts[1])[0]) or {}
     body = parts[2]
     out = dict(base)
     nq = re.search(r"\d+", _sach(fm.get("nac_quyen")))
