@@ -147,6 +147,13 @@ def test_chay_ngay(env):
     assert rows and any(CAU_CHAY_NGAY in str(x[0]) for x in rows)
 
 
+def test_chay_ngay_vai_tat(env):
+    _, tc, _ = env
+    r = tc.post("/api/v6/nhan-su/seeding/chay-ngay", headers=HDR)
+    assert r.status_code == 400
+    assert "tắt" in r.json()["detail"]
+
+
 def test_tam_dung_tra_nhan_su(env):
     _, tc, _ = env
     r = tc.post("/api/v6/nhan-su/content/tam-dung", json={"tam_dung": True}, headers=HDR)

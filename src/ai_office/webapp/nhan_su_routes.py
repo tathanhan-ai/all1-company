@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from ..hang_viec import CAU_CHAY_NGAY, dang_tam_dung, dat_tam_dung, danh_thuc
 from ..luot_chay import don_luot_bi_ngat, liet_ke_luot
-from ..nhan_su import lay_nhan_su, tong_quan
+from ..nhan_su import lay_nhan_su, liet_ke_nhan_su, tong_quan
 from ..text_vn import nfc
 from .chu_routes import chi_chu
 from .phieu_routes import _anh_xa_loi, _dtos, _ops, _ten_vai
@@ -29,8 +29,6 @@ def _nhan_su_hoac_404(ops: Any, slug: str) -> dict[str, Any]:
 
 @router.get("/nhan-su")
 def liet_ke(request: Request) -> dict[str, Any]:
-    from ..nhan_su import liet_ke_nhan_su
-
     return {"nhan_su": liet_ke_nhan_su(_ops(request))}
 
 

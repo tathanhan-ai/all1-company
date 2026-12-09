@@ -213,10 +213,26 @@ def _doan_chat(
     return None
 
 
+def doc_so_phien_va_nhip_tim(
+    conn: sqlite3.Connection, project_root: Path
+) -> tuple[list[dict[str, Any]], dict[str, tuple[str, dt.datetime | None]]]:
+    """Đọc một lần sổ phiên và nhịp tim, để tính đoạn chat của nhiều vai qua `doan_chat_cua_vai(..., tu_so=...)`."""
+    ensure_desktop_bridge_schema(conn)
+    return parse_session_register(Path(project_root))["rows"], _nhip_tim(conn)
+
+
 def doan_chat_cua_vai(
-    conn: sqlite3.Connection, project_root: Path, vai: str, *, now: dt.datetime | None = None
+    conn: sqlite3.Connection,
+    project_root: Path,
+    vai: str,
+    *,
+    now: dt.datetime | None = None,
+    tu_so: tuple[list[dict[str, Any]], dict[str, tuple[str, dt.datetime | None]]] | None = None,
 ) -> dict[str, str] | None:
-    """Đoạn chat đang sống của vai: `{"session_id", "local_id", "trang_thai"}`, hoặc None."""
+    """Đoạn chat đang sống của vai: `{"session_id", "local_id", "trang_thai"}`, hoặc None.
+
+    `tu_so` là kết quả `doc_so_phien_va_nhip_tim` đã đọc sẵn (tránh đọc lại sổ phiên cho mỗi vai).
+    """
     slug = _slug(vai)
     hien_tai = _gio(now)
     root = Path(project_root)
@@ -234,8 +250,8 @@ def doan_chat_cua_vai(
         )
         sid = str(read_truc_ban_state(root).get("session_id") or "")
         return {"session_id": sid, "local_id": local, "trang_thai": str(st["state"])}
-    ensure_desktop_bridge_schema(conn)
-    return _doan_chat(parse_session_register(root)["rows"], _nhip_tim(conn), slug, hien_tai)
+    so, nhip = tu_so if tu_so is not None else doc_so_phien_va_nhip_tim(conn, root)
+    return _doan_chat(so, nhip, slug, hien_tai)
 
 
 # --- Tạm dừng ---------------------------------------------------------------------------------------------

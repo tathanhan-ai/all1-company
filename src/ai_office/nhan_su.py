@@ -6,16 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from .bai_tuan import VN_TZ
-from .desktop_bridge import ensure_desktop_bridge_schema, parse_session_register
-from .hang_viec import (
-    TRUC_BAN_ROLE,
-    _doan_chat,
-    _gio,
-    _nhip_tim,
-    dang_tam_dung,
-    dinh_tuyen_danh_thuc,
-    doan_chat_cua_vai,
-)
+from .hang_viec import dang_tam_dung, dinh_tuyen_danh_thuc, doan_chat_cua_vai, doc_so_phien_va_nhip_tim
 from .luot_chay import don_luot_bi_ngat, liet_ke_luot, vai_dang_chay
 from .phieu_kho import trang_thai_hien_thi
 from .text_vn import nfc
@@ -48,8 +39,6 @@ def _dung_nhan_su(
     conn = ops.conn
     don_luot_bi_ngat(conn, now=now)
     dinh_tuyen_danh_thuc(ops, now=now)
-    ensure_desktop_bridge_schema(conn)
-    hien_tai = _gio(now)
     ten_vai = _ten_vai(ops)
     tat_ca = ops.get_roster(active_only=False)
     bat = [r for r in tat_ca if r["active"]]
@@ -57,8 +46,8 @@ def _dung_nhan_su(
     for r in sorted(bat, key=lambda x: str(x["slug"])):
         if r["is_department_head"] and r["slug"] != "ceo":
             truong_phong.setdefault(nfc(str(r["department_name"] or "")), str(r["slug"]))
-    so = parse_session_register(ops.office_root)["rows"]
-    nhip = _nhip_tim(conn)
+    tu_so = doc_so_phien_va_nhip_tim(conn, ops.office_root)
+    so = tu_so[0]
     chay = vai_dang_chay(conn)
     phieu = conn.execute("SELECT * FROM office_tasks").fetchall()
     dang_lam: dict[str, int] = {}
@@ -89,7 +78,7 @@ def _dung_nhan_su(
         elif s in chay:
             tt = "dang_chay"
         else:
-            doan = doan_chat_cua_vai(conn, ops.office_root, s, now=now) if s == TRUC_BAN_ROLE else _doan_chat(so, nhip, s, hien_tai)
+            doan = doan_chat_cua_vai(conn, ops.office_root, s, now=now, tu_so=tu_so)
             tt = "chua_co_doan_chat" if doan is None else "ranh"
         local_id = next(
             (
