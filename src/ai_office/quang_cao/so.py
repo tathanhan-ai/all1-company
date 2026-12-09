@@ -99,7 +99,8 @@ _SCHEMA = (
         trang_thai TEXT CHECK (trang_thai IN ('cho_gui','da_gui','xong','loi','khong_ro')),
         nguon TEXT,
         loi TEXT,
-        luc TEXT
+        luc TEXT,
+        da_gui_luc TEXT
     )
     """,
     "CREATE TABLE IF NOT EXISTS qc_trang_thai (khoa TEXT PRIMARY KEY, gia_tri TEXT)",
@@ -111,6 +112,8 @@ _SCHEMA = (
 _COT_THEM = (
     ("qc_tai_khoan", "lech_gio_utc", "REAL"),
     ("qc_doi_tuong", "ngan_sach_tron_doi", "INTEGER"),
+    # Lúc dòng sổ chuyển sang da_gui (lệnh đã rời máy); NULL là chưa từng gửi. Dòng loi chưa gửi không là "lần ghi".
+    ("qc_so_thao_tac", "da_gui_luc", "TEXT"),
 )
 
 # Dòng sổ thao tác mà kết quả chưa chốt: lệnh có thể đã (hoặc sắp) ăn trên nền tảng.
@@ -175,7 +178,11 @@ class _DangBay:
 
 
 def _cha_da_tinh(conn: sqlite3.Connection, cha: str | None, tien_te: str, bo_qua: str | None, bay: _DangBay) -> bool:
-    """Tổ tiên gần nhất có ngân sách (cha, rồi ông) có đang được cộng vào tổng không."""
+    """Tổ tiên gần nhất có ngân sách (cha, rồi ông) có đang được cộng vào tổng không.
+
+    "Có ngân sách" quyết theo số đã lưu, không theo việc đang bay: chiến dịch lưu NULL (ngân sách nằm ở các nhóm con)
+    mà có lệnh đổi ngân sách chưa rõ kết quả thì các nhóm con vẫn được tính, còn số đang bay của chiến dịch được
+    cộng riêng ở vòng ngoài (cộng cả hai: tính dư, phía an toàn của trần)."""
     ma = cha
     for _ in range(2):
         h = (
@@ -189,7 +196,7 @@ def _cha_da_tinh(conn: sqlite3.Connection, cha: str | None, tien_te: str, bo_qua
         )
         if h is None:
             return False
-        if bay.ngan_sach_ngay(ma, h[1]) is not None:
+        if h[1] is not None:
             return ma != bo_qua and bay.dang_chay(ma, h[2]) and h[3] == tien_te and la_quan_ly(conn, ma)
         ma = h[0]
     return False

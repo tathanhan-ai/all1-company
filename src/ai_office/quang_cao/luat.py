@@ -137,13 +137,19 @@ def _doc_nguong(conn: sqlite3.Connection, tien_te: str) -> tuple[int | None, dic
 
 
 def _so_lan_ghi_10p(conn: sqlite3.Connection, tai_khoan: str, now: datetime) -> int:
-    """Mọi dòng sổ của tài khoản trong 10 phút qua, trạng thái nào cũng tính.
+    """Số lần ghi lên nền tảng của tài khoản trong 10 phút qua: dòng sổ `da_gui`, `xong`, `khong_ro`, và dòng `loi`
+    đã từng gửi (`da_gui_luc` có giá trị). Dòng chưa từng gửi (`cho_gui`, `loi` trước khi gửi: đọc lại thấy số đã
+    khác, lỗi tạm thời khi đọc...) không phải một lần ghi, nên không làm đầy giới hạn.
 
     Dòng không đọc được giờ coi như vừa ghi (phía an toàn).
     """
     moc = now - timedelta(minutes=10)
     dem = 0
-    for (luc,) in conn.execute("SELECT luc FROM qc_so_thao_tac WHERE tai_khoan = ?", (tai_khoan,)).fetchall():
+    for (luc,) in conn.execute(
+        "SELECT luc FROM qc_so_thao_tac WHERE tai_khoan = ? "
+        "AND (trang_thai IN ('da_gui', 'xong', 'khong_ro') OR (trang_thai = 'loi' AND da_gui_luc IS NOT NULL))",
+        (tai_khoan,),
+    ).fetchall():
         t = _doc_gio(luc)
         if t is None or t >= moc:
             dem += 1

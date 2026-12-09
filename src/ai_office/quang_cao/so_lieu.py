@@ -22,7 +22,7 @@ from ai_office.desktop_bridge import enqueue_web_instruction
 
 from . import cap, de_nghi, so, tien
 from .nen_tang.chung import LoiNenTang, NenTang
-from .thuc_hien import bao_nguoi_cai_dat, thuc_hien
+from .thuc_hien import bao_nguoi_cai_dat, ghi_doi_ben_ngoai, thuc_hien
 
 _LOG = logging.getLogger(__name__)
 VAI_HE_THONG = "he-thong"
@@ -103,28 +103,6 @@ def _tong_ngay(
 
 # ---- thu ---------------------------------------------------------------------
 
-def _la_chay(trang_thai: str | None) -> bool:
-    return trang_thai == "ACTIVE"
-
-
-def _ghi_ben_ngoai(conn: sqlite3.Connection, tai_khoan: str, ma: str, dang_chay: bool, now: datetime) -> None:
-    conn.execute(
-        "INSERT INTO qc_so_thao_tac (de_nghi, tai_khoan, doi_tuong, loai, gia_tri_cu, gia_tri_moi, trang_thai, "
-        "nguon, luc) VALUES (NULL, ?, ?, ?, ?, ?, 'xong', 'ben_ngoai', ?)",
-        (tai_khoan, ma, "bat" if dang_chay else "tat", 0 if dang_chay else 1, 1 if dang_chay else 0, _iso(now)),
-    )
-
-
-def _da_giai_thich(conn: sqlite3.Connection, ma: str, dang_chay: bool) -> bool:
-    """Dòng sổ gần nhất của văn phòng về bật/tắt đối tượng này có cho ra đúng trạng thái mới không."""
-    h = conn.execute(
-        "SELECT gia_tri_moi FROM qc_so_thao_tac WHERE doi_tuong = ? AND loai IN ('tat', 'bat') "
-        "AND trang_thai IN ('xong', 'da_gui', 'khong_ro') ORDER BY id DESC LIMIT 1",
-        (ma,),
-    ).fetchone()
-    return h is not None and (h[0] == 1) == dang_chay
-
-
 def thu(conn: sqlite3.Connection, nen_tang: NenTang, tai_khoan: str, now: datetime) -> int:
     """Làm mới đối tượng và số liệu hôm qua, hôm nay của một tài khoản. Trả số dòng số liệu đã ghi."""
     now = _gio(now)
@@ -141,10 +119,7 @@ def thu(conn: sqlite3.Connection, nen_tang: NenTang, tai_khoan: str, now: dateti
 
     thay = {d.ma for d in ds}
     for d in ds:
-        cu = conn.execute("SELECT trang_thai FROM qc_doi_tuong WHERE ma = ?", (d.ma,)).fetchone()
-        if cu and cu[0] != "KHONG_CON" and _la_chay(cu[0]) != _la_chay(d.trang_thai) \
-                and not _da_giai_thich(conn, d.ma, _la_chay(d.trang_thai)):
-            _ghi_ben_ngoai(conn, tai_khoan, d.ma, _la_chay(d.trang_thai), now)
+        ghi_doi_ben_ngoai(conn, tai_khoan, d.ma, d.trang_thai, now)
         conn.execute(
             "INSERT INTO qc_doi_tuong (ma, tai_khoan, cap, cha, ten, trang_thai, ngan_sach_ngay, gia_thau, "
             "ngan_sach_tron_doi, quan_ly, luc_doc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?) "
@@ -247,32 +222,53 @@ def _vua_tang_hoac_bat(conn: sqlite3.Connection, ma: str, moc: datetime) -> list
     return ra
 
 
+def _vua_tat_thu(conn: sqlite3.Connection, ma: str, now: datetime) -> tuple[str, str | None] | None:
+    """Lần tắt gần nhất của cầu chì cho đối tượng này (dòng sổ `tat`, nguồn `cau_chi`) chưa quá 60 giây thì trả
+    (kết quả để báo, mã đề nghị) và vòng này bỏ qua đối tượng, bất kể đề nghị trước kết thúc thế nào. Không có
+    dòng nào, đã quá 60 giây, hay không đọc được giờ (hoặc giờ ở tương lai) thì trả None: thử lại; dòng mới sẽ có
+    giờ đúng nên không thành thử liên tục. Kết quả báo theo lần trước như `_tat_mot`: đề nghị bị huỷ (nó đã không
+    chạy) hay đã tắt xong là `bo_qua`."""
+    h = conn.execute(
+        "SELECT o.trang_thai, o.luc, o.de_nghi, d.trang_thai FROM qc_so_thao_tac o "
+        "LEFT JOIN qc_de_nghi d ON d.ma = o.de_nghi "
+        "WHERE o.doi_tuong = ? AND o.loai = 'tat' AND o.nguon = 'cau_chi' ORDER BY o.id DESC LIMIT 1",
+        (ma,),
+    ).fetchone()
+    if h is None:
+        return None
+    t = _doc_gio(h[1])
+    if t is None or not timedelta(0) <= now - t < _LUI_SAU_LOI:
+        return None
+    if h[0] == "loi" and h[3] != "huy":
+        return "loi", h[2]
+    if h[0] in so.DANG_BAY:
+        return "cho", h[2]
+    return "bo_qua", h[2]
+
+
 def _tat_mot(
     conn: sqlite3.Connection, nen_tang_cua: Callable[[str], NenTang], tai_khoan: str, ma: str, dan_chung: str,
     now: datetime,
 ) -> tuple[str, str | None]:
-    """Tắt một đối tượng bằng đề nghị hệ thống. Trả (kết quả, mã đề nghị); kết quả: xong | cho | loi.
+    """Tắt một đối tượng bằng đề nghị hệ thống. Trả (kết quả, mã đề nghị); kết quả: xong | cho | loi | bo_qua.
 
-    Còn đề nghị `tu_lam` của hệ thống cho đối tượng này (lần trước lỗi tạm thời) thì thực hiện lại chính nó,
-    không tạo đề nghị mới; nhưng lùi 60 giây sau lần lỗi đó (cầu chì chạy mỗi vòng 5 giây, không dồn lệnh lên nền
-    tảng và không làm đầy nhịp ghi của tài khoản). Mọi lỗi (kể cả không lấy được nền tảng) được ghi nhận là `loi`,
-    không ném ra ngoài.
+    Cầu chì chạy mỗi vòng 5 giây: lần tắt gần nhất của nó cho đối tượng này chưa quá 60 giây thì bỏ qua đối tượng
+    ở vòng này (không dồn lệnh lên nền tảng, không làm đầy nhịp ghi của tài khoản). Còn đề nghị `tu_lam` của hệ
+    thống cho đối tượng này (lần trước lỗi tạm thời) thì thực hiện lại chính nó, không tạo đề nghị mới.
+    `bo_qua`: không có gì để tắt (đề nghị bị huỷ vì trên nền tảng nó đã không chạy hoặc không còn; `thuc_hien` đã
+    ghi trạng thái mới vào sổ đối tượng). Mọi lỗi (kể cả không lấy được nền tảng) được ghi nhận là `loi`, không ném
+    ra ngoài.
     """
     code: str | None = None
     try:
+        lui = _vua_tat_thu(conn, ma, now)
+        if lui is not None:
+            return lui
         h = conn.execute(
             "SELECT ma FROM qc_de_nghi WHERE vai = ? AND doi_tuong = ? AND loai = 'tat' AND trang_thai = 'tu_lam' "
             "ORDER BY ma LIMIT 1",
             (VAI_HE_THONG, ma),
         ).fetchone()
-        if h:
-            cuoi = conn.execute(
-                "SELECT trang_thai, luc FROM qc_so_thao_tac WHERE de_nghi = ? ORDER BY id DESC LIMIT 1", (h[0],)
-            ).fetchone()
-            if cuoi and cuoi[0] == "loi":
-                t = _doc_gio(cuoi[1])
-                if t is None or now - t < _LUI_SAU_LOI:
-                    return "loi", h[0]
         code = h[0] if h else de_nghi.tao(
             conn, vai=VAI_HE_THONG, tai_khoan=tai_khoan, doi_tuong=ma, loai="tat", gia_tri_moi=0,
             ly_do=LY_DO_CAU_CHI, dan_chung=dan_chung, now=now, trang_thai="tu_lam",
@@ -280,6 +276,8 @@ def _tat_mot(
         kq = thuc_hien(conn, nen_tang_cua(tai_khoan), code, nguon="cau_chi", now=now)
         if kq == "da_lam":
             return "xong", code
+        if kq == "huy":
+            return "bo_qua", code
         dong = conn.execute(
             "SELECT trang_thai FROM qc_so_thao_tac WHERE de_nghi = ? ORDER BY id DESC LIMIT 1", (code,)
         ).fetchone()
@@ -315,25 +313,36 @@ def _ten(conn: sqlite3.Connection, ma: str) -> str:
     return f'"{h[0] if h and h[0] else ma}"'
 
 
-def _ds_ten(conn: sqlite3.Connection, ds: list[str]) -> str:
-    """Tên các mục, tối đa 20 tên; còn lại ghi "… và N mục khác" để tin luôn ngắn."""
-    chuoi = ", ".join(_ten(conn, m) for m in ds[:_TOI_DA_TEN])
-    if len(ds) > _TOI_DA_TEN:
-        chuoi += f" … và {len(ds) - _TOI_DA_TEN} mục khác"
-    return chuoi
+class _TenTrongTin:
+    """Nêu tên các mục trong MỘT tin cho CEO: cả tin (mọi danh sách cộng lại) tối đa 20 tên; phần còn lại của mỗi
+    danh sách ghi "… và N mục khác" để tin luôn ngắn."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+        self._con_lai = _TOI_DA_TEN
+
+    def ds(self, ds: list[str]) -> str:
+        neu = ds[:self._con_lai]
+        self._con_lai -= len(neu)
+        chuoi = ", ".join(_ten(self._conn, m) for m in neu)
+        thua = len(ds) - len(neu)
+        if thua:
+            chuoi = f"{chuoi} … và {thua} mục khác" if chuoi else f"{thua} mục khác"
+        return chuoi
 
 
 def _noi_ket_qua(conn: sqlite3.Connection, ket_qua: dict[str, str]) -> str:
     xong = [m for m, k in ket_qua.items() if k == "xong"]
     cho = [m for m, k in ket_qua.items() if k == "cho"]
     loi = [m for m, k in ket_qua.items() if k == "loi"]
+    ten = _TenTrongTin(conn)
     phan = []
     if xong:
-        phan.append(f"Em đã tắt {len(xong)} mục: {_ds_ten(conn, xong)}.")
+        phan.append(f"Em đã tắt {len(xong)} mục: {ten.ds(xong)}.")
     if cho:
-        phan.append("Đang chờ nền tảng xác nhận: " + _ds_ten(conn, cho) + ".")
+        phan.append("Đang chờ nền tảng xác nhận: " + ten.ds(cho) + ".")
     if loi:
-        phan.append("Em chưa tắt được: " + _ds_ten(conn, loi) + ". Em sẽ thử lại ở lần kiểm tra sau.")
+        phan.append("Em chưa tắt được: " + ten.ds(loi) + ". Em sẽ thử lại ở lần kiểm tra sau.")
     if not phan:
         phan.append("Em không thấy mục nào cần tắt.")
     return " ".join(phan)
@@ -376,6 +385,8 @@ def cau_chi(conn: sqlite3.Connection, nen_tang_cua: Callable[[str], NenTang], no
             ket_qua: dict[str, str] = {}
             for ma, tai_khoan, _vai in muc_tieu:
                 k, code = _tat_mot(conn, nen_tang_cua, tai_khoan, ma, dan_chung, now)
+                if k == "bo_qua":
+                    continue  # không có gì để tắt: không báo là đã tắt, cũng không báo là tắt hỏng
                 ket_qua[ma] = k
                 if k == "xong" and code:
                     xong.append(code)
@@ -405,15 +416,16 @@ def cau_chi(conn: sqlite3.Connection, nen_tang_cua: Callable[[str], NenTang], no
                 )
             else:
                 phan: list[str] = []
+                ten = _TenTrongTin(conn)
                 if vua_tat:  # tắt lại trong im lặng là không được: mục nào vừa tắt cũng phải báo
                     phan.append(
                         f"Em báo anh/chị: cầu chì tiền vẫn đang giữ (chi hôm nay {tien.viet(chi, tien_te)}, trần "
-                        f"{tien.viet(tran, tien_te)}), em vừa tắt thêm {len(vua_tat)} mục: {_ds_ten(conn, vua_tat)}."
+                        f"{tien.viet(tran, tien_te)}), em vừa tắt thêm {len(vua_tat)} mục: {ten.ds(vua_tat)}."
                     )
                 if loi_moi and loi_moi != loi_cu:
                     phan.append(
                         ("Em" if phan else "Em báo anh/chị: cầu chì tiền") + " vẫn chưa tắt được "
-                        + _ds_ten(conn, loi_moi) + ". Em sẽ thử lại ở lần kiểm tra sau."
+                        + ten.ds(loi_moi) + ". Em sẽ thử lại ở lần kiểm tra sau."
                     )
                 if phan:
                     tin.append(" ".join(phan))

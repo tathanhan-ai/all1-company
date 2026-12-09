@@ -366,7 +366,15 @@ def test_cli_accounts_assign_goal_and_status(nha, tmp_path, may_co_meta, capsys)
     assert sqlite3.connect(path).execute("SELECT tep_khoa FROM qc_ket_noi").fetchone()[0] not in out
 
 
-def test_cli_run_one_round(nha, tmp_path, may_co_meta, capsys):
+def _dong_ho_ve_now(monkeypatch) -> None:
+    """Đồng hồ mà lệnh `chay` và máy đọc (so_duyet.bay_gio đã nhập vào từng mô-đun) trả NOW: test không phụ thuộc
+    ngày chạy (đề nghị tạo lúc NOW hết hạn sau 24 giờ)."""
+    monkeypatch.setattr(lenh, "bay_gio", lambda: NOW)
+    monkeypatch.setattr(may, "bay_gio", lambda: NOW)
+
+
+def test_cli_run_one_round(nha, tmp_path, may_co_meta, capsys, monkeypatch):
+    _dong_ho_ve_now(monkeypatch)
     path = _tao_cong_ty(nha, tmp_path, "a")
     _noi_ket_noi(path, "a")
     ma = _de_nghi_da_duyet(path)
@@ -377,7 +385,8 @@ def test_cli_run_one_round(nha, tmp_path, may_co_meta, capsys):
 
 # ---- vòng sửa 1 ------------------------------------------------------------
 
-def test_one_round_command_respects_singleton_lock(nha, tmp_path, may_co_meta, capsys):
+def test_one_round_command_respects_singleton_lock(nha, tmp_path, may_co_meta, capsys, monkeypatch):
+    _dong_ho_ve_now(monkeypatch)
     path = _tao_cong_ty(nha, tmp_path, "a")
     _noi_ket_noi(path, "a")
     ma = _de_nghi_da_duyet(path)
@@ -549,6 +558,36 @@ def test_runner_logs_to_rotating_file_without_secrets(nha, monkeypatch):
         h[0].flush()
         noi = (nha / "logs" / "quang-cao.log").read_text(encoding="utf-8")
         assert "RuntimeError" in noi and TOKEN not in noi and "hỏng với" not in noi
+    finally:
+        for x in log.handlers[:]:
+            if x not in truoc:
+                log.removeHandler(x)
+                x.close()
+
+
+def test_runner_keeps_running_when_log_file_cannot_be_created(nha, monkeypatch):
+    """12a-6: không tạo được thư mục hoặc tệp log thì máy vẫn chạy tiếp (không có log tệp), không dừng."""
+    import logging
+    import logging.handlers
+
+    class Dung(BaseException):
+        pass
+
+    (nha / "logs").write_text("đây là tệp, không phải thư mục", encoding="utf-8")
+    vong: list[bool] = []
+
+    def ngu(_giay):
+        raise Dung()
+
+    monkeypatch.setattr(may, "mot_vong", lambda now, *, thu_so: vong.append(thu_so) or {})
+    monkeypatch.setattr(may.time, "sleep", ngu)
+    log = logging.getLogger("ai_office.quang_cao")
+    truoc = list(log.handlers)
+    try:
+        with pytest.raises(Dung):
+            may.chay()
+        assert vong == [True]
+        assert not [x for x in log.handlers if x not in truoc and isinstance(x, logging.handlers.RotatingFileHandler)]
     finally:
         for x in log.handlers[:]:
             if x not in truoc:

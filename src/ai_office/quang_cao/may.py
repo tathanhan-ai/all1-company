@@ -250,7 +250,10 @@ def chay(*, vong_giay: int = 5, thu_so_phut: int = 60) -> None:
     giu = _lay_khoa_mot_ban()
     if giu is None:
         return
-    _cau_hinh_log()
+    try:
+        _cau_hinh_log()
+    except Exception as e:  # noqa: BLE001 - không có log tệp vẫn phải chạy: cầu chì tiền không được dừng vì log
+        _LOG.warning("không mở được log tệp, chạy tiếp không có log tệp: %s", type(e).__name__)
     lan_thu_cuoi: float | None = None
     while True:
         thu = lan_thu_cuoi is None or time.monotonic() - lan_thu_cuoi >= thu_so_phut * 60

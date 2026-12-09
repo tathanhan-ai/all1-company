@@ -12,7 +12,7 @@ from qc_meta_gia import meta_gia  # noqa: F401  (fixture)
 
 from ai_office.memory_store import OfficeMemoryStore
 from ai_office.office_ops import OfficeOperationsEngine
-from ai_office.quang_cao import cap, so, so_lieu
+from ai_office.quang_cao import cap, de_nghi, luat, so, so_lieu
 from ai_office.quang_cao.nen_tang.chung import LoiNenTang
 from ai_office.quang_cao.nen_tang.meta import Meta
 from ai_office.so_duyet import VN_TZ, ensure_so_duyet_schema
@@ -468,3 +468,108 @@ def test_fuse_repause_is_reported_with_names(db, meta_gia):
     assert len(xong) == 1 and _status(meta_gia, "N1") == "PAUSED"
     loi = _loi_ceo(db)
     assert len(loi) == 2 and "Nhóm 1" in loi[-1] and "cầu chì" in loi[-1]
+
+
+# ---- Task 12a: cầu chì không tạo đề nghị hàng loạt ------------------------------
+
+def _lan_doc(m, ma):
+    """Số lần đọc một đối tượng (mỗi lần `mot_doi_tuong` mở đầu bằng một GET hỏi loại, metadata=1)."""
+    return sum(1 for method, p, f in m.lan_goi if method == "GET" and p.endswith(f"/{ma}") and f.get("metadata") == "1")
+
+
+def test_fuse_object_already_paused_on_platform_makes_one_proposal(db, meta_gia):
+    """12a-1: sổ còn ghi ACTIVE nhưng trên Meta đã PAUSED. 13 vòng cách 5 giây: chỉ 1 đề nghị, 1 lần đọc Meta,
+    sổ đối tượng thành PAUSED, giới hạn 6 lần ghi / 10 phút không bị khoá."""
+    meta_gia.them_tai_khoan("1", "Shop", "VND")
+    _hai_nhom(db, meta_gia)
+    meta_gia.doi_tuong["N1"]["status"] = "PAUSED"  # người khác đã tắt trên Ads Manager, sổ chưa thu lại
+    _chi(db, "A1", 550000)
+    for i in range(13):
+        so_lieu.cau_chi(db, _nt(meta_gia), NOW + timedelta(seconds=5 * i))
+    assert len(_de_nghi_tat(db, "N1")) == 1
+    assert _lan_doc(meta_gia, "N1") == 1 and [c for c in meta_gia.lan_goi if c[0] == "POST"] == []
+    assert db.execute("SELECT trang_thai FROM qc_doi_tuong WHERE ma='N1'").fetchone()[0] == "PAUSED"
+    loi = _loi_ceo(db)
+    assert len(loi) == 1 and "chưa tắt được" not in loi[0]  # thứ đã tắt sẵn không bị báo là tắt hỏng
+    kl = luat.quyet(db, luat.DeNghi("QC-thu", VAI, "1", "N2", "ngan_sach", 300000, 250000, "VND", "x", "y"), 5,
+                    NOW + timedelta(seconds=60))
+    assert kl.ket_qua == "tu_lam", kl.ly_do
+
+
+def test_fuse_cancelled_object_turned_back_on_waits_60s_without_false_alarm(db, meta_gia):
+    """12a-1b: lần trước bị huỷ vì đối tượng đã tắt; nó được bật lại trong 60 giây thì cầu chì chờ hết 60 giây
+    (không báo "chưa tắt được" trong lúc chờ), rồi tắt và báo tên."""
+    meta_gia.them_tai_khoan("1", "Shop", "VND")
+    _hai_nhom(db, meta_gia)
+    meta_gia.doi_tuong["N1"]["status"] = "PAUSED"
+    _chi(db, "A1", 550000)
+    so_lieu.cau_chi(db, _nt(meta_gia), NOW)  # huỷ, sổ thành PAUSED
+    meta_gia.doi_tuong["N1"]["status"] = "ACTIVE"  # có người bật lại, lần thu sau thấy ACTIVE
+    db.execute("UPDATE qc_doi_tuong SET trang_thai = 'ACTIVE' WHERE ma = 'N1'")
+    db.commit()
+    assert so_lieu.cau_chi(db, _nt(meta_gia), NOW + timedelta(seconds=10)) == []
+    assert _lan_doc(meta_gia, "N1") == 1 and len(_loi_ceo(db)) == 1
+    xong = so_lieu.cau_chi(db, _nt(meta_gia), NOW + timedelta(seconds=61))
+    assert len(xong) == 1 and _status(meta_gia, "N1") == "PAUSED"
+    loi = _loi_ceo(db)
+    assert len(loi) == 2 and "Nhóm 1" in loi[-1] and all("chưa tắt được" not in t for t in loi)
+
+
+def test_fuse_backs_off_per_object_whatever_the_last_proposal_ended(db, meta_gia):
+    """12a-1b: lần tắt gần nhất của cầu chì cho một đối tượng chưa quá 60 giây thì bỏ qua đối tượng đó,
+    kể cả khi đề nghị trước đã kết thúc (ở đây: Meta từ chối đọc nên đề nghị thành `loi`)."""
+    meta_gia.them_tai_khoan("1", "Shop", "VND")
+    _hai_nhom(db, meta_gia)
+    _chi(db, "A1", 550000)
+    meta_gia.khi_goi = lambda m, p, f: setattr(meta_gia, "loi_tiep", "200") if m == "GET" else None
+    for i in range(12):  # 0 → 55 giây
+        so_lieu.cau_chi(db, _nt(meta_gia), NOW + timedelta(seconds=5 * i))
+    assert [t for _, t in _de_nghi_tat(db, "N1")] == ["loi"]
+    assert _lan_doc(meta_gia, "N1") == 1
+    so_lieu.cau_chi(db, _nt(meta_gia), NOW + timedelta(seconds=61))  # hết 60 giây: thử lại
+    assert len(_de_nghi_tat(db, "N1")) == 2 and _lan_doc(meta_gia, "N1") == 2
+
+
+def test_fuse_retries_when_last_error_time_unreadable(db, meta_gia):
+    """12a-3: không đọc được giờ của dòng lỗi gần nhất thì cầu chì vẫn thử lại, không coi là lỗi mãi."""
+    meta_gia.them_tai_khoan("1", "Shop", "VND")
+    _hai_nhom(db, meta_gia)
+    _chi(db, "A1", 550000)
+    ma = de_nghi.tao(db, vai="he-thong", tai_khoan="1", doi_tuong="N1", loai="tat", gia_tri_moi=0,
+                     ly_do=so_lieu.LY_DO_CAU_CHI, dan_chung="x", now=NOW - timedelta(minutes=10),
+                     trang_thai="tu_lam")["ma"]
+    db.execute("INSERT INTO qc_so_thao_tac (de_nghi, tai_khoan, doi_tuong, loai, gia_tri_cu, gia_tri_moi, trang_thai, "
+               "nguon, luc) VALUES (?, '1', 'N1', 'tat', 1, 0, 'loi', 'cau_chi', 'giờ hỏng')", (ma,))
+    db.commit()
+    assert so_lieu.cau_chi(db, _nt(meta_gia), NOW) == [ma]
+    assert _status(meta_gia, "N1") == "PAUSED"
+
+
+@pytest.mark.parametrize("lan_truoc", [1, 2])
+def test_fuse_message_caps_names_per_message_not_per_list(db, meta_gia, lan_truoc):
+    """12a-5: một tin cho CEO nêu tổng cộng tối đa 20 tên (mọi danh sách cộng lại), còn lại "… và N mục khác"."""
+    meta_gia.them_tai_khoan("1", "Shop", "VND")
+    db.execute("INSERT INTO qc_tai_khoan (ma, ket_noi_id, nen_tang, ten, tien_te, bat) "
+               "VALUES ('2', 1, 'meta', 'B', 'VND', 1)")
+    for i in range(15):  # tài khoản 1: tắt được
+        _dt(db, f"N{i:02d}", "nhom", None, 1, ten=f"Nhóm số {i:02d}", ngan_sach=10000)
+        _adset(meta_gia, f"N{i:02d}", f"Nhóm số {i:02d}")
+    for i in range(15, 30):  # tài khoản 2: không lấy được kết nối
+        db.execute("INSERT INTO qc_doi_tuong (ma, tai_khoan, cap, ten, trang_thai, ngan_sach_ngay, quan_ly) "
+                   "VALUES (?, '2', 'nhom', ?, 'ACTIVE', 10000, 1)", (f"M{i:02d}", f"Nhóm số {i:02d}"))
+    _dt(db, "A0", "quang_cao", "N00", 0)
+    _chi(db, "A0", 700000)  # >= 1,2 × trần
+    db.execute("INSERT INTO qc_trang_thai (khoa, gia_tri) VALUES (?, ?)",
+               (f"cau_chi:VND:{HOM_NAY}", json.dumps({"lan": lan_truoc, "luc": NOW.isoformat(), "loi": []})))
+    db.commit()
+    client = Meta("tok", goc=meta_gia.goc)
+
+    def cua(tai_khoan):
+        if tai_khoan == "2":
+            raise RuntimeError("không đọc được khoá")
+        return client
+
+    assert len(so_lieu.cau_chi(db, cua, NOW)) == 15
+    msg = _loi_ceo(db)[-1]
+    assert "15 mục" in msg and "chưa tắt được" in msg and "… và 10 mục khác" in msg
+    assert sum(1 for i in range(30) if f"Nhóm số {i:02d}" in msg) == 20

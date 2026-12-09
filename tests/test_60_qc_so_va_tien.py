@@ -126,6 +126,17 @@ def test_in_flight_changes_count_as_if_landed(conn):
     assert tong_ngan_sach_dang_chay(conn, "VND", bo_qua="C5") == 600000 + 200000 + 500000 + 300000
 
 
+def test_in_flight_budget_on_parent_without_stored_budget_keeps_children_counted(conn):
+    """12a-4: chiến dịch lưu ngân sách NULL (ngân sách nằm ở các nhóm con) có lệnh đổi ngân sách chưa rõ kết quả:
+    "có ngân sách" quyết theo số đã lưu, nên các nhóm con vẫn được tính (cộng cả hai, phía an toàn của trần)."""
+    _dt(conn, "C1", "chien_dich", None, "ACTIVE", None, 1)
+    _dt(conn, "N1", "nhom", "C1", "ACTIVE", 300000, 0)
+    _dt(conn, "N2", "nhom", "C1", "ACTIVE", 300000, 0)
+    _so(conn, "C1", "ngan_sach", None, 100000, "khong_ro")
+    conn.commit()
+    assert tong_ngan_sach_dang_chay(conn, "VND") == 100000 + 300000 + 300000
+
+
 def test_schema_adds_new_columns_to_old_tables():
     """C2 + I1: sổ cũ chưa có cột mới thì ensure_schema thêm vào, dữ liệu cũ giữ nguyên."""
     c = sqlite3.connect(":memory:")
@@ -133,12 +144,18 @@ def test_schema_adds_new_columns_to_old_tables():
               " tien_te TEXT, bat INTEGER, loai_ket_qua TEXT, gia_muc_tieu INTEGER)")
     c.execute("CREATE TABLE qc_doi_tuong (ma TEXT PRIMARY KEY, tai_khoan TEXT, cap TEXT, cha TEXT, ten TEXT,"
               " trang_thai TEXT, ngan_sach_ngay INTEGER, gia_thau INTEGER, quan_ly INTEGER, luc_doc TEXT)")
+    c.execute("CREATE TABLE qc_so_thao_tac (id INTEGER PRIMARY KEY AUTOINCREMENT, de_nghi TEXT, tai_khoan TEXT,"
+              " doi_tuong TEXT, loai TEXT, gia_tri_cu INTEGER, gia_tri_moi INTEGER, trang_thai TEXT, nguon TEXT,"
+              " loi TEXT, luc TEXT)")
     c.execute("INSERT INTO qc_tai_khoan (ma, tien_te, bat) VALUES ('TK1', 'VND', 1)")
+    c.execute("INSERT INTO qc_so_thao_tac (de_nghi, trang_thai) VALUES ('QC-cu', 'xong')")
     c.commit()
     ensure_schema(c)
     ensure_schema(c)
     cot_dt = [r[1] for r in c.execute("PRAGMA table_info(qc_doi_tuong)")]
     cot_tk = [r[1] for r in c.execute("PRAGMA table_info(qc_tai_khoan)")]
-    assert "ngan_sach_tron_doi" in cot_dt and "lech_gio_utc" in cot_tk
+    cot_so = [r[1] for r in c.execute("PRAGMA table_info(qc_so_thao_tac)")]
+    assert "ngan_sach_tron_doi" in cot_dt and "lech_gio_utc" in cot_tk and "da_gui_luc" in cot_so
     assert c.execute("SELECT ma, lech_gio_utc FROM qc_tai_khoan").fetchall() == [("TK1", None)]
+    assert c.execute("SELECT de_nghi, da_gui_luc FROM qc_so_thao_tac").fetchall() == [("QC-cu", None)]
     c.close()

@@ -58,9 +58,12 @@ def _ghi_so(conn: sqlite3.Connection, dn: sqlite3.Row | tuple, nguon: str, now: 
 
 
 def _dat_so(conn: sqlite3.Connection, so_id: int, trang_thai: str, loi: str | None, now: datetime) -> None:
+    """Đổi trạng thái dòng sổ. Chuyển sang da_gui thì nhớ `da_gui_luc`: dòng đó là một lần ghi lên nền tảng kể cả
+    khi sau đó thành loi (luật 6 lần ghi / 10 phút chỉ đếm dòng đã gửi)."""
     conn.execute(
-        "UPDATE qc_so_thao_tac SET trang_thai = ?, loi = ?, luc = ? WHERE id = ?",
-        (trang_thai, loi, _luc(now), so_id),
+        "UPDATE qc_so_thao_tac SET trang_thai = ?, loi = ?, luc = ?, "
+        "da_gui_luc = CASE WHEN ? = 'da_gui' THEN COALESCE(da_gui_luc, ?) ELSE da_gui_luc END WHERE id = ?",
+        (trang_thai, loi, _luc(now), trang_thai, _luc(now), so_id),
     )
     conn.commit()
 
@@ -77,6 +80,43 @@ def _cap_nhat_doi_tuong(conn: sqlite3.Connection, d: DoiTuong, now: datetime) ->
         "luc_doc = ? WHERE ma = ?",
         (d.trang_thai, d.ngan_sach_ngay, d.gia_thau, d.ngan_sach_tron_doi, _luc(now), d.ma),
     )
+
+
+def _da_giai_thich(conn: sqlite3.Connection, ma: str, dang_chay: bool) -> bool:
+    """Dòng sổ gần nhất của văn phòng về bật/tắt đối tượng này có cho ra đúng trạng thái mới không."""
+    h = conn.execute(
+        "SELECT gia_tri_moi FROM qc_so_thao_tac WHERE doi_tuong = ? AND loai IN ('tat', 'bat') "
+        "AND trang_thai IN ('xong', 'da_gui', 'khong_ro') ORDER BY id DESC LIMIT 1",
+        (ma,),
+    ).fetchone()
+    return h is not None and (h[0] == 1) == dang_chay
+
+
+def ghi_doi_ben_ngoai(conn: sqlite3.Connection, tai_khoan: str, ma: str, trang_thai_moi: str | None, now: datetime) -> None:
+    """Đọc từ nền tảng thấy bật/tắt khác sổ mà văn phòng không làm việc đó: ghi một dòng sổ `ben_ngoai` (xong,
+    không đề nghị) để luật Lv.4 thấy chủ/đại lý đã bật tắt trên Ads Manager. Gọi TRƯỚC khi ghi trạng thái mới
+    vào `qc_doi_tuong`. Không commit (người gọi commit)."""
+    cu = conn.execute("SELECT trang_thai FROM qc_doi_tuong WHERE ma = ?", (ma,)).fetchone()
+    dang_chay = trang_thai_moi == "ACTIVE"
+    if not cu or cu[0] == "KHONG_CON" or (cu[0] == "ACTIVE") == dang_chay or _da_giai_thich(conn, ma, dang_chay):
+        return
+    conn.execute(
+        "INSERT INTO qc_so_thao_tac (de_nghi, tai_khoan, doi_tuong, loai, gia_tri_cu, gia_tri_moi, trang_thai, "
+        "nguon, luc) VALUES (NULL, ?, ?, ?, ?, ?, 'xong', 'ben_ngoai', ?)",
+        (tai_khoan, ma, "bat" if dang_chay else "tat", 0 if dang_chay else 1, 1 if dang_chay else 0, _luc(now)),
+    )
+
+
+def _doi_tuong_da_khac(conn: sqlite3.Connection, tai_khoan: str, d: DoiTuong, now: datetime) -> None:
+    """Lần đọc trước khi ghi cho thấy số đã khác: sổ đối tượng nhận đúng lần đọc đó, để vòng sau (cầu chì mỗi 5
+    giây) không đề nghị lại trên số cũ. Không commit."""
+    ghi_doi_ben_ngoai(conn, tai_khoan, d.ma, d.trang_thai, now)
+    _cap_nhat_doi_tuong(conn, d, now)
+
+
+def _khong_con(conn: sqlite3.Connection, ma: str) -> None:
+    """Nền tảng báo không tìm thấy đối tượng: sổ ghi KHONG_CON như khi `thu` không còn thấy nó. Không commit."""
+    conn.execute("UPDATE qc_doi_tuong SET trang_thai = 'KHONG_CON' WHERE ma = ?", (ma,))
 
 
 def _xac_thuc(conn: sqlite3.Connection, tai_khoan: str, now: datetime) -> None:
@@ -148,6 +188,7 @@ def thuc_hien(conn: sqlite3.Connection, nen_tang: NenTang, de_nghi_ma: str, *, n
         hien = nen_tang.mot_doi_tuong(doi_tuong)
     except LoiNenTang as e:
         if e.loai == "khong_tim_thay":
+            _khong_con(conn, doi_tuong)
             _dat_so(conn, so_id, "loi", "không tìm thấy đối tượng", now)
             _dat_de_nghi(conn, ma, "huy", "Không còn thấy đối tượng này trên nền tảng.")
             return "huy"
@@ -157,6 +198,7 @@ def thuc_hien(conn: sqlite3.Connection, nen_tang: NenTang, de_nghi_ma: str, *, n
             return "loi"
         return _tam(conn, so_id, ma, e, tai_khoan, now)
     if _gia_tri(loai, hien) != cu:
+        _doi_tuong_da_khac(conn, tai_khoan, hien, now)
         _dat_so(conn, so_id, "loi", "số đã đổi", now)
         _dat_de_nghi(conn, ma, "huy", "Số trên nền tảng đã khác lúc đề nghị nên em huỷ, không ghi đè.")
         return "huy"
@@ -170,6 +212,7 @@ def thuc_hien(conn: sqlite3.Connection, nen_tang: NenTang, de_nghi_ma: str, *, n
             _dat_so(conn, so_id, "khong_ro", "mất kết nối khi đang gửi", now)
             return _trang_thai(conn, ma)
         if e.loai == "khong_tim_thay":
+            _khong_con(conn, doi_tuong)
             _dat_so(conn, so_id, "loi", "không tìm thấy đối tượng", now)
             _dat_de_nghi(conn, ma, "huy", "Không còn thấy đối tượng này trên nền tảng.")
             return "huy"
@@ -205,18 +248,50 @@ def _hoan_tat(conn: sqlite3.Connection, so_id: int, ma: str, sau: DoiTuong, now:
 def doi_soat(conn: sqlite3.Connection, nen_tang_cua: Callable[[str], NenTang], now: datetime) -> int:
     """Xử lý các dòng sổ `khong_ro` và `da_gui` quá 5 phút: đọc lại, thấy số mới thì xong ngay; chưa thấy thì chỉ kết luận loi khi dòng quá 5 phút. Trả số dòng đã xử lý.
 
+    Dòng `cho_gui` quá 5 phút (máy dừng giữa chừng trước khi gửi) chưa từng gửi lệnh: đổi thành loi ("chưa gửi"),
+    không cần đọc nền tảng; từ đó dòng thôi được tính là việc đang bay của trần tiền.
     `nen_tang_cua(tai_khoan)` cho máy khách của đúng kết nối của tài khoản đó; không dựng được (kết nối tắt, thiếu
-    chìa khoá) thì giữ nguyên dòng, vòng sau thử lại."""
+    chìa khoá) thì giữ nguyên dòng, vòng sau thử lại. Một dòng lỗi giữa chừng thì phần ghi dở của nó bị huỷ
+    (rollback) trước khi sang dòng sau."""
+    xong = 0
+    for so_id, luc in conn.execute("SELECT id, luc FROM qc_so_thao_tac WHERE trang_thai = 'cho_gui' ORDER BY id").fetchall():
+        try:
+            xong += _quet_cho_gui(conn, so_id, luc, now)
+        except Exception as e:  # noqa: BLE001
+            _bo_ghi_do(conn)
+            _LOG.warning("Đối soát dòng sổ %s lỗi: %s", so_id, type(e).__name__)
     hang = conn.execute(
         "SELECT id, de_nghi, doi_tuong, loai, gia_tri_moi, tai_khoan, trang_thai, luc FROM qc_so_thao_tac "
         "WHERE trang_thai IN ('khong_ro', 'da_gui') ORDER BY id").fetchall()
-    xong = 0
     for dong in hang:
         try:
             xong += _doi_soat_mot(conn, nen_tang_cua, dong, now)
         except Exception as e:  # noqa: BLE001 - một dòng hỏng không chặn các dòng khác; dòng đó giữ nguyên
+            _bo_ghi_do(conn)
             _LOG.warning("Đối soát dòng sổ %s lỗi: %s", dong[0], type(e).__name__)
     return xong
+
+
+def _bo_ghi_do(conn: sqlite3.Connection) -> None:
+    """Huỷ phần ghi chưa commit của dòng vừa lỗi, để dòng sau không commit kèm nó."""
+    try:
+        conn.rollback()
+    except sqlite3.Error:
+        pass
+
+
+def _quet_cho_gui(conn: sqlite3.Connection, so_id: int, luc: object, now: datetime) -> int:
+    """Dòng cho_gui quá 5 phút thành loi "chưa gửi". Giờ không đọc được cũng coi là cũ: `thuc_hien` luôn ghi giờ
+    đúng, và dòng cho_gui chắc chắn chưa gửi (da_gui được ghi trước khi gọi nền tảng)."""
+    try:
+        t = datetime.fromisoformat(str(luc))
+        cu_roi = now - (t.replace(tzinfo=now.tzinfo) if t.tzinfo is None else t) > _QUA_CU
+    except (TypeError, ValueError):
+        cu_roi = True
+    if not cu_roi:
+        return 0
+    _dat_so(conn, so_id, "loi", "chưa gửi", now)
+    return 1
 
 
 def _doi_soat_mot(

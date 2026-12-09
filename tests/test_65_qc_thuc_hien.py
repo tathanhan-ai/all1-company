@@ -10,6 +10,7 @@ import pytest
 from qc_meta_gia import meta_gia  # noqa: F401  (fixture)
 
 from ai_office.quang_cao import so
+from ai_office.quang_cao import thuc_hien as mod_thuc_hien
 from ai_office.quang_cao.nen_tang.meta import Meta
 from ai_office.quang_cao.thuc_hien import doi_soat, thuc_hien
 
@@ -338,3 +339,98 @@ def test_mismatch_right_after_200_is_unknown_not_resent(db, meta_gia):
     assert [s[0] for s in _so(db)] == ["khong_ro"]
     assert thuc_hien(db, nt, "D1", nguon="tu_lam", now=NOW) == "da_duyet"
     assert len(_posts(meta_gia)) == 1
+
+
+# ---- Task 12a ------------------------------------------------------------------
+
+def _doi_tuong(conn):
+    return conn.execute("SELECT trang_thai, ngan_sach_ngay, gia_thau FROM qc_doi_tuong WHERE ma='N1'").fetchone()
+
+
+def test_cancel_refreshes_object_from_pre_write_read(db, meta_gia):
+    """12a-1a: huỷ vì số trên nền tảng đã khác thì sổ đối tượng nhận đúng lần đọc đó (trạng thái, ngân sách,
+    giá thầu); đổi bật/tắt do người ngoài thì ghi sổ như lúc thu số liệu."""
+    _seed(meta_gia, ngan_sach="400000", status="PAUSED")
+    meta_gia.doi_tuong["N1"]["bid_amount"] = "7000"
+    _de_nghi(db)
+    assert thuc_hien(db, _meta(meta_gia), "D1", nguon="tu_lam", now=NOW) == "huy"
+    assert _doi_tuong(db) == ("PAUSED", 400000, 7000)
+    assert db.execute("SELECT de_nghi, loai, gia_tri_cu, gia_tri_moi, trang_thai FROM qc_so_thao_tac "
+                      "WHERE nguon = 'ben_ngoai'").fetchall() == [(None, "tat", 1, 0, "xong")]
+    assert _posts(meta_gia) == []
+
+
+@pytest.mark.parametrize("luc_mat", ["truoc_khi_ghi", "khi_ghi"])
+def test_object_not_found_marks_object_gone(db, meta_gia, luc_mat):
+    """12a-1a: nền tảng báo không tìm thấy đối tượng thì sổ ghi KHONG_CON (cầu chì thôi nhắm vào nó)."""
+    _seed(meta_gia)
+    _de_nghi(db)
+    if luc_mat == "truoc_khi_ghi":
+        del meta_gia.doi_tuong["N1"]
+    else:
+        meta_gia.khi_goi = lambda m, p, f: meta_gia.doi_tuong.pop("N1", None) if m == "POST" else None
+    assert thuc_hien(db, _meta(meta_gia), "D1", nguon="tu_lam", now=NOW) == "huy"
+    assert _doi_tuong(db)[0] == "KHONG_CON"
+
+
+def test_ledger_flags_rows_that_were_sent(db, meta_gia):
+    """12a-1c: dòng sổ nhớ lúc đã gửi; dòng lỗi trước khi gửi thì không có."""
+    _seed(meta_gia, ngan_sach="400000")
+    _de_nghi(db)
+    thuc_hien(db, _meta(meta_gia), "D1", nguon="tu_lam", now=NOW)  # huỷ trước khi gửi
+    meta_gia.doi_tuong["N1"]["daily_budget"] = "300000"
+    _de_nghi(db, ma="D2")
+    meta_gia.khi_goi = lambda m, p, f: setattr(meta_gia, "loi_tiep", "200") if m == "POST" else None
+    assert thuc_hien(db, _meta(meta_gia), "D2", nguon="tu_lam", now=NOW) == "loi"  # gửi rồi bị từ chối
+    hang = db.execute("SELECT de_nghi, trang_thai, da_gui_luc FROM qc_so_thao_tac WHERE nguon = 'tu_lam' "
+                      "ORDER BY id").fetchall()
+    assert hang == [("D1", "loi", None), ("D2", "loi", NOW.isoformat(timespec="seconds"))]
+
+
+def test_reconcile_sweeps_stale_unsent_rows(db, meta_gia):
+    """12a-2: dòng cho_gui quá 5 phút chưa từng gửi lệnh: đổi thành loi ("chưa gửi") và thôi tính vào trần;
+    dòng cho_gui mới thì để yên."""
+    _seed(meta_gia)
+    db.execute("UPDATE qc_doi_tuong SET quan_ly = 1")
+    _de_nghi(db)
+    _them_so(db, "cho_gui", NOW - timedelta(minutes=6))
+    assert so.tong_ngan_sach_dang_chay(db, "VND") == 360000
+    assert doi_soat(db, lambda _t: _meta(meta_gia), NOW) == 1
+    assert _so(db) == [("loi", "chưa gửi", "tu_lam")]
+    assert so.tong_ngan_sach_dang_chay(db, "VND") == 300000
+    assert meta_gia.lan_goi == []
+    assert _tt(db) == "da_duyet"
+    _them_so(db, "cho_gui", NOW - timedelta(minutes=2), ma="D2")
+    assert doi_soat(db, lambda _t: _meta(meta_gia), NOW) == 0
+    assert _so(db)[-1][0] == "cho_gui"
+
+
+def test_reconcile_rolls_back_failed_row_before_next(db, meta_gia, monkeypatch, tmp_path):
+    """12a-7: dòng sổ hỏng giữa chừng: phần ghi dở của nó bị huỷ, không bị dòng sau commit theo."""
+    _seed(meta_gia, ngan_sach="360000")
+    meta_gia.doi_tuong["N9"] = dict(meta_gia.doi_tuong["N1"], id="N9")
+    db.execute("INSERT INTO qc_doi_tuong (ma, tai_khoan, cap, trang_thai, ngan_sach_ngay) "
+               "VALUES ('N9', '1', 'nhom', 'ACTIVE', 300000)")
+    db.execute("INSERT INTO qc_so_thao_tac (de_nghi, tai_khoan, doi_tuong, loai, gia_tri_cu, gia_tri_moi, trang_thai, "
+               "nguon, luc) VALUES ('D9', '1', 'N9', 'ngan_sach', 300000, 360000, 'khong_ro', 'tu_lam', ?)",
+               ((NOW - timedelta(minutes=1)).isoformat(timespec="seconds"),))
+    db.commit()
+    _de_nghi(db)
+    _them_so(db, "khong_ro", NOW - timedelta(minutes=1))
+    goc = mod_thuc_hien._dat_so
+
+    def hong(conn, so_id, trang_thai, loi, now):
+        if trang_thai == "xong" and conn.execute("SELECT de_nghi FROM qc_so_thao_tac WHERE id = ?",
+                                                 (so_id,)).fetchone()[0] == "D9":
+            raise sqlite3.OperationalError("database is locked")
+        return goc(conn, so_id, trang_thai, loi, now)
+
+    monkeypatch.setattr(mod_thuc_hien, "_dat_so", hong)
+    assert doi_soat(db, lambda _t: _meta(meta_gia), NOW) == 1
+    c2 = sqlite3.connect(tmp_path / "qc.db")
+    try:
+        assert c2.execute("SELECT ngan_sach_ngay FROM qc_doi_tuong WHERE ma='N9'").fetchone()[0] == 300000
+        assert dict(c2.execute("SELECT de_nghi, trang_thai FROM qc_so_thao_tac").fetchall()) == {
+            "D9": "khong_ro", "D1": "xong"}
+    finally:
+        c2.close()

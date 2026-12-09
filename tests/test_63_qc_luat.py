@@ -54,12 +54,15 @@ def _bat(doi_tuong="N1", **kw):
     return _dn(loai="bat", cu=0, moi=1, doi_tuong=doi_tuong, **kw)
 
 
-def _so(conn, loai, cu, moi, luc, *, doi_tuong="N1", trang_thai="xong", nguon="tu_lam", tai_khoan="act_1"):
+def _so(conn, loai, cu, moi, luc, *, doi_tuong="N1", trang_thai="xong", nguon="tu_lam", tai_khoan="act_1",
+        da_gui=False):
     conn.execute(
         "INSERT INTO qc_so_thao_tac (de_nghi, tai_khoan, doi_tuong, loai, gia_tri_cu, gia_tri_moi, trang_thai,"
         " nguon, luc) VALUES ('QC-cu', ?, ?, ?, ?, ?, ?, ?, ?)",
         (tai_khoan, doi_tuong, loai, cu, moi, trang_thai, nguon, luc.isoformat(timespec="seconds")),
     )
+    if da_gui:  # lệnh đã rời máy (dòng từng ở da_gui)
+        conn.execute("UPDATE qc_so_thao_tac SET da_gui_luc = luc WHERE id = last_insert_rowid()")
 
 
 def _so_lieu(conn, ngay, doi_tuong, chi, ket_qua):
@@ -228,9 +231,9 @@ def test_owner_approved_skips_level_but_not_cap(conn):
 
 
 def test_rate_limit_asks(conn):
-    for phut in (1, 2, 3, 4, 5):
+    for phut in (1, 2, 3, 4, 5):  # dòng loi đã gửi (rồi mới lỗi) vẫn là một lần ghi
         _so(conn, "ngan_sach", 1, 1, NOW - timedelta(minutes=phut), doi_tuong="Q1",
-            trang_thai="loi" if phut == 1 else "xong")
+            trang_thai="loi" if phut == 1 else "xong", da_gui=phut == 1)
     _so(conn, "ngan_sach", 1, 1, NOW - timedelta(minutes=11), doi_tuong="Q1")  # ngoài 10 phút
     _so(conn, "ngan_sach", 1, 1, NOW - timedelta(minutes=2), tai_khoan="act_2")  # tài khoản khác
     assert _kq(conn, _dn(moi=200000), 5) == "tu_lam"
@@ -238,6 +241,18 @@ def test_rate_limit_asks(conn):
     kl = quyet(conn, _dn(moi=200000), 5, NOW)
     assert kl.ket_qua == "hoi_chu" and "10 phút" in kl.ly_do
     assert _kq(conn, _dn(moi=200000), 5, chu_da_duyet=True) == "tu_lam"
+
+
+def test_rate_limit_ignores_rows_never_sent(conn):
+    """12a-1c: dòng chưa từng gửi (loi trước khi gửi, cho_gui) không tính vào 6 lần ghi / 10 phút."""
+    for phut in range(1, 9):
+        _so(conn, "tat", 1, 0, NOW - timedelta(minutes=phut), doi_tuong="Q1", trang_thai="loi", nguon="cau_chi")
+    _so(conn, "tat", 1, 0, NOW - timedelta(minutes=1), doi_tuong="Q1", trang_thai="cho_gui")
+    assert _kq(conn, _dn(moi=200000), 5) == "tu_lam"
+    for phut in range(1, 7):
+        _so(conn, "tat", 1, 0, NOW - timedelta(minutes=phut), doi_tuong="Q1", trang_thai="loi", da_gui=True)
+    kl = quyet(conn, _dn(moi=200000), 5, NOW)
+    assert kl.ket_qua == "hoi_chu" and "6 lần" in kl.ly_do
 
 
 # --- Các ca theo phán quyết của người điều phối -----------------------------------------------
