@@ -464,6 +464,96 @@ def test_token_never_in_url_or_error(meta_gia):
 7. Giới hạn số tên trong một tin nhắn (cả tin, không theo từng danh sách).
 8. Bọc `_cau_hinh_log` để lỗi tạo tệp log không làm dừng máy.
 9. `rollback` trong vòng đối soát từng dòng.
+10. Hai test của `test_68` đang cố định `NOW = 08/12` nhưng lệnh chạy theo đồng hồ thật, nên sang ngày sau sẽ hỏng. Phải vá đồng hồ dùng trong `lenh`/`may` về `NOW`.
+
+### Điều chỉnh sau khi gộp `VanPhongAi` @ `a84adfe` (09/12/2026)
+
+Các điều chỉnh này có hiệu lực cao hơn chữ của Task 12–16 bên dưới.
+
+Ràng buộc từ phiên điều phối:
+- không đăng ký task Windows thật;
+- không gọi Meta bằng token thật;
+- không đụng `C:\CongTyAI` hay bản cài;
+- không push, không gộp vào `VanPhongAi`;
+- tránh `src/ai_office/phieu_*.py`, `webapp/phieu_routes.py` và `portal-v2/features/{issues,tasks,agents,org}`.
+
+**Task 12**
+
+- **server.py:** gắn `quang_cao_router` ngay sau `chu_router` (`server.py:1067`).
+- **mcp_server.py:**
+  - `tools/list` trả `MCP_TOOLS_V3 + QC_TOOLS` (`:644-645`);
+  - trong `dispatch_tool`, nhánh `if name in QC_TOOL_NAMES` đặt trước `DESKTOP_BRIDGE_TOOLS` (`:572`), import lười như `dang_bai_cong_cu` (`:552-571`).
+- **cli.py:** lệnh `quang-cao` nhận `extra_args` (`nargs=argparse.REMAINDER`, như `:523`) rồi chuyển sang `quang_cao.lenh.main`.
+- **register-tasks.ps1:** thêm spec `AI-Office-Ads`.
+  - Cùng trigger `logon-watch` với `$desktopSpec`, chạy `pythonw -m ai_office.quang_cao chay`.
+  - Phải có **settings riêng**: `ExecutionTimeLimit` bằng 0 (không giới hạn) và `MultipleInstances IgnoreNew`. Không dùng `$watchSettings` 5 phút.
+  - Cập nhật danh sách tên task trong `test_50` (`:573`) và `test_13` (`:1644`).
+  - Chỉ kiểm bằng `-DryRun`.
+- **may.py:**
+  - chuyển khoá `bao_nguoi_cai_dat` qua `thong_bao.gui_nguoi_cai_dat(text)`, cho phép tiêm hàm khi test, như `dang_bai_cong_cu.py:251`;
+  - báo chủ về cầu chì và tụt cấp qua `thong_bao.gui_chu(text)`. Hàm này ném `ValueError` khi gặp từ cấm ("vai", "phiếu", "Lv", "token"…), nên lời phải tránh các từ đó và phải bắt lỗi;
+  - `start-office.ps1` giữ nguyên ở Task 12.
+
+**Task 13**
+
+- **office_ops.py** (số dòng hiện tại):
+  - `_recompute_role_trust_summary` (`:1517`) bỏ qua dòng `chi-tien-quang-cao`;
+  - `promote_trust_level` (`:1707`) từ chối kỹ năng này;
+  - `trigger_trust_incident` (`:1817`, gồm nhánh hạ cả vai ở `:1910`): khi hạ dòng `chi-tien-quang-cao`, ghi thêm mốc sự cố `su_co:<vai>` qua `cap.su_co` hoặc cùng định dạng.
+- **Đường ghi `skill_trust_levels` khác:** kiểm đường canary (`:2883`) và `skill_evolution.py:747`; không đường nào được nâng dòng `chi-tien-quang-cao`.
+- **server.py:** `TrustPromoteRequest` (`:281`) thêm `skill_name: str | None`, và route `:2336` truyền giá trị này đi. Việc ánh xạ 403 đã có sẵn.
+- **Chú thích:** đặt ở `RED_LANE_HARD_CAPPED_ACTIONS` (`:140`).
+
+**Task 14**
+
+- **Hook Bash/PowerShell:** mở rộng `handle_chan_ma_chu` (`office_hook.py:1509`), hoặc thêm hàm cạnh nó, để chặn lệnh có các chuỗi sau:
+  - `ky-chu`, `secrets\quang-cao` / `secrets/quang-cao`, `CryptUnprotectData`;
+  - `quang_cao` / `quang-cao` (module và lệnh);
+  - `/api/v5/qc/`, `/api/v4/trust/`;
+  - các tên bảng `owner_approvals`, `qc_tran`, `qc_trang_thai`, `skill_trust_levels`.
+
+  Không chặn mọi lệnh `sqlite3` hay `office_brain.db`, vì các vai khác vẫn dùng.
+- **Chặn đọc kho bí mật:** thêm luật `Read(...)` vào `permissions.deny` cho cả thư mục `<AI_OFFICE_HOME>/secrets/**`, theo mẫu `chu_token_deny_rules()` (`workspace_manager.py:941`).
+- **Vai quảng cáo không được dùng Bash:** chặn bằng hook Bash/PowerShell/WebFetch cho phiên có vai `facebook-ads` / `tiktok-ads` / `google-ads`, như cách chặn `dang-bai`. Lý do: `disallowedTools` chỉ là lời khuyên, vì chat vai chạy bằng hồ sơ CEO.
+- **`qc_de_nghi` chỉ cho đúng vai:**
+  - matcher mới `mcp__ai-office-memory__qc_de_nghi` trong `workspace_manager._build_claude_settings` (`:962`; matcher ở `:1004-1065`; bản nâng cấp tự thêm nhóm còn thiếu);
+  - handler theo mẫu `handle_dang_bai_ghi_so`, so `work_flow.chat_of_session(...)["vai"]` với `tool_input["vai"]`.
+  - Giới hạn đã biết: `ops/so-phien.md` sửa được, ghi rõ trong mã.
+- **Ký ở proxy `vnOfficeBridge.ts`:**
+  - Trong khối `if (requestProvesOwner(...))` (`:1489`), với `POST /api/v5/qc/*`: đọc khoá từ `process.env.AI_OFFICE_KY_CHU_PATH`, ký HMAC-SHA256 trên `${method}\n${path không có query}\n${ts}\n${sha256(body)}`, thêm header `X-VanPhong-Ky: ${ts}.${hex}`. Cách ký phải khớp `khoa._hex_ky`.
+  - **Không** ký `/api/v4/trust/*` (đường này đã dùng `chi_chu`).
+  - Test đặt ở `pixel-office/server/__tests__/kyQuangCao.test.ts`.
+  - `start-office.ps1` đặt `AI_OFFICE_KY_CHU_PATH` cho tiến trình :3100 (khối env `:275-278`).
+  - `create_app` gọi `khoa.khoa_ky()` lúc khởi động, để khoá có trước khi node đọc.
+  - Thêm dấu `x-vanphong-ky` vào `PIXEL_BUILD_MARKERS` (`package_release.py:69`).
+- **Telegram:**
+  - Nới kiểm callback ở `owner_telegram.py:407` để nhận `q:a:<ma>` / `q:b:<ma>`, xác nhận hai bước như `d:ok`;
+  - bot tự ký bằng `khoa.ky(...)` rồi gọi `/api/v5/qc/de-nghi/{ma}`;
+  - `callback_data` dưới 64 byte.
+
+**Task 15**
+
+- **Lịch 3 lượt mỗi ngày (9h, 14h, 20h):**
+  - Máy quảng cáo tự xếp lệnh `he_thong` cho CEO (đã chạy liên tục), lưu dấu đã xếp ở `qc_trang_thai` khoá `luot:<YYYY-MM-DD>:<hh>`, viết lời tự đủ nghĩa như `vong_tuan.TEXT_HEN_GIO`.
+  - **Không** thêm bước vào `vong_tuan.py` hay `register-tasks.ps1`.
+  - Chỉ xếp cho công ty có tài khoản quảng cáo đang bật.
+- **Màn hình:**
+  - Khối "Quảng cáo" đặt cạnh `KhoiBaiChoDuyet` trong `ApprovalsPage.tsx` (`:382`), và một thẻ "Quảng cáo hôm nay" trên `ChuHomePage.tsx`;
+  - dùng `getJson`/`postJson` của `@v2/api/portalApi.js`, Hoàn tác 10 giây như `baiLogic.ts`;
+  - `/api/v5/chu/cho-duyet` thêm số `quang_cao` (đếm đề nghị chờ), để huy hiệu tính cả đề nghị quảng cáo.
+- **Mẫu vai:** `ceo.md` thêm mục "Phòng Quảng cáo" sau `## Giao việc` (`:73`). `facebook-ads.md` viết lại như kế hoạch.
+
+**Task 16**
+
+- **docs/28:**
+  - thêm mục "Phòng Quảng cáo (Meta)" sau mục ALL1 (`:95`), mỗi bước có cột "Đạt khi" và "Nếu hỏng";
+  - bắt buộc đặt giới hạn chi tiêu trên Meta;
+  - kiểm múi giờ tài khoản;
+  - chạy `ket-noi` trong terminal thật;
+  - sửa dòng 7 thành số task mới.
+- **Phiên bản:** giữ 5.2.0, vì bản này chưa đóng gói.
+- **Đóng gói:** không tạo gói phát hành (phiên điều phối lo). Chỉ chạy `test_14`.
+- **Thử thật trên all1:** không làm.
 
 ### Task 12: Nối vào máy chủ, MCP, CLI và lịch Windows
 
