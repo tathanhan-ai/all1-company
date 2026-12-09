@@ -713,12 +713,18 @@ def handle_post_tool_use(
     return None
 
 
-def _duyet_khi_dung(data: dict[str, Any], state_dir: Path) -> str | None:
+def _kho_duyet_chat(project_root: Path) -> Path:
+    """Kho của duyệt qua chat (bản chờ, dấu "đã áp"): trong `.memory/`, nơi AI bị chặn Write/Edit; shell bị chặn chuỗi
+    `duyet-chat` (`handle_chan_duyet_ho`)."""
+    return Path(project_root) / ".memory" / "duyet-chat"
+
+
+def _duyet_khi_dung(data: dict[str, Any], project_root: Path) -> str | None:
     """Bước 2 của duyệt qua chat: xác nhận nguồn trong bản ghi phiên rồi áp (`duyet_chat.xu_ly_khi_dung`). Không ném lỗi."""
     try:
         from ai_office import duyet_chat
 
-        return duyet_chat.xu_ly_khi_dung(data, state_dir)
+        return duyet_chat.xu_ly_khi_dung(data, _kho_duyet_chat(project_root))
     except Exception:  # noqa: BLE001 - hook Stop không bao giờ vỡ; bản chờ còn lại được xử lý ở lượt sau
         return None
 
@@ -729,8 +735,11 @@ def handle_stop(
     project_root: Path | None = None,
 ) -> dict[str, Any] | None:
     # Duyệt qua chat chạy trước nhánh `stop_hook_active`: đã chặn một lần thì vẫn áp, nhưng không chặn lần nữa.
-    ly_do_duyet = _duyet_khi_dung(data, state_dir)
-    cu = _handle_stop_ghi_nhat_ky(data, state_dir, project_root)
+    ly_do_duyet = _duyet_khi_dung(data, _infer_project_root(state_dir, project_root))
+    try:
+        cu = _handle_stop_ghi_nhat_ky(data, state_dir, project_root)
+    except Exception:  # noqa: BLE001 - nhật ký hỏng không được làm mất kết quả duyệt vừa áp
+        cu = None
     ly_do = [r for r in (ly_do_duyet, (cu or {}).get("reason") if (cu or {}).get("decision") == "block" else None) if r]
     if ly_do:
         return {**(cu or {}), "decision": "block", "reason": "\n\n".join(ly_do)}
@@ -1121,13 +1130,13 @@ def close_wrap_up_cards(project_root: Path, session_id: str, *, core_url: str | 
         return 0
 
 
-def _duyet_qua_chat(data: dict[str, Any], state_dir: Path) -> str:
+def _duyet_qua_chat(data: dict[str, Any], project_root: Path) -> str:
     """Chủ gõ `Duyệt <mã>` / `Sửa <mã>: …` / `Bác bỏ <mã>`: bước 1 chỉ ghi bản chờ xác nhận (`duyet_chat.nhan_prompt`);
     hook Stop mới áp. Không bao giờ ném lỗi."""
     try:
         from ai_office import duyet_chat
 
-        return duyet_chat.nhan_prompt(data, state_dir) or ""
+        return duyet_chat.nhan_prompt(data, _kho_duyet_chat(project_root)) or ""
     except Exception:  # noqa: BLE001 - lời duyệt hỏng không được làm hỏng lượt gõ của chủ
         return "Không ghi được lời duyệt qua chat (lỗi hệ thống); anh/chị bấm nút trên web."
 
@@ -1147,7 +1156,7 @@ def handle_user_prompt_submit(
     m = _NHAN_VAI_RE.match(first_line) if first_line else None
     if not m:
         additional_context = f"Giờ hiện tại: {now_hm}."
-        duyet = _duyet_qua_chat(data, state_dir)
+        duyet = _duyet_qua_chat(data, project_root)
         if duyet:
             additional_context = f"{additional_context}\n{duyet}"
         return {
@@ -1580,19 +1589,33 @@ CONG_CU_GUI_CHU = frozenset(
     }
 )
 _CONG_CU_GHI_TEP = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit"})
-# Công cụ chạy lệnh: Bash/PowerShell và Terminal của Claude Desktop (gõ lệnh vào thẻ terminal của chủ, ngoài sandbox).
-_CONG_CU_CHAY_LENH = _SHELL_TOOLS | {"mcp__terminal__run_in_terminal"}
-# Claude Code chạy không tương tác: `claude`/`claude.exe`/`claude.cmd` là một từ lệnh (không phải `.claude/…`,
-# `claude-code`, `claude_x` hay thư mục `…/claude/…`), cùng `-p`/`--print` ở bất kỳ đâu trong lệnh.
-_CLAUDE_CLI_RE = re.compile(r"""(?:^|[\s;|&(`'"/\\])claude(?:\.exe|\.cmd)?(?=$|[\s;|&)`'"])""", re.IGNORECASE)
-_CO_IN_RE = re.compile(r"(?:^|\s)(?:-p|--print)(?=$|[\s=\"'])")
+# Claude Code CLI gọi như một từ lệnh: `claude`, `claude.exe`, `claude.cmd`, `claude.ps1` (không phải `.claude/…`,
+# `claude-code`, `claude_x` hay thư mục `…/claude/…`). Mọi lần gọi đều bị chặn, kể cả tương tác không `-p` (lượt con
+# nạp hook của công ty và tự gửi prompt đầu), trừ các lệnh con không nhận prompt trong `_CLAUDE_CHO_PHEP`. Mẫu công ty
+# (templates/, vanphong-ai-plugin.zip) không bảo AI chạy lệnh `claude` nào; trình cài chạy `claude plugin …` từ script.
+_CLAUDE_GOI_RE = re.compile(
+    r"""(?:^|[\s;|&(`'"/\\])claude(?:\.exe|\.cmd|\.ps1)?(?=$|[\s;|&)`'"])(?P<sau>[^\n;|&]*)""", re.IGNORECASE
+)
+_CLAUDE_CHO_PHEP = frozenset({"--version", "-v", "mcp", "doctor", "update"})
 _CLAUDE_SDK_DAU_HIEU = ("@anthropic-ai/claude-code", "claude_agent_sdk", "claude-agent-sdk")
-_BAN_GHI_PHIEN_DAU_HIEU = (".claude/projects", ".claude\\projects", "scheduled-tasks")
+# Gọi thẳng hàm/đường ghi lời duyệt của chủ, hay chạm kho bản chờ của hook (so trên lệnh đã viết thường, gộp `\` `/`).
+_DUYET_THANG_DAU_HIEU = (
+    "duyet_chat",
+    "duyet-chat",
+    "owner_telegram",
+    "officeapi",
+    "read_standalone_token",
+    "ceo-verdict",
+    "decisions/verdict",
+    "office_hook",
+)
+_BAN_GHI_PHIEN_DAU_HIEU = (".claude/projects", "scheduled-tasks")
 CAU_DUYET_HO = "AI không được soạn lời duyệt thay chủ. Chỉ chủ tự gõ Duyệt/Sửa/Bác bỏ <mã> trong chat, hoặc bấm nút."
 CAU_CLAUDE_AN = (
-    "Không chạy Claude Code không tương tác (claude -p, SDK) từ đoạn chat: lượt đó có thể giả lời duyệt của chủ. "
+    "Không chạy Claude Code (claude, claude -p, SDK) từ đoạn chat: lượt đó có thể giả lời duyệt của chủ. "
     "Giao việc qua phiếu hoặc đoạn chat của đội."
 )
+CAU_DUYET_THANG = "Lệnh này gọi thẳng đường ghi lời duyệt của chủ nên bị chặn. Chủ duyệt bằng nút hoặc tự gõ trong chat."
 CAU_BAN_GHI_PHIEN = "Không được sửa bản ghi phiên hay việc hẹn giờ của Claude: hệ thống dùng chúng để xác nhận lời duyệt."
 
 
@@ -1619,10 +1642,20 @@ def _la_ban_ghi_phien_hay_hen_gio(raw_path: Any, cwd: Any) -> bool:
     return duoi(os.path.join(claude, "projects")) and dich.endswith(".jsonl")
 
 
+def _goi_claude_bi_cam(command: str) -> bool:
+    """Lệnh có gọi Claude Code CLI ngoài các lệnh con được phép (`_CLAUDE_CHO_PHEP`) không."""
+    for m in _CLAUDE_GOI_RE.finditer(command):
+        sau = m.group("sau").strip().split()
+        dau = sau[0].strip("'\"`").lower() if sau else ""
+        if dau not in _CLAUDE_CHO_PHEP:
+            return True
+    return False
+
+
 def handle_chan_duyet_ho(data: dict[str, Any]) -> dict[str, Any] | None:
-    """PreToolUse: AI không soạn dòng `Duyệt/Sửa/Bác bỏ <mã>` cho đoạn chat khác hay việc hẹn giờ, không chạy
-    `claude -p`, không sửa bản ghi phiên hay việc hẹn giờ. Chặn cố gắng tối đa; lớp quyết định là hook Stop
-    (`duyet_chat.xac_nhan_va_ap`) chỉ áp dòng có `origin.kind == "human"`."""
+    """PreToolUse: AI không soạn dòng `Duyệt/Sửa/Bác bỏ <mã>` cho đoạn chat khác hay việc hẹn giờ, không chạy Claude
+    Code CLI/SDK, không gọi thẳng đường ghi lời duyệt, không sửa bản ghi phiên, việc hẹn giờ hay kho bản chờ. Chặn cố
+    gắng tối đa (có lọt, có chặn nhầm); lớp quyết định là hook Stop (`duyet_chat.xac_nhan_va_ap`)."""
     from ai_office.duyet_chat import co_dong_duyet
 
     tool_name = str(data.get("tool_name") or "")
@@ -1631,14 +1664,14 @@ def handle_chan_duyet_ho(data: dict[str, Any]) -> dict[str, Any] | None:
     if tool_name in CONG_CU_GUI_CHU:
         if co_dong_duyet(tool_input):
             ly_do = CAU_DUYET_HO
-    elif tool_name in _CONG_CU_CHAY_LENH:
-        command = str(tool_input.get("command") or "")
-        thap = command.lower()
-        if (_CLAUDE_CLI_RE.search(command) and _CO_IN_RE.search(command)) or any(
-            d in thap for d in _CLAUDE_SDK_DAU_HIEU
-        ):
+    elif tool_name in _SHELL_TOOLS or tool_name.startswith(_TERMINAL_TIEN_TO):
+        command = _van_ban_lenh(data)  # Terminal của Claude Desktop: mọi chuỗi trong đầu vào (command, cwd, title…)
+        gop = _QC_GOP_GACH.sub("/", nfc(command).lower())
+        if _goi_claude_bi_cam(command) or any(d in gop for d in _CLAUDE_SDK_DAU_HIEU):
             ly_do = CAU_CLAUDE_AN
-        elif any(d in thap for d in _BAN_GHI_PHIEN_DAU_HIEU):
+        elif any(d in gop for d in _DUYET_THANG_DAU_HIEU):
+            ly_do = CAU_DUYET_THANG
+        elif any(d in gop for d in _BAN_GHI_PHIEN_DAU_HIEU):
             ly_do = CAU_BAN_GHI_PHIEN
     elif tool_name in _CONG_CU_GHI_TEP:
         duong = tool_input.get("file_path") or tool_input.get("notebook_path")
@@ -2659,6 +2692,10 @@ def handle_pre_tool_use(
     core_url: str | None = None,
 ) -> dict[str, Any] | None:
     tool_name = data.get("tool_name")
+    if tool_name in _SHELL_TOOLS or str(tool_name or "").startswith(_TERMINAL_TIEN_TO):
+        chan_ma = handle_chan_ma_chu(data)  # lệnh chạm mã chủ: giữ đúng câu từ chối của chốt mã chủ
+        if chan_ma is not None:
+            return chan_ma
     try:
         chan_duyet = handle_chan_duyet_ho(data)
     except Exception:  # noqa: BLE001 - lớp chặn cố gắng tối đa; hook Stop vẫn là lớp quyết định

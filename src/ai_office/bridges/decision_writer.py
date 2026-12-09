@@ -22,7 +22,7 @@ except ImportError:  # Windows
     fcntl = None  # type: ignore[assignment]
     import msvcrt
 
-from ..security import o_co_ma_quyet_dinh, trang_thai_o_quyet_dinh
+from ..security import chia_o_quyet_dinh, o_co_ma_quyet_dinh, trang_thai_o_quyet_dinh
 from ..text_vn import nfc
 
 DECISION_ID_RE = re.compile(r"\b((?:DEC|RED|YEL)-[A-Za-z0-9_-]+)\b", flags=re.IGNORECASE)
@@ -70,7 +70,7 @@ def list_decisions(decisions_file: Path) -> list[dict[str, Any]]:
             continue
         data_row_idx += 1
         did = _extract_row_id(line, data_row_idx)
-        ceo_col = cols[5]
+        _o_ma, ceo_col = chia_o_quyet_dinh(cols) or ([], "")  # cùng quy tắc chọn ô với cổng Làn Đỏ
         state = trang_thai_o_quyet_dinh(ceo_col)
 
         clean_lane = re.sub(r"^[\U0001F300-\U0001FAFF\u2600-\u27BF\s]+", "", cols[2]).strip() or "Làn Đỏ"

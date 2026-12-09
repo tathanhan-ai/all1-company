@@ -3,11 +3,13 @@
 Hai bước, vì lúc hook `UserPromptSubmit` chạy chưa có gì cho biết ai gửi prompt (đo thật 09/12):
 
 1. `UserPromptSubmit` (`nhan_prompt`): lớp chặn nhanh (`la_chu_go`: phần đầu do ứng dụng gắn, tin chuyển tới, lượt chạy
-   ẩn `AI_OFFICE_HEADLESS=1`). Có lệnh thì chỉ ghi một bản "chờ xác nhận"; KHÔNG gọi máy chủ.
-2. `Stop` (`xu_ly_khi_dung` → `xac_nhan_va_ap`): đọc bản ghi phiên. Chỉ áp khi dòng của đúng `prompt_id` có
-   `origin.kind == "human"` và `turnOrigin == "human"`, không phải dòng meta, mới (≤ 15 phút) và chữ của dòng chứa
-   trọn từng dòng lệnh. Việc hẹn giờ, đoạn chat do AI mở và tin chuyển tới không có dấu đó (đo thật 09/12). Lượt
-   `claude -p` lồng nhau CHƯA đo: với nó, lớp chặn `office_hook.handle_chan_duyet_ho` (PreToolUse) là cố gắng tối đa.
+   ẩn `AI_OFFICE_HEADLESS=1`). Có lệnh thì chỉ ghi một bản chờ là CON TRỎ `{prompt_id, tao_luc}` vào
+   `<công ty>/.memory/duyet-chat/` (AI bị chặn ghi); KHÔNG gọi máy chủ.
+2. `Stop` (`xu_ly_khi_dung` → `xac_nhan_va_ap`): `session_id`, `transcript_path` lấy từ sự kiện Stop (bản ghi phải nằm
+   trong thư mục bản ghi của Claude Code). Chỉ áp khi dòng của đúng `prompt_id` mang đủ bộ dấu chủ gõ trong Claude
+   Desktop đã đo (`origin.kind`/`turnOrigin` `human`, `promptSource` `sdk`, `entrypoint` `claude-desktop`, không meta,
+   ≤ 15 phút). Lệnh được dựng lại từ CHỮ CỦA DÒNG ĐÓ, không bao giờ từ bản chờ. Việc hẹn giờ, đoạn chat do AI mở, tin
+   chuyển tới và `claude -p` lồng nhau đều không có bộ dấu đó (đo thật 09/12).
 
 Không viết lại logic duyệt: lời duyệt đi đúng hai đường của nút web (`/api/decisions/verdict` và
 `/api/v4/tasks/{mã}/ceo-verdict`), kèm tiêu đề chủ như bot Telegram (`owner_telegram.OfficeApi`). Chỉ câu "Đã ghi …"
@@ -56,7 +58,7 @@ HAN_CHO = 15 * 60  # giây: bản chờ (và dòng chủ gõ) cũ hơn thì khô
 TOI_DA_BAN_CHO = 20
 GIU_DAU_DA_AP = 2 * 24 * 3600  # giây: giữ dấu "đã áp" của mỗi prompt_id
 
-THU_MUC = "duyet-chat"  # trong thư mục trạng thái của hook (.claude/state)
+THU_MUC = "duyet-chat"  # kho của hook: `<công ty>/.memory/duyet-chat` (AI bị chặn ghi `.memory/`)
 
 CAU_CHUA_HIEU_LUC = (
     "Hệ thống sẽ kiểm đây đúng là chữ chủ tự gõ rồi mới ghi, khi bạn trả lời xong lượt này. "
@@ -127,15 +129,25 @@ def _mot_dong(dong: str) -> LenhDuyet | None:
     m3 = mau.match(con)
     if not m3:
         return None
-    return LenhDuyet(hanh_dong, m3.group("ma"), (m3.groupdict().get("ly_do") or "").strip(), dong)
+    ma = m3.group("ma").rstrip(".")  # "Duyệt RED-1." : dấu chấm cuối câu không thuộc mã
+    if not any(ch.isdigit() for ch in ma):
+        return None  # mọi mã thật đều có chữ số; "Sửa caption", "Duyệt xong" là chữ thường của đội
+    return LenhDuyet(hanh_dong, ma, (m3.groupdict().get("ly_do") or "").strip(), dong)
 
 
 def tach_lenh(prompt: str) -> list[LenhDuyet]:
-    """Các dòng khớp TRỌN một lệnh duyệt (không nhận lệnh giữa câu hay trong trích dẫn); bỏ trùng, giữ dòng đầu."""
+    """Các dòng khớp TRỌN một lệnh duyệt (không nhận lệnh giữa câu, trong trích dẫn hay trong khối ```); mã phải có
+    chữ số; bỏ trùng, giữ dòng đầu."""
     out: list[LenhDuyet] = []
     da_co: set[tuple[str, str]] = set()
+    trong_khoi = False
     for raw in nfc(prompt or "").splitlines():
         dong = raw.strip()
+        if dong.startswith("```"):
+            trong_khoi = not trong_khoi
+            continue
+        if trong_khoi:
+            continue
         lenh = _mot_dong(dong) if dong else None
         if lenh is None or (lenh.hanh_dong, lenh.ma) in da_co:
             continue
@@ -277,10 +289,31 @@ def _api_mac_dinh(env: Mapping[str, str]) -> Any:
     return OfficeApi(timeout=HAN_GIO)
 
 
+_TEN_HANH_DONG = {"duyet": "Duyệt", "sua": "Sửa", "bac_bo": "Bác bỏ"}
+
+
 def _ap_voi(lenh: list[LenhDuyet], goi: _GoiCoHan) -> list[str]:
-    dong = [ap_lenh(x, api=goi) for x in lenh[:TOI_DA_LENH]]
-    if len(lenh) > TOI_DA_LENH:
-        con = len(lenh) - TOI_DA_LENH
+    """Áp từng lệnh. Một mã có hơn một hành động trong cùng tin (`Duyệt X` và `Bác bỏ X`) thì không áp gì cho mã đó."""
+    hanh_dong_theo_ma: dict[str, list[str]] = {}
+    for x in lenh:
+        ds = hanh_dong_theo_ma.setdefault(x.ma.upper(), [])
+        if x.hanh_dong not in ds:
+            ds.append(x.hanh_dong)
+    dong: list[str] = []
+    da_bao: set[str] = set()
+    hop_le: list[LenhDuyet] = []
+    for x in lenh:
+        khoa = x.ma.upper()
+        if len(hanh_dong_theo_ma[khoa]) > 1:
+            if khoa not in da_bao:
+                ca = " và ".join(_TEN_HANH_DONG[h] for h in hanh_dong_theo_ma[khoa])
+                dong.append(f"Không ghi {x.ma}: một tin có cả {ca}; anh/chị gõ lại một lệnh.")
+                da_bao.add(khoa)
+            continue
+        hop_le.append(x)
+    dong.extend(ap_lenh(x, api=goi) for x in hop_le[:TOI_DA_LENH])
+    if len(hop_le) > TOI_DA_LENH:
+        con = len(hop_le) - TOI_DA_LENH
         dong.append(f"Còn {con} lệnh chưa xử lý: mỗi tin tối đa {TOI_DA_LENH} lệnh, anh/chị gửi tiếp ở tin sau.")
     return dong
 
@@ -317,11 +350,11 @@ def co_dong_duyet(gia_tri: Any, *, sau: int = 0) -> bool:
     return False
 
 
-# --- bản chờ xác nhận (thư mục trạng thái của hook) ----------------------------------------------------------------
-
-
-def _thu_muc(state_dir: Path | str, ten: str) -> Path:
-    return Path(state_dir) / THU_MUC / ten
+# --- kho của hook: bản chờ (con trỏ) và dấu "đã áp" -----------------------------------------------------------------
+#
+# `kho` là `<công ty>/.memory/duyet-chat/`: `.memory/` có luật chặn Write/Edit của AI trong cài đặt, và bộ chặn shell
+# chặn chuỗi `duyet-chat`. Dù vậy, không tin gì trong kho ngoài việc "có một prompt cần kiểm": bản chờ chỉ là con trỏ
+# `{prompt_id, tao_luc}`; lệnh luôn dựng lại từ dòng chủ gõ trong bản ghi phiên.
 
 
 def _an_toan(x: Any) -> str:
@@ -349,47 +382,49 @@ def _xoa(path: Path) -> None:
         pass
 
 
-def _cac_ban_cho(state_dir: Path | str) -> list[tuple[Path, dict[str, Any]]]:
-    thu_muc = _thu_muc(state_dir, "cho")
-    if not thu_muc.is_dir():
-        return []
-    out: list[tuple[Path, dict[str, Any]]] = []
-    for f in thu_muc.glob("*.json"):
-        ban = _doc_json(f)
-        if isinstance(ban, dict):
-            out.append((f, ban))
-        else:
+def _doc_ban_cho(f: Path, luc: float) -> tuple[str, float] | None:
+    """(prompt_id, tao_luc) của một bản chờ, hoặc None khi hỏng hay bất thường (tạo "ở tương lai": không bao giờ hết
+    hạn, chỉ có thể là bản dựng tay)."""
+    ban = _doc_json(f)
+    if not isinstance(ban, dict):
+        return None
+    pid = ban.get("prompt_id")
+    try:
+        tao = float(ban.get("tao_luc"))
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(pid, str) or not pid.strip() or tao != tao or tao > luc + 5:
+        return None
+    return pid.strip(), tao
+
+
+def _ghi_ban_cho(kho: Path | str, *, session_id: str, prompt_id: str, luc: float) -> None:
+    thu_muc = Path(kho) / "cho"
+    _ghi_nguyen_tu(thu_muc / _an_toan(session_id) / f"{_an_toan(prompt_id)}.json", {"prompt_id": prompt_id, "tao_luc": luc})
+    # Giữ tối đa TOI_DA_BAN_CHO bản: bỏ bản hỏng/bất thường trước, rồi tới bản cũ nhất.
+    tot: list[tuple[float, str, Path]] = []
+    for f in thu_muc.glob("*/*.json"):
+        doc = _doc_ban_cho(f, luc)
+        if doc is None:
             _xoa(f)
-    out.sort(key=lambda x: (float(x[1].get("tao_luc") or 0), x[0].name))
-    return out
-
-
-def _ghi_ban_cho(
-    state_dir: Path | str, *, session_id: str, prompt_id: str, transcript_path: str, lenh: list[LenhDuyet], now: float
-) -> None:
-    ban = {
-        "prompt_id": prompt_id,
-        "session_id": session_id,
-        "transcript_path": transcript_path,
-        "lenh": [{"hanh_dong": x.hanh_dong, "ma": x.ma, "ly_do": x.ly_do, "nguyen_van": x.nguyen_van} for x in lenh],
-        "tao_luc": now,
-    }
-    _ghi_nguyen_tu(_thu_muc(state_dir, "cho") / f"{_an_toan(session_id)}__{_an_toan(prompt_id)}.json", ban)
-    for f, _ban in _cac_ban_cho(state_dir)[:-TOI_DA_BAN_CHO]:
+        else:
+            tot.append((doc[1], f.name, f))
+    tot.sort()
+    for _tao, _ten, f in tot[: max(0, len(tot) - TOI_DA_BAN_CHO)]:
         _xoa(f)
-    da_ap = _thu_muc(state_dir, "da-ap")
+    da_ap = Path(kho) / "da-ap"
     if da_ap.is_dir():
         for f in da_ap.iterdir():
             try:
-                if now - f.stat().st_mtime > GIU_DAU_DA_AP:
+                if luc - f.stat().st_mtime > GIU_DAU_DA_AP:
                     f.unlink()
             except OSError:
                 pass
 
 
-def _danh_dau_da_ap(state_dir: Path | str, prompt_id: str) -> bool:
+def _danh_dau_da_ap(kho: Path | str, prompt_id: str) -> bool:
     """Giành quyền áp cho `prompt_id` (tạo tệp dấu, nguyên tử). False: prompt này đã áp rồi."""
-    thu_muc = _thu_muc(state_dir, "da-ap")
+    thu_muc = Path(kho) / "da-ap"
     thu_muc.mkdir(parents=True, exist_ok=True)
     try:
         fd = os.open(thu_muc / _an_toan(prompt_id), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
@@ -399,28 +434,44 @@ def _danh_dau_da_ap(state_dir: Path | str, prompt_id: str) -> bool:
     return True
 
 
-def _de_lai(state_dir: Path | str, session_id: str, dong: list[str]) -> None:
-    f = _thu_muc(state_dir, "ket-qua") / f"{_an_toan(session_id)}.json"
+def _de_lai(kho: Path | str, session_id: str, dong: list[str]) -> None:
+    f = Path(kho) / "ket-qua" / f"{_an_toan(session_id)}.json"
     cu = _doc_json(f)
     _ghi_nguyen_tu(f, (cu if isinstance(cu, list) else []) + dong)
 
 
-def _lay_de_lai(state_dir: Path | str, session_id: str) -> list[str]:
-    f = _thu_muc(state_dir, "ket-qua") / f"{_an_toan(session_id)}.json"
+def _lay_de_lai(kho: Path | str, session_id: str) -> list[str]:
+    f = Path(kho) / "ket-qua" / f"{_an_toan(session_id)}.json"
     cu = _doc_json(f)
     _xoa(f)
     return [str(x) for x in cu] if isinstance(cu, list) else []
 
 
-def _lenh_tu_ban(ban: Mapping[str, Any]) -> list[LenhDuyet]:
-    out: list[LenhDuyet] = []
-    for x in ban.get("lenh") or []:
-        if isinstance(x, dict) and x.get("hanh_dong") in _ACTION and x.get("ma") and x.get("nguyen_van"):
-            out.append(LenhDuyet(str(x["hanh_dong"]), str(x["ma"]), str(x.get("ly_do") or ""), str(x["nguyen_van"])))
-    return out
-
-
 # --- bản ghi phiên (transcript) ----------------------------------------------------------------------------------
+
+
+def _goc_ban_ghi() -> list[Path]:
+    """Thư mục bản ghi phiên của Claude Code: `~/.claude/projects`, và `$CLAUDE_CONFIG_DIR/projects` nếu có đặt."""
+    goc = [Path.home() / ".claude" / "projects"]
+    cau_hinh = os.environ.get("CLAUDE_CONFIG_DIR", "").strip()
+    if cau_hinh:
+        goc.append(Path(cau_hinh).expanduser() / "projects")
+    return goc
+
+
+def _ban_ghi_tin_duoc(transcript_path: str) -> bool:
+    """Tệp `*.jsonl` nằm trong thư mục bản ghi phiên của Claude Code (sự kiện Stop giả trỏ tệp khác thì không tin)."""
+    if not transcript_path or not str(transcript_path).lower().endswith(".jsonl"):
+        return False
+    try:
+        dich = os.path.normcase(os.path.abspath(str(transcript_path)))
+        for goc in _goc_ban_ghi():
+            g = os.path.normcase(os.path.abspath(str(goc)))
+            if dich.startswith(g.rstrip("\\/") + os.sep):
+                return Path(dich).is_file()
+    except (OSError, TypeError, ValueError):
+        return False
+    return False
 
 
 def _chi_ket_qua_cong_cu(dong: Mapping[str, Any]) -> bool:
@@ -481,29 +532,37 @@ def _luc_cua_dong(dong: Mapping[str, Any]) -> float | None:
         return None
 
 
-def la_dong_chu_go(dong: list[dict[str, Any]], lenh: list[LenhDuyet], *, now: float | None = None) -> bool:
-    """Đúng một dòng `origin.kind == "human"`, `turnOrigin == "human"`, không meta, mới (≤ HAN_CHO) và chữ của dòng có
-    trọn từng dòng lệnh. Các dòng kèm cùng `promptId` (meta, tóm tắt sau nén, lệnh nội bộ) không được tính."""
+def dong_chu_go(dong: list[dict[str, Any]], *, now: float | None = None) -> dict[str, Any] | None:
+    """Dòng chủ tự gõ trong Claude Desktop, hoặc None. Đòi đủ bộ dấu đã đo (09/12): đúng một dòng
+    `origin.kind == "human"`, và dòng đó có `turnOrigin == "human"`, `promptSource == "sdk"`,
+    `entrypoint == "claude-desktop"`, không `isMeta`, `timestamp` trong vòng HAN_CHO. Các dòng kèm cùng `promptId`
+    (meta, tóm tắt sau nén, lệnh nội bộ) không được tính. Nguồn khác (Remote Control, CLI…) mang dấu khác thì bị từ
+    chối: hỏng an toàn, chủ bấm nút."""
     nguoi = [d for d in dong if isinstance(d.get("origin"), dict) and d["origin"].get("kind") == "human"]
-    if len(nguoi) != 1 or not lenh:
-        return False
+    if len(nguoi) != 1:
+        return None
     d = nguoi[0]
-    if d.get("turnOrigin") != "human" or d.get("isMeta"):
-        return False
+    if (
+        d.get("turnOrigin") != "human"
+        or d.get("promptSource") != "sdk"
+        or d.get("entrypoint") != "claude-desktop"
+        or d.get("isMeta")
+    ):
+        return None
     luc = _luc_cua_dong(d)
     if luc is None or abs((time.time() if now is None else now) - luc) > HAN_CHO:
-        return False  # không có giờ hoặc dòng cũ: không cho phát lại một lời duyệt cũ
-    co = {(x.hanh_dong, x.ma, x.nguyen_van) for x in tach_lenh(_chu_cua_dong(d))}
-    return all((x.hanh_dong, x.ma, x.nguyen_van) in co for x in lenh)
+        return None  # không có giờ hoặc dòng cũ: không cho phát lại một lời duyệt cũ
+    return d
 
 
-def _cung_tep(a: Any, b: Any) -> bool:
-    if not a or not b:
-        return False
-    try:
-        return os.path.normcase(os.path.abspath(str(a))) == os.path.normcase(os.path.abspath(str(b)))
-    except (TypeError, ValueError):
-        return False
+def _ma_de_bao(dong: list[dict[str, Any]]) -> str:
+    """Mã nhắc trong câu báo (chỉ để báo, không bao giờ để áp): lấy từ chữ của các dòng cùng prompt."""
+    ma: list[str] = []
+    for d in dong:
+        for x in tach_lenh(_chu_cua_dong(d)):
+            if x.ma not in ma:
+                ma.append(x.ma)
+    return ", ".join(ma)
 
 
 # --- hai bước ----------------------------------------------------------------------------------------------------
@@ -512,51 +571,60 @@ def _cung_tep(a: Any, b: Any) -> bool:
 def xac_nhan_va_ap(
     session_id: str,
     transcript_path: str,
-    state_dir: Path | str,
+    kho: Path | str,
     *,
     api: Any = None,
     env: Mapping[str, str] | None = None,
     now: float | None = None,
+    bo_qua: frozenset[str] | set[str] = frozenset(),
 ) -> list[str]:
-    """Các bản chờ của phiên: dòng của prompt đã có và đúng là chủ gõ thì áp (mỗi `prompt_id` một lần); chưa có thì giữ
-    tới khi quá hạn. Trả các câu kết quả (rỗng khi không có gì để báo)."""
+    """Các bản chờ của phiên `session_id` (lấy từ sự kiện, không từ bản chờ), đọc trong `transcript_path` của sự kiện.
+    Dòng của prompt chưa có thì giữ tới khi quá hạn; có thì mỗi `prompt_id` chỉ xử lý một lần: đúng là chủ gõ trong
+    Claude Desktop thì áp ĐÚNG các lệnh dựng lại từ chữ của dòng đó. Trả các câu kết quả."""
     sid = str(session_id or "")
-    if not sid:
-        return []
-    cua_phien = [(f, b) for f, b in _cac_ban_cho(state_dir) if b.get("session_id") == sid]
-    if not cua_phien:
+    thu_muc = Path(kho) / "cho" / _an_toan(sid)
+    if not sid or not thu_muc.is_dir():
         return []
     luc = time.time() if now is None else now
-    moi_truong = os.environ if env is None else env
+    cua_phien: list[tuple[Path, str, float]] = []
+    for f in sorted(thu_muc.glob("*.json")):
+        doc = _doc_ban_cho(f, luc)
+        if doc is None:
+            _xoa(f)  # hỏng hay bất thường: không phải bản do hook ghi
+        elif doc[0] not in bo_qua:
+            cua_phien.append((f, doc[0], doc[1]))
+    if not cua_phien:
+        return []
+    cua_phien.sort(key=lambda x: x[2])
     tp = str(transcript_path or "")
-    dong_theo = _doc_dong_theo_prompt(
-        tp, {str(b.get("prompt_id") or "") for _f, b in cua_phien if _cung_tep(b.get("transcript_path"), tp)}
-    )
+    tin_duoc = _ban_ghi_tin_duoc(tp)
+    dong_theo = _doc_dong_theo_prompt(tp, {pid for _f, pid, _t in cua_phien}) if tin_duoc else {}
+    moi_truong = os.environ if env is None else env
     goi: _GoiCoHan | None = None
     out: list[str] = []
-    for f, ban in cua_phien:
-        lenh = _lenh_tu_ban(ban)
-        ma = ", ".join(x.ma for x in lenh) or "?"
-        pid = str(ban.get("prompt_id") or "")
-        if luc - float(ban.get("tao_luc") or 0) > HAN_CHO:
+    for f, pid, tao in cua_phien:
+        dong = dong_theo.get(pid) or []
+        ma = _ma_de_bao(dong) or f"lời duyệt gõ lúc {time.strftime('%H:%M', time.localtime(tao))}"
+        if luc - tao > HAN_CHO:
             _xoa(f)
             out.append(
                 f"Không ghi {ma}: quá 15 phút chưa xác nhận được đây là chữ chủ tự gõ. "
                 "Anh/chị gõ lại hoặc bấm nút trên Hộp thư."
             )
             continue
-        if not pid or not _cung_tep(ban.get("transcript_path"), tp):
+        if not tin_duoc:
             _xoa(f)
-            out.extend(_cau_khong_xac_nhan(x.ma) for x in lenh or [LenhDuyet("duyet", ma, "", "")])
+            out.append(_cau_khong_xac_nhan(ma))
             continue
-        dong = dong_theo.get(pid) or []
         if not dong:
             continue  # bản ghi phiên chưa có dòng của prompt này: giữ tới lần sau
         _xoa(f)
-        if not _danh_dau_da_ap(state_dir, pid):
-            continue  # prompt này đã áp rồi
-        if not la_dong_chu_go(dong, lenh, now=luc):
-            out.extend(_cau_khong_xac_nhan(x.ma) for x in lenh or [LenhDuyet("duyet", ma, "", "")])
+        if not _danh_dau_da_ap(kho, pid):
+            continue  # prompt này đã xử lý rồi
+        chu = dong_chu_go(dong, now=luc)
+        lenh = tach_lenh(_chu_cua_dong(chu)) if chu is not None else []
+        if not lenh:
+            out.append(_cau_khong_xac_nhan(ma))
             continue
         if goi is None:
             goi = _GoiCoHan(_api_mac_dinh(moi_truong) if api is None else api, dat_gio=api is None)
@@ -566,54 +634,64 @@ def xac_nhan_va_ap(
 
 def nhan_prompt(
     data: Mapping[str, Any],
-    state_dir: Path | str,
+    kho: Path | str,
     *,
     api: Any = None,
     env: Mapping[str, str] | None = None,
     now: float | None = None,
 ) -> str | None:
-    """`UserPromptSubmit`: báo kết quả còn để lại và áp bản chờ cũ của phiên (lượt trước bị ngắt), rồi ghi bản chờ cho
-    prompt này nếu nó có dòng duyệt. Không bao giờ áp prompt này ngay. Trả đoạn thêm vào `additionalContext` hoặc None."""
+    """`UserPromptSubmit`: ghi bản chờ cho prompt này nếu nó có dòng duyệt (trước tiên, để hook bị ngắt giữa chừng
+    cũng không mất), rồi báo kết quả còn để lại và áp bản chờ cũ của phiên (lượt trước bị ngắt). Không bao giờ áp
+    prompt này ngay. Trả đoạn thêm vào `additionalContext` hoặc None."""
     moi_truong = os.environ if env is None else env
     luc = time.time() if now is None else now
     sid = str(data.get("session_id") or "")
     tp = str(data.get("transcript_path") or "")
-    phan: list[str] = []
-    ket_qua = _lay_de_lai(state_dir, sid) + xac_nhan_va_ap(sid, tp, state_dir, api=api, env=moi_truong, now=luc)
-    if ket_qua:
-        phan.append(f"{khoi_ket_qua(ket_qua)}\n{CAU_HIEU_LUC}")
+    pid = str(data.get("prompt_id") or "").strip()
     prompt = str(data.get("prompt") or "")
     lenh = tach_lenh(prompt) if la_chu_go(prompt, env=moi_truong) else []
+    bao_moi: str | None = None
     if lenh:
         nhan_thay = "; ".join(x.nguyen_van for x in lenh[:TOI_DA_LENH])
-        pid = str(data.get("prompt_id") or "").strip()
         if pid and sid and tp:
-            _ghi_ban_cho(state_dir, session_id=sid, prompt_id=pid, transcript_path=tp, lenh=lenh, now=luc)
-            phan.append(f"Hệ thống nhận thấy dòng duyệt: {nhan_thay}. {CAU_CHUA_HIEU_LUC}")
+            _ghi_ban_cho(kho, session_id=sid, prompt_id=pid, luc=luc)
+            bao_moi = f"Hệ thống nhận thấy dòng duyệt: {nhan_thay}. {CAU_CHUA_HIEU_LUC}"
         else:
-            phan.append(
+            bao_moi = (
                 f"Hệ thống nhận thấy dòng duyệt: {nhan_thay}, nhưng không xác nhận được nguồn (thiếu mã lượt gõ) nên "
                 "không ghi. Báo chủ bấm nút trên Hộp thư; không tự coi câu nào là lời duyệt."
             )
+    phan: list[str] = []
+    try:
+        ket_qua = _lay_de_lai(kho, sid) + xac_nhan_va_ap(
+            sid, tp, kho, api=api, env=moi_truong, now=luc, bo_qua={pid} if pid else set()
+        )
+    except Exception:  # noqa: BLE001 - bản chờ cũ hỏng không được làm mất lời báo của prompt này
+        ket_qua = []
+    if ket_qua:
+        phan.append(f"{khoi_ket_qua(ket_qua)}\n{CAU_HIEU_LUC}")
+    if bao_moi:
+        phan.append(bao_moi)
     return "\n".join(phan) or None
 
 
 def xu_ly_khi_dung(
     data: Mapping[str, Any],
-    state_dir: Path | str,
+    kho: Path | str,
     *,
     api: Any = None,
     env: Mapping[str, str] | None = None,
     now: float | None = None,
 ) -> str | None:
-    """`Stop`: xác nhận nguồn và áp các bản chờ của phiên. Trả lý do để chặn dừng (AI báo kết quả cho chủ), hoặc None.
+    """`Stop`: xác nhận nguồn và áp các bản chờ của phiên. `session_id` và `transcript_path` lấy từ sự kiện. Trả lý do
+    để chặn dừng (AI báo kết quả cho chủ), hoặc None.
 
     Đã `stop_hook_active` thì vẫn áp nhưng không chặn lần nữa: câu kết quả để lại cho `UserPromptSubmit` kế tiếp."""
     sid = str(data.get("session_id") or "")
-    dong = xac_nhan_va_ap(sid, str(data.get("transcript_path") or ""), state_dir, api=api, env=env, now=now)
+    dong = xac_nhan_va_ap(sid, str(data.get("transcript_path") or ""), kho, api=api, env=env, now=now)
     if not dong:
         return None
     if data.get("stop_hook_active"):
-        _de_lai(state_dir, sid, dong)
+        _de_lai(kho, sid, dong)
         return None
     return f"{khoi_ket_qua(dong)}\n{CAU_BAO_CHU}"

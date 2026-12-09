@@ -266,10 +266,21 @@ def trang_thai_o_quyet_dinh(cell: str) -> str:
     return "pending"
 
 
+def chia_o_quyet_dinh(cols: list[str]) -> tuple[list[str], str] | None:
+    """(các ô mã, ô quyết định) của một dòng bảng `ops/DECISIONS.md`, một quy tắc chung cho `list_decisions` và cổng
+    Làn Đỏ. Bảng đủ 6 cột (cách `decision_writer` viết): ô quyết định là cột 6, ô mã là 5 cột đầu, cột thừa phía sau
+    (ghi chú viết tay) không tính. Bảng ngắn hơn: ô quyết định là cột cuối. Ít hơn 2 cột: None."""
+    if len(cols) >= 6:
+        return cols[:5], cols[5]
+    if len(cols) >= 2:
+        return cols[:-1], cols[-1]
+    return None
+
+
 def verify_red_lane_approval(decision_id: str, decisions_file: Path) -> bool:
     """
-    Verify that `ops/DECISIONS.md` contains an explicit row matching `decision_id` whose verdict cell (last column)
-    is approved by its LABEL only (`trang_thai_o_quyet_dinh(o) == "approved"`): `**DUYỆT** (…)` or a hand-written
+    Verify that `ops/DECISIONS.md` contains an explicit row matching `decision_id` whose verdict cell
+    (`chia_o_quyet_dinh`, same rule as `list_decisions`) is approved by its LABEL only (`trang_thai_o_quyet_dinh(o) == "approved"`): `**DUYỆT** (…)` or a hand-written
     `DUYỆT`. Free text after the label never counts, so `**BÁC BỎ** (…): đã duyệt bản khác` stays blocked.
     """
     if not decision_id or not decisions_file.exists():
@@ -280,13 +291,14 @@ def verify_red_lane_approval(decision_id: str, decisions_file: Path) -> bool:
         line = nfc(raw_line)
         if not line.strip().startswith("|"):
             continue
-        cols = [c.strip() for c in line.strip().strip("|").split("|")]
-        if not cols:
+        chia = chia_o_quyet_dinh([c.strip() for c in line.strip().strip("|").split("|")])
+        if chia is None:
             continue
-        # Mã phải nằm trong một ô không phải ô phán quyết (ô cuối).
-        if not o_co_ma_quyet_dinh(decision_id, cols[:-1]):
+        o_ma, o_quyet_dinh = chia
+        # Mã phải nằm trong một ô mã, không phải ô quyết định.
+        if not o_co_ma_quyet_dinh(decision_id, o_ma):
             continue
-        if trang_thai_o_quyet_dinh(cols[-1]) == "approved":
+        if trang_thai_o_quyet_dinh(o_quyet_dinh) == "approved":
             return True
     return False
 
