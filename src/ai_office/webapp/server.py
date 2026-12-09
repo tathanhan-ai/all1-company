@@ -2314,8 +2314,16 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    @app.post("/api/v4/tasks/peer-review")
+    @app.post("/api/v4/tasks/peer-review", dependencies=[Depends(chi_chu)])
     def api_v4_peer_review(req: PeerReviewSubmitRequest) -> dict[str, Any]:
+        row = store.conn.execute(
+            "SELECT status FROM office_tasks WHERE task_code = ?", (nfc(req.task_code).strip(),)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail=f"Không có phiếu {nfc(req.task_code).strip()}")
+        if str(row[0]) != "review":
+            # Chỉ phiếu đang chờ chấm mới chấm chéo được (như công cụ `cham_cheo`); không đẩy phiếu từ bước khác tới Xong.
+            raise HTTPException(status_code=409, detail="Phiếu chưa tới bước chấm chéo (chưa nộp kết quả hoặc đã chấm)")
         try:
             return ops_engine.submit_peer_review(
                 task_code=req.task_code,
