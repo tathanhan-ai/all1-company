@@ -1,12 +1,17 @@
 // Chuyển thể từ paperclipai/paperclip (MIT) ui/src/pages/GoalDetail.tsx@e77fbbee
 // typescript ~5.9 / pixel-office/webview-ui/src/portal-v2/features/goals/GoalView.tsx / Trang một mục tiêu: phiếu và dự án liên quan
+import { DongThucThe } from '@v2/components/phieu/DongThucThe.js';
 import { IssueRow } from '@v2/components/phieu/IssueRow.js';
+import { NhanTrangThai } from '@v2/components/phieu/NhanTrangThai.js';
+import { ThanhTienDo } from '@v2/components/phieu/ThanhTienDo.js';
+import { TrangThaiRong } from '@v2/components/phieu/TrangThaiRong.js';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@v2/components/ui/tabs.js';
 import type { PortalV2Context } from '@v2/PortalV2App.js';
+import { Hexagon, ListChecks } from 'lucide-react';
 
 import { type DuAn, layDanhSachPhieu, type MucTieu, type PhieuDto } from '../../api/phieuApi.js';
 import { useV6 } from '../../api/useV6.js';
-import { duAnCuaMucTieu, NHAN_TRANG_THAI_MUC_TIEU, tienDo } from '../projects/duAn.js';
-import { ThanhTienDo } from '../projects/ProjectsPage.js';
+import { duAnCuaMucTieu, NHAN_TRANG_THAI_DU_AN, NHAN_TRANG_THAI_MUC_TIEU, tienDo } from '../projects/duAn.js';
 
 export interface GoalViewProps {
   mucTieu: MucTieu | null;
@@ -14,9 +19,10 @@ export interface GoalViewProps {
   duAn: readonly DuAn[];
   onOpenIssue: (ma: string) => void;
   onOpenProject: (id: number) => void;
+  theMacDinh?: 'phieu' | 'du_an';
 }
 
-export function GoalView({ mucTieu, phieu, duAn, onOpenIssue, onOpenProject }: GoalViewProps) {
+export function GoalView({ mucTieu, phieu, duAn, onOpenIssue, onOpenProject, theMacDinh = 'phieu' }: GoalViewProps) {
   if (!mucTieu) {
     return (
       <div data-testid='goal-view' className='text-sm text-muted-foreground'>
@@ -28,60 +34,66 @@ export function GoalView({ mucTieu, phieu, duAn, onOpenIssue, onOpenProject }: G
   const cuaMucTieu = duAnCuaMucTieu(phieu, duAn);
   const xong = phieu.filter((p) => p.trang_thai === 'done').length;
   return (
-    <div data-testid='goal-view' className='flex flex-col gap-4'>
-      <header className='flex flex-col gap-2'>
+    <div data-testid='goal-view' className='space-y-6'>
+      <div className='space-y-3'>
         <div className='flex items-center gap-2'>
-          <h1 className='min-w-0 flex-1 truncate text-lg font-semibold'>{mucTieu.ten}</h1>
-          <span className='text-xs text-muted-foreground'>
-            {NHAN_TRANG_THAI_MUC_TIEU[mucTieu.trang_thai] ?? mucTieu.trang_thai}
-          </span>
-        </div>
-        {mucTieu.mo_ta ? <p className='text-sm text-muted-foreground'>{mucTieu.mo_ta}</p> : null}
-        <div className='flex items-center gap-2'>
-          <span className='w-40'>
-            <ThanhTienDo phanTram={tienDo(xong, phieu.length)} />
-          </span>
-          <span className='text-xs tabular-nums text-muted-foreground'>
+          <NhanTrangThai
+            trangThai={mucTieu.trang_thai}
+            nhan={NHAN_TRANG_THAI_MUC_TIEU[mucTieu.trang_thai] ?? mucTieu.trang_thai}
+          />
+          <span className='ml-auto text-xs tabular-nums text-muted-foreground'>
             {xong}/{phieu.length}
           </span>
         </div>
-      </header>
-      <section aria-label='Dự án' className='flex flex-col gap-2'>
-        <h2 className='text-sm font-semibold'>Dự án</h2>
-        {cuaMucTieu.length === 0 ? (
-          <p className='text-sm text-muted-foreground'>Chưa có dự án nào gắn với mục tiêu này.</p>
-        ) : (
-          <div className='flex flex-wrap gap-2'>
-            {cuaMucTieu.map((d) => (
-              <button
-                key={d.id}
-                type='button'
-                data-testid={`goal-project-${d.id}`}
-                onClick={() => onOpenProject(d.id)}
-                className='inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs hover:bg-accent/50'
-              >
-                <span className='size-2 rounded-full' style={{ backgroundColor: d.mau }} aria-hidden='true' />
-                {d.ten}
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
-      <section aria-label='Phiếu việc' className='overflow-hidden rounded-xl border'>
-        <h2 className='border-b px-3 py-2 text-sm font-semibold'>Phiếu việc ({phieu.length})</h2>
-        {phieu.length === 0 ? (
-          <p className='px-3 py-6 text-center text-sm text-muted-foreground'>Mục tiêu này chưa có phiếu việc.</p>
-        ) : (
-          phieu.map((p) => (
-            <IssueRow
-              key={p.ma}
-              phieu={p}
-              tenDuAn={p.du_an_id !== null ? tenDuAn.get(p.du_an_id) : undefined}
-              onOpen={onOpenIssue}
-            />
-          ))
-        )}
-      </section>
+        <h1 className='text-xl font-bold'>{mucTieu.ten}</h1>
+        {mucTieu.mo_ta ? <p className='text-sm text-muted-foreground'>{mucTieu.mo_ta}</p> : null}
+        <div className='w-40'>
+          <ThanhTienDo phanTram={tienDo(xong, phieu.length)} />
+        </div>
+      </div>
+      <Tabs defaultValue={theMacDinh}>
+        <TabsList>
+          <TabsTrigger value='phieu'>Phiếu việc ({phieu.length})</TabsTrigger>
+          <TabsTrigger value='du_an'>Dự án ({cuaMucTieu.length})</TabsTrigger>
+        </TabsList>
+        <TabsContent value='phieu' className='mt-4'>
+          {phieu.length === 0 ? (
+            <TrangThaiRong icon={ListChecks} message='Mục tiêu này chưa có phiếu việc.' />
+          ) : (
+            <div className='overflow-hidden rounded-lg border border-border'>
+              {phieu.map((p) => (
+                <IssueRow
+                  key={p.ma}
+                  phieu={p}
+                  tenDuAn={p.du_an_id !== null ? tenDuAn.get(p.du_an_id) : undefined}
+                  onOpen={onOpenIssue}
+                />
+              ))}
+            </div>
+          )}
+        </TabsContent>
+        <TabsContent value='du_an' className='mt-4'>
+          {cuaMucTieu.length === 0 ? (
+            <TrangThaiRong icon={Hexagon} message='Chưa có dự án nào gắn với mục tiêu này.' />
+          ) : (
+            <div className='overflow-hidden rounded-lg border border-border'>
+              {cuaMucTieu.map((d) => (
+                <DongThucThe
+                  key={d.id}
+                  testId={`goal-project-${d.id}`}
+                  leading={<span className='size-2.5 rounded-full' style={{ backgroundColor: d.mau }} aria-hidden='true' />}
+                  title={d.ten}
+                  subtitle={d.mo_ta.trim() || undefined}
+                  onClick={() => onOpenProject(d.id)}
+                  trailing={
+                    <NhanTrangThai trangThai={d.trang_thai} nhan={NHAN_TRANG_THAI_DU_AN[d.trang_thai] ?? d.trang_thai} />
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

@@ -114,10 +114,19 @@ describe('Dự án và Mục tiêu', () => {
       />,
     );
     expect(html).toContain('project-view');
-    expect(html).toContain('project-thu-muc');
-    expect(html).toContain('campaigns/2612-tet');
     expect(html).toContain('project-task-261209-01');
     expect(html).toContain('Giao việc mới');
+    const tq = renderToStaticMarkup(
+      <ProjectView
+        duAn={duAn(7, { ten: 'Tết 2026', thu_muc: 'campaigns/2612-tet' })}
+        phieu={[]}
+        onOpenIssue={vi.fn()}
+        onNewIssue={vi.fn()}
+        theMacDinh='tong_quan'
+      />,
+    );
+    expect(tq).toContain('project-thu-muc');
+    expect(tq).toContain('campaigns/2612-tet');
   });
 
   it('trang_muc_tieu', () => {
