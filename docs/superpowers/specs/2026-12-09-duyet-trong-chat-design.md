@@ -17,7 +17,7 @@ Chủ dự án muốn giữ thói quen duyệt bằng gõ chữ trong chat. Đi�
 
 Không phân biệt hoa thường, có dấu hay không dấu đều được. Dòng phải khớp trọn mẫu, không nhận lệnh nằm giữa câu.
 
-**Ai ghi lời duyệt.** Hook `UserPromptSubmit` (trong `hooks/office_hook.py`) đọc đúng prompt chủ vừa gửi, trước khi AI đọc. Hook gọi đúng hai đường mà nút web đang gọi, kèm tiêu đề chủ, giống bot Telegram (`owner_telegram.OfficeApi`):
+**Ai ghi lời duyệt.** Hệ thống ghi qua hook (`hooks/office_hook.py`), không qua AI. Bản đầu cho hook `UserPromptSubmit` gọi API ngay. Bản cuối ghi theo hai bước, xác nhận nguồn ở hook `Stop`: xem mục "Điều chỉnh sau khi đo thật". Hook gọi đúng hai đường mà nút web đang gọi, kèm tiêu đề chủ, giống bot Telegram (`owner_telegram.OfficeApi`):
 - `/api/decisions/verdict`, với `nguon="chat"`;
 - `/api/v4/tasks/{mã}/ceo-verdict`.
 
@@ -27,7 +27,7 @@ Không viết lại logic duyệt. AI không có công cụ nào để tự duy�
 - prompt mang phần đầu do ứng dụng gắn: tin từ đoạn chat khác (`Another Claude session sent a message:` / `<cross-session-message`) và các thông báo hệ thống (`<task-notification`, `<system-reminder`, `<side-sessions-event` …);
 - mọi lượt chạy ẩn `claude -p`: lượt chạy phiếu (`headless_runner`) và làn 1 của chat web. Prompt của các lượt này có thể chứa nội dung do AI viết.
 
-Remote Control (chủ gõ từ điện thoại) vẫn được tính là chủ gõ.
+Remote Control (chủ gõ từ điện thoại): bản đầu định tính là chủ gõ. Bản cuối không bảo đảm điều này (xem mục "Điều chỉnh sau khi đo thật").
 
 **Áp dụng cho.**
 - Phiếu đang "Chờ anh/chị duyệt" (`awaiting_ceo`).
@@ -36,8 +36,11 @@ Remote Control (chủ gõ từ điện thoại) vẫn được tính là chủ g
 **Không áp dụng cho bài Fanpage tuần.** Lời đồng ý của bài Fanpage gắn với mã băm nội dung, nên vẫn bấm nút Đồng ý trên thẻ Tuần này. Gõ `Duyệt <mã bài>` thì nhận câu hướng dẫn đó.
 
 **Phản hồi.**
-- Hook trả `additionalContext` cho AI biết kết quả: đã ghi, hoặc vì sao không ghi (mã không có, phiếu không chờ duyệt, máy chủ chưa chạy).
-- Hoạt động của phiếu và dòng quyết định ghi nguyên văn câu chủ gõ, nguồn "chat".
+- Hook `Stop` bắt AI báo kết quả cho chủ: đã ghi, hoặc vì sao không ghi (mã không có, phiếu không chờ duyệt, máy chủ chưa chạy, không xác nhận được chủ gõ).
+- Hoạt động của phiếu và dòng quyết định ghi nguyên văn câu chủ gõ. Sổ `owner_approvals` ghi nguồn "chat".
+- Chỉ nhận mã đúng dạng hệ thống sinh ra: mã quyết định và mã phiếu.
+  - Gõ `Duyệt` kèm mã bài Fanpage hay mã đề nghị quảng cáo thì nhận câu hướng dẫn bấm nút.
+  - `Sửa` hay `Bác bỏ` kèm các mã đó là lời dặn thường, không phải lệnh duyệt.
 
 **Luật công ty và skill.** `templates/LUAT-CHUNG.md`, `templates/agents/ceo.md` và skill `dang-da-kenh-tu-dong` sửa cho đúng cách mới:
 - Chủ duyệt bằng nút, hoặc bằng gõ `Duyệt <mã>` trong chat.
@@ -47,7 +50,10 @@ Remote Control (chủ gõ từ điện thoại) vẫn được tính là chủ g
 
 - Không cho duyệt bài Fanpage bằng chat.
 - Không thêm công cụ MCP để áp lời duyệt.
-- Không đổi luật Làn Đỏ.
+- Không đổi luật Làn Đỏ. Cổng chỉ được siết lại vì lỗi đọc sai tìm ra khi làm việc này:
+  - chỉ nhận ô mở đầu bằng nhãn DUYỆT;
+  - chỉ xét dòng đủ 6 cột;
+  - AI không được sửa thẳng `ops/DECISIONS.md`.
 
 ## Cách đã cân nhắc
 
@@ -78,10 +84,17 @@ Nếu Remote Control (chủ gõ từ điện thoại) không mang nguồn `human
 
 **Rủi ro 1: AI cố ý sửa bản ghi phiên.** Một AI cố ý sửa bản ghi phiên bằng cách mà lớp `PreToolUse` không bắt được, ví dụ một tệp script tự viết. Khi đó nó có thể giả nguồn `human`. Muốn làm vậy, AI phải làm theo một chỉ dẫn rõ ràng là có hại. Rủi ro này cùng loại với việc AI tìm cách đọc tệp mã chủ.
 
+**Rủi ro 2: Claude Desktop đổi tên trường.** Nếu Claude Desktop đổi tên các trường `origin`, `turnOrigin`, `promptSource`, `entrypoint` hay `promptId`, mọi lời duyệt qua chat sẽ bị từ chối. Cách hỏng này an toàn, và test hồi quy dùng đúng dạng đã đo.
+
 **Rủi ro 3: lớp `PreToolUse` chỉ là lớp chặn cố gắng tối đa.** Lớp này so chuỗi trong lệnh, nên vừa có thể lọt vừa có thể chặn nhầm.
 - Lọt: lệnh tách nhiều bước như `cd ~/.claude; cd projects`, tên lệnh bị chèn ký tự như `cla""ude`, hay script tự viết.
 - Chặn nhầm: lệnh chỉ nhắc `claude -p` trong lời ghi chú, ví dụ `git commit -m "… claude -p …"`.
 
 Một AI chạy được mã Python với quyền của máy cũng có thể gọi thẳng các hàm hệ thống dùng mã chủ, như `OfficeApi`. Lỗ này có từ trước tính năng này, giống việc tìm cách đọc tệp mã chủ. Lớp chặn shell bắt các tên hàm và đường duyệt quen thuộc. Chốt thật vẫn là mã chủ nằm ngoài tầm đọc của AI.
 
-**Rủi ro 2: Claude Desktop đổi tên trường.** Nếu Claude Desktop đổi tên các trường `origin`, `turnOrigin` hay `promptId`, mọi lời duyệt qua chat sẽ bị từ chối. Cách hỏng này an toàn, và test hồi quy dùng đúng dạng đã đo.
+**Rủi ro 4: những đường tạo được dòng mang dấu `human` mà không cần mã chủ.** Lớp xác nhận nguồn không chặn được các đường này:
+- **AI gõ tự động vào ô chat của Claude Desktop** bằng SendKeys, computer-use hay một tệp script. Lớp chặn shell bắt `SendKeys`, `SendInput`, `keybd_event`, `AppActivate` và liên kết `claude://`, nhưng chỉ là chặn cố gắng tối đa. Computer-use cần chủ cấp quyền cho từng ứng dụng.
+- **CLI `claude` tương tác chạy lồng nhau.** Đường này chưa đo được, vì CLI lồng không đăng nhập được trên máy này. Mọi lần gọi `claude` từ shell đều bị chặn, trừ vài lệnh con an toàn.
+- **Chữ do AI soạn nhưng chính chủ gửi:** chủ dán bản nháp có sẵn dòng `Duyệt <mã>`, bấm một gợi ý câu, hay mở liên kết điền sẵn. Hệ thống bỏ qua các dòng nằm trong khối ```. Ngoài ra chỉ có thói quen của chủ: đọc kỹ trước khi gửi một dòng duyệt.
+
+**Rủi ro 5: `ops/DECISIONS.md` là tệp chữ.** Cổng Làn Đỏ đọc tệp này. Cài đặt cấm AI sửa thẳng tệp bằng Write/Edit, và lớp chặn shell bắt các lệnh ghi quen thuộc. Một tệp script tự viết vẫn có thể lọt, giống rủi ro 3.
