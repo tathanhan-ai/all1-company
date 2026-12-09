@@ -273,3 +273,13 @@ export function vuaKhung(
         );
   return { zoom, x: (khung.rong - soDo.rong * zoom) / 2, y: (khung.cao - soDo.cao * zoom) / 2 };
 }
+
+/** Vừa kéo xong thì cú bấm sinh ra sau khi nhả chuột không được mở thẻ. */
+export function chanClickSauKeo(vuaKeo: boolean): boolean {
+  return vuaKeo;
+}
+
+/** Di chuyển đủ xa mới tính là kéo, để bấm hơi rung tay vẫn mở thẻ. */
+export function laKeoThat(dx: number, dy: number, nguong: number): boolean {
+  return Math.hypot(dx, dy) >= nguong;
+}

@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/ta
 import type { PortalV2Context } from '../../PortalV2App.js';
 import { chamTrangThai, NHAN_TRANG_THAI_NHAN_SU } from '../agents/nhanSu.js';
 import { WorkforcePage } from '../workforce/WorkforcePage.js';
-import { cayTuNhanSu, duongNoiSoDo, vuaKhung, xepSoDo, zoomKep } from './soDoLayout.js';
+import { cayTuNhanSu, chanClickSauKeo, duongNoiSoDo, laKeoThat, vuaKhung, xepSoDo, zoomKep } from './soDoLayout.js';
 
 export type TheSoDo = 'so_do' | 'luong' | 'them_vai';
 
@@ -31,6 +31,13 @@ function SoDoCanvas({ ctx }: { ctx: PortalV2Context }) {
   const duong = useMemo(() => duongNoiSoDo(cay, bo.nut), [cay, bo.nut]);
   const nhan = useMemo(() => new Map(nhanSu.map((n) => [n.slug, n])), [nhanSu]);
   const khungRef = useRef<HTMLDivElement | null>(null);
+  // Khung chỉ có khi đã có nhân sự: giữ phần tử trong state để bộ nghe cuộn gắn đúng lúc khung xuất hiện.
+  const [khung, setKhung] = useState<HTMLDivElement | null>(null);
+  const datKhung = useCallback((el: HTMLDivElement | null) => {
+    khungRef.current = el;
+    setKhung(el);
+  }, []);
+  const vuaKeo = useRef(false);
   const [may, setMay] = useState({ zoom: 1, x: 0, y: 0 });
   const keo = useRef<{ id: number; px: number; py: number; x: number; y: number; da: boolean } | null>(null);
   const vuaDaChay = useRef(false);
@@ -62,7 +69,7 @@ function SoDoCanvas({ ctx }: { ctx: PortalV2Context }) {
 
   // Cuộn chuột để phóng: gắn tay vì React gắn wheel ở chế độ thụ động, không chặn được cuộn trang.
   useEffect(() => {
-    const el = khungRef.current;
+    const el = khung;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -71,7 +78,7 @@ function SoDoCanvas({ ctx }: { ctx: PortalV2Context }) {
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [phongThu]);
+  }, [khung, phongThu]);
 
   const viTri = new Map(bo.nut.map((n) => [n.slug, n]));
 
@@ -91,11 +98,12 @@ function SoDoCanvas({ ctx }: { ctx: PortalV2Context }) {
         </p>
       ) : (
         <div
-          ref={khungRef}
+          ref={datKhung}
           data-testid='so-do-khung'
           className='relative h-[min(70vh,640px)] w-full cursor-grab touch-none select-none overflow-hidden rounded-lg border border-border bg-muted/20 active:cursor-grabbing'
           onPointerDown={(e) => {
             if (e.button !== 0) return;
+            vuaKeo.current = false;
             keo.current = { id: e.pointerId, px: e.clientX, py: e.clientY, x: may.x, y: may.y, da: false };
           }}
           onPointerMove={(e) => {
@@ -103,7 +111,7 @@ function SoDoCanvas({ ctx }: { ctx: PortalV2Context }) {
             if (!k || k.id !== e.pointerId) return;
             const dx = e.clientX - k.px;
             const dy = e.clientY - k.py;
-            if (!k.da && Math.hypot(dx, dy) < NGUONG_KEO) return;
+            if (!k.da && !laKeoThat(dx, dy, NGUONG_KEO)) return;
             if (!k.da) {
               k.da = true;
               e.currentTarget.setPointerCapture(e.pointerId);
@@ -113,6 +121,7 @@ function SoDoCanvas({ ctx }: { ctx: PortalV2Context }) {
           onPointerUp={(e) => {
             const k = keo.current;
             keo.current = null;
+            vuaKeo.current = k?.da === true;
             if (k?.da && e.currentTarget.hasPointerCapture(e.pointerId)) {
               e.currentTarget.releasePointerCapture(e.pointerId);
             }
@@ -122,7 +131,9 @@ function SoDoCanvas({ ctx }: { ctx: PortalV2Context }) {
           }}
           onClickCapture={(e) => {
             // Vừa kéo xong thì không tính là bấm vào thẻ.
-            if (keo.current?.da) {
+            const chan = chanClickSauKeo(vuaKeo.current);
+            vuaKeo.current = false;
+            if (chan) {
               e.stopPropagation();
               e.preventDefault();
             }

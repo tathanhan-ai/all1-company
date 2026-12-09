@@ -5,6 +5,8 @@ import type { NhanSu } from '../src/portal-v2/api/phieuApi.js';
 import { OrgChartControls } from '../src/portal-v2/components/org-chart/OrgChartControls.js';
 import {
   cayTuNhanSu,
+  chanClickSauKeo,
+  laKeoThat,
   duongNoiSoDo,
   type NutSoDo,
   vuaKhung,
@@ -183,5 +185,14 @@ describe('the_mac_dinh_theo_luong', () => {
       <SoDoToChucPage ctx={baseCtx({ dispatchedSlugs: new Set(['x']) })} theMacDinh="so_do" />,
     );
     expect(html).toContain('org-card-ceo');
+  });
+});
+
+describe('keo_khong_mo_the', () => {
+  it('chan click chi khi vua keo that', () => {
+    expect(chanClickSauKeo(true)).toBe(true);
+    expect(chanClickSauKeo(false)).toBe(false);
+    expect(laKeoThat(1, 1, 4)).toBe(false);
+    expect(laKeoThat(3, 4, 4)).toBe(true);
   });
 });

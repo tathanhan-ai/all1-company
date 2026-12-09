@@ -941,6 +941,7 @@ export function PortalV2App({
                         data-testid="crm-jump-org-flow-btn"
                         onClick={() => {
                           navigateSection('departments');
+                          setOrgThe('luong');
                           if (lastDispatchedSlugsRef.current.size > 0) {
                             triggerDispatchBurst(lastDispatchedSlugsRef.current);
                           } else {
