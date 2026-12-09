@@ -60,13 +60,14 @@ def test_ghi_can_ma_chu(env):
 
 
 def test_tao_va_doc_phieu(env):
-    _, tc, _ = env
+    app, tc, _ = env
     ma = _tao(tc)
     p = tc.get(f"/api/v6/phieu/{ma}").json()["phieu"]
     assert p["trang_thai"] == "todo"
     assert p["nhan_trang_thai"] == "Cần làm"
     assert p["nguoi_tao"] == "chu"
-    assert p["ten_nguoi_nhan"]
+    ten = next(r["display_name"] for r in app.state.ops.get_roster(active_only=False) if r["slug"] == "content")
+    assert p["ten_nguoi_nhan"] == ten
     assert p["dang_chay"] is False
     assert tc.get("/api/v6/phieu/KHONG-CO").status_code == 404
 
@@ -192,3 +193,56 @@ def test_chu_routes_khong_doi(env):
     r = tc.get("/api/v5/chu/den")
     assert r.status_code == 200
     assert set(r.json()) == {"mau", "cau", "viec", "goi"}
+
+
+def test_lan_do_theo_can_chu_duyet(env):
+    from ai_office.phieu_tep import cap_nhat_dong_tep
+
+    app, tc, ws = env
+    thuong, do = _tao(tc, tieu_de="Thường"), _tao(tc, tieu_de="Cần duyệt")
+    app.state.store.conn.execute("UPDATE office_tasks SET requires_ceo_approval=1 WHERE task_code=?", (do,))
+    app.state.store.conn.commit()
+    cap_nhat_dong_tep(ws, do, "can_chu_duyet", "có")
+    assert tc.get(f"/api/v6/phieu/{do}").json()["phieu"]["lan_do"] is True
+    assert tc.get(f"/api/v6/phieu/{thuong}").json()["phieu"]["lan_do"] is False
+
+
+def test_patch_muc_tieu_ben_qua_dong_bo(env):
+    app, tc, ws = env
+    ma = _tao(tc)
+    m = tc.post("/api/v6/muc-tieu", json={"ten": "Mục tiêu Xuân"}, headers=HDR).json()["muc_tieu"]
+    assert tc.patch(f"/api/v6/phieu/{ma}", json={"muc_tieu_id": m["id"]}, headers=HDR).status_code == 200
+    ds = tc.get("/api/v6/phieu").json()["phieu"]  # đồng bộ tệp
+    p = next(x for x in ds if x["ma"] == ma)
+    assert p["muc_tieu_id"] == m["id"]
+    row = app.state.store.conn.execute("SELECT goal_title FROM office_tasks WHERE task_code=?", (ma,)).fetchone()
+    assert row[0] == "Mục tiêu Xuân"
+    assert "muc_tieu: Mục tiêu Xuân" in (ws / "tasks" / f"{ma}.md").read_text(encoding="utf-8")
+
+
+def test_patch_nguyen_khoi(env):
+    app, tc, ws = env
+    ma = _tao(tc)
+    app.state.store.conn.execute("UPDATE office_tasks SET status='in_progress' WHERE task_code=?", (ma,))
+    app.state.store.conn.commit()
+    tep = ws / "tasks" / f"{ma}.md"
+    truoc = tep.read_text(encoding="utf-8")
+    r = tc.patch(f"/api/v6/phieu/{ma}", json={"tieu_de": "Doi ten", "trang_thai": "done"}, headers=HDR)
+    assert r.status_code == 409
+    assert app.state.store.conn.execute("SELECT title FROM office_tasks WHERE task_code=?", (ma,)).fetchone()[0] == "Viết bài Tết"
+    assert tep.read_text(encoding="utf-8") == truoc
+    r = tc.patch(f"/api/v6/phieu/{ma}", json={"mo_ta": "x", "nguoi_nhan": "khong-co-vai"}, headers=HDR)
+    assert r.status_code == 400
+    assert tc.get(f"/api/v6/phieu/{ma}").json()["phieu"]["mo_ta"] == ""
+
+
+def test_patch_ghi_than_tep(env):
+    _, tc, ws = env
+    ma = _tao(tc)
+    r = tc.patch(
+        f"/api/v6/phieu/{ma}", json={"tieu_de": "Tên  mới", "mo_ta": "Dòng một\ndòng hai"}, headers=HDR
+    )
+    assert r.status_code == 200
+    txt = (ws / "tasks" / f"{ma}.md").read_text(encoding="utf-8")
+    assert f"# {ma} Tên mới\n" in txt
+    assert "- **Kết quả cần có:** Dòng một dòng hai\n" in txt

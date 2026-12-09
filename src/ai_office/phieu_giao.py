@@ -238,12 +238,11 @@ def liet_ke_hoat_dong(conn: Any, ma: str) -> list[dict[str, Any]]:
     return _liet_ke(conn, "phieu_hoat_dong", ma)
 
 
-def doi_trang_thai_cua_chu(ops: "OfficeOperationsEngine", ma: str, moi: str) -> dict[str, Any]:
-    conn = ops.conn
-    row = _phieu(conn, ma)
+def kiem_doi_trang_thai(row: Any, moi: str) -> tuple[str, str | None]:
+    """(trạng thái hiển thị cũ, trạng thái nội bộ đích hoặc None nếu không đổi). Không cho thì PermissionError."""
     cu = trang_thai_hien_thi(row)["ma"]
     if cu == moi:
-        return {"ok": True, "trang_thai": cu}
+        return cu, None
     dat: str | None = None
     if cu == "backlog" and moi == "todo":
         dat = "not_started"
@@ -255,6 +254,15 @@ def doi_trang_thai_cua_chu(ops: "OfficeOperationsEngine", ma: str, moi: str) -> 
         dat = "mo_lai"
     if dat is None:
         raise PermissionError(CAU_KHONG_KEO_TAY)
+    return cu, dat
+
+
+def doi_trang_thai_cua_chu(ops: "OfficeOperationsEngine", ma: str, moi: str) -> dict[str, Any]:
+    conn = ops.conn
+    row = _phieu(conn, ma)
+    cu, dat = kiem_doi_trang_thai(row, moi)
+    if dat is None:
+        return {"ok": True, "trang_thai": cu}
     with _tac_gia(conn, "chu"):
         if dat == "mo_lai":
             mo_lai_phieu(ops, ma)

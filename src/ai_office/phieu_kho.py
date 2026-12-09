@@ -229,7 +229,7 @@ def phieu_dto(
         "chan_boi": _get(row, "depends_on_code"),
         "loai_phieu": _get(row, "ticket_type", "le"),
         "loai_viec": _get(row, "loai_viec"),
-        "lan_do": _get(row, "nac_quyen"),
+        "lan_do": bool(int(_get(row, "requires_ceo_approval", 0) or 0)),
         "decision_id": _get(row, "decision_id"),
         "han": _get(row, "deadline_str", ""),
         "ngan_sach": int(_get(row, "budget_vnd", 0) or 0),

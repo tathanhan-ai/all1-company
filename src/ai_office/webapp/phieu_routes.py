@@ -24,13 +24,14 @@ from ..memory_store import now_iso
 from ..phieu_giao import (
     doi_nguoi_nhan_cua_chu,
     doi_trang_thai_cua_chu,
+    kiem_doi_trang_thai,
     liet_ke_binh_luan,
     liet_ke_hoat_dong,
     tao_phieu_cua_chu,
     them_binh_luan,
 )
 from ..phieu_kho import UU_TIEN, phieu_dto, tac_gia, thong_ke_14_ngay, trang_thai_hien_thi
-from ..phieu_tep import cap_nhat_dong_tep
+from ..phieu_tep import cap_nhat_dong_tep, cap_nhat_than_tep
 from ..text_vn import fold_vn, nfc
 from .chu_routes import chi_chu
 from .giao_muc_tieu import SixLineGoalRequest, giao_muc_tieu_6_dong
@@ -207,13 +208,16 @@ def sua_phieu(request: Request, ma: str, req: SuaPhieuRequest) -> dict[str, Any]
             raise KeyError(f"Không có phiếu {ma}")
         sets: list[tuple[str, Any]] = []
         tieu_de: str | None = None
+        goal_moi: str | None = None
+        mo_ta_moi: str | None = None
         if "tieu_de" in co and req.tieu_de is not None:
             tieu_de = " ".join(nfc(req.tieu_de).split())
             if not 1 <= len(tieu_de) <= 200:
                 raise ValueError("Tiêu đề phải dài 1 đến 200 ký tự")
             sets.append(("title", tieu_de))
         if "mo_ta" in co and req.mo_ta is not None:
-            sets.append(("mo_ta", nfc(req.mo_ta)))
+            mo_ta_moi = nfc(req.mo_ta)
+            sets.append(("mo_ta", mo_ta_moi))
         if "uu_tien" in co and req.uu_tien is not None:
             if req.uu_tien not in UU_TIEN:
                 raise ValueError(f"Mức ưu tiên không hợp lệ: {req.uu_tien}")
@@ -231,6 +235,13 @@ def sua_phieu(request: Request, ma: str, req: SuaPhieuRequest) -> dict[str, Any]
                 goal = nfc(str(m[0]))
             sets.append(("muc_tieu_id", req.muc_tieu_id))
             sets.append(("goal_title", goal))
+            goal_moi = goal
+        if "nguoi_nhan" in co and req.nguoi_nhan:
+            vai = ops._find_roster_row(req.nguoi_nhan)
+            if vai is None or int(vai["active"]) == 0:
+                raise ValueError(f"Vai '{req.nguoi_nhan}' đang TẮT hoặc chưa có")
+        if "trang_thai" in co and req.trang_thai:
+            kiem_doi_trang_thai(conn.execute("SELECT * FROM office_tasks WHERE task_code = ?", (ma,)).fetchone(), req.trang_thai)
         if sets:
             with tac_gia(conn, "chu"):
                 cot = ", ".join(f"{c} = ?" for c, _ in sets)
@@ -238,8 +249,12 @@ def sua_phieu(request: Request, ma: str, req: SuaPhieuRequest) -> dict[str, Any]
                     f"UPDATE office_tasks SET {cot}, updated_at = ? WHERE task_code = ?",
                     [v for _, v in sets] + [now_iso(), ma],
                 )
+        if tieu_de is not None or mo_ta_moi is not None:
+            cap_nhat_than_tep(Path(ops.office_root), ma, ket_qua_can_co=mo_ta_moi, tieu_de=tieu_de)
         if tieu_de is not None:
             cap_nhat_dong_tep(Path(ops.office_root), ma, "ten", tieu_de)
+        if goal_moi is not None:
+            cap_nhat_dong_tep(Path(ops.office_root), ma, "muc_tieu", goal_moi)
         if "nguoi_nhan" in co and req.nguoi_nhan:
             doi_nguoi_nhan_cua_chu(ops, ma, req.nguoi_nhan)
         if "trang_thai" in co and req.trang_thai:

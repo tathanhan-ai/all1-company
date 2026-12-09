@@ -155,6 +155,36 @@ def _ghi(tep: Path, txt: str, bom: bool) -> None:
     tep.write_bytes((_BOM if bom else b"") + txt.encode("utf-8"))
 
 
+def cap_nhat_than_tep(
+    office_root: Path, ma: str, *, ket_qua_can_co: str | None = None, tieu_de: str | None = None
+) -> bool:
+    """Viết lại dòng "- **Kết quả cần có:**" và/hoặc dòng tiêu đề `# <mã> <tên>` trong thân tệp (một dòng, gọn khoảng trắng)."""
+    d = _doc(office_root, ma)
+    if d is None:
+        return False
+    tep, txt, bom = d
+    dong = txt.split("\n")
+    if not dong or dong[0].rstrip("\r") != "---":
+        return False
+    ket = next((i for i in range(1, len(dong)) if dong[i].rstrip("\r") == "---"), None)
+    if ket is None:
+        return False
+    da = False
+    for i in range(ket + 1, len(dong)):
+        cr = "\r" if dong[i].endswith("\r") else ""
+        if tieu_de is not None and dong[i].startswith("# "):
+            dong[i] = f"# {nfc(ma)} {' '.join(nfc(tieu_de).split())}" + cr
+            da = True
+            tieu_de = None
+        elif ket_qua_can_co is not None and dong[i].startswith("- **Kết quả cần có:**"):
+            dong[i] = f"- **Kết quả cần có:** {' '.join(nfc(ket_qua_can_co).split())}".rstrip() + cr
+            da = True
+            ket_qua_can_co = None
+    if da:
+        _ghi(tep, "\n".join(dong), bom)
+    return da
+
+
 def cap_nhat_dong_tep(office_root: Path, ma: str, khoa: str, gia_tri: str) -> bool:
     d = _doc(office_root, ma)
     if d is None:
