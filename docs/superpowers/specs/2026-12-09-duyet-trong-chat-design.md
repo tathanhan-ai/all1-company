@@ -55,6 +55,27 @@ Remote Control (chủ gõ từ điện thoại) vẫn được tính là chủ g
 2. **Công cụ MCP cho AI chép lời chủ rồi áp.** Loại, vì AI có thể gọi bất cứ lúc nào nên giả mạo được.
 3. **Chỉ nút bấm.** Chủ dự án không chọn.
 
+## Điều chỉnh sau khi đo thật (09/12, ruling của phiên điều phối)
+
+Đã đo trên máy và thấy:
+- **Việc hẹn giờ của Desktop đi vào chat là chữ thô**, không có phần đầu nào. AI tự tạo được việc hẹn giờ, nên chỉ chặn theo phần đầu thì không đủ.
+- **Bản ghi phiên đánh dấu nguồn của từng câu.** Câu chủ tự gõ có `origin.kind = "human"`, `turnOrigin = "human"`. Tin từ đoạn chat khác là `peer`, đoạn chat do AI mở là `host_synthetic`, việc hẹn giờ là `scheduled`. Dòng này có cùng mã với `prompt_id` của hook, nhưng **chỉ được ghi sau khi hook `UserPromptSubmit` chạy xong**.
+
+Vì vậy lời duyệt được ghi theo hai bước:
+1. **Khi chủ gửi:** hook `UserPromptSubmit` thấy dòng lệnh và ghi một bản chờ. AI được báo: "chưa có hiệu lực, chỉ báo đã nhận".
+2. **Khi AI trả lời xong lượt đó:** hook `Stop` đọc dòng bản ghi phiên của đúng câu đó. Chỉ khi nguồn là `human` và chữ khớp, hook mới gọi đường của nút web. Sau đó hook bắt AI báo kết quả cho chủ. Chậm hơn vài giây so với thiết kế đầu, nhưng không còn dựa vào phần đầu.
+
+Thêm một lớp chặn ở `PreToolUse`:
+- AI không được đưa dòng lệnh duyệt vào đoạn chat mở mới, vào tin gửi sang đoạn chat khác, hay vào việc hẹn giờ.
+- AI không được chạy `claude -p`.
+- AI không được sửa bản ghi phiên hay thư mục việc hẹn giờ.
+
+Danh sách phần đầu vẫn giữ làm lớp chặn nhanh, nhưng không còn là lớp quyết định.
+
+Nếu Remote Control (chủ gõ từ điện thoại) không mang nguồn `human`, lời duyệt sẽ bị từ chối kèm câu "bấm nút trên Hộp thư". Cách hỏng này an toàn.
+
 ## Rủi ro còn lại
 
-Cách chặn dựa vào phần đầu mà ứng dụng gắn vào tin chuyển tới. Phần đầu này đã thấy trong nhật ký chat của all1. Cần đo thật một lần rằng hook nhận đúng chuỗi đó. Nếu ứng dụng đổi định dạng, test hồi quy phải bắt được.
+**Rủi ro 1: AI cố ý sửa bản ghi phiên.** Một AI cố ý sửa bản ghi phiên bằng cách mà lớp `PreToolUse` không bắt được, ví dụ một tệp script tự viết. Khi đó nó có thể giả nguồn `human`. Muốn làm vậy, AI phải làm theo một chỉ dẫn rõ ràng là có hại. Rủi ro này cùng loại với việc AI tìm cách đọc tệp mã chủ.
+
+**Rủi ro 2: Claude Desktop đổi tên trường.** Nếu Claude Desktop đổi tên các trường `origin`, `turnOrigin` hay `promptId`, mọi lời duyệt qua chat sẽ bị từ chối. Cách hỏng này an toàn, và test hồi quy dùng đúng dạng đã đo.
