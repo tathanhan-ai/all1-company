@@ -134,7 +134,7 @@ def enqueue_decision_request(
                 base_txt += "\n"
 
         prop_clean = nfc(proposal).replace("|", "/").strip()
-        if did not in prop_clean.upper():
+        if not o_co_ma_quyet_dinh(did, [prop_clean]):
             prop_clean = f"`[{did}]` {prop_clean}"
         row = (
             f"| `{today}` | `{nfc(department).strip().lower()}` | {nfc(lane).strip()} "

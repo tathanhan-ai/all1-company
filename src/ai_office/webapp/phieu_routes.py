@@ -20,6 +20,7 @@ from ..du_an_muc_tieu import (
     tao_du_an,
     tao_muc_tieu,
 )
+from ..luot_chay import don_luot_bi_ngat, phieu_dang_chay
 from ..memory_store import now_iso
 from ..phieu_giao import (
     BuocKhongHopLe,
@@ -113,6 +114,8 @@ def _dem(conn: Any, sql: str) -> dict[str, int]:
 
 def _dtos(ops: Any, rows: list[Any]) -> list[dict[str, Any]]:
     conn = ops.conn
+    don_luot_bi_ngat(conn)
+    dang_chay = phieu_dang_chay(conn)
     ten_vai = _ten_vai(ops)
     bl = _dem(conn, "SELECT ma_phieu, COUNT(*) FROM phieu_binh_luan GROUP BY ma_phieu")
     con = _dem(
@@ -120,7 +123,13 @@ def _dtos(ops: Any, rows: list[Any]) -> list[dict[str, Any]]:
         "SELECT parent_task_code, COUNT(*) FROM office_tasks WHERE parent_task_code IS NOT NULL GROUP BY parent_task_code",
     )
     return [
-        phieu_dto(r, ten_vai=ten_vai, so_binh_luan=bl.get(str(r["task_code"]), 0), so_viec_con=con.get(str(r["task_code"]), 0))
+        phieu_dto(
+            r,
+            ten_vai=ten_vai,
+            so_binh_luan=bl.get(str(r["task_code"]), 0),
+            so_viec_con=con.get(str(r["task_code"]), 0),
+            dang_chay=str(r["task_code"]) in dang_chay,
+        )
         for r in rows
     ]
 

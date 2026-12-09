@@ -264,6 +264,7 @@ def phieu_dto(
     ten_vai: Mapping[str, str],
     so_binh_luan: int = 0,
     so_viec_con: int = 0,
+    dang_chay: bool = False,
 ) -> dict[str, Any]:
     """Một dòng office_tasks thành JSON cho web (khoá tiếng Việt, không lộ cột nội bộ)."""
     ht = trang_thai_hien_thi(row)
@@ -305,7 +306,7 @@ def phieu_dto(
         "cap_nhat_luc": _get(row, "updated_at"),
         "so_binh_luan": int(so_binh_luan),
         "so_viec_con": int(so_viec_con),
-        "dang_chay": False,
+        "dang_chay": bool(dang_chay),
     }
 
 
@@ -314,12 +315,17 @@ def thong_ke_14_ngay(
 ) -> list[dict[str, Any]]:
     """14 ngày gần nhất (giờ Việt Nam, ngày cũ trước): số phiếu tạo mỗi ngày theo trạng thái và ưu tiên."""
     from .bai_tuan import VN_TZ
+    from .luot_chay import luot_theo_ngay
 
     hom = hom_nay or datetime.now(VN_TZ).date()
     ngay = [hom - timedelta(days=13 - i) for i in range(14)]
     ra: dict[str, dict[str, Any]] = {
-        d.isoformat(): {"ngay": d.isoformat(), "theo_trang_thai": {}, "theo_uu_tien": {}} for d in ngay
+        d.isoformat(): {"ngay": d.isoformat(), "theo_trang_thai": {}, "theo_uu_tien": {}, "luot_chay": {"thanh_cong": 0, "loi": 0}}
+        for d in ngay
     }
+    for d, so in luot_theo_ngay(conn, vai=vai, hom_nay=hom).items():
+        if d in ra:
+            ra[d]["luot_chay"] = dict(so)
     sql = "SELECT * FROM office_tasks"
     args: tuple[Any, ...] = ()
     if vai:

@@ -116,6 +116,7 @@ from ..office_ops import (
 from ..question_files import ATTACHMENT_PATH_RE
 from .chu_routes import chi_chu, kiem_chu, router as chu_router
 from .giao_muc_tieu import SixLineGoalRequest, giao_muc_tieu_6_dong
+from .nhan_su_routes import router as nhan_su_router
 from .phieu_routes import router as phieu_router
 from .lemo_opuscar_routes import router as lemo_opuscar_router
 from ..question_watch import (
@@ -136,6 +137,7 @@ from ..safety_audit import run_workspace_safety_audit
 from ..sales_enablement import score_vn_champ_bant
 from ..security import (
     RedLaneApprovalRequiredError,
+    o_co_ma_quyet_dinh,
     redact_secrets,
     require_red_lane_approval,
     sanitize_untrusted_web_content,
@@ -1058,6 +1060,7 @@ def create_app(
     app.include_router(lemo_opuscar_router)
     app.include_router(chu_router)
     app.include_router(phieu_router)
+    app.include_router(nhan_su_router)
 
     def _lock_free(request: Request) -> bool:
         return _is_lock_free_api_path(request.method, request.url.path)
@@ -1934,6 +1937,26 @@ def create_app(
             except (KeyError, ValueError):
                 pass
         return with_listening([q for q in questions if q["question_id"] not in stale], question_watch)
+
+    def _dem_hop_thu() -> int:
+        """Số mục Hộp thư đang chờ chủ, cùng công thức `inboxCountOf` của giao diện."""
+        cho = [d for d in list_decisions(app.state.decisions_file) if d["state"] == "pending"]
+        co_quyet_dinh = [str(d.get("decision_id") or "").strip().upper() for d in cho]
+
+        def _da_co_quyet_dinh(ma: str) -> bool:
+            return ma in co_quyet_dinh or any(
+                o_co_ma_quyet_dinh(ma, [d.get("raw_proposal") or "", d.get("proposal") or ""]) for d in cho
+            )
+
+        phieu_cho = 0
+        for r in ops_engine.conn.execute("SELECT decision_id FROM office_tasks WHERE status = 'awaiting_ceo'").fetchall():
+            ma = nfc(str(r[0] or "")).strip().upper()
+            if not ma or not _da_co_quyet_dinh(ma):
+                phieu_cho += 1
+        trang_cho = sum(1 for w in _current_wiki_statuses() if w.get("content_state") == "pending_review")
+        return phieu_cho + len(cho) + trang_cho + len(_open_questions())
+
+    app.state.dem_hop_thu = _dem_hop_thu
 
     @app.get("/api/v4/questions/pending")
     def api_v4_questions_pending() -> dict[str, Any]:

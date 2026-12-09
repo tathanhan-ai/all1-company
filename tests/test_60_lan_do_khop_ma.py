@@ -123,3 +123,13 @@ def test_ghi_khong_khop_ma_chi_o_o_phan_quyet(tmp_path: Path) -> None:
     f = _write(tmp_path, "| `2026-12-09` | `content` | Làn Đỏ | Bài A | A/B | *(Chờ CEO duyệt)* xem DEC-777 |\n")
     assert apply_ceo_decision_to_blackboard(f, decision_id="DEC-777", action="approve")["ok"] is False
     assert verify_red_lane_approval("DEC-777", f) is False
+
+
+def test_yeu_cau_moi_khong_bi_coi_la_trung_ma_chuoi_con(tmp_path: Path) -> None:
+    # Đề xuất đã nhắc `D-10` thì yêu cầu mới cho `D-1` vẫn phải được gắn mã `[D-1]` (không khớp chuỗi con).
+    f = tmp_path / "ops" / "DECISIONS.md"
+    enqueue_decision_request(f, decision_id="D-1", department="content", proposal="Xin duyệt theo D-10 cũ")
+    assert "`[D-1]` Xin duyệt theo D-10 cũ" in f.read_text(encoding="utf-8")
+    # Đề xuất đã có mã trọn vẹn thì không gắn thêm lần nữa.
+    enqueue_decision_request(f, decision_id="D-2", department="content", proposal="Chạy D-2 nhé")
+    assert "`[D-2]`" not in f.read_text(encoding="utf-8")
