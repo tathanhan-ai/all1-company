@@ -4176,6 +4176,13 @@ class OfficeOperationsEngine:
             )
         lines.append("")
         (ops_dir / "TASKS_BOARD.md").write_text(nfc("\n".join(lines)), encoding="utf-8")
+        # Lời đánh thức do trigger ghi khi đổi trạng thái phiếu: định tuyến ngay sau mỗi thay đổi.
+        try:
+            from .hang_viec import dinh_tuyen_danh_thuc
+
+            dinh_tuyen_danh_thuc(self)
+        except Exception:  # noqa: BLE001 - định tuyến lỗi không được làm hỏng việc vừa ghi
+            logger.warning("Không định tuyến được lời đánh thức", exc_info=True)
 
     # ── 2B. 10-Step Business Onboarding Progress Sync (Spec §5.3.B) ──────────
 

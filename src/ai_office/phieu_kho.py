@@ -151,6 +151,9 @@ def ensure_phieu_schema(conn: sqlite3.Connection) -> None:
             (nfc("Khởi tạo công ty"), now_iso()),
         )
     conn.commit()
+    from .hang_viec import ensure_hang_viec_schema  # hang_viec nhập module này
+
+    ensure_hang_viec_schema(conn)
 
 
 def doc_moc(conn: sqlite3.Connection, khoa: str) -> str | None:

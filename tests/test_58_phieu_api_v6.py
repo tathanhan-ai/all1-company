@@ -155,9 +155,11 @@ def test_binh_luan_va_hoat_dong_qua_api(env):
     ma = _tao(tc)
     r = tc.post(f"/api/v6/phieu/{ma}/binh-luan", json={"noi_dung": "Nhớ ghi rõ giá"}, headers=HDR)
     assert r.status_code == 200 and {"ok", "id", "mo_lai", "trang_thai"} <= set(r.json())
-    assert len(tc.get(f"/api/v6/phieu/{ma}/binh-luan").json()["binh_luan"]) == 1
+    binh_luan = tc.get(f"/api/v6/phieu/{ma}/binh-luan").json()["binh_luan"]
+    # Không đoạn chat nào đang mở nên phiếu còn có bình luận hệ thống "Chưa ai nhận"; chỉ đếm bình luận của chủ.
+    assert len([b for b in binh_luan if b["tac_gia_loai"] == "chu"]) == 1
     assert any(h["loai"] == "tao" for h in tc.get(f"/api/v6/phieu/{ma}/hoat-dong").json()["hoat_dong"])
-    assert tc.get(f"/api/v6/phieu/{ma}").json()["phieu"]["so_binh_luan"] == 1
+    assert tc.get(f"/api/v6/phieu/{ma}").json()["phieu"]["so_binh_luan"] == len(binh_luan)
 
 
 def test_du_an_va_muc_tieu(env):

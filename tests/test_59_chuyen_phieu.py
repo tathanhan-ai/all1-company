@@ -90,6 +90,11 @@ def _bl(ops, ma):
     return ops.conn.execute("SELECT * FROM phieu_binh_luan WHERE ma_phieu=? ORDER BY tao_luc, id", (ma,)).fetchall()
 
 
+def _bl_tru_he_thong(ops, ma):
+    """Bỏ bình luận hệ thống của hàng đánh thức (lời "Chưa ai nhận" khi giao phiếu mà chưa ai trực)."""
+    return [b for b in _bl(ops, ma) if b["nguon"] != "he_thong"]
+
+
 def test_thu_khong_ghi_gi(ops, tmp_path):
     kq = chuyen_du_lieu_phieu(ops, thu=True)
     assert kq["ok"] and kq["thu"] and kq["sao_luu"] is None
@@ -339,7 +344,7 @@ def test_binh_luan_web_khong_nhan_doi_khi_chuyen_lai(ops, noi_dung):
     them_binh_luan(ops, ma, noi_dung=noi_dung)
     chuyen_du_lieu_phieu(ops)
     kq = chuyen_du_lieu_phieu(ops)
-    bl = _bl(ops, ma)
+    bl = _bl_tru_he_thong(ops, ma)
     assert len(bl) == 1 and bl[0]["nguon"] == "web"
     assert kq["binh_luan_moi"] == 0
     assert chuyen_du_lieu_phieu(ops, thu=True)["binh_luan_moi"] == 0
@@ -353,7 +358,7 @@ def test_hai_binh_luan_giong_nhau_cung_phut_van_hai(ops):
     b = them_binh_luan(ops, ma, noi_dung="OK")
     assert a["id"] != b["id"]
     chuyen_du_lieu_phieu(ops)
-    assert len(_bl(ops, ma)) == 2
+    assert len(_bl_tru_he_thong(ops, ma)) == 2
 
 
 def test_dong_tao_phieu_tren_web_khong_thanh_binh_luan(ops):
@@ -362,7 +367,7 @@ def test_dong_tao_phieu_tren_web_khong_thanh_binh_luan(ops):
     ma = tao_phieu_cua_chu(ops, tieu_de="Viết bài", nguoi_nhan="content")["task_code"]
     assert chuyen_du_lieu_phieu(ops, thu=True)["binh_luan_moi"] == 3  # chỉ 3 dòng của 261206-05
     chuyen_du_lieu_phieu(ops)
-    assert _bl(ops, ma) == []
+    assert _bl_tru_he_thong(ops, ma) == []
 
 
 def test_khong_commit_trong_khoi_tac_gia(ops):

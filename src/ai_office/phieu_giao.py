@@ -1,6 +1,7 @@
-"""Chủ giao phiếu thẳng cho một vai; báo Trực ban.
+"""Chủ giao phiếu thẳng cho một vai; đánh thức vai qua hàng đánh thức (`hang_viec`).
 
 Không import office_ops lúc nạp (office_ops là bên gọi); `ops` truyền vào.
+`hang_viec` nhập trong hàm vì nó cũng gọi module này.
 """
 from __future__ import annotations
 
@@ -19,7 +20,11 @@ from .text_vn import nfc
 if TYPE_CHECKING:
     from .office_ops import OfficeOperationsEngine
 
-LY_DO_DANH_THUC: tuple[str, ...] = ("giao_viec", "binh_luan_chu", "giao_lai", "mo_lai")
+LY_DO_DANH_THUC: tuple[str, ...] = (
+    "giao_viec", "giao_lai", "mo_lai", "binh_luan_chu", "chay_ngay",
+    "bi_tra_ve", "can_cham", "het_bi_chan", "viec_con_xong",
+)
+_LY_DO_CHI_DAO = frozenset({"giao_viec", "giao_lai", "mo_lai", "binh_luan_chu", "chay_ngay"})
 CAU_KHONG_KEO_TAY = "Bước này do nhân sự và người chấm làm, không kéo tay được."
 
 
@@ -113,7 +118,9 @@ def tao_phieu_cua_chu(
     ghi_tep_phieu(Path(ops.office_root), row, ten_phong=nfc(str(vai["department_name"] or "")))
     ops._sync_tasks_markdown()
     if trang_thai == "todo":
-        bao_truc_ban(ops, ma, ly_do="giao_viec")
+        from .hang_viec import danh_thuc
+
+        danh_thuc(ops, slug, ly_do="giao_viec", ma_phieu=ma)
     return {
         "ok": True,
         "task_code": ma,
@@ -123,28 +130,67 @@ def tao_phieu_cua_chu(
     }
 
 
-def bao_truc_ban(ops: "OfficeOperationsEngine", ma: str, *, ly_do: str, noi_dung: str = "") -> int | None:
+def cau_ly_do(ly_do: str, ma: str | None, noi_dung: str = "") -> str:
+    """Câu báo theo lý do đánh thức, không có phần ＠[…] (`bao_truc_ban` và hàng đánh thức dùng chung)."""
+    if ly_do == "giao_viec":
+        return f"nhận phiếu {ma}, đọc tasks/{ma}.md"
+    if ly_do == "giao_lai":
+        return f"nhận phiếu {ma} (được giao lại), đọc tasks/{ma}.md"
+    if ly_do == "mo_lai":
+        return f"phiếu {ma} được chủ mở lại, đọc tasks/{ma}.md"
+    if ly_do == "binh_luan_chu":
+        dau = f"chủ vừa bình luận phiếu {ma}"
+        nd = nfc(str(noi_dung or ""))
+        return dau if nd.strip() in ("", dau) else f"{dau}: {nd[:300]}"
+    if ly_do == "bi_tra_ve":
+        return f"phiếu {ma} bị trả về, đọc bình luận của người chấm trong tasks/{ma}.md"
+    if ly_do == "can_cham":
+        return f"chấm chéo phiếu {ma}, đọc tasks/{ma}.md"
+    if ly_do == "het_bi_chan":
+        return f"phiếu {ma} hết bị chặn, nhận phiếu và làm"
+    if ly_do == "viec_con_xong":
+        return f"mọi việc con của phiếu {ma} đã xong, gộp và nộp kết quả"
+    if ly_do == "chay_ngay":
+        return "chủ bấm Chạy ngay: gọi phieu_cua_toi và làm việc theo thứ tự"
+    raise ValueError(f"Lý do không hợp lệ: {ly_do}")
+
+
+def bao_truc_ban(
+    ops: "OfficeOperationsEngine",
+    ma: str | None,
+    *,
+    ly_do: str,
+    noi_dung: str = "",
+    vai: str | None = None,
+    danh_thuc_id: int | None = None,
+) -> int | None:
+    """Xếp một lời vào hàng Trực ban. `vai` là người nhận (None: người làm của phiếu). Trả id dòng hàng hoặc None."""
     from .desktop_bridge import enqueue_web_instruction
 
     if ly_do not in LY_DO_DANH_THUC:
         raise ValueError(f"Lý do không hợp lệ: {ly_do}")
     conn = ops.conn
-    t = conn.execute("SELECT assignee_slug FROM office_tasks WHERE task_code = ?", (ma,)).fetchone()
-    if t is None:
+    nguoi = vai
+    if ma:
+        t = conn.execute("SELECT assignee_slug FROM office_tasks WHERE task_code = ?", (ma,)).fetchone()
+        if t is None:
+            return None
+        if nguoi is None:
+            nguoi = str(t["assignee_slug"])
+    if not nguoi:
         return None
-    vai = ops._find_roster_row(str(t["assignee_slug"]))
-    if vai is None or int(vai["active"]) == 0:
+    vai_row = ops._find_roster_row(str(nguoi))
+    if vai_row is None or int(vai_row["active"]) == 0:
         return None
-    ten = nfc(str(vai["display_name"]))
-    if ly_do == "giao_viec":
-        text = f"＠[{ten}] nhận phiếu {ma}, đọc tasks/{ma}.md"
-    elif ly_do == "giao_lai":
-        text = f"＠[{ten}] nhận phiếu {ma} (được giao lại), đọc tasks/{ma}.md"
-    elif ly_do == "mo_lai":
-        text = f"＠[{ten}] phiếu {ma} được chủ mở lại, đọc tasks/{ma}.md"
-    else:
-        text = f"＠[{ten}] chủ vừa bình luận phiếu {ma}: {nfc(noi_dung)[:300]}"
-    return enqueue_web_instruction(conn, text, kind="chi_dao", meta={"ma_phieu": ma, "ly_do": ly_do})
+    ten = nfc(str(vai_row["display_name"]))
+    dau = f"＠[{ten}] " + (f"[ĐÁNH THỨC #{int(danh_thuc_id)}] " if danh_thuc_id is not None else "")
+    text = dau + cau_ly_do(ly_do, ma, noi_dung)
+    return enqueue_web_instruction(
+        conn,
+        text,
+        kind="chi_dao" if ly_do in _LY_DO_CHI_DAO else "he_thong",
+        meta={"ma_phieu": ma, "ly_do": ly_do, "vai": str(vai_row["slug"]), "danh_thuc_id": danh_thuc_id},
+    )
 
 
 def _phieu(conn: Any, ma: str) -> Any:
@@ -251,7 +297,16 @@ def them_binh_luan(
     if ghi_tep and dong_tep is not None:
         them_nhat_ky_tep(Path(ops.office_root), ma, dong_tep)
         if hien_thi != "backlog":
-            bao_truc_ban(ops, ma, ly_do="mo_lai" if da_mo else "binh_luan_chu", noi_dung=nd)
+            from .hang_viec import danh_thuc
+
+            # Mở lại: câu mặc định (đọc tệp phiếu); bình luận: lời mang chính bình luận của chủ.
+            danh_thuc(
+                ops,
+                str(moi["assignee_slug"]),
+                ly_do="mo_lai" if da_mo else "binh_luan_chu",
+                ma_phieu=ma,
+                noi_dung="" if da_mo else nd,
+            )
     return {"ok": True, "id": bl_id, "mo_lai": da_mo, "trang_thai": hien_thi}
 
 
@@ -309,10 +364,12 @@ def doi_trang_thai_cua_chu(ops: "OfficeOperationsEngine", ma: str, moi: str) -> 
         ghi_tep_mo_lai(ops, ma)
     else:
         cap_nhat_dong_tep(Path(ops.office_root), ma, "trang_thai", TRANG_THAI_TEP[dat])
-    if cu == "backlog" and moi == "todo":
-        bao_truc_ban(ops, ma, ly_do="giao_viec")
-    elif dat == "mo_lai":
-        bao_truc_ban(ops, ma, ly_do="mo_lai")
+    if (cu == "backlog" and moi == "todo") or dat == "mo_lai":
+        from .hang_viec import danh_thuc
+
+        danh_thuc(
+            ops, str(row["assignee_slug"]), ly_do="mo_lai" if dat == "mo_lai" else "giao_viec", ma_phieu=ma
+        )
     return {"ok": True, "trang_thai": trang_thai_hien_thi(_phieu(conn, ma))["ma"]}
 
 
@@ -342,5 +399,7 @@ def doi_nguoi_nhan_cua_chu(ops: "OfficeOperationsEngine", ma: str, nguoi_nhan: s
     cap_nhat_dong_tep(Path(ops.office_root), ma, "nguoi_lam", slug)
     cap_nhat_dong_tep(Path(ops.office_root), ma, "nguoi_cham", nguoi_cham)
     if hien_thi in ("todo", "in_progress"):
-        bao_truc_ban(ops, ma, ly_do="giao_lai")
+        from .hang_viec import danh_thuc
+
+        danh_thuc(ops, slug, ly_do="giao_lai", ma_phieu=ma)
     return {"ok": True, "trang_thai": hien_thi, "assignee_slug": slug, "reviewer_slug": nguoi_cham}

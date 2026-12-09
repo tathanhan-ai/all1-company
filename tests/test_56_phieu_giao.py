@@ -216,12 +216,17 @@ def _cau(ops):
     return [r["content_text"] for r in _hang_doi(ops)]
 
 
+def _binh_luan_chu(ops, ma):
+    """Bình luận của chủ (bỏ bình luận hệ thống như lời "Chưa ai nhận")."""
+    return [b for b in liet_ke_binh_luan(ops.conn, ma) if b["tac_gia_loai"] == "chu"]
+
+
 def test_binh_luan_danh_thuc_nguoi_nhan(ops, tmp_path):
     ma = _tao(ops)
     ops.conn.execute("DELETE FROM channel_outbox")
     r = them_binh_luan(ops, ma, noi_dung="Nhớ thêm giá nhé")
     assert r["ok"] and r["mo_lai"] is False and r["trang_thai"] == "todo"
-    assert len(liet_ke_binh_luan(ops.conn, ma)) == 1
+    assert len(_binh_luan_chu(ops, ma)) == 1
     assert any("chủ vừa bình luận phiếu" in c for c in _cau(ops))
     assert "chủ: Nhớ thêm giá nhé" in (tmp_path / "tasks" / f"{ma}.md").read_text(encoding="utf-8")
 
@@ -269,7 +274,7 @@ def test_khoa_nguon_khong_nhan_doi(ops):
     a = them_binh_luan(ops, ma, noi_dung="a", khoa_nguon="x:1")
     b = them_binh_luan(ops, ma, noi_dung="a", khoa_nguon="x:1")
     assert a["id"] == b["id"] and b["mo_lai"] is False
-    assert len(liet_ke_binh_luan(ops.conn, ma)) == 1
+    assert len(_binh_luan_chu(ops, ma)) == 1
 
 
 def test_binh_luan_loi_dau_vao(ops):
@@ -470,4 +475,4 @@ def test_mo_lai_ghi_tep_sau_commit(ops, tmp_path, monkeypatch):
     with pytest.raises(PermissionError):
         them_binh_luan(ops, ma, noi_dung="Làm lại", mo_lai=True)
     assert _dong(ops, ma)["status"] == "not_started"
-    assert len(liet_ke_binh_luan(ops.conn, ma)) == 1
+    assert len(_binh_luan_chu(ops, ma)) == 1
