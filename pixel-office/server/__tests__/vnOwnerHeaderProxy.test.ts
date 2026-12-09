@@ -20,14 +20,24 @@ describe('vnOfficeBridge owner header (X-VanPhong-Chu)', () => {
     app: ReturnType<typeof Fastify>;
     seen: Array<string | string[] | undefined>;
     urls: string[];
+    methods: string[];
+    bodies: string[];
   }> {
     const seen: Array<string | string[] | undefined> = [];
     const urls: string[] = [];
+    const methods: string[] = [];
+    const bodies: string[] = [];
     const upstream = http.createServer((req, res) => {
       seen.push(req.headers['x-vanphong-chu']);
       urls.push(req.url ?? '');
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end('{"ok":true}');
+      methods.push(req.method ?? '');
+      const chunks: Buffer[] = [];
+      req.on('data', (c: Buffer) => chunks.push(c));
+      req.on('end', () => {
+        bodies.push(Buffer.concat(chunks).toString('utf8'));
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end('{"ok":true}');
+      });
     });
     await new Promise<void>((r) => upstream.listen(0, '127.0.0.1', () => r()));
     const port = (upstream.address() as { port: number }).port;
@@ -39,7 +49,7 @@ describe('vnOfficeBridge owner header (X-VanPhong-Chu)', () => {
     });
     await app.ready();
     closers.push(() => app.close());
-    return { app, seen, urls };
+    return { app, seen, urls, methods, bodies };
   }
 
   const url = '/api/v5/chu/bai/b1';
@@ -135,6 +145,47 @@ describe('vnOfficeBridge owner header (X-VanPhong-Chu)', () => {
     });
     expect(urls).toEqual(['/media/anh.png?v=3', '/fonts/BeVietnamPro-Regular.ttf']);
     expect(urls.join(' ')).not.toContain(TOKEN);
+  });
+
+  it('forwards PATCH /api/v6 with the owner header', async () => {
+    const { app, seen, urls, methods, bodies } = await setup();
+    const res = await app.inject({
+      method: 'PATCH',
+      url: '/api/v6/phieu/261209-01',
+      remoteAddress: '127.0.0.1',
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
+      payload: '{"trang_thai":"cancelled"}',
+    });
+    expect(res.statusCode).toBe(200);
+    expect(methods).toEqual(['PATCH']);
+    expect(urls).toEqual(['/api/v6/phieu/261209-01']);
+    expect(seen).toEqual([TOKEN]);
+    expect(bodies).toEqual(['{"trang_thai":"cancelled"}']);
+  });
+
+  it('forwards GET /api/v6 reads', async () => {
+    const { app, urls, methods } = await setup();
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v6/phieu?trang_thai=todo',
+      remoteAddress: '127.0.0.1',
+      headers: { cookie: `pa_session=${TOKEN}` },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(methods).toEqual(['GET']);
+    expect(urls).toEqual(['/api/v6/phieu?trang_thai=todo']);
+  });
+
+  it('PATCH /api/v6 from bare loopback carries no owner header', async () => {
+    const { app, seen } = await setup();
+    await app.inject({
+      method: 'PATCH',
+      url: '/api/v6/phieu/261209-01',
+      remoteAddress: '127.0.0.1',
+      headers: { 'content-type': 'application/json' },
+      payload: '{"trang_thai":"cancelled"}',
+    });
+    expect(seen).toEqual([undefined]);
   });
 
   describe('on the SSE path (text/event-stream)', () => {

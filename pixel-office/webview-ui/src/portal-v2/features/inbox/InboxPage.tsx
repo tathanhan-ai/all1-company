@@ -1,5 +1,9 @@
 // Hộp thư: phiếu chờ chủ duyệt + trang duyệt cũ (Làn Đỏ và câu hỏi) trong một màn.
 import { resolveWikiContentState } from '@v2/api/portalApi.js';
+import { lamMoiV6 } from '@v2/api/useV6.js';
+import { KhungTrang } from '@v2/components/layout/KhungTrang.js';
+import { loiGanDay } from '@v2/features/agents/nhanSu.js';
+import { NutPhanQuyet } from '@v2/features/properties/NutPhanQuyet.js';
 import { formatTaskStatusMeta } from '@v2/lib/humanizeBusinessText.js';
 import type { PortalV2Context } from '@v2/PortalV2App.js';
 
@@ -38,30 +42,37 @@ export function inboxCountOf(ctx: InboxCountSource): number {
 
 export function InboxPage({ ctx }: { ctx: PortalV2Context }) {
   const awaiting = (ctx.v4State?.tasks ?? []).filter((t) => t.status === 'awaiting_ceo');
+  const loi = loiGanDay(ctx.nhanSu ?? []);
+  const lamMoi = () => {
+    lamMoiV6();
+    void ctx.onRefresh?.();
+  };
   return (
-    <div data-testid="inbox-page" className="flex flex-col gap-6">
-      <header className="flex items-center gap-2">
-        <h1 className="text-lg font-semibold">Hộp thư</h1>
+    <KhungTrang
+      testId="inbox-page"
+      tieuDe="Hộp thư"
+      hanhDong={
         <span
           data-testid="inbox-total"
           className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary"
         >
           {inboxCountOf(ctx)}
         </span>
-      </header>
-      <section aria-label="Phiếu chờ chủ duyệt" className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold">Phiếu chờ chủ duyệt</h2>
+      }
+    >
+      <section aria-label="Phiếu chờ anh/chị duyệt" className="flex flex-col gap-2">
+        <h2 className="text-sm font-semibold">Phiếu chờ anh/chị duyệt</h2>
         {awaiting.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Chưa có phiếu nào chờ chủ duyệt.</p>
+          <p className="text-sm text-muted-foreground">Chưa có phiếu nào chờ anh/chị duyệt.</p>
         ) : (
-          <ul className="flex flex-col gap-1">
+          <ul className="flex flex-col gap-2">
             {awaiting.map((t) => (
-              <li key={t.task_code}>
+              <li key={t.task_code} className="flex flex-col gap-2 rounded-lg border px-3 py-2">
                 <button
                   type="button"
                   data-testid={`inbox-task-${t.task_code}`}
                   onClick={() => ctx.onOpenIssue?.(t.task_code)}
-                  className="flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm hover:bg-accent"
+                  className="flex w-full items-center justify-between gap-3 text-left text-sm hover:underline"
                 >
                   <span className="truncate">
                     [{t.task_code}] {t.title}
@@ -70,12 +81,37 @@ export function InboxPage({ ctx }: { ctx: PortalV2Context }) {
                     {formatTaskStatusMeta(t.status).label}
                   </span>
                 </button>
+                <NutPhanQuyet
+                  ma={t.task_code}
+                  trangThaiGoc={t.status}
+                  tienTo={`inbox-${t.task_code}`}
+                  onDone={lamMoi}
+                />
               </li>
             ))}
           </ul>
         )}
       </section>
+      {loi.length > 0 ? (
+        <section aria-label="Lượt chạy lỗi gần đây" className="flex flex-col gap-2">
+          <h2 className="text-sm font-semibold">Lượt chạy lỗi gần đây</h2>
+          <ul className="flex flex-col gap-1">
+            {loi.map((n) => (
+              <li key={n.slug}>
+                <button
+                  type="button"
+                  data-testid={`inbox-loi-${n.slug}`}
+                  onClick={() => ctx.onOpenAgentChat?.(n.slug)}
+                  className="w-full truncate rounded-lg border px-3 py-2 text-left text-sm hover:bg-accent"
+                >
+                  {n.ten}: {n.luot_chay_cuoi?.tom_tat || 'Lượt chạy lỗi'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <ApprovalsPage ctx={ctx} />
-    </div>
+    </KhungTrang>
   );
 }

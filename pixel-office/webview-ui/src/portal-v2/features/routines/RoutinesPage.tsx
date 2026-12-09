@@ -1,5 +1,6 @@
 // Lịch tự chạy: bảng lịch chạy nền 24/7 và vòng tuần Fanpage (chỉ đọc).
 import { getJson } from '@v2/api/portalApi.js';
+import { KhungTrang } from '@v2/components/layout/KhungTrang.js';
 import type { PortalV2Context } from '@v2/PortalV2App.js';
 import { useEffect, useState } from 'react';
 
@@ -57,13 +58,15 @@ export function RoutinesPage(_props: { ctx: PortalV2Context }) {
   const lich = data?.lich ?? [];
   const vong = data?.vong_tuan ?? [];
   return (
-    <div data-testid="routines-page" className="flex flex-col gap-6">
-      <header className="flex items-center gap-2">
-        <h1 className="text-lg font-semibold">Lịch tự chạy</h1>
+    <KhungTrang
+      testId="routines-page"
+      tieuDe="Lịch tự chạy"
+      hanhDong={
         <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-emerald-600">
           24/7
         </span>
-      </header>
+      }
+    >
       <p className="text-sm text-muted-foreground">
         Lịch chạy bằng Windows Task Scheduler; sửa lịch chưa làm trên web.
       </p>
@@ -107,6 +110,6 @@ export function RoutinesPage(_props: { ctx: PortalV2Context }) {
           </ol>
         )}
       </section>
-    </div>
+    </KhungTrang>
   );
 }

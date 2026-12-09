@@ -35,14 +35,15 @@ export async function getJson<T>(url: string, fetchImpl: typeof fetch = fetch): 
   }
 }
 
-export async function postJson<T extends Record<string, unknown>>(
+async function sendJson<T extends Record<string, unknown>>(
+  method: 'POST' | 'PATCH',
   url: string,
   payload: unknown,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch,
 ): Promise<{ ok: boolean; status: number; data: T }> {
   try {
     const res = await fetchImpl(url, {
-      method: 'POST',
+      method,
       headers: buildStandaloneAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
@@ -51,6 +52,22 @@ export async function postJson<T extends Record<string, unknown>>(
   } catch {
     return { ok: false, status: 0, data: {} as T };
   }
+}
+
+export function postJson<T extends Record<string, unknown>>(
+  url: string,
+  payload: unknown,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ ok: boolean; status: number; data: T }> {
+  return sendJson<T>('POST', url, payload, fetchImpl);
+}
+
+export function patchJson<T extends Record<string, unknown>>(
+  url: string,
+  payload: unknown,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ ok: boolean; status: number; data: T }> {
+  return sendJson<T>('PATCH', url, payload, fetchImpl);
 }
 
 export async function putJson<T extends Record<string, unknown>>(
