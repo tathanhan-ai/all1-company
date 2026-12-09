@@ -193,3 +193,27 @@ def test_ghi_hoat_dong_dict_va_nfc(ops):
     h = [x for x in liet_ke_hoat_dong(ops.conn, ma) if x["loai"] == "tu_cham"][0]
     assert h["tac_gia"] == "hệ thống" and json.loads(h["chi_tiet"]) == {"tong": 9}
     assert "tự chấm 9/10" in sinh_tep_sao(**_du_lieu(ops, ma))
+
+
+def test_nhat_ky_dung_dang_hoat_dong_cac_task_sau(ops):
+    ma = _them(ops)
+    c = ops.conn
+    ghi_hoat_dong(c, ma, "luot_chay", tac_gia="content", den="thanh_cong", chi_tiet={"id": 5})
+    ghi_hoat_dong(c, ma, "tu_cham", tac_gia="content", chi_tiet={"tong": 9, "truc": {"yeu_cau": 2}})
+    ghi_hoat_dong(c, ma, "cham_cheo", tac_gia="leader",
+                  chi_tiet={"vong": 1, "tong": 7, "dat": False, "diem_sua": ["a"]})
+    ghi_hoat_dong(c, ma, "duyet", tac_gia="chu", den="done", chi_tiet={"ket_luan": "duyệt", "ghi_chu": "x"})
+    ghi_hoat_dong(c, ma, "doi_trang_thai", tu="not_started", den="in_progress")
+    ghi_hoat_dong(c, ma, "giao_lai", tu="content", den="social")
+    c.commit()
+    van_ban = sinh_tep_sao(**_du_lieu(ops, ma))
+    for mong in (
+        "content: lượt chạy: Thành công\n",
+        "content: tự chấm 9/10\n",
+        "leader: chấm chéo vòng 1: 7/10, trượt\n",
+        "chu: chủ duyệt\n",
+        "đổi trạng thái Cần làm → Đang làm\n",
+        "giao lại content → social\n",
+    ):
+        assert mong in van_ban, mong
+    assert '{"id"' not in van_ban

@@ -336,6 +336,13 @@ _TRUC_TU_CHAM: tuple[tuple[str, str], ...] = (
     ("Đúng quyền hạn", "trong_quyen_han"),
 )
 _CAT_NHAT_KY = 500
+_NHAN_LUOT_CHAY: dict[str, str] = {
+    "dang_chay": "Đang chạy",
+    "thanh_cong": "Thành công",
+    "loi": "Lỗi",
+    "bi_ngat": "Bị ngắt",
+    "khong_co_viec": "Không có việc",
+}
 
 
 def _mot_dong(v: Any) -> str:
@@ -420,7 +427,7 @@ def _noi_dung_hoat_dong(h: Mapping[str, Any]) -> str:
     if loai == "duyet":
         return f"chủ {lay('ket_luan', 'ket_qua') or _mot_dong(ct_tho)}".rstrip()
     if loai == "luot_chay":
-        return f"lượt chạy: {lay('nhan', 'ket_qua') or _mot_dong(ct_tho) or den}".rstrip(": ")
+        return f"lượt chạy: {_NHAN_LUOT_CHAY.get(den, den)}".rstrip(": ")
     if loai == "tep_bi_sua":
         return "tệp phiếu bị sửa ngoài, đã khôi phục"
     if loai == "chua_ai_nhan":
