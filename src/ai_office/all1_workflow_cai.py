@@ -23,11 +23,17 @@ def _nfc(s: str) -> str:
     return unicodedata.normalize("NFC", s)
 
 
+def _truoc_khi_thay() -> None:
+    """Móc kiểm thử: chạy ngay trước lần kiểm tra đổi-trong-lúc-ghi."""
+
+
 def noi_mcp_claude_code(claude_json: Path, exe: Path, *, dry_run: bool = False) -> str:
     """Thêm `mcpServers["tta-videoflow"]` vào `claude_json`. Trả `da_co`, `da_them` hoặc `loi_doc`."""
     claude_json = Path(claude_json)
     try:
-        raw = claude_json.read_text(encoding="utf-8")
+        st0 = claude_json.stat()
+        raw_bytes = claude_json.read_bytes()
+        raw = raw_bytes.decode("utf-8")
         data = json.loads(raw)
     except (OSError, ValueError):
         return "loi_doc"
@@ -51,10 +57,23 @@ def noi_mcp_claude_code(claude_json: Path, exe: Path, *, dry_run: bool = False) 
             indent = n
             break
     ts = datetime.now().strftime("%Y%m%d%H%M%S")
-    shutil.copy2(claude_json, claude_json.with_name(f".claude.json.bak-vanphong-{ts}"))
     tmp = claude_json.with_name(claude_json.name + f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=indent), encoding="utf-8")
-    os.replace(tmp, claude_json)
+    try:
+        # Sao lưu đúng các byte đã đọc (không chép tệp đang sống, có thể đã bị Claude ghi mới hơn).
+        claude_json.with_name(f".claude.json.bak-vanphong-{ts}").write_bytes(raw_bytes)
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=indent), encoding="utf-8")
+        _truoc_khi_thay()
+        st1 = claude_json.stat()
+        if st1.st_mtime_ns != st0.st_mtime_ns or st1.st_size != st0.st_size:
+            return "doi_trong_luc_ghi"
+        os.replace(tmp, claude_json)
+    except OSError:
+        return "loi_ghi"
+    finally:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
     return "da_them"
 
 
@@ -83,22 +102,39 @@ def tao_thu_muc_lam_viec(goc: Path, slug: str, *, dry_run: bool = False) -> Path
     return thu_muc
 
 
-def ghi_video_flow_cong_ty(root: Path, thu_muc: Path, *, dry_run: bool = False) -> dict:
+def ghi_video_flow_cong_ty(root: Path, thu_muc: Path, *, dry_run: bool = False) -> dict | None:
+    """Đặt `company.json["video_flow"]`. Trả None (không ghi gì) nếu tệp thiếu, không đọc/phân tích được hoặc không phải dict."""
     tep = Path(root) / "company.json"
     try:
         data = json.loads(tep.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        data = {}
+        return None
     if not isinstance(data, dict):
-        data = {}
+        return None
     cu = data.get("video_flow")
     kieu_a = cu.get("kieu_a", False) if isinstance(cu, dict) else False
     data["video_flow"] = {"kieu_a": kieu_a, "thu_muc": str(thu_muc)}
     if not dry_run:
         tmp = tep.with_name(tep.name + f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp, tep)
+        try:
+            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(tmp, tep)
+        except OSError:
+            return None
+        finally:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
     return data["video_flow"]
+
+
+def _app_hop_le(app: Path | None) -> bool:
+    if app is None:
+        return False
+    p = Path(app)
+    ten = p.name.lower()
+    return p.is_file() and ten.endswith(".exe") and "unins" not in ten
 
 
 def noi(*, root: Path | None, app: Path | None, giu_skill_tta: bool, dry_run: bool,
@@ -113,6 +149,10 @@ def noi(*, root: Path | None, app: Path | None, giu_skill_tta: bool, dry_run: bo
         mcp = noi_mcp_claude_code(profile / ".claude.json", exe, dry_run=dry_run)
         if mcp == "loi_doc":
             viec_tay.append("Không đọc được ~/.claude.json: không sửa gì, kiểm tay rồi chạy lại.")
+        elif mcp == "doi_trong_luc_ghi":
+            viec_tay.append("~/.claude.json đổi trong lúc ghi (Claude đang chạy): đóng Claude hẳn rồi chạy lại, chưa sửa gì.")
+        elif mcp == "loi_ghi":
+            viec_tay.append("Không ghi được ~/.claude.json (tệp bị khoá hoặc thiếu quyền): đóng Claude, kiểm quyền rồi chạy lại.")
 
     da_doi: list[str] = []
     if not giu_skill_tta:
@@ -120,10 +160,13 @@ def noi(*, root: Path | None, app: Path | None, giu_skill_tta: bool, dry_run: bo
         da_doi = doi_skill_tta(profile / ".claude" / "skills", luu_tru, dry_run=dry_run)
 
     app_str: str | None = None
-    if app is not None and Path(app).exists():
+    if _app_hop_le(app):
         app_str = str(app)
         if not dry_run:
-            all1_workflow.ghi_cau_hinh_may(Path(app), home)
+            try:
+                all1_workflow.ghi_cau_hinh_may(Path(app), home)
+            except OSError:
+                viec_tay.append("Không ghi được cấu hình máy videoflow.json: kiểm quyền thư mục rồi chạy lại.")
     else:
         viec_tay.append("Không thấy ứng dụng ALL1 WorkFlow: đưa đường dẫn bằng -AppVideoflow rồi chạy lại.")
 
@@ -139,7 +182,8 @@ def noi(*, root: Path | None, app: Path | None, giu_skill_tta: bool, dry_run: bo
         except (OSError, ValueError):
             pass
         thu_muc = tao_thu_muc_lam_viec(profile / "VanPhongAI-Flow", slug, dry_run=dry_run)
-        ghi_video_flow_cong_ty(root, thu_muc, dry_run=dry_run)
+        if ghi_video_flow_cong_ty(root, thu_muc, dry_run=dry_run) is None:
+            viec_tay.append("Không đọc hoặc không ghi được company.json của công ty, chưa ghi video_flow: kiểm tệp rồi chạy lại.")
         thu_muc_str = str(thu_muc)
         du_an_nen = (thu_muc / "du-an" / "nen").is_dir()
         if not du_an_nen:

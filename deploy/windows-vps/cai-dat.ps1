@@ -954,12 +954,26 @@ function Get-AppVideoflowTuLoiTat {
     }
     if (-not $lnks) { return $null }
     try { $sh = New-Object -ComObject WScript.Shell } catch { return $null }
+    # Bỏ lối tắt gỡ cài (tên lối tắt hoặc tên tệp đích): đường dẫn này được lưu vào cấu hình máy và có thể bị khởi chạy lại.
+    $goCai = '(?i)uninstall|unins|gỡ|go[ _-]?cai'
+    $ungVien = @()
     foreach ($l in ($lnks | Sort-Object FullName -Unique)) {
+        if ($l.BaseName -match $goCai) { continue }
         try {
             $t = $sh.CreateShortcut($l.FullName).TargetPath
-            if ($t -and $t -match '\.exe$' -and (Test-Path -LiteralPath $t -PathType Leaf)) { return $t }
+            if ($t -and $t -match '\.exe$' -and ((Split-Path -Leaf $t) -notmatch $goCai) -and
+                (Test-Path -LiteralPath $t -PathType Leaf)) {
+                $ungVien += [pscustomobject]@{ Ten = $l.BaseName; Dich = $t }
+            }
         } catch {}
     }
+    if ($ungVien.Count -eq 0) { return $null }
+    $uuTien = @($ungVien | Where-Object { $_.Ten -match '(?i)VideoFlow' })
+    if ($uuTien.Count -gt 0) { $ungVien = $uuTien }
+    $dich = @($ungVien | ForEach-Object { $_.Dich } | Sort-Object -Unique)
+    if ($dich.Count -eq 1) { return $dich[0] }
+    Write-Ghi 'Có nhiều lối tắt có thể là ALL1 WorkFlow, không đoán. Chọn một và chạy lại với -AppVideoflow <đường dẫn .exe>:'
+    foreach ($d in $dich) { Write-Ghi "  - $d" }
     return $null
 }
 

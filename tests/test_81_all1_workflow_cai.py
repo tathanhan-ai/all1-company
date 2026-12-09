@@ -142,3 +142,94 @@ def test_cli_videoflow_trang_thai(monkeypatch, capsys):
     monkeypatch.setattr("ai_office.all1_workflow.trang_thai", lambda **k: {"trang_thai": "chua_cai"})
     assert cli.main(["videoflow", "trang-thai"]) == 0
     assert json.loads(capsys.readouterr().out)["trang_thai"] == "chua_cai"
+
+
+# ---------------------------------------------------------------- vòng sửa 1
+
+def test_noi_mcp_doi_trong_luc_ghi_khong_de_ban_cua_claude(tmp_path, monkeypatch):
+    cj = tmp_path / ".claude.json"
+    cj.write_text(json.dumps({"projects": {}}), encoding="utf-8")
+    cua_claude = json.dumps({"projects": {"moi": 1}, "mcpServers": {}}, indent=3)
+
+    def claude_ghi_xen_vao():
+        cj.write_text(cua_claude, encoding="utf-8")
+
+    monkeypatch.setattr(all1_workflow_cai, "_truoc_khi_thay", claude_ghi_xen_vao)
+    assert all1_workflow_cai.noi_mcp_claude_code(cj, EXE) == "doi_trong_luc_ghi"
+    assert cj.read_text(encoding="utf-8") == cua_claude
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_noi_mcp_sao_luu_la_ban_da_doc(tmp_path):
+    cj = tmp_path / ".claude.json"
+    goc = json.dumps({"projects": {"a": 1}}, indent=2)
+    cj.write_text(goc, encoding="utf-8")
+    assert all1_workflow_cai.noi_mcp_claude_code(cj, EXE) == "da_them"
+    (bak,) = tmp_path.glob(".claude.json.bak-vanphong-*")
+    assert bak.read_text(encoding="utf-8") == goc
+
+
+def test_noi_mcp_loi_ghi_khong_traceback(tmp_path, monkeypatch):
+    cj = tmp_path / ".claude.json"
+    cj.write_text(json.dumps({"a": 1}), encoding="utf-8")
+    truoc = cj.read_bytes()
+
+    def hong(*a, **k):
+        raise PermissionError("khoa")
+
+    monkeypatch.setattr(all1_workflow_cai.os, "replace", hong)
+    assert all1_workflow_cai.noi_mcp_claude_code(cj, EXE) == "loi_ghi"
+    assert cj.read_bytes() == truoc
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_noi_khong_no_khi_loi_ghi_va_doi_trong_luc_ghi(tmp_path, monkeypatch):
+    profile, home, root, app = _may(tmp_path, monkeypatch)
+    for tt, tu_khoa in (("loi_ghi", "ghi"), ("doi_trong_luc_ghi", "đóng Claude")):
+        monkeypatch.setattr(all1_workflow_cai, "noi_mcp_claude_code", lambda *a, _t=tt, **k: _t)
+        kq = all1_workflow_cai.noi(root=root, app=app, giu_skill_tta=True, dry_run=False, profile=profile, home=home)
+        assert kq["mcp"] == tt and any(tu_khoa in v for v in kq["viec_tay"])
+
+
+def test_company_json_hong_khong_bi_xoa(tmp_path, monkeypatch):
+    profile, home, root, app = _may(tmp_path, monkeypatch)
+    (root / "company.json").write_text("{hỏng", encoding="utf-8")
+    kq = all1_workflow_cai.noi(root=root, app=app, giu_skill_tta=True, dry_run=False, profile=profile, home=home)
+    assert (root / "company.json").read_text(encoding="utf-8") == "{hỏng"
+    assert any("company.json" in v for v in kq["viec_tay"])
+
+
+def test_company_json_khong_phai_dict_giu_nguyen(tmp_path):
+    (tmp_path / "company.json").write_text("[1, 2]", encoding="utf-8")
+    assert all1_workflow_cai.ghi_video_flow_cong_ty(tmp_path, tmp_path / "x") is None
+    assert (tmp_path / "company.json").read_text(encoding="utf-8") == "[1, 2]"
+
+
+def test_company_json_thieu_khong_tao(tmp_path, monkeypatch):
+    profile, home, root, app = _may(tmp_path, monkeypatch)
+    (root / "company.json").unlink()
+    kq = all1_workflow_cai.noi(root=root, app=app, giu_skill_tta=True, dry_run=False, profile=profile, home=home)
+    assert not (root / "company.json").exists()
+    assert any("company.json" in v for v in kq["viec_tay"])
+
+
+@pytest.mark.parametrize("ten", ["Uninstall TTA VideoFlow.exe", "unins000.exe", "UNINSTALL.EXE"])
+def test_noi_tu_choi_exe_go_cai(tmp_path, monkeypatch, ten):
+    profile, home, root, _ = _may(tmp_path, monkeypatch)
+    gc = tmp_path / ten
+    gc.write_bytes(b"")
+    kq = all1_workflow_cai.noi(root=root, app=gc, giu_skill_tta=True, dry_run=False, profile=profile, home=home)
+    assert kq["app"] is None and any("-AppVideoflow" in v for v in kq["viec_tay"])
+    assert not (home / "config" / "videoflow.json").exists()
+
+
+def test_noi_tu_choi_thu_muc_va_khong_phai_exe(tmp_path, monkeypatch):
+    profile, home, root, _ = _may(tmp_path, monkeypatch)
+    thu_muc = tmp_path / "TTA VideoFlow"
+    thu_muc.mkdir()
+    bat = tmp_path / "chay.bat"
+    bat.write_bytes(b"")
+    for a in (thu_muc, bat):
+        kq = all1_workflow_cai.noi(root=root, app=a, giu_skill_tta=True, dry_run=False, profile=profile, home=home)
+        assert kq["app"] is None and any("-AppVideoflow" in v for v in kq["viec_tay"])
+    assert not (home / "config" / "videoflow.json").exists()
