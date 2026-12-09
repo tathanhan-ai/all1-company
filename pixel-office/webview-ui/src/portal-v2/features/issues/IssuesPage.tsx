@@ -261,21 +261,21 @@ export function IssuesPage({
     noiDung = nhom.map((n) => {
       const dong = xem.gom === 'khong' ? false : xem.thuGon.includes(n.khoa);
       return (
-        <section key={n.khoa} className='rounded-lg border bg-card'>
+        <section key={n.khoa}>
           {xem.gom !== 'khong' ? (
             <button
               type='button'
               data-testid={`issue-group-${n.khoa}`}
               aria-expanded={!dong}
               onClick={() => thuGonNhom(n.khoa)}
-              className='flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm font-medium hover:bg-accent/50'
+              className='flex w-full cursor-pointer items-center gap-1.5 rounded-lg py-1.5 pl-1 pr-3 text-left hover:bg-accent/50'
             >
               {dong ? (
                 <ChevronRight className='size-4' aria-hidden='true' />
               ) : (
                 <ChevronDown className='size-4' aria-hidden='true' />
               )}
-              <span>{n.nhan}</span>
+              <span className='text-xs font-semibold uppercase tracking-wide'>{n.nhan}</span>
               <span className='text-xs font-normal text-muted-foreground'>{n.phieu.length}</span>
             </button>
           ) : null}

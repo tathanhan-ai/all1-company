@@ -5,6 +5,7 @@ import { cauSauBinhLuan, ghiChuBinhLuan, hienOMoLai, tacGiaBinhLuan } from '@v2/
 import { BinhLuanTab } from '@v2/features/issues/BinhLuanTab.js';
 import { dongHoatDong } from '@v2/features/issues/hoatDong.js';
 import { IssueDetailView, type IssueDetailViewProps } from '@v2/features/issues/IssueDetailView.js';
+import { hienHan } from '@v2/features/phieu/locPhieu.js';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
@@ -161,7 +162,63 @@ describe('dong hoat dong', () => {
       [],
       tenVai,
     );
-    expect(d.chu).toBe('Biên tập: nop ket qua — điểm 8');
+    expect(d.chu).toBe('Biên tập cập nhật phiếu — điểm 8');
+  });
+
+  it('loai_la_khong_bao_gio_lo_json', () => {
+    for (const ct of ['{"ket_luan":"duyet"}', '[1,2]', '{"a":', '42']) {
+      const [d] = dongHoatDong([hd(1, 'nop_ket_qua', 'content', '2026-12-09T10:00:00', { chi_tiet: ct })], null, [], tenVai);
+      expect(d.chu).toBe(ct === '{"a":' ? 'Biên tập cập nhật phiếu — {"a":' : 'Biên tập cập nhật phiếu');
+      expect(d.chu).not.toContain('"ket_luan"');
+    }
+  });
+
+  it('cac_loai_cua_ke_hoach_2', () => {
+    const t = '2026-12-09T10:00:00';
+    const chu = (h: HoatDong, luot: LuotChay[] = []) => dongHoatDong([h], null, luot, tenVai).map((d) => d.chu);
+    expect(chu(hd(1, 'tu_cham', 'content', t, { chi_tiet: '{"tong":8,"truc":{"a":4}}' }))).toEqual(['Biên tập tự chấm 8/10']);
+    expect(chu(hd(2, 'cham_cheo', 'qa', t, { chi_tiet: '{"vong":2,"tong":7,"dat":false,"diem_sua":[]}' }))).toEqual([
+      'Chấm chéo vòng 2: Kiểm định · 7/10 · Chưa đạt',
+    ]);
+    expect(chu(hd(3, 'duyet', 'chu', t, { den: 'done', chi_tiet: '{"ket_luan":"duyệt","ghi_chu":""}' }))).toEqual(['Chủ duyệt']);
+    expect(chu(hd(4, 'duyet', 'chu', t, { chi_tiet: '{"ket_luan":"yêu cầu sửa","ghi_chu":"Thêm số liệu"}' }))).toEqual([
+      'Chủ yêu cầu sửa — Thêm số liệu',
+    ]);
+    expect(chu(hd(5, 'luot_chay', 'content', t, { den: 'loi', chi_tiet: '{"id":99}' }))).toEqual(['Lượt chạy của Biên tập: Lỗi']);
+    expect(chu(hd(6, 'chua_ai_nhan', 'hệ thống', t, { chi_tiet: '{"vai":"social","danh_thuc_id":3}' }))).toEqual([
+      'Chưa ai nhận: Mạng xã hội chưa có đoạn chat đang mở',
+    ]);
+    expect(chu(hd(7, 'tep_bi_sua', 'hệ thống', t, { chi_tiet: 'tệp phiếu bị sửa ngoài, đã khôi phục' }))).toEqual([
+      'tệp phiếu bị sửa ngoài, đã khôi phục',
+    ]);
+    expect(chu(hd(8, 'tao', 'he_thong', t))).toEqual(['Hệ thống tạo phiếu']);
+  });
+
+  it('khong_trung_dong', () => {
+    const t = '2026-12-09T10:00:00';
+    const ds = dongHoatDong(
+      [
+        hd(1, 'cham_cheo', 'qa', t, { chi_tiet: '{"vong":1,"tong":7,"dat":false}' }),
+        hd(2, 'luot_chay', 'content', t, { den: 'thanh_cong', chi_tiet: '{"id":5}' }),
+        hd(3, 'luot_chay', 'content', t, { den: 'loi', chi_tiet: '{"id":77}' }),
+      ],
+      ISSUE,
+      [luot({ id: 5 })],
+      tenVai,
+    );
+    expect(ds.filter((d) => d.chu.startsWith('Chấm chéo'))).toHaveLength(1);
+    expect(ds.filter((d) => d.chu.startsWith('Lượt chạy'))).toHaveLength(2);
+    expect(ds.map((d) => d.chu)).toContain('Lượt chạy của Biên tập: Lỗi');
+  });
+
+  it('han_hien_thi', () => {
+    expect(hienHan('2026-12-09')).toBe('09/12/2026');
+    expect(hienHan('2026-12-09T03:00:00Z')).toBe('09/12/2026 10:00');
+    expect(hienHan('today')).toBe('Trong ngày');
+    expect(hienHan('24h')).toBe('24 giờ');
+    expect(hienHan('')).toBe('Chưa có');
+    expect(hienHan(null)).toBe('Chưa có');
+    expect(hienHan('3 ngày')).toBe('3 ngày');
   });
 
   it('luot_chay_co_tom_tat', () => {

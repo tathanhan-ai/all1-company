@@ -104,7 +104,7 @@ export function InboxPage({ ctx }: { ctx: PortalV2Context }) {
                   onClick={() => ctx.onOpenAgentChat?.(n.slug)}
                   className="w-full truncate rounded-lg border px-3 py-2 text-left text-sm hover:bg-accent"
                 >
-                  {n.ten}: {n.luot_chay_cuoi?.tom_tat}
+                  {n.ten}: {n.luot_chay_cuoi?.tom_tat || 'Lượt chạy lỗi'}
                 </button>
               </li>
             ))}

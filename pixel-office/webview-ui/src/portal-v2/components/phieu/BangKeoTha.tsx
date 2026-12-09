@@ -79,6 +79,7 @@ function TheKeoTha({
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: phieu.ma,
+    attributes: { roleDescription: 'phiếu kéo được' },
   });
   const style = { transform: CSS.Transform.toString(transform), transition };
   return (

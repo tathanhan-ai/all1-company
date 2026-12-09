@@ -38,9 +38,13 @@ export function useV6<T>(
   useEffect(() => {
     if (khoa === null) return undefined;
     let huy = false;
+    let gui = 0;
+    let apDung = 0;
     const tai = (): void => {
+      const so = ++gui;
       void napRef.current(fetch).then((moi) => {
-        if (huy) return;
+        if (huy || so < apDung) return;
+        apDung = so;
         datKetQua((truoc) => ({
           khoa,
           kq: gopKetQua(truoc.khoa === khoa ? truoc.kq : null, moi),

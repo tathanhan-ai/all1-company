@@ -98,7 +98,7 @@ export function cauTamDung(status: number, data: { detail?: unknown }, ten: stri
 export function chamTrangThai(t: NhanSu['trang_thai']): string {
   switch (t) {
     case 'dang_chay':
-      return 'bg-emerald-500';
+      return 'bg-blue-500';
     case 'tam_dung':
       return 'bg-amber-500';
     case 'chua_co_doan_chat':

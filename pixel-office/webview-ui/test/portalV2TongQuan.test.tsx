@@ -73,7 +73,7 @@ describe('so_tong_quan_du_phong', () => {
     expect(soTongQuan({ trang: 'chua_co' }, duPhong)).toEqual(mong);
     expect(soTongQuan(null, duPhong)).toEqual(mong);
   });
-  it('co_lay_may_chu', () => {
+  it('co_lay_may_chu_tru_cho_duyet', () => {
     const r = soTongQuan(
       {
         trang: 'co',
@@ -91,7 +91,7 @@ describe('so_tong_quan_du_phong', () => {
       nhanSuDangBat: 9,
       viecDangLam: 3,
       chiTieu: formatVnd(1500000),
-      choDuyet: 4,
+      choDuyet: 2,
       dangChay: 2,
     });
   });

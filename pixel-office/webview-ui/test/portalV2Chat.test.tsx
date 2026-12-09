@@ -379,7 +379,7 @@ describe('issue detail and properties', () => {
       'issue-action-reject',
       'issue-action-chrome',
       'Giao Claude Desktop đăng qua Chrome',
-      'Claude Desktop: Online',
+      'Claude Desktop: Đang mở',
       'issue-action-evidence',
       'issue-jump-desk-btn',
     ]) {

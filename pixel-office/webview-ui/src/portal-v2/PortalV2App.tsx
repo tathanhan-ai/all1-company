@@ -26,7 +26,7 @@ import {
   type SkillOverlayProposalItem,
   switchWorkspaceApi,
 } from '@v2/api/portalApi.js';
-import { useV6 } from '@v2/api/useV6.js';
+import { lamMoiV6, useV6 } from '@v2/api/useV6.js';
 import { DecisionResolverCard } from '@v2/components/decisions/DecisionResolverCard.js';
 import { DesktopWaitBanner } from '@v2/components/decisions/DesktopWaitBanner.js';
 import { BreadcrumbBar } from '@v2/components/layout/BreadcrumbBar.js';
@@ -90,9 +90,7 @@ import { usePhimTat } from '@v2/hooks/usePhimTat.js';
 import { phimTatBat } from '@v2/lib/phimTat.js';
 import {
   breadcrumbsFor,
-  type Crumb,
   DESKTOP_MIN_WIDTH,
-  PAGE_TITLES,
   type PortalView,
   readThemePref,
   sectionForView,
@@ -226,11 +224,10 @@ interface ChatSnapshot {
 
 const EMPTY_CHAT: ChatSnapshot = { threads: {}, desktopOnline: false };
 
-/** Nội dung cột giữa theo view. Trang cũ dùng lại component cũ; view chưa có màn hiện khối chờ. */
+/** Nội dung cột giữa theo view. Trang cũ dùng lại component cũ. */
 function renderPortalView(
   view: PortalView,
   ctx: PortalV2Context,
-  crumbs: readonly Crumb[],
   onNavigate: (view: PortalView) => void,
   chatThreads: Readonly<Record<string, ChatThread>>,
   issueMeta: IssueMeta | null,
@@ -324,24 +321,7 @@ function renderPortalView(
         break;
     }
   }
-  const fallback = viewFromSection(sectionForView(view));
-  const fallbackTitle = fallback.kind === 'page' ? PAGE_TITLES[fallback.page] : '';
-  return (
-    <div
-      data-testid="portal-view-pending"
-      className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-xl border border-dashed px-6 py-10 text-center"
-    >
-      <h2 className="text-base font-semibold text-foreground">
-        {crumbs[crumbs.length - 1]?.label ?? ''}
-      </h2>
-      <p className="max-w-md text-sm text-muted-foreground">
-        Màn này đang được hoàn thiện. Tạm thời xem ở trang “{fallbackTitle}”.
-      </p>
-      <Button type="button" variant="outline" size="sm" onClick={() => onNavigate(fallback)}>
-        Mở trang {fallbackTitle}
-      </Button>
-    </div>
-  );
+  return null;
 }
 
 export function PortalV2App({
@@ -751,9 +731,13 @@ export function PortalV2App({
   // Hộp Giao việc mới: mở từ thanh bên, phím C, trang Phiếu việc và Mục tiêu.
   const [giaoViec, setGiaoViec] = useState<MauGiaoViec | null>(null);
   const [thongBaoGiao, setThongBaoGiao] = useState<{ dong: string[]; ma: string | null } | null>(null);
-  const nhanSuKq = useV6('giao-viec-nhan-su', (f) => layNhanSu(f));
-  const duAnV6 = danhSach(useV6('giao-viec-du-an', (f) => layDuAn(f)));
-  const mucTieuV6 = danhSach(useV6('giao-viec-muc-tieu', (f) => layMucTieu(f)));
+  const refreshSauGhi = useCallback(async () => {
+    lamMoiV6();
+    await refreshAll();
+  }, [refreshAll]);
+  const nhanSuKq = useV6(activeSection === 'chu' ? null : 'giao-viec-nhan-su', (f) => layNhanSu(f));
+  const duAnV6 = danhSach(useV6(activeSection === 'chu' ? null : 'giao-viec-du-an', (f) => layDuAn(f)));
+  const mucTieuV6 = danhSach(useV6(activeSection === 'chu' ? null : 'giao-viec-muc-tieu', (f) => layMucTieu(f)));
   const nhanSuV6 = nhanSuHienCo(nhanSuKq, effectiveRoster, chat.threads);
   const [taoNhanh, setTaoNhanh] = useState<LoaiTaoNhanh | null>(null);
   const moGiaoViec = (mau?: MauGiaoViec): void => setGiaoViec(mau ?? {});
@@ -773,7 +757,7 @@ export function PortalV2App({
     retrospective,
     dispatchedSlugs,
     dispatchPulseSeq,
-    onRefresh: refreshAll,
+    onRefresh: refreshSauGhi,
     onNotifyCeoCommand: notifyCeoCommand,
     onNavigateSection: navigateSection,
     onOpenSkillDoc: handleOpenSkillDoc,
@@ -830,7 +814,7 @@ export function PortalV2App({
         onJumpToAgentDesk={onJumpToAgentDesk}
         onOpenAgent={(slug) => navigate({ kind: 'agent', roleSlug: slug })}
         onOpenIssue={(code) => navigate({ kind: 'issue', taskCode: code })}
-        onDone={() => void refreshAll()}
+        onDone={() => void refreshSauGhi()}
       />
     ) : null;
 
@@ -1033,7 +1017,7 @@ export function PortalV2App({
                   </div>
                 ) : null}
 
-                {renderPortalView(view, ctx, crumbs, navigate, chat.threads, issueMeta, phieuKq, orgThe)}
+                {renderPortalView(view, ctx, navigate, chat.threads, issueMeta, phieuKq, orgThe)}
               </div>
             </main>
 
@@ -1064,7 +1048,7 @@ export function PortalV2App({
             onClose={() => setGiaoViec(null)}
             onDaGiao={(dong, ma) => {
               setThongBaoGiao({ dong, ma });
-              void refreshAll();
+              void refreshSauGhi();
             }}
           />
         </SidebarProvider>
@@ -1104,7 +1088,7 @@ export function PortalV2App({
       <TaoNhanhDialog
         loai={taoNhanh}
         onClose={() => setTaoNhanh(null)}
-        onRefresh={refreshAll}
+        onRefresh={refreshSauGhi}
         onDaTao={(id) => {
           const loai = taoNhanh;
           setTaoNhanh(null);

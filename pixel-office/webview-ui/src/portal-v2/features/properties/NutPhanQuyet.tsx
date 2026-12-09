@@ -1,4 +1,5 @@
 // typescript ~5.9 / src/portal-v2/features/properties/NutPhanQuyet.tsx / Nút Duyệt, Yêu cầu sửa, Bác bỏ của chủ (dùng ở cột Thuộc tính và Hộp thư)
+import { loiGhi } from '@v2/api/phieuApi.js';
 import { normalizeNfc, postJson } from '@v2/api/portalApi.js';
 import { Button } from '@v2/components/ui/button.js';
 import { Input } from '@v2/components/ui/input.js';
@@ -37,7 +38,7 @@ export function NutPhanQuyet({ ma, trangThaiGoc, tienTo, onDone }: NutPhanQuyetP
         { verdict: v, note: v === 'SỬA' ? normalizeNfc(revise.trim()) : '' },
       );
       if (!res.ok) {
-        setError(res.data.detail || 'Không cập nhật được phán quyết cho phiếu này.');
+        setError(loiGhi(res.status, res.data.detail, 'Không cập nhật được phán quyết cho phiếu này.'));
         return;
       }
       setRevise('');

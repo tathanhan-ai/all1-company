@@ -53,7 +53,7 @@ import type {
   RosterRoleItem,
 } from '../../../vn/vnOfficeDrawerHelpers.js';
 import type { DuAn, NhanSu } from '../../api/phieuApi.js';
-import { dangChayVai } from '../../features/agents/nhanSu.js';
+import { dangChayVai, loiGanDay } from '../../features/agents/nhanSu.js';
 import type { ChatThread } from '../../features/chat/chatApi.js';
 import { agentThreadKey } from '../../features/chat/chatApi.js';
 import { CompanySwitcher, type WorkspaceSummaryItem } from './CompanySwitcher.js';
@@ -103,6 +103,10 @@ const COMPANY_ITEMS: readonly PageItem[] = [
   { page: 'settings', testId: 'sidebar-nav-settings', title: 'Cài đặt', icon: Settings },
 ];
 
+/** Dòng thanh bên theo dáng Paperclip. */
+const LOP_DONG =
+  'h-auto gap-2.5 rounded-lg px-2 py-1.5 text-[13px] font-medium text-foreground/80 data-[active=true]:bg-sidebar-accent data-[active=true]:text-foreground';
+
 function GroupHeader({
   label,
   testId,
@@ -122,11 +126,11 @@ function GroupHeader({
         <SidebarGroupLabel
           asChild
           data-testid={testId}
-          className="cursor-pointer text-[11px] font-semibold tracking-wider hover:text-foreground"
+          className="h-7 cursor-pointer text-[10px] font-medium font-mono uppercase tracking-widest text-muted-foreground hover:text-foreground"
         >
           <button type="button">
-            <ChevronRight className="me-1 size-3 transition-transform group-data-[state=open]/collapsible:rotate-90" />
-            {label}
+            <span>{label}</span>
+            <ChevronRight className="ms-1 !size-3 shrink-0 text-muted-foreground/60 opacity-0 transition-all group-hover/menu-group:opacity-100 group-focus-within/menu-group:opacity-100 group-data-[state=open]/collapsible:rotate-90 max-md:opacity-100" />
           </button>
         </SidebarGroupLabel>
       </CollapsibleTrigger>
@@ -136,6 +140,7 @@ function GroupHeader({
           title={addLabel}
           aria-label={addLabel}
           data-testid={addTestId}
+          className="opacity-0 transition-opacity group-hover/menu-group:opacity-100 group-focus-within/menu-group:opacity-100 max-md:opacity-100"
           onClick={onAdd}
         >
           <Plus className="size-4" />
@@ -180,6 +185,7 @@ export function PortalSidebar({
   const isActive = (view: PortalView) => sameView(activeView, view);
   const pageView = (page: PortalPageId): PortalView => ({ kind: 'page', page });
 
+  const coLoiChay = loiGanDay(nhanSu).length > 0;
   const doneSteps = (onboarding ?? []).filter((s) => s.status === 'done').length;
   const duAnThuong = duAn.filter((d) => d.dac_biet !== 'khoi_tao');
   const activeRoles = roster.filter((r) => r.active !== false);
@@ -193,7 +199,7 @@ export function PortalSidebar({
           isActive={isActive(pageView(item.page))}
           tooltip={item.title}
           data-testid={item.testId}
-          className="max-md:min-h-10 max-md:py-2"
+          className={`${LOP_DONG} max-md:min-h-10 max-md:py-2`}
           onClick={() => go(pageView(item.page))}
         >
           <Icon className="size-4" />
@@ -261,7 +267,7 @@ export function PortalSidebar({
                 <SidebarMenuButton
                   tooltip="Giao việc mới"
                   data-testid="sidebar-new-issue"
-                  className="max-md:min-h-10 max-md:py-2"
+                  className={`${LOP_DONG} max-md:min-h-10 max-md:py-2`}
                   onClick={run(onNewIssue)}
                 >
                   <SquarePen className="size-4" />
@@ -272,7 +278,7 @@ export function PortalSidebar({
                 <SidebarMenuButton
                   tooltip="Tìm kiếm"
                   data-testid="sidebar-search-btn"
-                  className="max-md:min-h-10 max-md:py-2"
+                  className={`${LOP_DONG} max-md:min-h-10 max-md:py-2`}
                   onClick={run(onOpenCommand)}
                 >
                   <Search className="size-4" />
@@ -284,16 +290,22 @@ export function PortalSidebar({
                   isActive={isActive(pageView('overview'))}
                   tooltip="Tổng quan"
                   data-testid="sidebar-nav-overview"
-                  className="max-md:min-h-10 max-md:py-2"
+                  className={`${LOP_DONG} max-md:min-h-10 max-md:py-2`}
                   onClick={() => go(pageView('overview'))}
                 >
                   <LayoutDashboard className="size-4" />
                   <span className="flex-1 truncate">Tổng quan</span>
                   {badges.dangChay > 0 ? (
-                    <span className="ms-auto inline-flex items-center gap-1 text-[11px] text-emerald-400">
-                      <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
-                      <span data-testid="sidebar-overview-running" title="đang chạy">
-                        {badges.dangChay}
+                    <span className="ms-auto inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
+                      <span className="relative flex size-2">
+                        <span className="absolute inline-flex size-full animate-pulse rounded-full bg-blue-600 opacity-75 dark:bg-blue-400" />
+                        <span className="relative inline-flex size-2 rounded-full bg-blue-600 dark:bg-blue-400" />
+                      </span>
+                      <span className="text-[11px] font-medium text-blue-600 dark:text-blue-400">
+                        <span data-testid="sidebar-overview-running" title="đang chạy">
+                          {badges.dangChay}
+                        </span>{' '}
+                        đang chạy
                       </span>
                     </span>
                   ) : null}
@@ -304,13 +316,26 @@ export function PortalSidebar({
                   isActive={isActive(pageView('inbox'))}
                   tooltip="Hộp thư"
                   data-testid="sidebar-nav-inbox"
-                  className="max-md:min-h-10 max-md:py-2"
+                  className={`${LOP_DONG} max-md:min-h-10 max-md:py-2`}
                   onClick={() => go(pageView('inbox'))}
                 >
-                  <Inbox className="size-4" />
+                  <span className="relative flex size-4 shrink-0 items-center justify-center">
+                    <Inbox className="size-4" />
+                    {coLoiChay ? (
+                      <span
+                        data-testid="sidebar-inbox-loi-chay"
+                        className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-red-500"
+                      />
+                    ) : null}
+                  </span>
                   <span className="flex-1 truncate">Hộp thư</span>
                   {badges.inboxCount > 0 ? (
-                    <Badge variant="destructive" className="ms-auto px-1.5 py-0 text-[11px]">
+                    <Badge
+                      variant={coLoiChay ? 'destructive' : 'default'}
+                      className={`ms-auto px-1.5 py-0 text-[11px] ${
+                        coLoiChay ? '' : 'bg-primary text-primary-foreground'
+                      }`}
+                    >
                       {badges.inboxCount}
                     </Badge>
                   ) : null}
@@ -322,7 +347,7 @@ export function PortalSidebar({
 
         {/* Khối 2: DỰ ÁN */}
         <Collapsible defaultOpen className="group/collapsible">
-          <SidebarGroup>
+          <SidebarGroup className="group/menu-group">
             <GroupHeader
               label="DỰ ÁN"
               testId="sidebar-group-projects"
@@ -337,7 +362,7 @@ export function PortalSidebar({
                     <SidebarMenuButton
                       tooltip="Khởi tạo công ty"
                       data-testid="sidebar-project-onboarding"
-                      className="max-md:min-h-10 max-md:py-2"
+                      className={`${LOP_DONG} max-md:min-h-10 max-md:py-2`}
                       onClick={run(onOpenOnboarding)}
                     >
                       <span className="size-2 shrink-0 rounded-full bg-violet-500" />
@@ -353,7 +378,7 @@ export function PortalSidebar({
                         isActive={isActive({ kind: 'project', duAnId: d.id })}
                         tooltip={d.ten}
                         data-testid={`sidebar-project-${d.id}`}
-                        className="max-md:min-h-10 max-md:py-2"
+                        className={`${LOP_DONG} max-md:min-h-10 max-md:py-2`}
                         onClick={() => go({ kind: 'project', duAnId: d.id })}
                       >
                         <span
@@ -369,7 +394,7 @@ export function PortalSidebar({
                       isActive={isActive(pageView('projects'))}
                       tooltip="Tất cả dự án"
                       data-testid="sidebar-nav-projects"
-                      className="max-md:min-h-10 max-md:py-2 text-muted-foreground"
+                      className={`${LOP_DONG} max-md:min-h-10 max-md:py-2 text-muted-foreground`}
                       onClick={() => go(pageView('projects'))}
                     >
                       <span className="flex-1 truncate">Tất cả dự án</span>
@@ -383,7 +408,7 @@ export function PortalSidebar({
 
         {/* Khối 3: CÔNG VIỆC */}
         <Collapsible defaultOpen className="group/collapsible">
-          <SidebarGroup>
+          <SidebarGroup className="group/menu-group">
             <GroupHeader label="CÔNG VIỆC" testId="sidebar-group-work" />
             <CollapsibleContent>
               <SidebarGroupContent>
@@ -395,7 +420,7 @@ export function PortalSidebar({
 
         {/* Khối 4: NHÂN SỰ AI */}
         <Collapsible defaultOpen className="group/collapsible">
-          <SidebarGroup>
+          <SidebarGroup className="group/menu-group">
             <GroupHeader
               label="NHÂN SỰ AI"
               testId="sidebar-group-agents"
@@ -411,7 +436,7 @@ export function PortalSidebar({
                       isActive={isActive(pageView('agents'))}
                       tooltip="Tất cả nhân sự"
                       data-testid="sidebar-nav-agents"
-                      className="max-md:min-h-10 max-md:py-2 text-muted-foreground"
+                      className={`${LOP_DONG} max-md:min-h-10 max-md:py-2 text-muted-foreground`}
                       onClick={() => go(pageView('agents'))}
                     >
                       <Users className="size-4" />
@@ -431,7 +456,7 @@ export function PortalSidebar({
                           isActive={open}
                           tooltip={r.display_name}
                           data-testid={`sidebar-agent-${r.slug}`}
-                          className="max-md:min-h-10 max-md:py-2"
+                          className={`${LOP_DONG} max-md:min-h-10 max-md:py-2`}
                           onClick={() => go({ kind: 'agent', roleSlug: r.slug })}
                         >
                           <Bot className="size-4" />
@@ -450,8 +475,16 @@ export function PortalSidebar({
                             <span
                               data-testid={`sidebar-agent-running-${r.slug}`}
                               title="Đang chạy"
-                              className="size-2 shrink-0 animate-pulse rounded-full bg-emerald-400"
-                            />
+                              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap"
+                            >
+                              <span className="relative flex size-2">
+                                <span className="absolute inline-flex size-full animate-pulse rounded-full bg-blue-600 opacity-75 dark:bg-blue-400" />
+                                <span className="relative inline-flex size-2 rounded-full bg-blue-600 dark:bg-blue-400" />
+                              </span>
+                              <span className="text-[11px] font-medium text-blue-600 dark:text-blue-400">
+                                đang chạy
+                              </span>
+                            </span>
                           ) : null}
                           {unread > 0 ? (
                             <Badge
@@ -473,7 +506,7 @@ export function PortalSidebar({
 
         {/* Khối 5: CÔNG TY */}
         <Collapsible defaultOpen className="group/collapsible">
-          <SidebarGroup>
+          <SidebarGroup className="group/menu-group">
             <GroupHeader label="CÔNG TY" testId="sidebar-group-company" />
             <CollapsibleContent>
               <SidebarGroupContent>

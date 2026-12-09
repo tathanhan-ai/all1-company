@@ -17,7 +17,7 @@ import { StatusIcon } from '@v2/components/phieu/StatusIcon.js';
 import { Button } from '@v2/components/ui/button.js';
 import { Input } from '@v2/components/ui/input.js';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@v2/components/ui/select.js';
-import { ngayGioVn } from '@v2/features/phieu/locPhieu.js';
+import { hienHan, ngayGioVn } from '@v2/features/phieu/locPhieu.js';
 import { dichChuChon } from '@v2/features/phieu/trangThai.js';
 import { Globe } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
@@ -169,7 +169,7 @@ export function IssueProperties({
         { evidence_url: evidence.trim(), operator_note: normalizeNfc('Đã nghiệm thu link thật') },
       );
       if (!res.ok) {
-        setLoiHanhDong(res.data.detail || 'Không gửi được link nghiệm thu.');
+        setLoiHanhDong(loiGhi(res.status, res.data.detail, 'Không gửi được link nghiệm thu.'));
         return;
       }
       onDone();
@@ -294,7 +294,7 @@ export function IssueProperties({
             </span>
           </Row>
         ) : null}
-        <Row label="Hạn">{ngayGioVn(phieu.han || null)}</Row>
+        <Row label="Hạn">{hienHan(phieu.han)}</Row>
         <Row label="Ngân sách">{`${phieu.ngan_sach.toLocaleString('vi-VN')} ₫`}</Row>
         <Row label="Điểm">
           {`Tự chấm ${phieu.diem_tu_cham ?? '–'} · Chấm chéo ${phieu.diem_cham_cheo ?? '–'}/10 · Vòng ${phieu.vong_cham}`}
@@ -336,7 +336,7 @@ export function IssueProperties({
           Giao Claude Desktop đăng qua Chrome
         </Button>
         <p data-testid="issue-desktop-status" className="text-xs text-muted-foreground">
-          Claude Desktop: {desktopOnline ? 'Online' : 'Chờ bật'}
+          Claude Desktop: {desktopOnline ? 'Đang mở' : 'Chờ bật'}
         </p>
         {hasPosts && onOpenTuanNay ? (
           <GoiYTuanNay testId="issue-goi-y-tuan-nay-chrome" onMo={onOpenTuanNay} />
@@ -375,7 +375,7 @@ export function IssueProperties({
       </div>
 
       {loiHanhDong ? (
-        <p data-testid="issue-action-error" className="text-xs text-red-400" role="alert">
+        <p data-testid="issue-chrome-error" className="text-xs text-red-400" role="alert">
           {loiHanhDong}
         </p>
       ) : null}

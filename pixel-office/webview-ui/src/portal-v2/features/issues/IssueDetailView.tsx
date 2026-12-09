@@ -83,7 +83,7 @@ export function IssueDetailView({
           {phieu ? <StatusIcon trangThai={phieu.trang_thai} /> : null}
           <span className='font-mono text-xs text-muted-foreground'>[{ma}]</span>
           {phieu?.dang_chay ? (
-            <span className='rounded-full border border-cyan-500/40 px-2 py-0.5 text-xs text-cyan-600 dark:text-cyan-400'>
+            <span className='rounded-full border border-blue-500/40 px-2 py-0.5 text-xs text-blue-600 dark:text-blue-400'>
               Đang chạy
             </span>
           ) : null}
@@ -113,7 +113,7 @@ export function IssueDetailView({
       {dangChay ? (
         <section
           data-testid='issue-live-run'
-          className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyan-500/40 bg-cyan-500/5 px-3 py-2 text-sm'
+          className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-500/40 bg-blue-500/5 px-3 py-2 text-sm'
         >
           <div>
             <p className='font-medium'>{dangChay.ten_vai} đang chạy</p>

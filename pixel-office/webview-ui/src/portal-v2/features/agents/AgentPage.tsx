@@ -64,7 +64,7 @@ function mauKetQua(kq: LuotChay['ket_qua']): string {
     case 'loi':
       return 'text-red-600 dark:text-red-400';
     case 'dang_chay':
-      return 'text-cyan-600 dark:text-cyan-400';
+      return 'text-blue-600 dark:text-blue-400';
     default:
       return 'text-muted-foreground';
   }

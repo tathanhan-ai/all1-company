@@ -206,6 +206,21 @@ export function ngayNgan(iso: string | null): string {
   return `${p['day']}/${p['month']}`;
 }
 
+/** Hạn của phiếu có thể là ngày, ISO đủ giờ hoặc chữ tự do ("3 ngày", "24h", "today"). */
+export function hienHan(han: string | null | undefined): string {
+  const t = (han ?? '').trim();
+  if (!t) return 'Chưa có';
+  const ngay = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+  if (ngay) return `${ngay[3]}/${ngay[2]}/${ngay[1]}`;
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(t) && hopLe(t.replace(' ', 'T'))) {
+    return ngayGioVn(t.replace(' ', 'T'));
+  }
+  const thuong = t.toLowerCase();
+  if (thuong === 'today') return 'Trong ngày';
+  if (thuong === '24h') return '24 giờ';
+  return t;
+}
+
 export function ngayGioVn(iso: string | null): string {
   if (!hopLe(iso)) return 'Chưa có';
   const p = phanNgay(iso, {

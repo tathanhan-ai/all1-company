@@ -20,7 +20,8 @@ export function soTongQuan(tq: KetQuaDoc<TongQuan> | null, duPhong: SoDuPhong): 
       nhanSuDangBat: tq.data.nhan_su_dang_bat,
       viecDangLam: tq.data.viec_dang_lam,
       chiTieu: formatVnd(tq.data.chi_tieu_thang_vnd),
-      choDuyet: tq.data.cho_duyet,
+      // Cùng số với thanh bên và Hộp thư (inboxCountOf), không dùng cho_duyet của máy chủ.
+      choDuyet: duPhong.choDuyet,
       dangChay: tq.data.dang_chay,
     };
   }
