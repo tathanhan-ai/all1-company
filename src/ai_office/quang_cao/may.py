@@ -170,12 +170,27 @@ def _lay_va_xoa(conn: sqlite3.Connection, khoa_tt: str) -> list[dict]:
     return [d for d in ds if isinstance(d, dict)] if isinstance(ds, list) else []
 
 
+def _ten_hien_thi(slug: str) -> str:
+    """Tên hiển thị của công ty trong sổ đăng ký máy; không có thì dùng slug."""
+    try:
+        tt = (list_registered_companies().get("companies") or {}).get(slug)
+        ten = str(tt.get("display_name") or "").strip() if isinstance(tt, dict) else ""
+    except Exception:  # noqa: BLE001
+        ten = ""
+    return ten or slug
+
+
 def _chuyen_tin(
-    conn: sqlite3.Connection, gui_nguoi_cai_dat: Gui | None, gui_chu: Gui | None, da_gui: set[tuple[str, str]]
+    conn: sqlite3.Connection,
+    gui_nguoi_cai_dat: Gui | None,
+    gui_chu: Gui | None,
+    da_gui: set[tuple[str, str]],
+    ten_cong_ty: str = "",
 ) -> None:
     """Chuyển tin xếp hàng sang kênh Telegram: tin kỹ thuật cho người cài đặt, tin ngắn cho chủ.
 
-    Mỗi tin gửi một lần; tin giống hệt trong cùng một vòng (mọi công ty) chỉ gửi một lần. Kênh chưa cấu hình
+    Mỗi tin gửi một lần; tin giống hệt của cùng một công ty trong một vòng chỉ gửi một lần. Tin cho người cài đặt
+    đứng sau nhãn `[tên công ty]` để biết tin của công ty nào. Kênh chưa cấu hình
     (hàm gửi trả False) hay gửi lỗi thì bỏ, không thử lại. Log chỉ ghi tên loại lỗi.
     """
     for khoa_tt, kenh, gui in (
@@ -192,6 +207,8 @@ def _chuyen_tin(
             if not noi_dung or (kenh, noi_dung) in da_gui:
                 continue
             da_gui.add((kenh, noi_dung))
+            if kenh == "nguoi_cai_dat" and ten_cong_ty:
+                noi_dung = f"[{ten_cong_ty}] {noi_dung}"
             try:
                 gui(noi_dung)
             except Exception as e:  # noqa: BLE001 - kênh hỏng (hay từ cấm với tin cho chủ) không chặn máy
@@ -204,7 +221,7 @@ def _mot_cong_ty(
     thu_so: bool,
     gui_nguoi_cai_dat: Gui | None = None,
     gui_chu: Gui | None = None,
-    da_gui: set[tuple[str, str]] | None = None,
+    ten_cong_ty: str = "",
 ) -> dict:
     ket_qua: dict = {"loi": []}
     try:
@@ -237,7 +254,7 @@ def _mot_cong_ty(
             ket_qua["thu"] = buoc("thu số liệu", lambda: _thu_so_lieu(conn, nt_cua, now, ket_qua))
         # Cầu chì chạy mọi vòng: bỏ vòng nào là chậm tắt (và đối tượng vừa bị bật lại chạy thêm cả giờ).
         ket_qua["cau_chi"] = buoc("cầu chì tiền", lambda: so_lieu.cau_chi(conn, nt_cua, now))
-        buoc("chuyển tin", lambda: _chuyen_tin(conn, gui_nguoi_cai_dat, gui_chu, da_gui if da_gui is not None else set()))
+        buoc("chuyển tin", lambda: _chuyen_tin(conn, gui_nguoi_cai_dat, gui_chu, set(), ten_cong_ty))
     finally:
         conn.close()
     return ket_qua
@@ -248,7 +265,6 @@ def mot_vong(
 ) -> dict:
     """Một vòng cho mọi công ty có kết nối. Trả {"cong_ty": {slug: {"loi": [...], ...}}, "loi": [...]}."""
     ra: dict = {"cong_ty": {}, "loi": []}
-    da_gui: set[tuple[str, str]] = set()
     try:
         ds = cong_ty_co_ket_noi()
     except Exception as e:  # noqa: BLE001
@@ -257,7 +273,7 @@ def mot_vong(
         return ra
     for slug, duong in ds:
         try:
-            ra["cong_ty"][slug] = _mot_cong_ty(duong, now, thu_so, gui_nguoi_cai_dat, gui_chu, da_gui)
+            ra["cong_ty"][slug] = _mot_cong_ty(duong, now, thu_so, gui_nguoi_cai_dat, gui_chu, _ten_hien_thi(slug))
         except Exception as e:  # noqa: BLE001
             ra["cong_ty"][slug] = {"loi": []}
             _ghi_loi(ra["cong_ty"][slug], "công ty", e)

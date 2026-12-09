@@ -119,10 +119,25 @@ def test_relay_sends_once_dedupes_and_clears(nha, tmp_path):
     _xep_tin(path, "Kết nối 1 hết hạn", "Kết nối 1 hết hạn", "Lỗi khác")
     da_gui: list[str] = []
     may.mot_vong(NOW, thu_so=False, gui_nguoi_cai_dat=lambda t: da_gui.append(t) or True, gui_chu=lambda t: True)
-    assert da_gui == ["Kết nối 1 hết hạn", "Lỗi khác"]
+    assert da_gui == ["[a] Kết nối 1 hết hạn", "[a] Lỗi khác"]
     assert _con_khoa(path, "bao_nguoi_cai_dat") is None
     may.mot_vong(NOW + timedelta(seconds=5), thu_so=False, gui_nguoi_cai_dat=lambda t: da_gui.append(t) or True)
     assert len(da_gui) == 2
+
+
+def test_relay_prefixes_company_name_and_dedupes_per_company(nha, tmp_path):
+    pa = _tao_cong_ty(nha, tmp_path, "a")
+    pb = _tao_cong_ty(nha, tmp_path, "b")
+    f = nha / "workspaces.json"
+    d = json.loads(f.read_text(encoding="utf-8"))
+    d["companies"]["a"]["display_name"] = "Công ty ABC"  # b không có tên: dùng slug
+    f.write_text(json.dumps(d), encoding="utf-8")
+    for p in (pa, pb):
+        _noi_ket_noi(p, "x")
+        _xep_tin(p, "Kết nối hết hạn", "Kết nối hết hạn")
+    da_gui: list[str] = []
+    may.mot_vong(NOW, thu_so=False, gui_nguoi_cai_dat=lambda t: da_gui.append(t) or True)
+    assert sorted(da_gui) == ["[Công ty ABC] Kết nối hết hạn", "[b] Kết nối hết hạn"]
 
 
 def test_relay_sender_false_or_error_keeps_nothing(nha, tmp_path):
