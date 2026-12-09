@@ -1,0 +1,190 @@
+"""Tệp phiếu `tasks/<mã>.md`: ghi mới, đổi một dòng front-matter, thêm dòng nhật ký.
+
+Không import office_ops (tránh vòng nhập).
+"""
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from .memory_store import now_iso
+from .text_vn import nfc
+
+TRANG_THAI_TEP: dict[str, str] = {
+    "backlog": "CHỜ XẾP",
+    "not_started": "MỚI",
+    "in_progress": "ĐANG LÀM",
+    "review": "CHỜ CHẤM",
+    "needs_revision": "CẦN SỬA",
+    "blocked": "KẸT",
+    "awaiting_ceo": "CHỜ DUYỆT",
+    "awaiting_ops": "CHỜ VẬN HÀNH",
+    "done": "XONG",
+    "cancelled": "HUỶ",
+}
+
+
+def _gio_vn() -> str:
+    from datetime import datetime
+
+    from .bai_tuan import VN_TZ
+
+    return datetime.now(VN_TZ).strftime("%Y-%m-%d %H:%M")
+
+
+def _dir(office_root: Path) -> Path:
+    return Path(office_root) / "tasks"
+
+
+def _val(row: Mapping[str, Any], khoa: str) -> str:
+    try:
+        v = row[khoa]
+    except (KeyError, IndexError):
+        return ""
+    return "" if v is None else nfc(str(v))
+
+
+def ghi_tep_phieu(office_root: Path, row: Mapping[str, Any], *, ten_phong: str = "") -> Path:
+    ma = _val(row, "task_code")
+    tep = _dir(office_root) / f"{ma}.md"
+    if tep.exists():
+        return tep
+    tep.parent.mkdir(parents=True, exist_ok=True)
+    ten = _val(row, "title")
+    nac = _val(row, "nac_quyen")
+    fm: dict[str, Any] = {
+        "ma": ma,
+        "ten": ten,
+        "trang_thai": TRANG_THAI_TEP.get(_val(row, "status"), "MỚI"),
+        "loai_phieu": _val(row, "ticket_type") or "le",
+        "phong": nfc(ten_phong),
+        "phieu_phong": _val(row, "parent_task_code"),
+        "nguoi_lam": _val(row, "assignee_slug"),
+        "nguoi_cham": _val(row, "reviewer_slug"),
+        "loai_viec": _val(row, "loai_viec"),
+        "nac_quyen": nac,
+        "han": _val(row, "deadline_str"),
+        "muc_tieu": _val(row, "goal_title") or "việc lẻ",
+        "phu_thuoc": [],
+        "can_chu_duyet": "có" if int(row["requires_ceo_approval"] or 0) else "không",
+        "diem_tu_cham": _val(row, "diem_tu_cham"),
+        "diem_cham_cheo": "",
+        "vong_cham": 0,
+        "tao_luc": _gio_vn(),
+        "cap_nhat": _gio_vn(),
+    }
+    dau = yaml.safe_dump(fm, allow_unicode=True, sort_keys=False, width=10000)
+    skill = _val(row, "skill_name") or "Không có"
+    body = f"""---
+{dau}---
+
+# {ma} {ten}
+
+## Yêu cầu
+
+- **Kết quả cần có:** {' '.join(_val(row, 'mo_ta').split())}
+- **Ràng buộc:**
+- **Xong khi:**
+- **Skill dùng:** {skill}
+
+## Đầu vào
+
+-
+
+## Phiếu con
+
+Không có.
+
+| Mã phiếu con | Người làm | Trạng thái | Điểm trưởng phòng chấm |
+|---|---|---|---|
+
+## Kết quả
+
+## Gửi vai kế tiếp
+
+Không có.
+
+## Tự chấm
+
+| Trục | Điểm | Bằng chứng |
+|---|---|---|
+| Đúng đề | | |
+| Đúng dữ kiện | | |
+| Đúng thương hiệu | | |
+| Dùng được ngay | | |
+| Đúng quyền hạn | | |
+| **Tổng** | | |
+
+## Chấm chéo
+
+| Vòng | Người chấm | Điểm | Điểm sửa, tối đa 3: ở đâu, sai gì, sửa thành gì |
+|---|---|---|---|
+| 1 | | | |
+| 2 | | | |
+
+## Chủ duyệt
+
+## Đề xuất sửa bộ não
+
+Không có.
+
+## Nhật ký
+
+- {_gio_vn()} chủ: tạo phiếu trên web.
+"""
+    tep.write_text(nfc(body), encoding="utf-8", newline="\n")
+    return tep
+
+
+def _doc(office_root: Path, ma: str) -> tuple[Path, str] | None:
+    tep = _dir(office_root) / f"{nfc(ma)}.md"
+    if not tep.is_file():
+        return None
+    return tep, tep.read_bytes().decode("utf-8-sig")
+
+
+def cap_nhat_dong_tep(office_root: Path, ma: str, khoa: str, gia_tri: str) -> bool:
+    d = _doc(office_root, ma)
+    if d is None:
+        return False
+    tep, txt = d
+    dong = txt.split("\n")
+    if not dong or dong[0].rstrip("\r") != "---":
+        return False
+    mau = re.compile(rf"^{re.escape(khoa)}:")
+    for i in range(1, len(dong)):
+        if dong[i].rstrip("\r") == "---":
+            return False
+        if mau.match(dong[i]):
+            moi = yaml.safe_dump({khoa: nfc(gia_tri)}, allow_unicode=True, sort_keys=False, width=10000).rstrip("\n")
+            cr = "\r" if dong[i].endswith("\r") else ""
+            dong[i] = moi + cr
+            tep.write_bytes("\n".join(dong).encode("utf-8"))
+            return True
+    return False
+
+
+def them_nhat_ky_tep(office_root: Path, ma: str, dong: str) -> bool:
+    d = _doc(office_root, ma)
+    if d is None:
+        return False
+    tep, txt = d
+    moi = nfc(dong).rstrip("\n")
+    lines = txt.split("\n")
+    bat_dau = next((i for i, l in enumerate(lines) if l.rstrip("\r") == "## Nhật ký"), None)
+    if bat_dau is None:
+        out = txt.rstrip("\n") + "\n\n## Nhật ký\n\n" + moi + "\n"
+    else:
+        ket = next((i for i in range(bat_dau + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+        # lùi qua các dòng trống cuối mục
+        chen = ket
+        while chen > bat_dau + 1 and lines[chen - 1].strip() == "":
+            chen -= 1
+        lines[chen:chen] = [moi]
+        out = "\n".join(lines)
+    tep.write_bytes(out.encode("utf-8"))
+    return True

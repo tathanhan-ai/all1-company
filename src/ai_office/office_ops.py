@@ -1998,6 +1998,10 @@ class OfficeOperationsEngine:
             (f"{date_prefix}-%",),
         ).fetchall()
         existing = {str(r["task_code"]) for r in rows}
+        if not self.store.is_memory_db:
+            tasks_dir = self.office_root / "tasks"
+            if tasks_dir.is_dir():
+                existing.update(nfc(f.stem) for f in tasks_dir.glob(f"{date_prefix}-*.md"))
         seq = 1
         while f"{date_prefix}-{seq:02d}" in existing:
             seq += 1
@@ -3876,6 +3880,8 @@ class OfficeOperationsEngine:
 
         raw_status = fold_vn(nfc(str(fm.get("trang_thai") or "MỚI")).strip()).lower()
         status_map = {
+            "cho xep": "backlog",
+            "backlog": "backlog",
             "moi": "not_started",
             "new": "not_started",
             "not_started": "not_started",
