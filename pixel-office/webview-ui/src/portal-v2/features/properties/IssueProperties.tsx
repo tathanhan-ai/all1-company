@@ -1,137 +1,155 @@
-// typescript ~5.9 / src/portal-v2/features/properties/IssueProperties.tsx / Cột thuộc tính của một phiếu và các nút của chủ
+// Chuyển thể từ paperclipai/paperclip (MIT) ui/src/components/issue-properties/IssueProperties.tsx@e77fbbee
+// typescript ~5.9 / src/portal-v2/features/properties/IssueProperties.tsx / Cột Thuộc tính của một phiếu: đổi tại chỗ, nút duyệt, nút Chrome
+import {
+  type DuAn,
+  loiGhi,
+  type MucTieu,
+  type PhieuDto,
+  suaPhieu,
+  type SuaPhieuBody,
+  type TrangThai,
+  type UuTien,
+} from '@v2/api/phieuApi.js';
 import { extractSeatUid, normalizeNfc, postJson } from '@v2/api/portalApi.js';
+import { lamMoiV6 } from '@v2/api/useV6.js';
+import { PriorityIcon } from '@v2/components/phieu/PriorityIcon.js';
+import { StatusIcon } from '@v2/components/phieu/StatusIcon.js';
 import { Button } from '@v2/components/ui/button.js';
 import { Input } from '@v2/components/ui/input.js';
-import { formatTaskStatusMeta } from '@v2/lib/humanizeBusinessText.js';
-import { cn } from '@v2/lib/utils.js';
+import { Select, SelectContent, SelectItem, SelectTrigger } from '@v2/components/ui/select.js';
+import { ngayGioVn } from '@v2/features/phieu/locPhieu.js';
+import { dichChuChon } from '@v2/features/phieu/trangThai.js';
 import { Globe } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
-import type { OfficeTaskItem, RosterRoleItem } from '../../../vn/vnOfficeDrawerHelpers.js';
-import {
-  type ChatThread,
-  type IssueMeta,
-  issueThreadKey,
-  sendChatMessage,
-  sendErrorText,
-} from '../chat/chatApi.js';
+import type { RosterRoleItem } from '../../../vn/vnOfficeDrawerHelpers.js';
+import { type IssueMeta, issueThreadKey, sendChatMessage, sendErrorText } from '../chat/chatApi.js';
 import { GoiYTuanNay } from '../chu/GoiYTuanNay.js';
 import { usePhieuCoBai } from '../chu/useMotChoDuyet.js';
-import { rejectClick, VERDICT_HINT, verdictAllowed } from './issueVerdict.js';
+import { NutPhanQuyet } from './NutPhanQuyet.js';
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+const KHONG = '__khong__';
+
+function Row({ label, testId, children }: { label: string; testId?: string; children: ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-3 py-2 text-sm">
+    <div data-testid={testId} className="flex items-start justify-between gap-3 py-2 text-sm">
       <dt className="shrink-0 text-muted-foreground">{label}</dt>
       <dd className="min-w-0 text-right text-foreground">{children}</dd>
     </div>
   );
 }
 
-function formatDate(iso: string | null | undefined): string {
-  if (!iso) return 'Chưa có';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('vi-VN');
+interface LuaChon {
+  value: string;
+  label: string;
 }
 
-const DOT_BY_TONE = (status: string): string => {
-  const s = status.toLowerCase();
-  if (s === 'done') return 'bg-emerald-400';
-  if (s === 'needs_revision' || s === 'blocked') return 'bg-red-400';
-  if (s.startsWith('awaiting')) return 'bg-amber-400';
-  if (s === 'in_progress' || s === 'working') return 'bg-blue-400';
-  return 'bg-muted-foreground/50';
-};
+/** Ô chọn một giá trị: chữ hiện nằm ngoài danh sách thả (để vẽ tĩnh cũng thấy). */
+function ChonMot({
+  hienThi,
+  value,
+  luaChon,
+  nhan,
+  onChange,
+}: {
+  hienThi: string;
+  value: string;
+  luaChon: readonly LuaChon[];
+  nhan: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger
+        size="sm"
+        aria-label={nhan}
+        className="h-7 max-w-full border-transparent bg-transparent px-1.5 text-sm shadow-none hover:bg-accent/50"
+      >
+        <span className="truncate">{hienThi}</span>
+      </SelectTrigger>
+      <SelectContent>
+        {luaChon.map((l) => (
+          <SelectItem key={l.value} value={l.value}>
+            {l.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
 
 export interface IssuePropertiesProps {
-  task?: OfficeTaskItem | null;
+  ma: string;
+  phieu: PhieuDto | null;
   issue?: IssueMeta | null;
-  thread?: ChatThread | null;
+  roster: readonly RosterRoleItem[];
+  duAn: readonly DuAn[];
+  mucTieu: readonly MucTieu[];
   desktopOnline: boolean;
   role?: RosterRoleItem;
-  taskCode?: string;
   /** Mã phiếu → mã bài của lô tuần (phiếu có bài đăng). */
-  phieu?: ReadonlyMap<string, string>;
+  phieuCoBai?: ReadonlyMap<string, string>;
   onOpenTuanNay?: () => void;
   onJumpToAgentDesk: (roleSlug: string, seatUid?: string) => void;
   onOpenAgent: (roleSlug: string) => void;
+  onOpenIssue: (ma: string) => void;
   onDone: () => void;
 }
 
 export function IssueProperties({
-  task,
+  ma,
+  phieu,
   issue,
+  roster,
+  duAn,
+  mucTieu,
   desktopOnline,
   role,
-  taskCode,
-  phieu,
+  phieuCoBai,
   onOpenTuanNay,
   onJumpToAgentDesk,
   onOpenAgent,
+  onOpenIssue,
   onDone,
 }: IssuePropertiesProps) {
-  const code = task?.task_code ?? issue?.task_code ?? taskCode ?? '';
-  const status = task?.status ?? issue?.status ?? '';
-  const meta = formatTaskStatusMeta(status);
-  const assignee = task?.assignee_slug ?? issue?.assignee_slug ?? '';
-  const reviewer = task?.reviewer_slug ?? issue?.reviewer_slug ?? '';
-  const score = task?.review_score ?? issue?.review_score;
-  const redLane = Boolean(task?.requires_ceo_approval ?? issue?.requires_ceo_approval);
-  const budget = issue?.budget_vnd;
-  const hasPosts = code !== '' && (phieu?.has(code) ?? false);
-  const decisionId = (task?.decision_id ?? issue?.decision_id ?? '').trim();
-  // Chỉ phiếu đang chờ chủ phán quyết mới bấm được Duyệt / Yêu cầu sửa / Bác bỏ (như trang Phiếu việc cũ).
-  const canVerdict = verdictAllowed(status);
-
-  const [revise, setRevise] = useState('');
-  const [evidence, setEvidence] = useState(task?.ops_evidence_url ?? issue?.ops_evidence_url ?? '');
-  const [error, setError] = useState('');
+  const [evidence, setEvidence] = useState(phieu?.link_van_hanh ?? issue?.ops_evidence_url ?? '');
+  const [loiThuocTinh, setLoiThuocTinh] = useState('');
+  const [loiHanhDong, setLoiHanhDong] = useState('');
   const [busy, setBusy] = useState(false);
-  const [rejectArmed, setRejectArmed] = useState(false);
-  const awaitingOps = status === 'awaiting_ops';
-  const rejectPending = rejectArmed && canVerdict;
 
-  const verdict = async (v: 'DUYỆT' | 'SỬA' | 'BÁC BỎ') => {
-    setRejectArmed(false);
-    if (!canVerdict) return;
-    if (v === 'SỬA' && !revise.trim()) {
-      setError('Cần ghi chú để yêu cầu sửa.');
+  if (!phieu) {
+    return (
+      <div data-testid="issue-properties" className="p-3 text-sm text-muted-foreground">
+        Đang tải…
+      </div>
+    );
+  }
+
+  const hasPosts = phieuCoBai?.has(ma) ?? false;
+  const awaitingOps = phieu.trang_thai_goc === 'awaiting_ops';
+  const assignee = phieu.nguoi_nhan;
+  const tenVai = (slug: string): string => roster.find((r) => r.slug === slug)?.display_name ?? slug;
+
+  const ghi = async (than: SuaPhieuBody) => {
+    setLoiThuocTinh('');
+    const res = await suaPhieu(ma, than);
+    if (!res.ok) {
+      setLoiThuocTinh(loiGhi(res.status, res.data.detail, 'Không đổi được, thử lại.'));
       return;
     }
-    setBusy(true);
-    setError('');
-    try {
-      const res = await postJson<{ detail?: string }>(
-        `/api/v4/tasks/${encodeURIComponent(code)}/ceo-verdict`,
-        { verdict: v, note: v === 'SỬA' ? normalizeNfc(revise.trim()) : '' },
-      );
-      if (!res.ok) {
-        setError(res.data.detail || 'Không cập nhật được phán quyết cho phiếu này.');
-        return;
-      }
-      setRevise('');
-      onDone();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const onReject = () => {
-    const next = rejectClick(rejectPending);
-    setRejectArmed(next.armed);
-    if (next.send) void verdict('BÁC BỎ');
+    lamMoiV6();
+    onDone();
   };
 
   const handoffChrome = async () => {
     setBusy(true);
-    setError('');
+    setLoiHanhDong('');
     try {
-      const res = await sendChatMessage(issueThreadKey(code), {
-        content: `/dang-da-kenh-tu-dong ${code}`,
+      const res = await sendChatMessage(issueThreadKey(ma), {
+        content: `/dang-da-kenh-tu-dong ${ma}`,
         lane: 'desktop_chrome',
       });
-      if (!res.ok) setError(sendErrorText(res.status, res.detail));
+      if (!res.ok) setLoiHanhDong(sendErrorText(res.status, res.detail));
       else onDone();
     } finally {
       setBusy(false);
@@ -140,18 +158,18 @@ export function IssueProperties({
 
   const submitEvidence = async () => {
     if (!evidence.trim()) {
-      setError('Dán link nghiệm thu trước khi gửi.');
+      setLoiHanhDong('Dán link nghiệm thu trước khi gửi.');
       return;
     }
     setBusy(true);
-    setError('');
+    setLoiHanhDong('');
     try {
       const res = await postJson<{ detail?: string }>(
-        `/api/v4/tasks/${encodeURIComponent(code)}/complete-ops`,
+        `/api/v4/tasks/${encodeURIComponent(ma)}/complete-ops`,
         { evidence_url: evidence.trim(), operator_note: normalizeNfc('Đã nghiệm thu link thật') },
       );
       if (!res.ok) {
-        setError(res.data.detail || 'Không gửi được link nghiệm thu.');
+        setLoiHanhDong(res.data.detail || 'Không gửi được link nghiệm thu.');
         return;
       }
       onDone();
@@ -160,51 +178,139 @@ export function IssueProperties({
     }
   };
 
+  const vaiBat = roster.filter((r) => r.active);
+  const tenDuAn = duAn.find((d) => d.id === phieu.du_an_id)?.ten ?? (phieu.du_an_id === null ? 'Không dự án' : `Dự án ${phieu.du_an_id}`);
+  const tenMucTieu =
+    mucTieu.find((m) => m.id === phieu.muc_tieu_id)?.ten ?? (phieu.muc_tieu_id === null ? 'Không mục tiêu' : `Mục tiêu ${phieu.muc_tieu_id}`);
+  const dongPhu = phieu.buoc_con ?? (phieu.bi_tra_ve ? 'Bị trả về' : null);
+  const chuaCo = (v: string | null | undefined): string => (v && v.trim() ? v : 'Chưa có');
+
   return (
     <div data-testid="issue-properties" className="space-y-3 p-3">
       <dl className="divide-y">
-        <Row label="Trạng thái">
-          <span className="inline-flex items-center gap-1.5">
-            <span className={cn('size-2 rounded-full', DOT_BY_TONE(status))} aria-hidden="true" />
-            {meta.label}
+        <Row label="Trạng thái" testId="issue-prop-trang-thai">
+          <div className="flex flex-col items-end">
+            <StatusIcon
+              trangThai={phieu.trang_thai}
+              hienChu
+              choPhep={dichChuChon(phieu.trang_thai)}
+              onChange={(t: TrangThai) => void ghi({ trang_thai: t })}
+            />
+            {dongPhu ? <span className="text-xs text-muted-foreground">{dongPhu}</span> : null}
+          </div>
+        </Row>
+        <Row label="Ưu tiên" testId="issue-prop-uu-tien">
+          <PriorityIcon uuTien={phieu.uu_tien} hienChu onChange={(u: UuTien) => void ghi({ uu_tien: u })} />
+        </Row>
+        <Row label="Người nhận">
+          <span className="inline-flex items-center justify-end gap-1">
+            {assignee ? (
+              <button
+                type="button"
+                data-testid="issue-assignee-link"
+                className="text-primary underline-offset-2 hover:underline"
+                onClick={() => onOpenAgent(assignee)}
+              >
+                {phieu.ten_nguoi_nhan || tenVai(assignee)}
+              </button>
+            ) : (
+              <span>Chưa giao</span>
+            )}
+            <Select value={assignee || KHONG} onValueChange={(v) => void ghi({ nguoi_nhan: v })}>
+              <SelectTrigger
+                size="sm"
+                aria-label="Đổi người nhận"
+                data-testid="issue-prop-nguoi-nhan"
+                className="h-6 border-transparent bg-transparent px-1 text-xs text-muted-foreground shadow-none"
+              >
+                <span>Đổi</span>
+              </SelectTrigger>
+              <SelectContent>
+                {vaiBat.map((r) => (
+                  <SelectItem key={r.slug} value={r.slug}>
+                    {r.display_name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </span>
         </Row>
-        <Row label="Mức ưu tiên / Làn Đỏ">{redLane ? 'Làn Đỏ' : 'Thường'}</Row>
-        {decisionId ? (
+        <Row label="Người chấm">{phieu.nguoi_cham ? phieu.ten_nguoi_cham || tenVai(phieu.nguoi_cham) : 'Chưa có'}</Row>
+        <Row label="Dự án" testId="issue-prop-du-an">
+          <ChonMot
+            hienThi={tenDuAn}
+            value={phieu.du_an_id === null ? KHONG : String(phieu.du_an_id)}
+            nhan="Đổi dự án"
+            luaChon={[{ value: KHONG, label: 'Không dự án' }, ...duAn.map((d) => ({ value: String(d.id), label: d.ten }))]}
+            onChange={(v) => void ghi({ du_an_id: v === KHONG ? null : Number(v) })}
+          />
+        </Row>
+        <Row label="Mục tiêu" testId="issue-prop-muc-tieu">
+          <ChonMot
+            hienThi={tenMucTieu}
+            value={phieu.muc_tieu_id === null ? KHONG : String(phieu.muc_tieu_id)}
+            nhan="Đổi mục tiêu"
+            luaChon={[
+              { value: KHONG, label: 'Không mục tiêu' },
+              ...mucTieu.map((m) => ({ value: String(m.id), label: m.ten })),
+            ]}
+            onChange={(v) => void ghi({ muc_tieu_id: v === KHONG ? null : Number(v) })}
+          />
+        </Row>
+        <Row label="Phiếu cha">
+          {phieu.phieu_cha ? (
+            <button
+              type="button"
+              data-testid="issue-prop-phieu-cha"
+              className="font-mono text-xs text-primary underline-offset-2 hover:underline"
+              onClick={() => onOpenIssue(phieu.phieu_cha as string)}
+            >
+              {phieu.phieu_cha}
+            </button>
+          ) : (
+            'Chưa có'
+          )}
+        </Row>
+        <Row label="Chặn bởi">
+          {phieu.chan_boi ? (
+            <button
+              type="button"
+              data-testid="issue-prop-chan-boi"
+              className="font-mono text-xs text-primary underline-offset-2 hover:underline"
+              onClick={() => onOpenIssue(phieu.chan_boi as string)}
+            >
+              {phieu.chan_boi}
+            </button>
+          ) : (
+            'Chưa có'
+          )}
+        </Row>
+        <Row label="Loại việc">{chuaCo(phieu.loai_viec)}</Row>
+        <Row label="Làn Đỏ">{phieu.lan_do ? 'Có' : 'Không'}</Row>
+        {phieu.decision_id ? (
           <Row label="Mã quyết định">
             <span data-testid="issue-decision-id" className="font-mono text-xs">
-              {decisionId}
+              {phieu.decision_id}
             </span>
           </Row>
         ) : null}
-        <Row label="Kỹ năng">{task?.skill_name ?? issue?.skill_name ?? 'Chưa có'}</Row>
-        <Row label="Phụ trách">
-          {assignee ? (
-            <button
-              type="button"
-              data-testid="issue-assignee-link"
-              className="text-primary underline-offset-2 hover:underline"
-              onClick={() => onOpenAgent(assignee)}
-            >
-              {task?.assignee_name || assignee}
-            </button>
-          ) : (
-            'Chưa giao'
-          )}
+        <Row label="Hạn">{ngayGioVn(phieu.han || null)}</Row>
+        <Row label="Ngân sách">{`${phieu.ngan_sach.toLocaleString('vi-VN')} ₫`}</Row>
+        <Row label="Điểm">
+          {`Tự chấm ${phieu.diem_tu_cham ?? '–'} · Chấm chéo ${phieu.diem_cham_cheo ?? '–'}/10 · Vòng ${phieu.vong_cham}`}
         </Row>
-        <Row label="Người chấm & Điểm">
-          {reviewer || 'Chưa có'}
-          {typeof score === 'number' ? ` · ${score}/10` : ''}
-        </Row>
-        <Row label="Dự án">{task?.parent_task_code ?? issue?.parent_task_code ?? 'Chưa có'}</Row>
-        <Row label="Ngân sách">
-          {typeof budget === 'number' ? `${budget.toLocaleString('vi-VN')} ₫` : 'Chưa có'}
-        </Row>
-        <Row label="Người tạo">{task?.delegated_by ?? issue?.delegated_by ?? 'Chưa rõ'}</Row>
-        <Row label="Bắt đầu">{formatDate(issue?.created_at)}</Row>
-        {status === 'done' ? <Row label="Hoàn thành">{formatDate(issue?.updated_at)}</Row> : null}
-        <Row label="Cập nhật">{formatDate(issue?.updated_at)}</Row>
+        <Row label="Người tạo">{phieu.nguoi_tao === 'chu' ? 'Chủ' : tenVai(phieu.nguoi_tao)}</Row>
+        <Row label="Tạo lúc">{ngayGioVn(phieu.tao_luc)}</Row>
+        <Row label="Bắt đầu">{ngayGioVn(phieu.bat_dau_luc)}</Row>
+        <Row label="Xong">{ngayGioVn(phieu.xong_luc)}</Row>
+        <Row label="Cập nhật">{ngayGioVn(phieu.cap_nhat_luc)}</Row>
       </dl>
+
+      {loiThuocTinh ? (
+        <p data-testid="issue-prop-error" className="text-xs text-red-400" role="alert">
+          {loiThuocTinh}
+        </p>
+      ) : null}
 
       {hasPosts && onOpenTuanNay ? (
         <GoiYTuanNay testId="issue-goi-y-tuan-nay" onMo={onOpenTuanNay} />
@@ -214,70 +320,7 @@ export function IssueProperties({
         </p>
       ) : null}
 
-      <div className="space-y-2">
-        <div className="flex gap-2">
-          <Button
-            type="button"
-            size="sm"
-            className="flex-1"
-            data-testid="issue-action-approve"
-            disabled={busy || !canVerdict}
-            onClick={() => void verdict('DUYỆT')}
-          >
-            Duyệt
-          </Button>
-          {rejectPending ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="destructive"
-              className="flex-1"
-              data-testid="issue-action-reject-confirm"
-              disabled={busy}
-              onClick={onReject}
-            >
-              Bấm lần nữa để bác bỏ
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              size="sm"
-              variant="destructive"
-              className="flex-1"
-              data-testid="issue-action-reject"
-              disabled={busy || !canVerdict}
-              onClick={onReject}
-            >
-              Bác bỏ
-            </Button>
-          )}
-        </div>
-        <Input
-          data-testid="issue-revise-note"
-          value={revise}
-          onChange={(e) => {
-            setRevise(e.target.value);
-            setError('');
-          }}
-          placeholder="Ghi chú để yêu cầu sửa"
-        />
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="w-full"
-          data-testid="issue-action-revise"
-          disabled={busy || !canVerdict}
-          onClick={() => void verdict('SỬA')}
-        >
-          Yêu cầu sửa
-        </Button>
-        {canVerdict ? null : (
-          <p data-testid="issue-verdict-hint" className="text-xs text-muted-foreground">
-            {VERDICT_HINT}
-          </p>
-        )}
-      </div>
+      <NutPhanQuyet ma={ma} trangThaiGoc={phieu.trang_thai_goc} tienTo="issue" onDone={onDone} />
 
       <div className="space-y-1.5">
         <Button
@@ -310,7 +353,7 @@ export function IssueProperties({
           disabled={!awaitingOps}
           onChange={(e) => {
             setEvidence(e.target.value);
-            setError('');
+            setLoiHanhDong('');
           }}
           placeholder="https://…"
         />
@@ -331,9 +374,9 @@ export function IssueProperties({
         )}
       </div>
 
-      {error ? (
+      {loiHanhDong ? (
         <p data-testid="issue-action-error" className="text-xs text-red-400" role="alert">
-          {error}
+          {loiHanhDong}
         </p>
       ) : null}
 
@@ -352,8 +395,8 @@ export function IssueProperties({
   );
 }
 
-/** Bản nối dữ liệu thật: gác lô tuần để nhận ra phiếu có bài đăng; `issue` do vỏ tải (một nguồn chung với cột giữa). */
-export function IssuePropertiesLive(props: Omit<IssuePropertiesProps, 'phieu'>) {
-  const phieu = usePhieuCoBai();
-  return <IssueProperties {...props} phieu={phieu} />;
+/** Bản nối dữ liệu thật: gác lô tuần để nhận ra phiếu có bài đăng; `phieu` do vỏ tải (một nguồn chung với cột giữa). */
+export function IssuePropertiesLive(props: Omit<IssuePropertiesProps, 'phieuCoBai'>) {
+  const phieuCoBai = usePhieuCoBai();
+  return <IssueProperties {...props} phieuCoBai={phieuCoBai} />;
 }

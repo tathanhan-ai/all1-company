@@ -19,6 +19,7 @@ export const TEP_CHUYEN_THE: Record<string, string[]> = {
   'hooks/usePhimTat.ts': ['ui/src/hooks/useKeyboardShortcuts.ts'],
   'features/issues/BinhLuanTab.tsx': ['ui/src/components/CommentThread.tsx'],
   'features/issues/IssueDetailView.tsx': ['ui/src/pages/IssueDetail.tsx'],
+  'features/properties/IssueProperties.tsx': ['ui/src/components/issue-properties/IssueProperties.tsx'],
 };
 
 const GOC = path.resolve(__dirname, '../src/portal-v2');

@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import type { PhieuDto } from '@v2/api/phieuApi.js';
 import {
   type ChatMessage,
   type ChatPage,
@@ -15,8 +16,8 @@ import {
 import { composerKeyAction, laneForSend, nextLaneChoice } from '@v2/features/chat/chatComposer.js';
 import { ChatThreadView } from '@v2/features/chat/ChatThreadView.js';
 import { markReadDelay, nextConnectionState } from '@v2/features/chat/useChatThread.js';
-import { IssueDetailView } from '@v2/features/issues/IssueDetailView.js';
 import { dongHoatDong } from '@v2/features/issues/hoatDong.js';
+import { IssueDetailView } from '@v2/features/issues/IssueDetailView.js';
 import { AgentProperties } from '@v2/features/properties/AgentProperties.js';
 import { IssueProperties } from '@v2/features/properties/IssueProperties.js';
 import { rejectClick, verdictAllowed } from '@v2/features/properties/issueVerdict.js';
@@ -289,18 +290,51 @@ function issuePage(): ChatPage {
   };
 }
 
-const TASK = {
-  task_code: 'TSK-1',
-  goal_title: 'G',
-  title: 'Viết bài',
-  assignee_slug: 'seo',
-  assignee_name: 'SEO',
-  reviewer_slug: 'qa',
-  status: 'awaiting_ceo',
-  requires_ceo_approval: 1,
-};
-
 const NOOP = () => undefined;
+
+function phieuCua(o: Partial<PhieuDto> = {}): PhieuDto {
+  return {
+    ma: 'TSK-1',
+    tieu_de: 'Viết bài',
+    mo_ta: '',
+    trang_thai: 'in_review',
+    nhan_trang_thai: 'Chờ xem lại',
+    buoc_con: 'Chờ anh/chị duyệt',
+    bi_tra_ve: false,
+    trang_thai_goc: 'awaiting_ceo',
+    uu_tien: 'medium',
+    nhan_uu_tien: 'Vừa',
+    nguoi_nhan: 'seo',
+    ten_nguoi_nhan: 'SEO',
+    nguoi_cham: 'qa',
+    ten_nguoi_cham: 'QA',
+    nguoi_tao: 'chu',
+    du_an_id: null,
+    muc_tieu_id: null,
+    phieu_cha: null,
+    chan_boi: null,
+    loai_phieu: 'task',
+    loai_viec: null,
+    lan_do: true,
+    decision_id: null,
+    han: '',
+    ngan_sach: 0,
+    diem_tu_cham: null,
+    diem_cham_cheo: null,
+    vong_cham: 0,
+    link_van_hanh: null,
+    tao_luc: null,
+    bat_dau_luc: null,
+    xong_luc: null,
+    cap_nhat_luc: null,
+    so_binh_luan: 0,
+    so_viec_con: 0,
+    dang_chay: false,
+    ...o,
+  };
+}
+
+const CHUNG = { ma: 'TSK-1', roster: [], duAn: [], mucTieu: [], onOpenIssue: NOOP };
 
 describe('issue detail and properties', () => {
   it('IssueDetailView renders document, activity and the issue thread tab', () => {
@@ -330,8 +364,8 @@ describe('issue detail and properties', () => {
     const render = (status: string) =>
       renderToStaticMarkup(
         <IssueProperties
-          task={{ ...TASK, status }}
-          issue={null}
+          {...CHUNG}
+          phieu={phieuCua({ trang_thai_goc: status })}
           desktopOnline
           onJumpToAgentDesk={NOOP}
           onOpenAgent={NOOP}
@@ -375,8 +409,8 @@ describe('issue detail and properties', () => {
     const render = (status: string) =>
       renderToStaticMarkup(
         <IssueProperties
-          task={{ ...TASK, status }}
-          issue={null}
+          {...CHUNG}
+          phieu={phieuCua({ trang_thai_goc: status })}
           desktopOnline
           onJumpToAgentDesk={NOOP}
           onOpenAgent={NOOP}
@@ -400,10 +434,10 @@ describe('issue detail and properties', () => {
 
   it('IssueProperties uses an inline two-step reject, never window.confirm', () => {
     const src = fs.readFileSync(
-      path.resolve(import.meta.dirname, '../src/portal-v2/features/properties/IssueProperties.tsx'),
+      path.resolve(import.meta.dirname, '../src/portal-v2/features/properties/NutPhanQuyet.tsx'),
       'utf8',
     );
-    expect(src).toContain('issue-action-reject-confirm');
+    expect(src).toContain('-action-reject-confirm');
     expect(src).toContain('Bấm lần nữa để bác bỏ');
     expect(src).toContain('rejectClick(');
     expect(src).not.toMatch(/\bconfirm\(/);
@@ -413,8 +447,8 @@ describe('issue detail and properties', () => {
     const render = (decision_id: string | null) =>
       renderToStaticMarkup(
         <IssueProperties
-          task={{ ...TASK, decision_id }}
-          issue={null}
+          {...CHUNG}
+          phieu={phieuCua({ decision_id })}
           desktopOnline
           onJumpToAgentDesk={NOOP}
           onOpenAgent={NOOP}
@@ -427,8 +461,8 @@ describe('issue detail and properties', () => {
     expect(render(null)).not.toContain('Mã quyết định');
     const fromIssue = renderToStaticMarkup(
       <IssueProperties
-        task={null}
-        issue={{ task_code: 'TSK-1', status: 'awaiting_ceo', decision_id: 'RED-TSK-1', peer_reviews: [] }}
+        {...CHUNG}
+        phieu={phieuCua({ decision_id: 'RED-TSK-1' })}
         desktopOnline
         onJumpToAgentDesk={NOOP}
         onOpenAgent={NOOP}
@@ -441,10 +475,10 @@ describe('issue detail and properties', () => {
   it('a post ticket shows the Tuần này hint and keeps the verdict buttons, with no post approval', () => {
     const html = renderToStaticMarkup(
       <IssueProperties
-        task={TASK}
-        issue={null}
+        {...CHUNG}
+        phieu={phieuCua()}
         desktopOnline={false}
-        phieu={new Map([['TSK-1', 'BAI-1']])}
+        phieuCoBai={new Map([['TSK-1', 'BAI-1']])}
         onOpenTuanNay={NOOP}
         onJumpToAgentDesk={NOOP}
         onOpenAgent={NOOP}
@@ -508,8 +542,8 @@ describe('issue detail and properties', () => {
   it('disables the desk jump when nobody is assigned', () => {
     const html = renderToStaticMarkup(
       <IssueProperties
-        task={{ ...TASK, assignee_slug: '' }}
-        issue={null}
+        {...CHUNG}
+        phieu={phieuCua({ nguoi_nhan: '', ten_nguoi_nhan: '' })}
         desktopOnline
         onJumpToAgentDesk={NOOP}
         onOpenAgent={NOOP}

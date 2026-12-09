@@ -2,7 +2,15 @@
 // typescript ~5.9 / src/portal-v2/PortalV2App.tsx / Main Enterprise AI CRM v2 Shell (shadcn-admin + paperclip + kaneo)
 import './styles/portal-v2.css';
 
-import { danhSach, type DuAn, layDuAn, layNhanSu, type NhanSu } from '@v2/api/phieuApi.js';
+import {
+  danhSach,
+  type DuAn,
+  layDuAn,
+  layMucTieu,
+  layNhanSu,
+  type MucTieu,
+  type NhanSu,
+} from '@v2/api/phieuApi.js';
 import {
   answerPendingQuestionApi,
   fetchBackupHubStatus,
@@ -45,7 +53,6 @@ import {
   type ChatThread,
   fetchChatThreads,
   type IssueMeta,
-  issueThreadKey,
 } from '@v2/features/chat/chatApi.js';
 import { cauHoiBatLen, hienKhoiTao } from '@v2/features/chu/cauHoiChu.js';
 import { ChuHomePage } from '@v2/features/chu/ChuHomePage.js';
@@ -167,6 +174,7 @@ export interface PortalV2Context {
   onNewIssue?: (mau?: MauGiaoViec) => void;
   nhanSu?: readonly NhanSu[];
   duAn?: readonly DuAn[];
+  mucTieu?: readonly MucTieu[];
   onAnswerQuestion: (
     questionId: string,
     action: 'answer' | 'delegate_to_claude' | 'claude_tu_quyet' | 'skip',
@@ -691,6 +699,7 @@ export function PortalV2App({
   const [thongBaoGiao, setThongBaoGiao] = useState<{ dong: string[]; ma: string | null } | null>(null);
   const nhanSuV6 = danhSach(useV6('giao-viec-nhan-su', (f) => layNhanSu(f)));
   const duAnV6 = danhSach(useV6('giao-viec-du-an', (f) => layDuAn(f)));
+  const mucTieuV6 = danhSach(useV6('giao-viec-muc-tieu', (f) => layMucTieu(f)));
   const moGiaoViec = (mau?: MauGiaoViec): void => setGiaoViec(mau ?? {});
   usePhimTat({ bat: phimTatBat(activeSection, viewLayout), onGiaoViec: () => moGiaoViec() });
 
@@ -720,6 +729,7 @@ export function PortalV2App({
     onNewIssue: moGiaoViec,
     nhanSu: nhanSuV6,
     duAn: duAnV6,
+    mucTieu: mucTieuV6,
   };
 
   const crumbs = breadcrumbsFor(view, {
@@ -746,18 +756,18 @@ export function PortalV2App({
     ) : view.kind === 'issue' ? (
       <IssuePropertiesLive
         key={view.taskCode}
+        ma={view.taskCode}
+        phieu={phieuKq.phieu}
         issue={issueMeta}
-        taskCode={view.taskCode}
-        task={(v4State?.tasks ?? []).find((t) => t.task_code === view.taskCode) ?? null}
-        role={effectiveRoster.find(
-          (r) =>
-            r.slug === (v4State?.tasks ?? []).find((t) => t.task_code === view.taskCode)?.assignee_slug,
-        )}
-        thread={chat.threads[issueThreadKey(view.taskCode)] ?? null}
+        roster={effectiveRoster}
+        duAn={duAnV6}
+        mucTieu={mucTieuV6}
+        role={effectiveRoster.find((r) => r.slug === phieuKq.phieu?.nguoi_nhan)}
         desktopOnline={chat.desktopOnline}
         onOpenTuanNay={() => moTuanNay(navigateSection)}
         onJumpToAgentDesk={onJumpToAgentDesk}
         onOpenAgent={(slug) => navigate({ kind: 'agent', roleSlug: slug })}
+        onOpenIssue={(code) => navigate({ kind: 'issue', taskCode: code })}
         onDone={() => void refreshAll()}
       />
     ) : null;
