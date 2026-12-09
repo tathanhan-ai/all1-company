@@ -941,7 +941,8 @@ CONG_CU_PHIEU_MATCHER = (
 )
 # Công cụ đưa chữ của AI thành prompt về sau (việc hẹn giờ): hook chặn dòng `Duyệt/Sửa/Bác bỏ <mã>` do AI soạn
 # (office_hook.handle_chan_duyet_ho). start_session / send_message / SendMessage đi qua TEAM_SESSION_TOOLS_MATCHER,
-# Bash/PowerShell qua SHELL_TOOLS_MATCHER, NotebookEdit qua DANG_BAI_CAM_MATCHER.
+# Bash/PowerShell qua SHELL_TOOLS_MATCHER, NotebookEdit và mcp__terminal__run_in_terminal qua DANG_BAI_CAM_MATCHER
+# (`mcp__terminal__.*`); test_86 kiểm mỗi công cụ đều khớp một matcher.
 CHAN_DUYET_HO_MATCHER = (
     "mcp__scheduled-tasks__create_scheduled_task|mcp__scheduled-tasks__update_scheduled_task|CronCreate|RemoteTrigger"
 )

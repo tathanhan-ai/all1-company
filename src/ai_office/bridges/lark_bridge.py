@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from ..security import trang_thai_o_quyet_dinh
 from ..text_vn import nfc
 from .decision_writer import apply_ceo_decision_to_blackboard
 
@@ -99,7 +100,7 @@ def build_lark_red_lane_card(
 
 def build_lark_card_instant_response(decision_label: str, actor_name: str, decision_id: str) -> dict[str, Any]:
     now_vn = time.strftime("%H:%M %d/%m/%Y")
-    is_approved = "DUYỆT" in decision_label.upper() and "KHÔNG" not in decision_label.upper()
+    is_approved = trang_thai_o_quyet_dinh(decision_label) == "approved"
     return {
         "toast": {
             "type": "success" if is_approved else "info",

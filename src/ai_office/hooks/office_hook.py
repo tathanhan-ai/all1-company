@@ -1569,6 +1569,8 @@ CONG_CU_GUI_CHU = frozenset(
     }
 )
 _CONG_CU_GHI_TEP = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit"})
+# Công cụ chạy lệnh: Bash/PowerShell và Terminal của Claude Desktop (gõ lệnh vào thẻ terminal của chủ, ngoài sandbox).
+_CONG_CU_CHAY_LENH = _SHELL_TOOLS | {"mcp__terminal__run_in_terminal"}
 # Claude Code chạy không tương tác: `claude`/`claude.exe`/`claude.cmd` là một từ lệnh (không phải `.claude/…`,
 # `claude-code`, `claude_x` hay thư mục `…/claude/…`), cùng `-p`/`--print` ở bất kỳ đâu trong lệnh.
 _CLAUDE_CLI_RE = re.compile(r"""(?:^|[\s;|&(`'"/\\])claude(?:\.exe|\.cmd)?(?=$|[\s;|&)`'"])""", re.IGNORECASE)
@@ -1618,7 +1620,7 @@ def handle_chan_duyet_ho(data: dict[str, Any]) -> dict[str, Any] | None:
     if tool_name in CONG_CU_GUI_CHU:
         if co_dong_duyet(tool_input):
             ly_do = CAU_DUYET_HO
-    elif tool_name in _SHELL_TOOLS:
+    elif tool_name in _CONG_CU_CHAY_LENH:
         command = str(tool_input.get("command") or "")
         thap = command.lower()
         if (_CLAUDE_CLI_RE.search(command) and _CO_IN_RE.search(command)) or any(

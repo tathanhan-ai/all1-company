@@ -238,10 +238,39 @@ def o_co_ma_quyet_dinh(decision_id: str | None, cells: Any) -> bool:
     return pat is not None and any(pat.search(nfc(str(c))) for c in cells)
 
 
+_NHAN_DAM_RE = re.compile(r"^\*\*(.+?)\*\*")
+_HET_NHAN_RE = re.compile(r"\s*(?:[(:,;—–]|\s-\s)")
+_NHAN_DUYET = ("DUYỆT", "ĐÃ DUYỆT", "APPROVED", "APPROVE")
+_NHAN_BAC_BO = ("BÁC BỎ", "KHÔNG DUYỆT", "TỪ CHỐI", "REJECTED", "REJECT")
+_NHAN_SUA = ("YÊU CẦU SỬA", "CHỈNH SỬA", "CẦN SỬA", "NÊN SỬA", "SỬA")
+
+
+def trang_thai_o_quyet_dinh(cell: str) -> str:
+    """Trạng thái của ô quyết định, chỉ từ NHÃN ở đầu ô: `**DUYỆT** (…): ghi chú` (cách
+    `decision_writer.apply_ceo_decision_to_blackboard` viết), hoặc chữ đầu ô viết tay kiểu cũ (`DUYỆT`, `KHÔNG DUYỆT: …`).
+    Ghi chú tự do phía sau không bao giờ được đọc: `**YÊU CẦU SỬA** (…): … rồi duyệt lại` là yêu cầu sửa, không phải đã
+    duyệt. Dùng chung cho `list_decisions` và cổng Làn Đỏ `verify_red_lane_approval`."""
+    text = re.sub(r"^[^\w*]+", "", nfc(str(cell or "")).strip())
+    m = _NHAN_DAM_RE.match(text)
+    nhan = m.group(1) if m else _HET_NHAN_RE.split(text, maxsplit=1)[0]
+    nhan = re.sub(r"\s+", " ", re.sub(r"^[^\w]+", "", nhan)).strip().upper()
+    if not nhan:
+        return "pending"
+    for tien_to, trang_thai in (
+        (_NHAN_BAC_BO, "rejected"),
+        (_NHAN_SUA, "changes_requested"),
+        (_NHAN_DUYET, "approved"),
+    ):
+        if any(nhan == t or nhan.startswith(t + " ") for t in tien_to):
+            return trang_thai
+    return "pending"
+
+
 def verify_red_lane_approval(decision_id: str, decisions_file: Path) -> bool:
     """
-    Verify that `ops/DECISIONS.md` contains an explicit row matching `decision_id`
-    where the CEO column contains `DUYỆT` / `APPROVED` (and NOT `CHỜ` / `BÁC BỎ`).
+    Verify that `ops/DECISIONS.md` contains an explicit row matching `decision_id` whose verdict cell (last column)
+    is approved by its LABEL only (`trang_thai_o_quyet_dinh(o) == "approved"`): `**DUYỆT** (…)` or a hand-written
+    `DUYỆT`. Free text after the label never counts, so `**BÁC BỎ** (…): đã duyệt bản khác` stays blocked.
     """
     if not decision_id or not decisions_file.exists():
         return False
@@ -257,8 +286,7 @@ def verify_red_lane_approval(decision_id: str, decisions_file: Path) -> bool:
         # Mã phải nằm trong một ô không phải ô phán quyết (ô cuối).
         if not o_co_ma_quyet_dinh(decision_id, cols[:-1]):
             continue
-        ceo_col = cols[-1].upper()
-        if ("DUYỆT" in ceo_col or "APPROVED" in ceo_col) and "CHỜ" not in ceo_col and "KHÔNG" not in ceo_col:
+        if trang_thai_o_quyet_dinh(cols[-1]) == "approved":
             return True
     return False
 

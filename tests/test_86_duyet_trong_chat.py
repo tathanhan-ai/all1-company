@@ -503,6 +503,16 @@ def test_stop_tu_choi_dong_chu_go_nhung_la_meta(tmp_path: Path, api_gia: FakeApi
     assert "không xác nhận được" in _tu_choi(tmp_path / "b", api_gia, _dong("p-1", "Duyệt RED-261209-01", lech))
 
 
+# Đo thật (điều phối, 09/12): `claude.exe -p` lồng nhau trong thư mục có hook. Hook UserPromptSubmit có chạy, prompt là
+# chữ thô không phần đầu; dòng bản ghi không có `origin`, `entrypoint` thừa hưởng "claude-desktop".
+CLAUDE_P_LONG_NHAU = {"promptSource": "sdk", "turnOrigin": "sdk", "entrypoint": "claude-desktop"}
+
+
+def test_stop_tu_choi_claude_p_long_nhau(tmp_path: Path, api_gia: FakeApi) -> None:
+    ly_do = _tu_choi(tmp_path, api_gia, _dong("p-1", "Duyệt RED-261209-01", CLAUDE_P_LONG_NHAU))
+    assert "Không ghi RED-261209-01: hệ thống không xác nhận được đây là chữ chủ tự gõ" in ly_do
+
+
 def test_stop_tu_choi_dong_chu_go_cu(tmp_path: Path, api_gia: FakeApi) -> None:
     # Bản chờ mới nhưng dòng chủ gõ đã cũ (ai đó dựng lại bản chờ để phát lại một lời duyệt cũ): không áp.
     cu = _dong("p-1", "Duyệt RED-261209-01", CHU_GO, giay_truoc=3600)
@@ -621,10 +631,13 @@ def test_chan_claude_p(tmp_path: Path) -> None:
         "npm i claude-agent-sdk",
     )
     for lenh in chan:
-        for tool in ("Bash", "PowerShell"):
+        for tool in ("Bash", "PowerShell", "mcp__terminal__run_in_terminal"):
             assert _bi_chan(_pre(tmp_path, tool, {"command": lenh})), (tool, lenh)
     for lenh in ("ai-office phieu nhan 261209-03", "git log -p", "mkdir -p C:/tools/claude/bin", "claude mcp list"):
-        assert not _bi_chan(_pre(tmp_path, "Bash", {"command": lenh})), lenh
+        for tool in ("Bash", "mcp__terminal__run_in_terminal"):
+            assert not _bi_chan(_pre(tmp_path, tool, {"command": lenh})), (tool, lenh)
+    lenh = "Get-Content $HOME/.claude/projects/a.jsonl"
+    assert _bi_chan(_pre(tmp_path, "mcp__terminal__run_in_terminal", {"command": lenh, "cwd": str(tmp_path)}))
 
 
 def test_chan_sua_ban_ghi_phien(tmp_path: Path) -> None:
@@ -653,7 +666,7 @@ def test_cai_dat_hook_phu_cong_cu_moi(tmp_path: Path) -> None:
     matchers = [g.get("matcher") or "" for g in st["hooks"]["PreToolUse"]]
     for tool in ("mcp__ccd_session__start_session", "mcp__ccd_session_mgmt__send_message", "SendMessage",
                  "mcp__scheduled-tasks__create_scheduled_task", "mcp__scheduled-tasks__update_scheduled_task",
-                 "CronCreate", "RemoteTrigger", "Bash", "PowerShell", "NotebookEdit"):
+                 "CronCreate", "RemoteTrigger", "Bash", "PowerShell", "NotebookEdit", "mcp__terminal__run_in_terminal"):
         assert any(re.fullmatch(m, tool) for m in matchers), tool
     deny = st["permissions"]["deny"]
     assert "Edit(~/.claude/projects/**/*.jsonl)" in deny and "Edit(~/.claude/scheduled-tasks/**)" in deny
@@ -669,6 +682,41 @@ def test_cai_dat_hook_phu_cong_cu_moi(tmp_path: Path) -> None:
 
 
 # --- đọc nhãn quyết định trong DECISIONS.md (đợt sửa 1, F3) ----------------------------------------------------
+
+
+def test_lan_do_chi_nhan_nhan_duyet(tmp_path: Path) -> None:
+    from ai_office.bridges.decision_writer import apply_ceo_decision_to_blackboard, enqueue_decision_request
+    from ai_office.security import RedLaneApprovalRequiredError, require_red_lane_approval, verify_red_lane_approval
+
+    f = tmp_path / "DECISIONS.md"
+    for did in ("RED-1", "RED-2", "RED-3", "RED-4"):
+        enqueue_decision_request(f, decision_id=did, department="ads", proposal=f"Chạy quảng cáo {did}")
+    apply_ceo_decision_to_blackboard(f, decision_id="RED-1", action="reject", actor_name="Chủ (chat)",
+                                     note="Chủ gõ trong chat: Bác bỏ RED-1: đã duyệt bản khác")
+    apply_ceo_decision_to_blackboard(f, decision_id="RED-2", action="revise", actor_name="Chủ (chat)",
+                                     note="Chủ gõ trong chat: Sửa RED-2: thêm nguồn rồi duyệt lại")
+    apply_ceo_decision_to_blackboard(f, decision_id="RED-3", action="approve", actor_name="Chủ (chat)",
+                                     note="Chủ gõ trong chat: Duyệt RED-3")
+    assert verify_red_lane_approval("RED-1", f) is False
+    assert verify_red_lane_approval("RED-2", f) is False
+    assert verify_red_lane_approval("RED-3", f) is True
+    assert verify_red_lane_approval("RED-4", f) is False  # còn chờ
+    with pytest.raises(RedLaneApprovalRequiredError):
+        require_red_lane_approval("dang_bai", "RED-1", f)
+    require_red_lane_approval("dang_bai", "RED-3", f)
+
+    # Ô viết tay kiểu cũ: chỉ chữ đầu ô.
+    cu = tmp_path / "CU.md"
+    cu.write_text(
+        "| Ngày | Phòng | Làn | Đề xuất | Phương án | Quyết định |\n|---|---|---|---|---|---|\n"
+        "| 1 | a | Làn Đỏ | `[RED-11]` x | A | DUYỆT |\n"
+        "| 1 | a | Làn Đỏ | `[RED-12]` x | A | BÁC BỎ: lẽ ra duyệt nhưng thôi |\n"
+        "| 1 | a | Làn Đỏ | `[RED-13]` x | A | ⏳ Chờ CEO duyệt |\n"
+        "| 1 | a | Làn Đỏ | `[RED-14]` x | A | KHÔNG DUYỆT |\n"
+        "| 1 | a | Làn Đỏ | `[RED-15]` x | A | Ghi chú: đã duyệt miệng |\n",
+        encoding="utf-8",
+    )
+    assert [verify_red_lane_approval(f"RED-{i}", cu) for i in range(11, 16)] == [True, False, False, False, False]
 
 
 def test_trang_thai_chi_lay_tu_nhan_quyet_dinh(tmp_path: Path) -> None:
