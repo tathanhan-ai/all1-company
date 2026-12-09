@@ -22,6 +22,7 @@ except ImportError:  # Windows
     fcntl = None  # type: ignore[assignment]
     import msvcrt
 
+from ..security import o_co_ma_quyet_dinh
 from ..text_vn import nfc
 
 DECISION_ID_RE = re.compile(r"\b((?:DEC|RED|YEL)-[A-Za-z0-9_-]+)\b", flags=re.IGNORECASE)
@@ -191,10 +192,12 @@ def apply_ceo_decision_to_blackboard(
                 cols = [c.strip() for c in s.strip("|").split("|")]
                 if len(cols) >= 6 and cols[0].lower() not in ("ngày", "date") and not (set(cols[0]) <= {":", "-", " "}):
                     data_row_idx += 1
-                    row_id = _extract_row_id(s, data_row_idx)
-                    if row_id == target_id or target_id in s.upper():
+                    # Khớp đúng mã (ranh giới như verify_red_lane_approval) ở các ô mã, bỏ qua ô phán quyết;
+                    # mã tự đánh số DEC-00n chỉ dùng cho dòng không có mã nào.
+                    tu_danh_so = DECISION_ID_RE.search(s) is None and _extract_row_id(s, data_row_idx) == target_id
+                    if o_co_ma_quyet_dinh(target_id, cols[:5]) or tu_danh_so:
                         cols[5] = verdict_cell
-                        if target_id not in cols[3].upper():
+                        if not o_co_ma_quyet_dinh(target_id, [cols[3]]):
                             cols[3] = f"`[{target_id}]` {cols[3]}"
                         line = "| " + " | ".join(cols[:6]) + " |"
                         updated = True
