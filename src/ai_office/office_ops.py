@@ -62,7 +62,7 @@ from .roster_catalog import (
     resolve_canonical_slug,
 )
 from .bots_tables import sync_bots_tables
-from .phieu_kho import PHIEU_COT_MOI, ensure_phieu_schema
+from .phieu_kho import PHIEU_COT_MOI, ensure_phieu_schema, ghi_hoat_dong
 from .phieu_tep import la_o_mau, ma_phieu_hop_le, tach_trang_thai_ket
 from .text_vn import fold_vn, nfc
 from .trust_exp import automatic_level, experience_by_role, role_progress
@@ -2106,13 +2106,19 @@ class OfficeOperationsEngine:
         campaign_shared_brief_path: str | None = None,
         auto_queue_on_wip_cap: bool = False,
         max_concurrent_wip: int = 2,
+        initial_status: str | None = None,
     ) -> dict[str, Any]:
         """
         Enforces Delegation Laws:
         - `legacy_9_elite`: Max 2 layers (`chief-of-staff`/`ceo` -> specialist -> STOP) + no loops.
         - `modular_v5`: 3-tier decision structure (`CEO -> dept_head [phong] -> same-dept member [con]`,
           or `CEO -> active role [le]`), blocking disabled roles, cross-department delegation, and member-to-member delegation.
+
+        `initial_status`: None giữ cách cũ (không phụ thuộc thì `in_progress`); `"not_started"` thì phiếu mới
+        luôn ở `not_started` (vai tự nhận bằng `nhan_phieu`).
         """
+        if initial_status not in (None, "not_started"):
+            raise ValueError(f"initial_status không hợp lệ: {initial_status!r} (chỉ nhận None hoặc 'not_started')")
         ticket_type_clean = nfc(ticket_type).strip().lower()
         if ticket_type_clean not in VALID_TICKET_TYPES:
             raise ValueError(
@@ -2339,7 +2345,7 @@ class OfficeOperationsEngine:
                     queued_by_wip_cap = True
 
         now = now_iso()
-        status = "not_started" if clean_depends_on else "in_progress"
+        status = "not_started" if (clean_depends_on or initial_status == "not_started") else "in_progress"
         self.conn.execute(
             """
             INSERT INTO office_tasks (
@@ -3034,6 +3040,14 @@ class OfficeOperationsEngine:
                 now,
             ),
         )
+        # Dòng hoạt động của lượt chấm; cả ba nhánh dưới đều commit cùng nó.
+        ghi_hoat_dong(
+            self.conn,
+            task_code,
+            "cham_cheo",
+            tac_gia=reviewer,
+            chi_tiet={"vong": new_round, "tong": total, "dat": passed, "diem_sua": fixes},
+        )
 
         if passed:
             needs_ceo = bool(row["requires_ceo_approval"])
@@ -3457,6 +3471,17 @@ class OfficeOperationsEngine:
                 (clean_note or "CEO bác bỏ / hủy phiếu", now, clean_task_code),
             )
 
+        ghi_hoat_dong(
+            self.conn,
+            clean_task_code,
+            "duyet",
+            tac_gia="chu",
+            den=next_status,
+            chi_tiet={
+                "ket_luan": {"approved": "duyệt", "revision": "yêu cầu sửa"}.get(outcome, "bác bỏ"),
+                "ghi_chu": clean_note,
+            },
+        )
         self.conn.commit()
 
         existing_did = row["decision_id"] if "decision_id" in row.keys() else None

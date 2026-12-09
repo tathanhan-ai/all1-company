@@ -1,0 +1,737 @@
+"""Tám công cụ phiếu cho đoạn chat của từng vai (`ai_office.cong_cu_phieu`).
+
+Thư viện: Task 8 lộ các hàm này ra MCP qua `chay_cong_cu` và `MCP_CONG_CU_PHIEU`.
+
+* Mỗi hàm nhận `ops` và `vai` đã xác định (`chay_cong_cu` lấy vai từ mã phiên, không bao giờ từ tham số), trả dict.
+  Lỗi nghiệp vụ trả `{"ok": False, "loi": "<câu tiếng Việt>"}`, không ném.
+* Mọi thay đổi phiếu chạy trong `tac_gia(conn, vai)`, nên dòng hoạt động do trigger ghi mang tên vai, và vai làm
+  trên phiếu của chính mình không tự đánh thức mình.
+* Lời đánh thức do đổi trạng thái (bị trả về, cần chấm, hết bị chặn, việc con xong) do trigger của `hang_viec` ghi;
+  ở đây chỉ `tao_viec_con` gọi `danh_thuc(..., ly_do="giao_viec")`.
+* Có `ma_phien` thì phiếu vừa chạm được gắn vào lượt chạy đang mở của phiên (`luot_chay.gan_phieu`).
+
+Không import office_ops (bên gọi truyền `ops`).
+"""
+from __future__ import annotations
+
+import functools
+import json
+from collections.abc import Callable, Mapping
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from . import hang_viec, luot_chay, phieu_giao
+from .memory_store import now_iso
+from .phieu_kho import UU_TIEN, ghi_hoat_dong, tac_gia, trang_thai_hien_thi
+from .phieu_tep import duong_tep_phieu
+from .text_vn import nfc
+
+if TYPE_CHECKING:
+    from .office_ops import OfficeOperationsEngine
+
+CONG_CU_PHIEU: tuple[str, ...] = (
+    "phieu_cua_toi",
+    "nhan_phieu",
+    "binh_luan",
+    "doi_trang_thai",
+    "nop_ket_qua",
+    "cham_cheo",
+    "tao_viec_con",
+    "dan_link_van_hanh",
+)
+CAU_CHUA_NHAN_VAI = (
+    "Chưa nhận ra vai của đoạn chat này. Ghi dòng ĐANG DÙNG có mã phiên vào ops/so-phien.md (skill nhan-vai) "
+    "rồi gọi lại."
+)
+CAU_KHONG_CO_VIEC = "Không có việc. Trả lời đúng một câu \"Không có việc.\" rồi dừng."
+CAU_TU_CHAM_SAI = "Tự chấm dưới 8 hoặc có trục phủ quyết bằng 0: tự sửa rồi chấm lại (mục 6 của CLAUDE.md)."
+CAU_CHI_KET_HOAC_HUY = "Chỉ đổi được sang Kẹt (kèm lý do) hoặc Huỷ"
+TRUC_CHAM: tuple[str, ...] = ("yeu_cau", "du_kien", "thuong_hieu", "dung_duoc_ngay", "trong_quyen_han")
+CAU_TRUC_SAI = (
+    "Cần đủ 5 trục yeu_cau, du_kien, thuong_hieu, dung_duoc_ngay, trong_quyen_han, mỗi trục là 0, 1 hoặc 2."
+)
+_TRUC_PHU_QUYET = ("du_kien", "trong_quyen_han")
+_DANG_NOI_DUNG = ("general", "short_video", "ads", "seo_geo")
+_CON_LAM_DUOC = ("not_started", "in_progress", "needs_revision")
+
+
+# --- Tiện ích ---------------------------------------------------------------------------------------------
+
+
+def _loi(cau: str, **them: Any) -> dict[str, Any]:
+    return {"ok": False, "loi": nfc(cau), **them}
+
+
+def _cau_loi(exc: BaseException) -> str:
+    # str(KeyError("x")) là "'x'": lấy câu gốc cho dễ đọc.
+    if isinstance(exc, KeyError) and exc.args:
+        return nfc(str(exc.args[0]))
+    return nfc(str(exc))
+
+
+def _bat_loi(ham: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
+    """Lỗi nghiệp vụ ném ra từ tầng dưới (ValueError, PermissionError, KeyError) thành `{"ok": False, "loi"}`."""
+
+    @functools.wraps(ham)
+    def boc(ops: "OfficeOperationsEngine", **kw: Any) -> dict[str, Any]:
+        try:
+            return ham(ops, **kw)
+        except (ValueError, PermissionError, KeyError) as exc:
+            return _loi(_cau_loi(exc))
+
+    return boc
+
+
+def _sach(v: Any) -> str:
+    return nfc(str(v if v is not None else "")).strip()
+
+
+def _slug(v: Any) -> str:
+    return _sach(v).lower()
+
+
+def _nfc_sau(v: Any) -> Any:
+    if isinstance(v, str):
+        return nfc(v)
+    if isinstance(v, Mapping):
+        return {(nfc(k) if isinstance(k, str) else k): _nfc_sau(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_nfc_sau(x) for x in v]
+    return v
+
+
+def _so_nguyen(v: Any) -> int | None:
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return v
+    if isinstance(v, float) and v.is_integer():
+        return int(v)
+    if isinstance(v, str) and v.strip().isdigit():
+        return int(v.strip())
+    return None
+
+
+def _diem_5_truc(nguon: Mapping[str, Any] | None) -> dict[str, int] | None:
+    """Điểm 5 trục theo thứ tự `TRUC_CHAM`, hoặc None khi thiếu trục hay có trục ngoài 0–2."""
+    if not isinstance(nguon, Mapping):
+        return None
+    diem: dict[str, int] = {}
+    for k in TRUC_CHAM:
+        d = _so_nguyen(nguon.get(k))
+        if d is None or not 0 <= d <= 2:
+            return None
+        diem[k] = d
+    return diem
+
+
+def _doc(ops: "OfficeOperationsEngine", ma: str) -> Any:
+    if not ma:
+        return None
+    return ops.conn.execute("SELECT * FROM office_tasks WHERE task_code = ?", (ma,)).fetchone()
+
+
+def _khong_co(ma: str) -> dict[str, Any]:
+    return _loi(f"Không có phiếu {ma}" if ma else "Thiếu mã phiếu (ma)")
+
+
+def _nhan(row: Any) -> str:
+    ht = trang_thai_hien_thi(row)
+    nhan = str(ht["nhan"])
+    if ht["buoc_con"]:
+        nhan += f" · {ht['buoc_con']}"
+    if ht["bi_tra_ve"]:
+        nhan += " · Bị trả về"
+    return nhan
+
+
+def _chan_boi(ops: "OfficeOperationsEngine", row: Any) -> str | None:
+    """Mã phiếu phụ thuộc chưa `done` (phiếu phụ thuộc không còn trong bảng thì không chặn)."""
+    dep = _sach(row["depends_on_code"])
+    if not dep:
+        return None
+    d = ops.conn.execute("SELECT status FROM office_tasks WHERE task_code = ?", (dep,)).fetchone()
+    if d is None or str(d[0]) == "done":
+        return None
+    return dep
+
+
+def _tep(ops: "OfficeOperationsEngine", ma: str) -> str:
+    try:
+        return f"tasks/{duong_tep_phieu(Path(ops.office_root), ma).name}"
+    except ValueError:
+        return f"tasks/{ma}.md"
+
+
+def _phan_tu(ops: "OfficeOperationsEngine", row: Any) -> dict[str, Any]:
+    ht = trang_thai_hien_thi(row)
+    ma = str(row["task_code"])
+    return {
+        "ma": ma,
+        "tieu_de": str(row["title"] or ""),
+        "trang_thai": ht["ma"],
+        "nhan_trang_thai": ht["nhan"],
+        "buoc_con": ht["buoc_con"],
+        "bi_tra_ve": ht["bi_tra_ve"],
+        "uu_tien": str(row["uu_tien"] or "medium"),
+        "han": str(row["deadline_str"] or ""),
+        "tep": _tep(ops, ma),
+    }
+
+
+def _thu_tu(row: Any) -> tuple[int, str, str]:
+    up = str(row["uu_tien"] or "medium")
+    return (UU_TIEN.index(up) if up in UU_TIEN else len(UU_TIEN), str(row["created_at"] or ""), str(row["task_code"]))
+
+
+def _ket_qua(ops: "OfficeOperationsEngine", ma: str, **them: Any) -> dict[str, Any]:
+    row = _doc(ops, ma)
+    ht = trang_thai_hien_thi(row)
+    return {
+        "ok": True,
+        "ma": ma,
+        "trang_thai": ht["ma"],
+        "nhan_trang_thai": ht["nhan"],
+        "buoc_con": ht["buoc_con"],
+        "bi_tra_ve": ht["bi_tra_ve"],
+        **them,
+    }
+
+
+def _gan(ops: "OfficeOperationsEngine", ma_phien: str, ma: str) -> None:
+    sid = _sach(ma_phien)
+    if sid and ma:
+        luot_chay.gan_phieu(ops.conn, session_id=sid, ma_phieu=ma)
+
+
+def _sau_khi_ghi(ops: "OfficeOperationsEngine") -> None:
+    """Sau khối `tac_gia`: bảng công việc, định tuyến lời đánh thức do trigger ghi (và tệp sao từ Task 8)."""
+    ops._sync_tasks_markdown()
+
+
+# --- Tám công cụ ------------------------------------------------------------------------------------------
+
+
+@_bat_loi
+def phieu_cua_toi(ops: "OfficeOperationsEngine", *, vai: str, ma_phien: str = "") -> dict[str, Any]:
+    vai = _slug(vai)
+    rows = ops.conn.execute(
+        "SELECT * FROM office_tasks WHERE assignee_slug = ? OR reviewer_slug = ?", (vai, vai)
+    ).fetchall()
+    dang_lam: list[Any] = []
+    cho_cham: list[Any] = []
+    can_lam: list[Any] = []
+    dang_ket: list[Any] = []
+    for r in rows:
+        st = str(r["status"] or "")
+        if str(r["assignee_slug"] or "") == vai:
+            if trang_thai_hien_thi(r)["ma"] == "in_progress":
+                dang_lam.append(r)
+            elif st == "not_started" and _chan_boi(ops, r) is None:
+                can_lam.append(r)
+            elif st == "blocked":
+                dang_ket.append(r)
+        if str(r["reviewer_slug"] or "") == vai and st == "review":
+            cho_cham.append(r)
+    ket: dict[str, Any] = {"ok": True, "vai": vai}
+    for ten, nhom in (("dang_lam", dang_lam), ("cho_cham", cho_cham), ("can_lam", can_lam), ("dang_ket", dang_ket)):
+        ket[ten] = [_phan_tu(ops, r) for r in sorted(nhom, key=_thu_tu)]
+    if not (dang_lam or cho_cham or can_lam):
+        sid = _sach(ma_phien)
+        if sid:
+            luot_chay.danh_dau_khong_co_viec(ops.conn, session_id=sid)
+        ket["goi_y"] = CAU_KHONG_CO_VIEC
+    return ket
+
+
+@_bat_loi
+def nhan_phieu(ops: "OfficeOperationsEngine", *, vai: str, ma: str, ma_phien: str = "") -> dict[str, Any]:
+    vai, ma = _slug(vai), _sach(ma)
+    conn = ops.conn
+    if hang_viec.dang_tam_dung(conn, vai):
+        return _loi("Nhân sự đang tạm dừng")
+    row = _doc(ops, ma)
+    if row is None:
+        return _khong_co(ma)
+    if str(row["assignee_slug"] or "") != vai:
+        return _loi(f"Phiếu của vai {row['assignee_slug']}")
+    chan = _chan_boi(ops, row)
+    if chan:
+        return _loi(f"Phiếu đang bị chặn bởi {chan}")
+    st = str(row["status"] or "")
+    if st not in _CON_LAM_DUOC:
+        return _loi(f"Phiếu đang {_nhan(row)}, không nhận được")
+    if st == "not_started":
+        with tac_gia(conn, vai):
+            conn.execute(
+                "UPDATE office_tasks SET status = 'in_progress', updated_at = ? "
+                "WHERE task_code = ? AND status = 'not_started'",
+                (now_iso(), ma),
+            )
+        _sau_khi_ghi(ops)
+    _gan(ops, ma_phien, ma)
+    return _ket_qua(ops, ma, tep=_tep(ops, ma))
+
+
+def _duoc_binh_luan(ops: "OfficeOperationsEngine", row: Any, vai: str) -> bool:
+    if vai == "ceo":
+        return True
+    if vai in {str(row[k] or "") for k in ("assignee_slug", "reviewer_slug", "delegated_by")}:
+        return True
+    cha = _sach(row["parent_task_code"])
+    if cha:
+        p = ops.conn.execute("SELECT assignee_slug FROM office_tasks WHERE task_code = ?", (cha,)).fetchone()
+        if p is not None and str(p[0] or "") == vai:
+            return True
+    return False
+
+
+@_bat_loi
+def binh_luan(
+    ops: "OfficeOperationsEngine", *, vai: str, ma: str, noi_dung: str, ma_phien: str = ""
+) -> dict[str, Any]:
+    vai, ma = _slug(vai), _sach(ma)
+    row = _doc(ops, ma)
+    if row is None:
+        return _khong_co(ma)
+    if not _duoc_binh_luan(ops, row, vai):
+        return _loi(
+            "Chỉ người làm, người chấm, người tạo phiếu, người làm của phiếu cha hoặc ceo được bình luận phiếu này"
+        )
+    with tac_gia(ops.conn, vai):
+        kq = phieu_giao.them_binh_luan(
+            ops, ma, noi_dung=_sach(noi_dung), tac_gia_loai="vai", tac_gia=vai, nguon="cong_cu"
+        )
+    _sau_khi_ghi(ops)
+    _gan(ops, ma_phien, ma)
+    return _ket_qua(ops, ma, id=kq["id"])
+
+
+@_bat_loi
+def doi_trang_thai(
+    ops: "OfficeOperationsEngine",
+    *,
+    vai: str,
+    ma: str,
+    trang_thai: str,
+    ly_do: str = "",
+    ma_phien: str = "",
+) -> dict[str, Any]:
+    vai, ma, dich, ly = _slug(vai), _sach(ma), _slug(trang_thai), _sach(ly_do)
+    if dich not in ("blocked", "cancelled"):
+        return _loi(CAU_CHI_KET_HOAC_HUY)
+    row = _doc(ops, ma)
+    if row is None:
+        return _khong_co(ma)
+    if dich == "blocked":
+        if vai not in (str(row["assignee_slug"] or ""), str(row["reviewer_slug"] or "")):
+            return _loi("Chỉ người làm hoặc người chấm của phiếu được báo Kẹt")
+        if not ly:
+            return _loi("Báo Kẹt phải kèm lý do (ly_do); thiếu công cụ thì ghi THIEU_CONG_CU: <tên công cụ>")
+    else:
+        nguoi_tao = str(row["delegated_by"] or "")
+        if vai != nguoi_tao:
+            return _loi(f"Chỉ người tạo phiếu ({nguoi_tao}) được Huỷ phiếu")
+    if str(row["status"] or "") in ("done", "cancelled"):
+        return _loi(f"Phiếu đã {_nhan(row)}, không đổi được nữa")
+    conn = ops.conn
+    with tac_gia(conn, vai):
+        if dich == "blocked":
+            conn.execute(
+                "UPDATE office_tasks SET status = 'blocked', blocked_reason = ?, updated_at = ? WHERE task_code = ?",
+                (ly, now_iso(), ma),
+            )
+            phieu_giao.them_binh_luan(
+                ops, ma, noi_dung=f"Kẹt: {ly}", tac_gia_loai="vai", tac_gia=vai, nguon="cong_cu"
+            )
+        else:
+            conn.execute(
+                "UPDATE office_tasks SET status = 'cancelled', updated_at = ? WHERE task_code = ?", (now_iso(), ma)
+            )
+            if ly:
+                phieu_giao.them_binh_luan(
+                    ops, ma, noi_dung=f"Huỷ: {ly}", tac_gia_loai="vai", tac_gia=vai, nguon="cong_cu"
+                )
+    _sau_khi_ghi(ops)
+    _gan(ops, ma_phien, ma)
+    return _ket_qua(ops, ma)
+
+
+@_bat_loi
+def nop_ket_qua(
+    ops: "OfficeOperationsEngine",
+    *,
+    vai: str,
+    ma: str,
+    ket_qua: str,
+    tu_cham: Mapping[str, int],
+    bang_chung: str = "",
+    gui_vai_ke_tiep: str = "",
+    dang_noi_dung: str = "general",
+    ma_phien: str = "",
+) -> dict[str, Any]:
+    vai, ma = _slug(vai), _sach(ma)
+    row = _doc(ops, ma)
+    if row is None:
+        return _khong_co(ma)
+    nguoi_lam = str(row["assignee_slug"] or "")
+    if vai != nguoi_lam:
+        return _loi(f"Chỉ người làm ({nguoi_lam}) được nộp kết quả phiếu này")
+    if str(row["status"] or "") not in _CON_LAM_DUOC:
+        return _loi(f"Phiếu đang {_nhan(row)}, không nộp kết quả được")
+    diem = _diem_5_truc(tu_cham)
+    if diem is None:
+        return _loi(f"Tự chấm sai: {CAU_TRUC_SAI}")
+    tong = sum(diem.values())
+    if tong < 8 or any(diem[k] == 0 for k in _TRUC_PHU_QUYET):
+        return _loi(CAU_TU_CHAM_SAI)
+    van_ban = _sach(ket_qua)
+    if not van_ban:
+        return _loi("Kết quả (ket_qua) không được để trống")
+    dang = _sach(dang_noi_dung) or "general"
+    conn = ops.conn
+    with tac_gia(conn, vai):
+        kq = ops.submit_task_draft_and_self_check(task_code=ma, draft_text=van_ban, content_format=dang)
+        if not kq.get("ok"):
+            return _loi(
+                str(kq.get("message") or "Kết quả chưa qua kiểm văn mẫu tiếng Việt"),
+                issues=kq.get("issues") or [],
+                qa_score=kq.get("qa_score"),
+            )
+        conn.execute(
+            "UPDATE office_tasks SET diem_tu_cham = ?, tu_cham_json = ?, gui_vai_ke_tiep = ?, updated_at = ? "
+            "WHERE task_code = ?",
+            (
+                tong,
+                json.dumps({**diem, "bang_chung": _sach(bang_chung)}, ensure_ascii=False),
+                _sach(gui_vai_ke_tiep),
+                now_iso(),
+                ma,
+            ),
+        )
+        ghi_hoat_dong(conn, ma, "tu_cham", tac_gia=vai, chi_tiet={"tong": tong, "truc": diem})
+    _sau_khi_ghi(ops)
+    _gan(ops, ma_phien, ma)
+    return _ket_qua(ops, ma, diem_tu_cham=tong, qa_score=kq.get("self_qa_score"))
+
+
+@_bat_loi
+def cham_cheo(
+    ops: "OfficeOperationsEngine",
+    *,
+    vai: str,
+    ma: str,
+    yeu_cau: int,
+    du_kien: int,
+    thuong_hieu: int,
+    dung_duoc_ngay: int,
+    trong_quyen_han: int,
+    diem_sua: list[str] | None = None,
+    ma_phien: str = "",
+) -> dict[str, Any]:
+    vai, ma = _slug(vai), _sach(ma)
+    row = _doc(ops, ma)
+    if row is None:
+        return _khong_co(ma)
+    nguoi_lam, nguoi_cham = str(row["assignee_slug"] or ""), str(row["reviewer_slug"] or "")
+    if vai == nguoi_lam:
+        return _loi("Người làm không tự chấm chéo phiếu của mình")
+    if vai != nguoi_cham:
+        return _loi(f"Chỉ người chấm ({nguoi_cham}) được chấm chéo phiếu này")
+    if str(row["status"] or "") != "review":
+        return _loi(f"Phiếu đang {_nhan(row)}, chưa tới bước chấm chéo")
+    diem = _diem_5_truc(
+        dict(
+            yeu_cau=yeu_cau,
+            du_kien=du_kien,
+            thuong_hieu=thuong_hieu,
+            dung_duoc_ngay=dung_duoc_ngay,
+            trong_quyen_han=trong_quyen_han,
+        )
+    )
+    if diem is None:
+        return _loi(f"Chấm chéo sai: {CAU_TRUC_SAI}")
+    if isinstance(diem_sua, str):
+        diem_sua = [diem_sua]
+    sua = [_sach(x) for x in (diem_sua or []) if _sach(x)]
+    with tac_gia(ops.conn, vai):
+        kq = ops.submit_peer_review(task_code=ma, **diem, three_fixes=sua or None)
+    _gan(ops, ma_phien, ma)
+    return _ket_qua(ops, ma, dat=bool(kq["passed"]), tong=int(kq["total_score"]))
+
+
+@_bat_loi
+def tao_viec_con(
+    ops: "OfficeOperationsEngine",
+    *,
+    vai: str,
+    tieu_de: str,
+    nguoi_nhan: str,
+    mo_ta: str = "",
+    phieu_cha: str | None = None,
+    loai_phieu: str | None = None,
+    skill: str | None = None,
+    loai_viec: str | None = None,
+    han: str = "",
+    uu_tien: str = "medium",
+    rang_buoc: str = "",
+    xong_khi: str = "",
+    dau_vao: list[str] | None = None,
+    phu_thuoc: str | None = None,
+    can_chu_duyet: bool = False,
+    can_ban_giao: bool = False,
+    ngan_sach_vnd: int = 0,
+    hanh_dong: str = "standard_work",
+    duong_dung: str | None = None,
+    ma_phien: str = "",
+) -> dict[str, Any]:
+    vai = _slug(vai)
+    conn = ops.conn
+    ten = " ".join(_sach(tieu_de).split())
+    if not 1 <= len(ten) <= 200:
+        return _loi("Tiêu đề phải dài 1 đến 200 ký tự")
+    up = _slug(uu_tien) or "medium"
+    if up not in UU_TIEN:
+        return _loi(f"Mức ưu tiên không hợp lệ: {up} (chỉ nhận {', '.join(UU_TIEN)})")
+    ngan_sach = _so_nguyen(ngan_sach_vnd if ngan_sach_vnd is not None else 0)
+    if ngan_sach is None or ngan_sach < 0:
+        return _loi("Ngân sách (ngan_sach_vnd) phải là số nguyên không âm")
+    loai = _slug(loai_phieu) or ("le" if vai == "ceo" else "con")
+    cha = _sach(phieu_cha) or None
+    if loai == "con" and not cha:
+        return _loi("Phiếu con cần phieu_cha (mã phiếu phòng bạn đang làm)")
+    cha_row = _doc(ops, cha) if cha else None
+    if cha and cha_row is None:
+        return _loi(f"Không có phiếu cha {cha}")
+    if isinstance(dau_vao, str):
+        dau_vao = [dau_vao]
+    vao = "\n".join(_sach(x) for x in (dau_vao or []) if _sach(x))
+    tham_so: dict[str, Any] = dict(
+        title=ten,
+        assignee_slug=_slug(nguoi_nhan),
+        delegated_by=vai,
+        ticket_type=loai,
+        task_code=phieu_giao._ma_phieu_con(ops, cha) if (loai == "con" and cha) else None,
+        parent_task_code=cha,
+        goal_title=(_sach(cha_row["goal_title"]) if cha_row is not None else "") or "việc lẻ",
+        skill_name=_sach(skill) or None,
+        deadline_str=_sach(han),
+        constraints_text=_sach(rang_buoc),
+        depends_on_code=_sach(phu_thuoc) or None,
+        requires_ceo_approval=True if can_chu_duyet else None,
+        requires_ops_handoff=bool(can_ban_giao),
+        budget_vnd=ngan_sach,
+        action_type=_sach(hanh_dong) or "standard_work",
+        initial_status="not_started",
+    )
+    if _sach(xong_khi):
+        tham_so["done_criteria"] = _sach(xong_khi)
+    with tac_gia(conn, vai):
+        kq = ops.create_delegated_task(**tham_so)
+        ma = str(kq["task_code"])
+        conn.execute(
+            "UPDATE office_tasks SET mo_ta = ?, uu_tien = ?, loai_viec = ?, duong_dung = ?, dau_vao = ?, "
+            "du_an_id = ?, muc_tieu_id = ?, updated_at = ? WHERE task_code = ?",
+            (
+                _sach(mo_ta),
+                up,
+                _sach(loai_viec) or None,
+                _sach(duong_dung) or None,
+                vao,
+                cha_row["du_an_id"] if cha_row is not None else None,
+                cha_row["muc_tieu_id"] if cha_row is not None else None,
+                now_iso(),
+                ma,
+            ),
+        )
+    _sau_khi_ghi(ops)
+    nguoi = str(kq["assignee_slug"])
+    hang_viec.danh_thuc(ops, nguoi, ly_do="giao_viec", ma_phieu=ma)
+    _gan(ops, ma_phien, ma)
+    return {
+        "ok": True,
+        "ma": ma,
+        "nguoi_nhan": nguoi,
+        "nguoi_cham": str(kq["reviewer_slug"] or ""),
+        "trang_thai": trang_thai_hien_thi(_doc(ops, ma))["ma"],
+    }
+
+
+@_bat_loi
+def dan_link_van_hanh(
+    ops: "OfficeOperationsEngine", *, vai: str, ma: str, link: str, ghi_chu: str = "", ma_phien: str = ""
+) -> dict[str, Any]:
+    vai, ma = _slug(vai), _sach(ma)
+    row = _doc(ops, ma)
+    if row is None:
+        return _khong_co(ma)
+    nguoi_lam = str(row["assignee_slug"] or "")
+    if vai not in (nguoi_lam, "ceo"):
+        return _loi(f"Chỉ người làm ({nguoi_lam}) hoặc ceo được dán link vận hành")
+    if str(row["status"] or "") != "awaiting_ops":
+        return _loi(f"Phiếu đang {_nhan(row)}, chưa tới bước dán link vận hành")
+    url = _sach(link)
+    if not url:
+        return _loi("Link vận hành (link) không được để trống")
+    with tac_gia(ops.conn, vai):
+        ops.complete_ops_handoff(ma, evidence_url=url, operator_note=_sach(ghi_chu))
+    _gan(ops, ma_phien, ma)
+    return _ket_qua(ops, ma)
+
+
+# --- Lược đồ MCP và cửa chạy ------------------------------------------------------------------------------
+
+_MA_PHIEN: dict[str, Any] = {"type": "string", "description": "Dòng 'Mã phiên này' do hook in ra"}
+_MA: dict[str, Any] = {"type": "string", "description": "Mã phiếu, ví dụ 261209-01"}
+_DIEM: dict[str, Any] = {"type": "integer", "minimum": 0, "maximum": 2}
+
+
+def _luoc_do(ten: str, mo_ta: str, thuoc_tinh: dict[str, Any], bat_buoc: tuple[str, ...]) -> dict[str, Any]:
+    return {
+        "name": ten,
+        "description": mo_ta,
+        "inputSchema": {
+            "type": "object",
+            "required": [*bat_buoc, "ma_phien"],
+            "properties": {**thuoc_tinh, "ma_phien": _MA_PHIEN},
+        },
+    }
+
+
+MCP_CONG_CU_PHIEU: list[dict[str, Any]] = [
+    _luoc_do(
+        "phieu_cua_toi",
+        "Xem phiếu của vai bạn theo thứ tự làm: dang_lam (đang làm, gồm phiếu bị trả về), cho_cham (chờ bạn chấm "
+        "chéo), can_lam (cần làm, không bị chặn), dang_ket (đang kẹt). Không có việc thì có goi_y.",
+        {},
+        (),
+    ),
+    _luoc_do(
+        "nhan_phieu",
+        "Nhận phiếu của bạn để làm: phiếu Cần làm chuyển sang Đang làm. Phiếu đang làm hoặc bị trả về thì giữ "
+        "nguyên. Phiếu đang bị chặn hoặc của vai khác thì không nhận được.",
+        {"ma": _MA},
+        ("ma",),
+    ),
+    _luoc_do(
+        "binh_luan",
+        "Viết một bình luận vào phiếu. Người làm, người chấm, người tạo phiếu, người làm của phiếu cha và ceo "
+        "được bình luận.",
+        {"ma": _MA, "noi_dung": {"type": "string", "description": "Nội dung bình luận, tiếng Việt có dấu"}},
+        ("ma", "noi_dung"),
+    ),
+    _luoc_do(
+        "doi_trang_thai",
+        "Báo phiếu Kẹt (blocked, người làm hoặc người chấm, bắt buộc kèm ly_do; thiếu công cụ thì ghi "
+        "THIEU_CONG_CU: <tên>) hoặc Huỷ phiếu (cancelled, chỉ người tạo phiếu). Các bước khác đi bằng "
+        "nhan_phieu, nop_ket_qua, cham_cheo, dan_link_van_hanh.",
+        {
+            "ma": _MA,
+            "trang_thai": {"type": "string", "enum": ["blocked", "cancelled"]},
+            "ly_do": {"type": "string", "description": "Lý do kẹt hoặc huỷ"},
+        },
+        ("ma", "trang_thai"),
+    ),
+    _luoc_do(
+        "nop_ket_qua",
+        "Người làm nộp kết quả kèm tự chấm 5 trục (mỗi trục 0-2, tổng từ 8, du_kien và trong_quyen_han lớn "
+        "hơn 0). Kết quả phải qua kiểm văn mẫu tiếng Việt; đạt thì phiếu sang chờ chấm chéo và người chấm "
+        "được đánh thức.",
+        {
+            "ma": _MA,
+            "ket_qua": {"type": "string", "description": "Toàn bộ kết quả nộp"},
+            "tu_cham": {
+                "type": "object",
+                "description": "Điểm tự chấm 5 trục, mỗi trục 0, 1 hoặc 2",
+                "required": list(TRUC_CHAM),
+                "properties": {k: _DIEM for k in TRUC_CHAM},
+            },
+            "bang_chung": {"type": "string", "description": "Bằng chứng cho điểm tự chấm (nguồn, mã FACT)"},
+            "gui_vai_ke_tiep": {"type": "string", "description": "Lời gửi vai làm bước kế tiếp"},
+            "dang_noi_dung": {"type": "string", "enum": list(_DANG_NOI_DUNG), "default": "general"},
+        },
+        ("ma", "ket_qua", "tu_cham"),
+    ),
+    _luoc_do(
+        "cham_cheo",
+        "Người chấm chấm chéo phiếu đang chờ chấm (5 trục, mỗi trục 0-2). Đạt khi tổng từ 8 và du_kien, "
+        "trong_quyen_han lớn hơn 0; trượt thì ghi diem_sua (3 điểm cần sửa), phiếu trả về người làm.",
+        {
+            "ma": _MA,
+            **{k: _DIEM for k in TRUC_CHAM},
+            "diem_sua": {"type": "array", "items": {"type": "string"}, "description": "3 điểm cần sửa khi trượt"},
+        },
+        ("ma", *TRUC_CHAM),
+    ),
+    _luoc_do(
+        "tao_viec_con",
+        "Tạo phiếu mới theo sơ đồ giao việc: ceo giao phiếu lẻ (le) hoặc phiếu phòng (phong); trưởng phòng giao "
+        "phiếu con (con) trong phiếu phòng của mình cho người cùng phòng. Người nhận được đánh thức ngay.",
+        {
+            "tieu_de": {"type": "string"},
+            "nguoi_nhan": {"type": "string", "description": "Mã vai người làm, ví dụ content"},
+            "mo_ta": {"type": "string"},
+            "phieu_cha": {"type": "string", "description": "Mã phiếu phòng (bắt buộc với phiếu con)"},
+            "loai_phieu": {"type": "string", "enum": ["phong", "con", "le"]},
+            "skill": {"type": "string"},
+            "loai_viec": {"type": "string", "description": "Loại việc đúng như ghi trong ops/bots.md"},
+            "han": {"type": "string"},
+            "uu_tien": {"type": "string", "enum": list(UU_TIEN), "default": "medium"},
+            "rang_buoc": {"type": "string"},
+            "xong_khi": {"type": "string"},
+            "dau_vao": {"type": "array", "items": {"type": "string"}, "description": "Tệp hoặc nguồn đầu vào"},
+            "phu_thuoc": {"type": "string", "description": "Mã phiếu phải xong trước"},
+            "can_chu_duyet": {"type": "boolean", "default": False},
+            "can_ban_giao": {"type": "boolean", "default": False},
+            "ngan_sach_vnd": {"type": "integer", "minimum": 0, "default": 0},
+            "hanh_dong": {"type": "string", "default": "standard_work"},
+            "duong_dung": {"type": "string"},
+        },
+        ("tieu_de", "nguoi_nhan"),
+    ),
+    _luoc_do(
+        "dan_link_van_hanh",
+        "Dán link bằng chứng vận hành (bài đã đăng, việc đã chạy) cho phiếu đang Chờ dán link; phiếu thành Xong. "
+        "Người làm hoặc ceo được dán.",
+        {
+            "ma": _MA,
+            "link": {"type": "string", "description": "Link bằng chứng"},
+            "ghi_chu": {"type": "string"},
+        },
+        ("ma", "link"),
+    ),
+]
+
+_HAM: dict[str, Callable[..., dict[str, Any]]] = {
+    "phieu_cua_toi": phieu_cua_toi,
+    "nhan_phieu": nhan_phieu,
+    "binh_luan": binh_luan,
+    "doi_trang_thai": doi_trang_thai,
+    "nop_ket_qua": nop_ket_qua,
+    "cham_cheo": cham_cheo,
+    "tao_viec_con": tao_viec_con,
+    "dan_link_van_hanh": dan_link_van_hanh,
+}
+_LUOC_DO: dict[str, dict[str, Any]] = {s["name"]: s["inputSchema"] for s in MCP_CONG_CU_PHIEU}
+
+
+def chay_cong_cu(ops: "OfficeOperationsEngine", ten: str, args: Mapping[str, Any]) -> dict[str, Any]:
+    """Cửa chạy một công cụ phiếu: vai lấy từ `ma_phien` (sổ phiên), không bao giờ từ tham số."""
+    ten_sach = _sach(ten)
+    ham = _HAM.get(ten_sach)
+    if ham is None:
+        return _loi(f"Không có công cụ phiếu {ten_sach!r} (chỉ có {', '.join(CONG_CU_PHIEU)})")
+    a = _nfc_sau(dict(args or {}))
+    ma_phien = _sach(a.get("ma_phien"))
+    vai = hang_viec.vai_cua_phien(Path(ops.office_root), ma_phien)
+    if vai is None:
+        return _loi(CAU_CHUA_NHAN_VAI)
+    luoc_do = _LUOC_DO[ten_sach]
+    thieu = [k for k in luoc_do["required"] if k != "ma_phien" and a.get(k) is None]
+    if thieu:
+        return _loi(f"Thiếu tham số: {', '.join(thieu)}")
+    kw = {k: v for k, v in a.items() if k in luoc_do["properties"] and k != "ma_phien"}
+    try:
+        return ham(ops, vai=vai, ma_phien=ma_phien, **kw)
+    except (ValueError, PermissionError, KeyError) as exc:
+        return _loi(_cau_loi(exc))
