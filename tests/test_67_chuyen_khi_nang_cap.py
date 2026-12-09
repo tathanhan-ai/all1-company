@@ -168,3 +168,15 @@ def test_ma_cu_co_dau_khong_them_dong_ket(tmp_path: Path) -> None:
     kq = chuyen_neu_can(eng)
     assert kq["khong_doc_duoc"] == ["bai-tet-1.md"]
     assert eng.conn.execute("SELECT COUNT(*) FROM office_tasks").fetchone()[0] == 1
+
+
+def test_tep_hong_trung_ten_voi_tep_doc_duoc_van_ket(tmp_path: Path) -> None:
+    eng = _engine(tmp_path)
+    eng.conn.execute("DELETE FROM phieu_moc")
+    eng.conn.commit()
+    _viet(tmp_path, "bai-1")
+    _viet(tmp_path, "Bai 1", ten_tep="Bai 1")
+    kq = chuyen_neu_can(eng)
+    assert kq["khong_doc_duoc"] == ["Bai 1.md"]
+    r = eng.conn.execute("SELECT status FROM office_tasks WHERE task_code = 'Bai 1'").fetchone()
+    assert r is not None and r[0] == "blocked"

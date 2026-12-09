@@ -133,10 +133,6 @@ def _thu_muc_chung(brief: str | None) -> str:
     return str(p.parent)
 
 
-def _khoa_ma(ma: str) -> str:
-    return re.sub(r"[^0-9a-z]+", "-", fold_vn(nfc(ma)).lower()).strip("-")
-
-
 def _ma_trong_tep(p: Path) -> str | None:
     """Giá trị `ma:` thô trong front-matter (không cần YAML đọc được)."""
     try:
@@ -207,6 +203,11 @@ def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) ->
         shutil.copytree(tasks, dich, dirs_exist_ok=True)
         sao_luu = str(dich)
 
+    # Mã đã có trong bảng TRƯỚC lần chạy này, trừ mã của tệp đọc được: chỉ dòng cũ của chính tệp hỏng mới cho bỏ qua Kẹt.
+    ma_cu = {nfc(str(m)) for (m,) in conn.execute("SELECT task_code FROM office_tasks").fetchall()} - {
+        d["task_code"] for _p, d in phieu
+    }
+
     bl0, da0, mt0 = _dem("phieu_binh_luan"), _dem("du_an"), _dem("muc_tieu")
 
     n_xong = 0
@@ -263,12 +264,12 @@ def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) ->
 
     ten_hong: list[str] = []
     ten_moi: list[str] = []
-    ma_co = {_khoa_ma(str(m)) for (m,) in conn.execute("SELECT task_code FROM office_tasks").fetchall()}
     for p in hong + that_bai:
         ten_hong.append(p.name)
         ma = nfc(p.stem)
         # Mã cũ có dấu hay khoảng trắng bị bộ đọc từ chối nhưng bảng đã có dòng cho phiếu đó: không thêm dòng Kẹt thứ hai.
-        da_co = _khoa_ma(ma) in ma_co or (_ma_trong_tep(p) is not None and _khoa_ma(_ma_trong_tep(p) or "") in ma_co)
+        ma_tho = _ma_trong_tep(p)
+        da_co = ma in ma_cu or (ma_tho is not None and ma_tho in ma_cu)
         if not da_co and conn.execute("SELECT 1 FROM office_tasks WHERE task_code = ?", (ma,)).fetchone() is None:
             ten_moi.append(p.name)
             now = now_iso()
