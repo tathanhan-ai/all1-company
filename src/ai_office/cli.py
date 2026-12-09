@@ -523,6 +523,17 @@ def main(argv: list[str] | None = None) -> int:
     p_vid_run.add_argument("script_name")
     p_vid_run.add_argument("extra_args", nargs=argparse.REMAINDER)
 
+    p_vf = sub.add_parser("videoflow", help="Nối VanPhongAI vào ALL1 WorkFlow (noi, trang-thai)")
+    vf_sub = p_vf.add_subparsers(dest="videoflow_cmd", required=True)
+    p_vf_noi = vf_sub.add_parser(
+        "noi", help="Đăng ký MCP, dời skill TTA mức máy, tạo thư mục làm việc, ghi company.json"
+    )
+    p_vf_noi.add_argument("--workspace", dest="vf_workspace", type=Path, default=None)
+    p_vf_noi.add_argument("--app", type=Path, default=None, help="Đường dẫn ứng dụng ALL1 WorkFlow")
+    p_vf_noi.add_argument("--giu-skill-tta", dest="giu_skill_tta", action="store_true", help="Không dời skill TTA mức máy")
+    p_vf_noi.add_argument("--dry-run", dest="vf_dry_run", action="store_true", help="Không ghi gì")
+    vf_sub.add_parser("trang-thai", help="Trạng thái ALL1 WorkFlow (JSON)")
+
     p_rtask = sub.add_parser(
         "run-task",
         help="Chạy 1 phiếu việc office_tasks bằng claude -p headless (chỉ công ty đang active)",
@@ -1072,6 +1083,25 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         _emit_json(res)
         return 0 if res.get("ok") else 1
+
+    if args.cmd == "videoflow":
+        from . import all1_workflow
+
+        if args.videoflow_cmd == "trang-thai":
+            _emit_json(all1_workflow.trang_thai())
+            return 0
+        from . import all1_workflow_cai
+        from .desktop_watchdog import active_workspace
+        from .lemo_opuscar import ai_office_home
+
+        ws_vf = getattr(args, "vf_workspace", None) or args.workspace
+        root_vf = Path(ws_vf).expanduser().resolve() if ws_vf else active_workspace()
+        profile_vf = Path(os.environ.get("USERPROFILE", "").strip() or str(Path.home()))
+        _emit_json(all1_workflow_cai.noi(
+            root=root_vf, app=args.app, giu_skill_tta=args.giu_skill_tta,
+            dry_run=args.vf_dry_run, profile=profile_vf, home=ai_office_home(),
+        ))
+        return 0
 
     if args.cmd == "run-task":
         try:

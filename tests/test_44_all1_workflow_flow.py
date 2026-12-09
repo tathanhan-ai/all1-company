@@ -168,10 +168,10 @@ def test_installer_videoflow_part_runs_read_only(tmp_path: Path) -> None:
                LOCALAPPDATA=str(home / "AppData" / "Local"), ProgramFiles=str(home / "pf"))
     env.pop("TTA_VIDEOFLOW_MCP", None)
     r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                        str(ROOT / "deploy" / "windows-vps" / "cai-dat.ps1"), "-Phan", "videoflow", "-ThuMuc", str(tmp_path / "ai")],
+                        str(ROOT / "deploy" / "windows-vps" / "cai-dat.ps1"), "-Phan", "videoflow", "-ThuMuc", str(tmp_path / "ai"), "-DryRun", "-GiuSkillTta"],
                        env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "chỉ kiểm" in r.stdout and "Chủ tự cài" in r.stdout
+    assert "kiểm và nối" in r.stdout and "Chủ tự cài" in r.stdout
     assert not (tmp_path / "ai").exists()  # không tạo thư mục công cụ
     assert sorted(p.name for p in home.iterdir()) == ["AppData"]
 

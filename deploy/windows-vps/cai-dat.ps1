@@ -28,8 +28,17 @@
 .PARAMETER Phan
   Chọn từng phần riêng lẻ thay cho -Muc: node, ffmpeg, python, python-day-du, git, zerotts, vanphong-core, pixel-office,
   giong-doc (edge-tts ghim phiên bản, cho giọng đọc tiếng Việt), video-co-ban (= ffmpeg + giong-doc, docs/26),
-  videoflow (CHỈ KIỂM, không cài: ứng dụng ALL1 WorkFlow / TTA VideoFlow, MCP tta-videoflow, skill TTA mức máy;
-  chủ tự cài các gói của TTA, docs/26).
+  videoflow (kiểm và nối vào VanPhongAI: người cài tự cài ứng dụng ALL1 WorkFlow / TTA VideoFlow và MCP tta-videoflow;
+  bộ cài đăng ký MCP vào Claude Code, dời skill TTA mức máy, tạo thư mục làm việc, docs/26).
+
+.PARAMETER AppVideoflow
+  Đường dẫn ứng dụng ALL1 WorkFlow (.exe), thắng đường dẫn đọc từ lối tắt Start Menu. Chỉ dùng với -Phan videoflow.
+
+.PARAMETER GiuSkillTta
+  Với -Phan videoflow: không dời skill TTA mức máy (tta-flow, autovideo, humanizer) ra khỏi ~/.claude/skills.
+
+.PARAMETER DryRun
+  Chỉ áp dụng cho -Phan videoflow: in việc sẽ làm, không ghi gì.
 
 .PARAMETER KhongVideo
   Với -Muc 1: không cài ffmpeg và giong-doc (máy không cần dựng video).
@@ -58,7 +67,10 @@ param(
     [Alias('CapNhatPlugin')]
     [switch]$DangKyPlugin,
     [switch]$Go,
-    [string]$Json
+    [string]$Json,
+    [string]$AppVideoflow = '',
+    [switch]$GiuSkillTta,
+    [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
@@ -893,13 +905,13 @@ function Remove-CongCuDaCai {
     Write-Host "Đã gỡ công cụ portable tại $ThuMuc (giữ nguyên workspaces.json và secrets\ nếu có)."
 }
 
-# ---------------- ALL1 WorkFlow (chỉ kiểm, docs/26) ----------------
+# ---------------- ALL1 WorkFlow (kiểm và nối, docs/26) ----------------
 
 function Show-KiemVideoflow {
     # Ứng dụng TTA VideoFlow và gói TTA-VideoFlow-MCP do chủ tự cài từ gói của TTA (máy chủ MCP theo AGPL-3.0,
     # VanPhongAI không đóng kèm). Hàm này chỉ xem tệp có hay không và tìm tên MCP trong tệp cấu hình Claude:
     # không đọc automation.json của ứng dụng, không chạy máy chủ MCP, không sửa cấu hình nào.
-    Write-Buoc "videoflow : chỉ kiểm (ALL1 WorkFlow, MCP tta-videoflow). Bộ cài VanPhongAI không cài phần này."
+    Write-Buoc "videoflow : kiểm và nối vào VanPhongAI (người cài tự cài ứng dụng và MCP)"
     $app = @((Join-Path $env:LOCALAPPDATA 'Programs\TTA VideoFlow'), (Join-Path $env:ProgramFiles 'TTA VideoFlow')) |
         Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) } | Select-Object -First 1
     $mcp = @($env:TTA_VIDEOFLOW_MCP, (Join-Path $env:USERPROFILE 'TTA-VideoFlow-MCP\tta-videoflow-mcp.exe')) |
@@ -919,7 +931,7 @@ function Show-KiemVideoflow {
         Write-Host "      2. Thoát hẳn Claude, bấm CAI-DAT.cmd trong gói TTA-VideoFlow-MCP. Gói này sửa cấu hình Claude Desktop,"
         Write-Host "         Claude Code và thêm luật chặn đọc vào ~/.claude/settings.json (có bản .bak)."
     }
-    Write-Host "    Khi dùng: mở ứng dụng, vào một dự án, chủ tự bật Cài đặt > Tự động hóa > Script và ứng dụng; dùng xong nên tắt."
+    Write-Host "    Khi dùng: mở ứng dụng, vào một dự án, chủ bật Cài đặt > Tự động hóa > Script và ứng dụng (chủ dự án chọn để bật sẵn)."
     if ($skillMay) {
         Write-Host ("    LƯU Ý: skill mức máy " + ($skillMay -join ', ') + " ở ~/.claude/skills (gói TTA-Flow-Skills chép vào).")
         Write-Host "    Skill mức máy thắng skill cùng tên của công ty: autovideo của TTA đè bản autovideo VanPhongAI đã sửa."
@@ -927,6 +939,65 @@ function Show-KiemVideoflow {
     }
     [void]$KetQua.Add([pscustomobject]@{ phan = 'videoflow'; ketQua = $(if ($mcp -and $dangKy) { 'có' } else { 'chưa đủ' });
         ungDung = $app; mcp = $mcp; dangKy = $dangKy; skillMucMay = $skillMay })
+}
+
+function Get-AppVideoflowTuLoiTat {
+    # Chỉ đọc các tệp .lnk trong Start Menu và TargetPath của chúng; không đụng thư mục cài của ứng dụng.
+    $goc = @((Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'),
+             (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs')) |
+        Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) }
+    $lnks = @()
+    foreach ($g in $goc) {
+        foreach ($mau in @('*VideoFlow*.lnk', '*WorkFlow*.lnk')) {
+            $lnks += @(Get-ChildItem -LiteralPath $g -Filter $mau -File -Recurse -ErrorAction SilentlyContinue)
+        }
+    }
+    if (-not $lnks) { return $null }
+    try { $sh = New-Object -ComObject WScript.Shell } catch { return $null }
+    foreach ($l in ($lnks | Sort-Object FullName -Unique)) {
+        try {
+            $t = $sh.CreateShortcut($l.FullName).TargetPath
+            if ($t -and $t -match '\.exe$' -and (Test-Path -LiteralPath $t -PathType Leaf)) { return $t }
+        } catch {}
+    }
+    return $null
+}
+
+function Invoke-NoiVideoflow {
+    $app = $null
+    if ($AppVideoflow) { $app = $AppVideoflow } else { $app = Get-AppVideoflowTuLoiTat }
+    if ($app) { Write-Ghi "Ứng dụng ALL1 WorkFlow: $app" }
+    else { Write-Ghi "Không thấy lối tắt ALL1 WorkFlow trong Start Menu: đưa đường dẫn bằng -AppVideoflow <đường dẫn .exe>." }
+    $pyInfo = Get-PythonDeChayScript
+    if (-not $pyInfo) { Write-Ghi 'LỖI: Không tìm thấy Python để chạy ai_office.cli.'; return }
+    $args2 = @()
+    if ($pyInfo.Prefix) { $args2 += $pyInfo.Prefix }
+    $args2 += @('-m', 'ai_office.cli', 'videoflow', 'noi')
+    if ($app) { $args2 += @('--app', $app) }
+    if ($GiuSkillTta) { $args2 += '--giu-skill-tta' }
+    if ($DryRun) { $args2 += '--dry-run' }
+    $prevPyPath = $env:PYTHONPATH
+    $prevEnc = $env:PYTHONIOENCODING
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $env:PYTHONPATH = Join-Path $EngineRoot 'src'
+        $env:PYTHONIOENCODING = 'utf-8'
+        $global:LASTEXITCODE = 0
+        $ra = @(& $pyInfo.Exe @args2 2>&1 | ForEach-Object { "$_" })
+    } finally {
+        $ErrorActionPreference = $prevEap
+        if ($null -ne $prevPyPath) { $env:PYTHONPATH = $prevPyPath } else { Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue }
+        if ($null -ne $prevEnc) { $env:PYTHONIOENCODING = $prevEnc } else { Remove-Item Env:PYTHONIOENCODING -ErrorAction SilentlyContinue }
+    }
+    $code = $LASTEXITCODE
+    $txt = ($ra -join "`n")
+    Write-Host $txt
+    if ($code -ne 0) { Write-Ghi "LỖI: lệnh nối videoflow trả mã $code."; return }
+    try {
+        $kq = $txt | ConvertFrom-Json
+        foreach ($v in @($kq.viec_tay)) { if ($v) { Write-Ghi "VIỆC TAY: $v" } }
+    } catch {}
 }
 
 # ---------------- Chạy ----------------
@@ -957,6 +1028,7 @@ if ($Phan) {
 
 if ($kiemFlow) {
     Show-KiemVideoflow
+    Invoke-NoiVideoflow
     if (-not $canCai) { exit 0 }
 }
 
