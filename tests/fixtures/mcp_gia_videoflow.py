@@ -1,6 +1,6 @@
 """Máy chủ MCP giả (stdio, JSON-RPC 2.0 mỗi dòng một tin) cho test all1_workflow.
 
-Kịch bản đọc từ biến MCP_GIA_KICH_BAN: ok, chua_dang_nhap, headless, khong_du_an, treo, loi.
+Kịch bản đọc từ biến MCP_GIA_KICH_BAN: ok, chua_dang_nhap, headless, khong_du_an, capabilities_so, treo, loi.
 Nếu có MCP_GIA_NHAT_KY thì ghi mỗi lời gọi tools/call thành một dòng JSON
 {"ten", "doi_so", "cr"} (cr: dòng nhận được có chứa ký tự CR hay không).
 Nếu có MCP_GIA_PID thì ghi PID của tiến trình vào tệp đó khi khởi động.
@@ -25,7 +25,7 @@ def _gui(msg: dict) -> None:
 def _ket_qua(ten: str, doi_so: dict):
     if ten == "videoflow_version":
         kq = {"version": "gia", "mcp": {"mode": "headless" if KICH_BAN == "headless" else "window"},
-              "capabilities": ["project", "timeline", "flow"]}
+              "capabilities": 5 if KICH_BAN == "capabilities_so" else ["project", "timeline", "flow"]}
         if KICH_BAN != "khong_du_an":
             kq["openProject"] = "C:/Gia/Dự án nền"
         return kq

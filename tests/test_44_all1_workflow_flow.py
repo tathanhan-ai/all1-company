@@ -208,7 +208,8 @@ def _nap_kiem():
 
 
 def _ba_dong(ds: list[dict]) -> dict:
-    ten = ("ALL1 WorkFlow đang phục vụ", "Google Flow đã đăng nhập", "Thư mục làm việc ALL1 WorkFlow")
+    ten = ("ALL1 WorkFlow đang phục vụ", "Google Flow đã đăng nhập", "Thư mục làm việc ALL1 WorkFlow",
+           "Đường dẫn ứng dụng cho watchdog")
     return {x["ten"]: x for x in ds if x["ten"] in ten}
 
 
@@ -228,15 +229,36 @@ def test_kiem_flow_co_ba_dong_trang_thai_khi_co_ai_office(tmp_path: Path, monkey
     from ai_office import all1_workflow
 
     _cong_ty_co_flow(tmp_path, monkeypatch)
+    monkeypatch.setenv("AI_OFFICE_HOME", str(tmp_path / "home-trong"))
     monkeypatch.setattr(all1_workflow, "trang_thai", lambda **kw: {
         "trang_thai": "phuc_vu", "open_project": "nen", "logged_in": True, "chi_tiet": "Đang phục vụ."})
     dong = _ba_dong(_nap_kiem().kiem_flow())
-    assert len(dong) == 3
-    assert all(x["ok"] is True for x in dong.values())
+    assert len(dong) == 4
+    assert dong["Đường dẫn ứng dụng cho watchdog"]["ok"] is False and dong["Đường dẫn ứng dụng cho watchdog"]["bat_buoc"] is False
+    assert all(x["ok"] is True for k, x in dong.items() if k != "Đường dẫn ứng dụng cho watchdog")
     assert dong["ALL1 WorkFlow đang phục vụ"]["bat_buoc"] is True
     assert dong["ALL1 WorkFlow đang phục vụ"]["chi_tiet"] == "Đang phục vụ."
     assert dong["Google Flow đã đăng nhập"]["bat_buoc"] is True
     assert dong["Thư mục làm việc ALL1 WorkFlow"]["bat_buoc"] is False
+
+
+def test_kiem_flow_duong_dan_app_cho_watchdog_ok_khi_co_tep(tmp_path: Path, monkeypatch) -> None:
+    from ai_office import all1_workflow
+
+    _cong_ty_co_flow(tmp_path, monkeypatch)
+    home = tmp_path / "home"
+    (home / "tools").mkdir(parents=True)
+    exe = tmp_path / "TTA VideoFlow.exe"
+    exe.write_text("x", encoding="utf-8")
+    all1_workflow.ghi_cau_hinh_may(exe, home)
+    monkeypatch.setenv("AI_OFFICE_HOME", str(home))
+    monkeypatch.setattr(all1_workflow, "trang_thai", lambda **kw: {
+        "trang_thai": "phuc_vu", "open_project": "nen", "logged_in": True, "chi_tiet": "Đang phục vụ."})
+    dong = _ba_dong(_nap_kiem().kiem_flow())
+    assert dong["Đường dẫn ứng dụng cho watchdog"]["ok"] is True
+    exe.unlink()
+    dong = _ba_dong(_nap_kiem().kiem_flow())
+    assert dong["Đường dẫn ứng dụng cho watchdog"]["ok"] is False
 
 
 def test_kiem_flow_chua_dang_nhap_bat_buoc_hong(tmp_path: Path, monkeypatch) -> None:

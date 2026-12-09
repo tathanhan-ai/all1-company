@@ -79,7 +79,7 @@ def _bai_ket_ke_tiep(conn: sqlite3.Connection, root: Path, now: datetime):
     return min(ung_vien, key=lambda b: _gio_vn(b.gio_dang)) if ung_vien else None
 
 
-def _den_workflow(root: Path, goi: dict[str, str] | None, xung_ho: str) -> dict[str, Any] | None:
+def _den_workflow(root: Path, goi: dict[str, str] | None, xung_ho: str, now: datetime | None = None) -> dict[str, Any] | None:
     """Đèn ALL1 WorkFlow (máy làm video): None khi công ty không dùng hoặc đang ổn. Đỏ khi `video_flow.kieu_a` bật."""
     vf = all1_workflow.cau_hinh_cong_ty(root)
     if vf is None:
@@ -89,6 +89,8 @@ def _den_workflow(root: Path, goi: dict[str, str] | None, xung_ho: str) -> dict[
         return None
     mau = "do" if vf.get("kieu_a") is True else "vang"
     if tt == "mat_ket_noi":
+        if now is not None and all1_workflow.dang_mo_lai(root, now):
+            return {"mau": mau, "cau": "Em đang mở lại ứng dụng làm video", "viec": None, "goi": None}
         return {
             "mau": mau,
             "cau": "Ứng dụng làm video đang không chạy",
@@ -121,7 +123,7 @@ def tinh_den(conn: sqlite3.Connection, root: Path, now: datetime) -> dict[str, A
         cau = f"Đang tạm dừng đăng bài · máy văn phòng đang gặp sự cố, {_da_bao(goi, xung_ho)}"
         return {"mau": "do", "cau": cau, "viec": None, "goi": goi}
 
-    wf = _den_workflow(root, goi, xung_ho)
+    wf = _den_workflow(root, goi, xung_ho, now)
     if wf is not None and wf["mau"] == "do":
         return wf
 

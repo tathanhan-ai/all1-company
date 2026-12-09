@@ -910,7 +910,7 @@ function Remove-CongCuDaCai {
 function Show-KiemVideoflow {
     # Ứng dụng TTA VideoFlow và gói TTA-VideoFlow-MCP do chủ tự cài từ gói của TTA (máy chủ MCP theo AGPL-3.0,
     # VanPhongAI không đóng kèm). Hàm này chỉ xem tệp có hay không và tìm tên MCP trong tệp cấu hình Claude:
-    # không đọc automation.json của ứng dụng, không chạy máy chủ MCP, không sửa cấu hình nào.
+    # không đọc automation.json của ứng dụng, không chạy máy chủ MCP.
     Write-Buoc "videoflow : kiểm và nối vào VanPhongAI (người cài tự cài ứng dụng và MCP)"
     $app = @((Join-Path $env:LOCALAPPDATA 'Programs\TTA VideoFlow'), (Join-Path $env:ProgramFiles 'TTA VideoFlow')) |
         Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) } | Select-Object -First 1
@@ -935,7 +935,7 @@ function Show-KiemVideoflow {
     if ($skillMay) {
         Write-Host ("    LƯU Ý: skill mức máy " + ($skillMay -join ', ') + " ở ~/.claude/skills (gói TTA-Flow-Skills chép vào).")
         Write-Host "    Skill mức máy thắng skill cùng tên của công ty: autovideo của TTA đè bản autovideo VanPhongAI đã sửa."
-        Write-Host "    Chủ quyết giữ hay chuyển các thư mục đó ra khỏi ~/.claude/skills. VanPhongAI không cần gói TTA-Flow-Skills."
+        Write-Host "    Bước sau sẽ dời ba skill này sang lưu trữ (thêm -GiuSkillTta để giữ)."
     }
     [void]$KetQua.Add([pscustomobject]@{ phan = 'videoflow'; ketQua = $(if ($mcp -and $dangKy) { 'có' } else { 'chưa đủ' });
         ungDung = $app; mcp = $mcp; dangKy = $dangKy; skillMucMay = $skillMay })

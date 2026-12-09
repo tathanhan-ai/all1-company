@@ -97,12 +97,12 @@ Một vài giới hạn nhỏ cũng nên biết:
 Làm theo thứ tự, trên máy của khách (hoặc VPS của họ). Phần ứng dụng và gói MCP do TTA phát hành, bộ cài VanPhongAI không cài hộ.
 
 1. Cài ứng dụng ALL1 WorkFlow (TTA VideoFlow) và gói MCP của TTA (TTA-VideoFlow-MCP, bấm `CAI-DAT.cmd`, thoát hẳn Claude trước).
-2. Mở ứng dụng, tạo dự án tên `nen` trong `%USERPROFILE%\VanPhongAI-Flow\<mã công ty>\du-an`.
-3. Bật Cài đặt > Tự động hóa > Script và ứng dụng. Nói với chủ shop đúng một câu: "Khi bật, chương trình khác trên máy này cũng điều khiển được ứng dụng bằng tài khoản Google đang đăng nhập; máy chỉ dùng cho văn phòng nên để bật".
-4. Chủ shop tự gõ mật khẩu đăng nhập Google Flow (tài khoản Google AI Plus đứng tên shop). Người cài không gõ hộ.
-5. Chạy `cai-dat.ps1 -Phan videoflow`. Bước này dời ba skill của TTA (`tta-flow`, `autovideo`, `humanizer`) từ `~/.claude/skills` sang `%USERPROFILE%\.ai-office\luu-tru\skill-tta-<ngày>\`. Máy của chủ dự án thêm `-GiuSkillTta`.
+2. Bật Cài đặt > Tự động hóa > Script và ứng dụng. Nói với chủ shop đúng một câu: "Khi bật, chương trình khác trên máy này cũng điều khiển được ứng dụng bằng tài khoản Google đang đăng nhập; máy chỉ dùng cho văn phòng nên để bật".
+3. Chủ shop tự gõ mật khẩu đăng nhập Google Flow (tài khoản Google AI Plus đứng tên shop). Người cài không gõ hộ.
+4. Chạy `cai-dat.ps1 -Phan videoflow`. Bước này dời ba skill của TTA (`tta-flow`, `autovideo`, `humanizer`) từ `~/.claude/skills` sang `%USERPROFILE%\.ai-office\luu-tru\skill-tta-<ngày>\`. Máy của chủ dự án thêm `-GiuSkillTta`.
+5. Mở ứng dụng, tạo dự án tên `nen` trong `%USERPROFILE%\VanPhongAI-Flow\<mã công ty>\du-an`: làm theo dòng VIỆC TAY mà bước 4 in ra.
 6. Chạy `ai-office video check-env --muc flow`: phải xanh, kể cả hai dòng "ALL1 WorkFlow đang phục vụ" và "Google Flow đã đăng nhập".
-7. Khởi động lại VPS một lần, xem ứng dụng tự mở lại. Đèn không đỏ sau 5 phút là đạt.
+7. Khởi động lại VPS, sau 5 phút chạy `ai-office video check-env --muc flow`: hai dòng ALL1 WorkFlow xanh.
 
 Việc khách gọi người cài:
 

@@ -299,5 +299,5 @@ Người đọc thử còn nêu hai điểm, người thiết kế đã tự quy
 | Việc | Kết quả | Ngày |
 |---|---|---|
 | S1: tác vụ con `san-xuat` thấy công cụ `mcp__tta-videoflow__*` khi hồ sơ CEO chặn | | |
-| S2: ứng dụng tự mở dự án cuối; `project_create` chuyển cửa sổ; tên lối tắt Start Menu | chưa thử: chờ chủ dự án đồng ý đóng mở ứng dụng thật trên VPS (ruling R3) | 2026-12-09 |
+| S2: ứng dụng tự mở dự án cuối; `project_create` chuyển cửa sổ; tên lối tắt Start Menu | chưa thử: cần chủ dự án đồng ý đóng mở ứng dụng thật trên VPS này | 2026-12-09 |
 | S3: `flow_set_plan` nhận mục `characters` không có ảnh (chỉ giọng) cho cảnh thử chọn nhân vật | | |

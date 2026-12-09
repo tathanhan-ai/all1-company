@@ -106,7 +106,7 @@ def ghi_video_flow_cong_ty(root: Path, thu_muc: Path, *, dry_run: bool = False) 
     """Đặt `company.json["video_flow"]`. Trả None (không ghi gì) nếu tệp thiếu, không đọc/phân tích được hoặc không phải dict."""
     tep = Path(root) / "company.json"
     try:
-        data = json.loads(tep.read_text(encoding="utf-8"))
+        data = json.loads(tep.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return None
     if not isinstance(data, dict):

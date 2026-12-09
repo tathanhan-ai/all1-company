@@ -183,37 +183,42 @@ def mo_du_an(path: Path, *, lenh: list[str] | None = None, timeout_s: float = 30
 # ---------------------------------------------------------------- trạng thái
 
 def trang_thai(*, lenh: list[str] | None = None, timeout_s: float = 20.0) -> dict:
-    def kq(tt: str, chi_tiet: str, open_project=None, logged_in=None) -> dict:
+    """Không bao giờ ném: mọi lỗi (kể cả khi phân tích trả lời) quy về `mat_ket_noi`."""
+    def kq(tt: str, chi_tiet: str, open_project=None, logged_in=None, che_do=None) -> dict:
         return {"trang_thai": tt, "open_project": open_project, "logged_in": logged_in,
-                "chi_tiet": _nfc(chi_tiet)}
+                "che_do": che_do, "chi_tiet": _nfc(chi_tiet)}
 
-    lenh = lenh if lenh is not None else lenh_mac_dinh()
-    if not lenh:
-        return kq("chua_cai", "Chưa cài ALL1 WorkFlow (không thấy tta-videoflow-mcp).")
     try:
-        ver, fs = _chay(lenh, [("videoflow_version", {}), ("flow_status", {})], timeout_s)
-    except LoiMcp as e:
-        return kq("mat_ket_noi", f"Không nói chuyện được với ALL1 WorkFlow: {e}")
+        lenh = lenh if lenh is not None else lenh_mac_dinh()
+        if not lenh:
+            return kq("chua_cai", "Chưa cài ALL1 WorkFlow (không thấy tta-videoflow-mcp).")
+        try:
+            ver, fs = _chay(lenh, [("videoflow_version", {}), ("flow_status", {})], timeout_s)
+        except LoiMcp as e:
+            return kq("mat_ket_noi", f"Không nói chuyện được với ALL1 WorkFlow: {e}")
 
-    mcp = ver.get("mcp") if isinstance(ver.get("mcp"), dict) else {}
-    open_project = ver.get("openProject") or None
-    logged_in = fs.get("loggedIn") if isinstance(fs.get("loggedIn"), bool) else None
-    if mcp.get("mode") != "window":
-        return kq("mat_ket_noi", "Ứng dụng chưa mở cửa sổ (chế độ không cửa sổ).", open_project, logged_in)
-    if "flow" not in (ver.get("capabilities") or ()):
-        return kq("mat_ket_noi", "Ứng dụng không có khả năng điều khiển Flow.", open_project, logged_in)
-    if not open_project:
-        return kq("mat_ket_noi", "Ứng dụng chưa mở dự án nào.", None, logged_in)
-    if fs.get("loggedIn") is not True:
-        return kq("can_dang_nhap", "Cần đăng nhập Google Flow trong ứng dụng.", open_project, logged_in)
-    return kq("phuc_vu", "Đang phục vụ.", open_project, True)
+        mcp = ver.get("mcp") if isinstance(ver.get("mcp"), dict) else {}
+        che_do = mcp.get("mode") if isinstance(mcp.get("mode"), str) else None
+        open_project = ver.get("openProject") or None
+        logged_in = fs.get("loggedIn") if isinstance(fs.get("loggedIn"), bool) else None
+        if che_do != "window":
+            return kq("mat_ket_noi", "Ứng dụng chưa mở cửa sổ (chế độ không cửa sổ).", open_project, logged_in, che_do)
+        if "flow" not in (ver.get("capabilities") or ()):
+            return kq("mat_ket_noi", "Ứng dụng không có khả năng điều khiển Flow.", open_project, logged_in, che_do)
+        if not open_project:
+            return kq("mat_ket_noi", "Ứng dụng chưa mở dự án nào.", None, logged_in, che_do)
+        if fs.get("loggedIn") is not True:
+            return kq("can_dang_nhap", "Cần đăng nhập Google Flow trong ứng dụng.", open_project, logged_in, che_do)
+        return kq("phuc_vu", "Đang phục vụ.", open_project, True, che_do)
+    except Exception as e:  # noqa: BLE001 - trả lời lạ không được làm hỏng người gọi
+        return kq("mat_ket_noi", f"Không đọc được trả lời của ALL1 WorkFlow ({type(e).__name__}).")
 
 
 # ---------------------------------------------------------------- cấu hình
 
 def cau_hinh_cong_ty(root: Path) -> dict | None:
     try:
-        data = json.loads((Path(root) / "company.json").read_text(encoding="utf-8"))
+        data = json.loads((Path(root) / "company.json").read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return None
     vf = data.get("video_flow") if isinstance(data, dict) else None
@@ -250,6 +255,16 @@ def ghi_cau_hinh_may(app: Path, home: Path | None = None) -> Path:
 
 # ---------------------------------------------------------------- tệp lần kiểm
 
+_KHOA_GIU = ("luc_watchdog_kiem", "watchdog_cuoi")
+
+
+def cap_nhat_trang_thai(root: Path, **khoa) -> None:
+    """Ghi thêm/đổi vài khoá vào tệp lần kiểm, giữ các khoá khác."""
+    cu = doc_lan_kiem(root) or {}
+    cu.update(khoa)
+    _ghi_json_nguyen_tu(Path(root) / TRANG_THAI_REL, cu)
+
+
 def doc_lan_kiem(root: Path) -> dict | None:
     try:
         data = json.loads((Path(root) / TRANG_THAI_REL).read_text(encoding="utf-8"))
@@ -271,6 +286,9 @@ def ghi_lan_kiem(root: Path, kq: dict, now: datetime) -> dict:
         "lan_mat_lien_tiep": lan_cu + 1 if tt == "mat_ket_noi" else 0,
         "luc_mo_app": cu.get("luc_mo_app"),
     }
+    for khoa in _KHOA_GIU:
+        if khoa in cu:
+            moi[khoa] = cu[khoa]
     _ghi_json_nguyen_tu(Path(root) / TRANG_THAI_REL, moi)
     return moi
 
@@ -293,6 +311,7 @@ CO_REL = ".memory/khoi-dong-lai-workflow.json"
 CACH_BAM_GIAY = 300
 MO_APP_CACH_GIAY = 300
 MOI_MO_GIAY = 600
+KIEM_LAI_GIAY = 360
 
 
 def _doc_iso(v) -> datetime | None:
@@ -321,6 +340,12 @@ def dat_co_khoi_dong_lai(root: Path, now: datetime, nguoi: str = "chu") -> tuple
     _ghi_json_nguyen_tu(Path(root) / CO_REL,
                         {"luc_bam": _gio_vn(now).isoformat(), "nguoi": nguoi, "xu_ly": None})
     return True, "Đã ghi yêu cầu mở lại ứng dụng."
+
+
+def dang_mo_lai(root: Path, now: datetime) -> bool:
+    """Watchdog vừa xử lý cờ khởi động lại dưới MOI_MO_GIAY giây trước."""
+    luc = _doc_iso((doc_co(root) or {}).get("xu_ly"))
+    return luc is not None and 0 <= (_gio_vn(now) - luc).total_seconds() < MOI_MO_GIAY
 
 
 def ghi_luc_mo_app(root: Path, now: datetime) -> None:
@@ -365,7 +390,21 @@ def _mo_app_mac_dinh(app: Path) -> None:
     subprocess.Popen([str(app)], cwd=str(Path(app).parent))
 
 
-def vong_watchdog(root, now, *, bang_tien_trinh=None, mo_app=None, dong_app=None, lenh_mcp=None) -> dict:
+def vong_watchdog(root, now, **kw) -> dict:
+    """Một vòng watchdog; lưu kết quả vòng gần nhất (`watchdog_cuoi`) để người cài đọc từ xa."""
+    root = Path(root)
+    now = _gio_vn(now)
+    kq = _vong_watchdog(root, now, **kw)
+    if kq.get("viec") != "bo_qua":
+        try:
+            cap_nhat_trang_thai(root, watchdog_cuoi={
+                "luc": now.isoformat(), "viec": kq.get("viec"), "ghi_chu": kq.get("ghi_chu")})
+        except OSError:
+            pass
+    return kq
+
+
+def _vong_watchdog(root, now, *, bang_tien_trinh=None, mo_app=None, dong_app=None, lenh_mcp=None) -> dict:
     root = Path(root)
     now = _gio_vn(now)
 
@@ -385,14 +424,17 @@ def vong_watchdog(root, now, *, bang_tien_trinh=None, mo_app=None, dong_app=None
     co = doc_co(root)
     if co and co.get("luc_bam") and not co.get("xu_ly"):
         dong_app(ten)
-        mo_app(app)
-        co["xu_ly"] = now.isoformat()
+        co["xu_ly"] = now.isoformat()  # ghi trước khi mở: mo_app ném lỗi cũng không đóng lần nữa ở vòng sau
         _ghi_json_nguyen_tu(root / CO_REL, co)
+        mo_app(app)
         ghi_luc_mo_app(root, now)
         return kq("khoi_dong_lai", "Đã đóng và mở lại ứng dụng theo yêu cầu.")
 
     bang = bang_tien_trinh if bang_tien_trinh is not None else _bang_tien_trinh_mac_dinh()
-    luc_mo = _doc_iso((doc_lan_kiem(root) or {}).get("luc_mo_app"))
+    if not bang:  # chụp danh sách tiến trình lỗi: chưa biết, không mở thêm một bản ứng dụng
+        return kq("on", "không đọc được danh sách tiến trình")
+    lan_kiem = doc_lan_kiem(root) or {}
+    luc_mo = _doc_iso(lan_kiem.get("luc_mo_app"))
     tuoi = (now - luc_mo).total_seconds() if luc_mo else None
     if not _co_tien_trinh(ten, bang):
         if tuoi is None or tuoi < 0 or tuoi > MO_APP_CACH_GIAY:
@@ -401,11 +443,20 @@ def vong_watchdog(root, now, *, bang_tien_trinh=None, mo_app=None, dong_app=None
             return kq("mo_app", "Ứng dụng đang tắt, đã mở lại.")
         return kq("on", "Đã mở ứng dụng, đang chờ nó lên.")
 
-    if tuoi is None or tuoi < 0 or tuoi > MOI_MO_GIAY:
-        return kq("on", "Ứng dụng đang chạy.")
+    vua_mo = tuoi is not None and 0 <= tuoi <= MOI_MO_GIAY
+    if not vua_mo:
+        if trang_thai_cho_den(root) is None:
+            return kq("on", "Ứng dụng đang chạy.")
+        luc_kiem = _doc_iso(lan_kiem.get("luc_watchdog_kiem"))
+        if luc_kiem is not None and 0 <= (now - luc_kiem).total_seconds() < KIEM_LAI_GIAY:
+            return kq("on", "Ứng dụng đang chạy, đèn đang báo lỗi, chưa tới lúc kiểm lại.")
     try:
+        cap_nhat_trang_thai(root, luc_watchdog_kiem=now.isoformat())
         tt = trang_thai(lenh=lenh_mcp)
-        if tt.get("open_project") is None and tt.get("trang_thai") != "chua_cai":
+        if tt.get("trang_thai") in ("phuc_vu", "can_dang_nhap"):
+            ghi_lan_kiem(root, tt, now)  # không bao giờ lưu mat_ket_noi từ watchdog (giữ luật hai lần gác liền)
+        if (tt.get("che_do") == "window" and tt.get("open_project") is None
+                and tt.get("trang_thai") == "mat_ket_noi"):
             thu_muc = vf.get("thu_muc")
             du_an = du_an_gan_nhat(Path(thu_muc)) if thu_muc else None
             if du_an is None:

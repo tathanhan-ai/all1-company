@@ -12,6 +12,7 @@ from ai_office.bai_tuan import VN_TZ
 MAY_CHU_GIA = Path(__file__).parent / "fixtures" / "mcp_gia_videoflow.py"
 TEN = "tta videoflow.exe"
 NOW = datetime(2026, 12, 14, 9, 0, tzinfo=VN_TZ)
+KHAC = {4: (0, "explorer.exe")}  # có bảng tiến trình nhưng không có ứng dụng
 
 
 @pytest.fixture
@@ -80,17 +81,17 @@ def test_thieu_cau_hinh_may_bo_qua(cong_ty, tmp_path, monkeypatch):
 
 def test_ung_dung_tat_thi_mo(cong_ty, cau_hinh_may):
     gia = Gia()
-    assert vong(cong_ty, {}, gia=gia)["viec"] == "mo_app"
+    assert vong(cong_ty, KHAC, gia=gia)["viec"] == "mo_app"
     assert gia.goi == ["mo"]
     assert all1_workflow.doc_lan_kiem(cong_ty)["luc_mo_app"]
 
 
 def test_khong_mo_lai_lien_tuc(cong_ty, cau_hinh_may):
     gia = Gia()
-    assert vong(cong_ty, {}, gia=gia)["viec"] == "mo_app"
-    assert vong(cong_ty, {}, now=NOW + timedelta(seconds=60), gia=gia)["viec"] == "on"
+    assert vong(cong_ty, KHAC, gia=gia)["viec"] == "mo_app"
+    assert vong(cong_ty, KHAC, now=NOW + timedelta(seconds=60), gia=gia)["viec"] == "on"
     assert gia.goi == ["mo"]
-    assert vong(cong_ty, {}, now=NOW + timedelta(seconds=400), gia=gia)["viec"] == "mo_app"
+    assert vong(cong_ty, KHAC, now=NOW + timedelta(seconds=400), gia=gia)["viec"] == "mo_app"
     assert gia.goi == ["mo", "mo"]
 
 

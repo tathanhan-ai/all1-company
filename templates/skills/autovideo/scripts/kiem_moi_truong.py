@@ -13,7 +13,7 @@ Mức kiểm (--muc):
                có ứng dụng, có máy chủ MCP, MCP đã đăng ký với Claude chưa; skill autovideo, tta-flow, humanizer ở
                mức máy (~/.claude/skills) có đè bản của công ty không. Chỉ kiểm tệp có hay không và đọc tệp cấu hình
                Claude; không đọc tệp kết nối của ứng dụng, không chạy máy chủ MCP. Chủ tự cài các gói của TTA.
-               Khi import được ai_office (chạy trong venv VanPhongAI) thêm ba dòng đọc trạng thái thật: ứng dụng đang
+               Khi import được ai_office (chạy trong venv VanPhongAI) thêm bốn dòng đọc trạng thái thật: ứng dụng đang
                phục vụ, Google Flow đã đăng nhập, thư mục làm việc có du-an/nen.
 Trong VanPhongAI, cách cài phần thiếu luôn là bộ cài chính thức (phần video-co-ban, giong-doc, python...), không
 winget hay pip lẻ; JSON có "phan_thieu" là tên phần của bộ cài.
@@ -379,7 +379,7 @@ def kiem_flow():
 
 
 def kiem_trang_thai_flow():
-    """Ba dòng đọc trạng thái thật của ứng dụng (chỉ khi import được ai_office; không thì bỏ qua, không lỗi)."""
+    """Bốn dòng đọc trạng thái thật của ứng dụng (chỉ khi import được ai_office; không thì bỏ qua, không lỗi)."""
     try:
         import ai_office.all1_workflow as W
         from pathlib import Path as _P
@@ -410,6 +410,17 @@ def kiem_trang_thai_flow():
                    "bat_buoc": False, "ok": ok,
                    "chi_tiet": thu_muc if ok else ("%s thiếu du-an/nen" % thu_muc if thu_muc else "công ty chưa khai video_flow.thu_muc"),
                    "cach_cai": "tạo dự án nen trong %USERPROFILE%/VanPhongAI-Flow/<mã công ty>/du-an", "chu_tu_cai": True})
+        app_ok, app_ct = False, "chưa có đường dẫn ứng dụng"
+        try:
+            app = str(W.doc_cau_hinh_may().get("app") or "")
+            app_ok = bool(app) and _P(app).is_file()
+            if app:
+                app_ct = app if app_ok else "%s không còn" % app
+        except Exception:
+            pass
+        ds.append({"ten": "Đường dẫn ứng dụng cho watchdog", "can_cho": "watchdog biết mở ứng dụng nào khi ứng dụng tắt",
+                   "bat_buoc": False, "ok": app_ok, "chi_tiet": app_ct,
+                   "cach_cai": "chạy cai-dat.ps1 -Phan videoflow (ghi đường dẫn ứng dụng vào cấu hình máy)", "chu_tu_cai": True})
         return ds
     except Exception:
         return []
