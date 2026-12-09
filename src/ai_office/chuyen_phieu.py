@@ -11,7 +11,7 @@ from ai_office.bai_tuan import VN_TZ
 from ai_office.du_an_muc_tieu import _GOAL_KHONG_GAN, muc_tieu_theo_goal_title, tao_du_an
 from ai_office.memory_store import now_iso
 from ai_office.phieu_giao import them_binh_luan
-from ai_office.phieu_kho import tac_gia
+from ai_office.phieu_kho import MOC_DA_CHUYEN, dat_moc, doc_moc, tac_gia
 from ai_office.phieu_tep import DONG_NHAT_KY_MAY_CHU, khoa_dong_nhat_ky, la_o_mau, tach_trang_thai_ket
 from ai_office.text_vn import fold_vn, nfc
 
@@ -133,6 +133,20 @@ def _thu_muc_chung(brief: str | None) -> str:
     return str(p.parent)
 
 
+def _khoa_ma(ma: str) -> str:
+    return re.sub(r"[^0-9a-z]+", "-", fold_vn(nfc(ma)).lower()).strip("-")
+
+
+def _ma_trong_tep(p: Path) -> str | None:
+    """Giá trị `ma:` thô trong front-matter (không cần YAML đọc được)."""
+    try:
+        raw = nfc(p.read_text(encoding="utf-8-sig", errors="replace"))
+    except OSError:
+        return None
+    m = re.search(r"^ma:[ \t]*[\"']?(.*?)[\"']?[ \t]*$", raw.split("\n---", 1)[0], re.M)
+    return m.group(1).strip() if m and m.group(1).strip() else None
+
+
 def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) -> dict[str, Any]:
     conn = ops.conn
     goc = Path(ops.office_root)
@@ -187,7 +201,7 @@ def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) ->
                 "du_an_moi": n_da, "muc_tieu_moi": len(goals), "khong_doc_duoc": [p.name for p in hong]}
 
     sao_luu: str | None = None
-    if tasks.is_dir():
+    if tasks.is_dir() and tep:
         gio = dt.datetime.now(VN_TZ)
         dich = goc / "luu-tru" / f"truoc-nang-cap-{gio:%y%m%d}-phieu-{gio:%H%M%S}"
         shutil.copytree(tasks, dich, dirs_exist_ok=True)
@@ -249,10 +263,13 @@ def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) ->
 
     ten_hong: list[str] = []
     ten_moi: list[str] = []
+    ma_co = {_khoa_ma(str(m)) for (m,) in conn.execute("SELECT task_code FROM office_tasks").fetchall()}
     for p in hong + that_bai:
         ten_hong.append(p.name)
         ma = nfc(p.stem)
-        if conn.execute("SELECT 1 FROM office_tasks WHERE task_code = ?", (ma,)).fetchone() is None:
+        # Mã cũ có dấu hay khoảng trắng bị bộ đọc từ chối nhưng bảng đã có dòng cho phiếu đó: không thêm dòng Kẹt thứ hai.
+        da_co = _khoa_ma(ma) in ma_co or (_ma_trong_tep(p) is not None and _khoa_ma(_ma_trong_tep(p) or "") in ma_co)
+        if not da_co and conn.execute("SELECT 1 FROM office_tasks WHERE task_code = ?", (ma,)).fetchone() is None:
             ten_moi.append(p.name)
             now = now_iso()
             with tac_gia(conn, _TEN_CHUYEN):
@@ -296,8 +313,16 @@ def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) ->
         except Exception:  # noqa: BLE001 - không có Telegram vẫn phải chạy xong
             pass
 
+    dat_moc(conn, MOC_DA_CHUYEN, now_iso())
     return {
         "ok": True, "thu": False, "sao_luu": sao_luu, "da_chuyen": n_xong,
         "binh_luan_moi": _dem("phieu_binh_luan") - bl0, "du_an_moi": _dem("du_an") - da0,
         "muc_tieu_moi": _dem("muc_tieu") - mt0, "khong_doc_duoc": ten_hong,
     }
+
+
+def chuyen_neu_can(ops: "OfficeOperationsEngine") -> dict[str, Any] | None:
+    """Đã có mốc chuyển dữ liệu thì None; chưa có thì chuyển một lần và trả kết quả."""
+    if doc_moc(ops.conn, MOC_DA_CHUYEN):
+        return None
+    return chuyen_du_lieu_phieu(ops)

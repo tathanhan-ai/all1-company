@@ -710,6 +710,18 @@ class OfficeOperationsEngine:
         ensure_skill_evolution_schema(self.conn)
         self.conn.commit()
         ensure_phieu_schema(self.conn)
+        # Công ty mới (không tệp phiếu cũ, không dòng phiếu nào) không có gì để chuyển: đặt mốc ngay.
+        from .phieu_kho import MOC_DA_CHUYEN, dat_moc, doc_moc
+        from .phieu_tep import co_tep_cu
+
+        if doc_moc(self.conn, MOC_DA_CHUYEN) is None and (
+            getattr(self.store, "is_memory_db", False)
+            or (
+                not co_tep_cu(self.office_root)
+                and int(self.conn.execute("SELECT COUNT(*) FROM office_tasks").fetchone()[0]) == 0
+            )
+        ):
+            dat_moc(self.conn, MOC_DA_CHUYEN, now_iso())
 
     def _seed_nine_staff_trust_ladder(self) -> None:
         now = now_iso()

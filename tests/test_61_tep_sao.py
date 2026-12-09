@@ -118,6 +118,8 @@ def test_sinh_tep_sao_on_dinh(ops):
 def test_dong_bo_chi_sau_moc(ops, tmp_path):
     ma = _them(ops)
     tep = tmp_path / "tasks" / f"{ma}.md"
+    ops.conn.execute("DELETE FROM phieu_moc")  # engine mới trên thư mục trống tự có mốc; xoá để giống công ty cũ
+    ops.conn.commit()
     r = dong_bo_tep_phieu(ops)
     assert r["bo_qua"] is True and not tep.exists()
     dat_moc(ops.conn, MOC_DA_CHUYEN, now_iso())

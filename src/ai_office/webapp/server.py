@@ -894,6 +894,26 @@ async def _chat_sse_events(
         await asyncio.sleep(tick)
 
 
+def _chuyen_phieu_cu_neu_can(ops: OfficeOperationsEngine) -> None:
+    """Chuyển phiếu cũ một lần khi khởi động; lỗi chỉ báo người cài đặt, máy chủ vẫn chạy."""
+    try:
+        from ai_office.chuyen_phieu import chuyen_neu_can
+
+        chuyen_neu_can(ops)
+    except Exception as exc:  # noqa: BLE001
+        import logging
+
+        logging.getLogger(__name__).warning("Chuyển phiếu cũ lỗi khi khởi động: %s", type(exc).__name__)
+        try:
+            from ai_office import thong_bao
+
+            thong_bao.gui_nguoi_cai_dat(
+                f"Chuyển phiếu cũ lỗi khi khởi động: {type(exc).__name__}. Chạy tay: ai-office phieu chuyen-du-lieu."
+            )
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def create_app(
     office_root: Path | None = None,
     db_path: Path | str | None = None,
@@ -919,6 +939,7 @@ def create_app(
     ensure_github_sync_schema(store.conn)
     ensure_chat_schema(store.conn)
     ops_engine = OfficeOperationsEngine(store, roster_preset=roster_preset)
+    _chuyen_phieu_cu_neu_can(ops_engine)
     if effective_seed:
         _seed_starter_memories_if_empty(store)
         # Seed initial monthly Claude 20x subscription cost & 1 sample task chain if empty
@@ -3054,6 +3075,7 @@ def create_app(
             except (OSError, json.JSONDecodeError):
                 next_preset = "modular_v5"
         new_ops = OfficeOperationsEngine(new_store, roster_preset=next_preset)
+        _chuyen_phieu_cu_neu_can(new_ops)
         if effective_seed:
             _seed_starter_memories_if_empty(new_store)
 
