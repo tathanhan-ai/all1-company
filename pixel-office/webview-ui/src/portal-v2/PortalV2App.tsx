@@ -67,7 +67,7 @@ import { IssuesPageLive } from '@v2/features/issues/IssuesPage.js';
 import { useIssueMeta } from '@v2/features/issues/useIssueMeta.js';
 import { type KetQuaPhieu, usePhieu } from '@v2/features/issues/usePhieu.js';
 import { KnowledgeBackupPage } from '@v2/features/knowledge-backup/KnowledgeBackupPage.js';
-import { OverviewPage } from '@v2/features/overview/OverviewPage.js';
+import { TongQuanLive } from '@v2/features/overview/TongQuanPage.js';
 import { ProjectView } from '@v2/features/projects/ProjectView.js';
 import { AgentProperties } from '@v2/features/properties/AgentProperties.js';
 import { IssuePropertiesLive } from '@v2/features/properties/IssueProperties.js';
@@ -251,7 +251,7 @@ function renderPortalView(
   if (view.kind === 'page') {
     switch (view.page) {
       case 'overview':
-        return <OverviewPage ctx={ctx} />;
+        return <TongQuanLive ctx={ctx} />;
       case 'org':
         return <WorkforcePage ctx={ctx} />;
       case 'issues':

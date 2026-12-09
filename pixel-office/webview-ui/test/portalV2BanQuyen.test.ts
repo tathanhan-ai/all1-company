@@ -20,6 +20,9 @@ export const TEP_CHUYEN_THE: Record<string, string[]> = {
   'features/issues/BinhLuanTab.tsx': ['ui/src/components/CommentThread.tsx'],
   'features/issues/IssueDetailView.tsx': ['ui/src/pages/IssueDetail.tsx'],
   'features/properties/IssueProperties.tsx': ['ui/src/components/issue-properties/IssueProperties.tsx'],
+  'components/phieu/BieuDo14Ngay.tsx': ['ui/src/components/ActivityCharts.tsx'],
+  'components/phieu/MetricCard.tsx': ['ui/src/components/MetricCard.tsx'],
+  'features/overview/TongQuanPage.tsx': ['ui/src/pages/Dashboard.tsx'],
 };
 
 const GOC = path.resolve(__dirname, '../src/portal-v2');
