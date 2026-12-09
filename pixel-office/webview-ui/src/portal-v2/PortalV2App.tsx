@@ -32,6 +32,7 @@ import { DesktopWaitBanner } from '@v2/components/decisions/DesktopWaitBanner.js
 import { BreadcrumbBar } from '@v2/components/layout/BreadcrumbBar.js';
 import type { WorkspaceSummaryItem } from '@v2/components/layout/CompanySwitcher.js';
 import { CreateCompanyModal } from '@v2/components/layout/CreateCompanyModal.js';
+import { KhungTrang } from '@v2/components/layout/KhungTrang.js';
 import { MobileBottomNav } from '@v2/components/layout/MobileBottomNav.js';
 import { PortalSidebar } from '@v2/components/layout/PortalSidebar.js';
 import { PropertiesPanel } from '@v2/components/layout/PropertiesPanel.js';
@@ -308,9 +309,17 @@ function renderPortalView(
       case 'skills':
         return <SkillsPage ctx={ctx} />;
       case 'costs':
-        return <FinanceReportsPage ctx={ctx} />;
+        return (
+          <KhungTrang tieuDe="Chi phí" moTa="Chi tiêu, doanh thu và đối soát SePay">
+            <FinanceReportsPage ctx={ctx} />
+          </KhungTrang>
+        );
       case 'settings':
-        return <KnowledgeBackupPage ctx={ctx} />;
+        return (
+          <KhungTrang tieuDe="Cài đặt" moTa="Bộ não công ty, sao lưu và kết nối">
+            <KnowledgeBackupPage ctx={ctx} />
+          </KhungTrang>
+        );
       default:
         break;
     }

@@ -107,3 +107,10 @@ export function chamTrangThai(t: NhanSu['trang_thai']): string {
       return 'bg-muted-foreground/50';
   }
 }
+
+/** Nhân sự có lượt chạy cuối bị lỗi, lượt bắt đầu mới trước. */
+export function loiGanDay(nhanSu: readonly NhanSu[]): NhanSu[] {
+  return nhanSu
+    .filter((n) => n.luot_chay_cuoi?.ket_qua === 'loi')
+    .sort((a, b) => Date.parse(b.luot_chay_cuoi?.bat_dau_luc ?? '') - Date.parse(a.luot_chay_cuoi?.bat_dau_luc ?? ''));
+}
