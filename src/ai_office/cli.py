@@ -10,7 +10,8 @@ Subcommands:
   - `switch`        : Hot-swap active company workspace (WAL-checkpoints previous DB)
   - `pause`         : WAL-checkpoint and pause the currently active company workspace
   - `upgrade-company`: Safely diff & upgrade managed rules/agents/skills via 3-way hash
-  - `approve-wiki`  : Promote a canonical `wiki/*.md` page to `ĐÃ DUYỆT` + `VERIFIED`
+  - `approve-wiki`  : Installer approves a canonical `wiki/*.md` page for the owner (`ĐÃ DUYỆT` + `VERIFIED`);
+                      requires the owner's code (`--ma-chu` or typed at the prompt). The owner uses the web button.
   - `complete-ops`  : Complete an `awaiting_ops` task with verified evidence URL
   - `verify-team`   : Run 3 automated team acceptance tests
   - `ab-skill-eval` : Shadow-evaluate old vs. new skill copy output
@@ -78,6 +79,7 @@ from .video_pipeline import (
     video_upload_copy,
 )
 from .tunnel import (
+    dung_ma_chu,
     ensure_standalone_token,
     standalone_token_path,
     get_tunnel_status,
@@ -96,6 +98,10 @@ from .workspace_upgrade import apply_company_upgrade, plan_company_upgrade
 from .version import ENGINE_VERSION
 
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
+LOI_DUYET_WIKI_CAN_MA_CHU = (
+    "Duyệt trang wiki cần mã chủ (--ma-chu). Chủ duyệt bằng nút Duyệt trên trang wiki ở web; "
+    "AI không tự duyệt trang wiki."
+)
 
 
 def _looks_like_workspace(path: Path) -> bool:
@@ -361,11 +367,20 @@ def main(argv: list[str] | None = None) -> int:
         help="Đường dẫn thư mục gốc Engine VanPhongAI (mặc định lấy từ company.json hoặc ENGINE_ROOT)",
     )
 
-    p_aw = sub.add_parser("approve-wiki", help="CEO duyệt 1 trong 13 trang wiki chuẩn (wiki/*.md)")
+    p_aw = sub.add_parser(
+        "approve-wiki",
+        help="Người cài duyệt thay chủ 1 trong 13 trang wiki chuẩn (wiki/*.md), cần mã chủ; chủ bấm Duyệt trên web",
+    )
     p_aw.add_argument("page_pos", nargs="?", default=None)
     p_aw.add_argument("--page", dest="page_opt", default=None)
     p_aw.add_argument("--approver", default="CEO")
     p_aw.add_argument("--note", default="")
+    p_aw.add_argument(
+        "--ma-chu",
+        dest="ma_chu",
+        default=None,
+        help="Mã chủ (mã đăng nhập web của chủ shop). Bỏ trống thì lệnh hỏi mã khi chạy trong cửa sổ lệnh",
+    )
 
     p_cops = sub.add_parser("complete-ops", help="Xác nhận hoàn tất bàn giao vận hành (awaiting_ops -> done)")
     p_cops.add_argument("--task", dest="task_code", required=True)
@@ -852,6 +867,19 @@ def main(argv: list[str] | None = None) -> int:
         page = args.page_opt or args.page_pos
         if not page:
             _emit_json({"ok": False, "error": "Missing required --page argument"})
+            return 1
+        # Lời duyệt trang wiki là của chủ: ngoài nút Duyệt trên web (`chi_chu`), chỉ người có mã chủ mới duyệt được.
+        # AI không đọc được mã (luật chặn Read `~/.pixel-agents/**`, hook chặn lệnh nhắc tới tệp mã và lệnh này).
+        ma_chu = args.ma_chu
+        if ma_chu is None and sys.stdin is not None and sys.stdin.isatty():
+            import getpass
+
+            try:
+                ma_chu = getpass.getpass("Mã chủ (mã đăng nhập web của chủ shop): ")
+            except (EOFError, KeyboardInterrupt):
+                ma_chu = None
+        if not dung_ma_chu(ma_chu):
+            _emit_json({"ok": False, "error": LOI_DUYET_WIKI_CAN_MA_CHU})
             return 1
         store = _open_store(root, enable_neural=False)
         try:

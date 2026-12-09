@@ -24,7 +24,7 @@ from .roster_catalog import (
     resolve_canonical_slug,
 )
 from .security import redact_secrets
-from .text_vn import nfc
+from .text_vn import fold_vn, nfc
 
 STATUS_APPROVED = "ĐÃ DUYỆT"
 STATUS_UNAPPROVED = "CHƯA DUYỆT"
@@ -528,6 +528,23 @@ def _remember_canonical_page(
         pinned=(page_name in PINNED_CANONICAL_WIKI_PAGES),
         created_by=created_by,
     )
+
+
+# Khoá `wiki:<trang>` trong `office_brain.db` chỉ do mô-đun này ghi: HYPOTHESIS khi trang được sửa, VERIFIED khi chủ bấm
+# Duyệt trên web (`/api/v4/wiki/approve`, có `chi_chu`). MCP `memory_remember` của AI ghi mặc định VERIFIED, nên một lời
+# ghi vào khoá này là AI tự nâng trang lên VERIFIED: công cụ đó từ chối (`la_khoa_trang_wiki`).
+LOI_KHOA_TRANG_WIKI = (
+    "Khoá `wiki:<trang>` là bản ghi của trang wiki chuẩn: chỉ chủ bấm Duyệt trên web mới nâng trang lên VERIFIED. "
+    "Ghi điều cần nhớ bằng một subject_key khác."
+)
+
+
+def la_khoa_trang_wiki(subject_key: Any) -> bool:
+    """True khi `subject_key`, chuẩn hoá đúng như `OfficeMemoryStore.remember`, rơi vào vùng `wiki:` của trang wiki."""
+    raw = str(subject_key or "")
+    if not raw.strip():
+        return False
+    return fold_vn(raw).replace(" ", "-").startswith("wiki:")
 
 
 def is_canonical_wiki_page(file_path: Path | str, office_root: Path | str) -> bool:

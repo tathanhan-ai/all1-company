@@ -54,8 +54,8 @@ from .video_pipeline import (
     video_lint_prompt,
     video_qa_delivery,
 )
-from .wiki_sync import approve_canonical_wiki_page
 from .version import ENGINE_VERSION
+from .wiki_sync import LOI_KHOA_TRANG_WIKI, la_khoa_trang_wiki
 
 MCP_TOOLS_V3: list[dict[str, Any]] = [
     {
@@ -180,22 +180,6 @@ MCP_TOOLS_V3: list[dict[str, Any]] = [
                 "buyer_role": {"type": "string"},
                 "budget_fit_confirmed": {"type": "boolean"},
                 "vat_invoice_required": {"type": "boolean", "default": False},
-            },
-        },
-    },
-    {
-        "name": "approve_wiki_page",
-        "description": (
-            "Duyệt 1 trong 13 trang Wiki chuẩn (`wiki/*.md`): chuyển trạng thái sang ĐÃ DUYỆT, "
-            "ghi lịch sử duyệt, nâng bản ghi `office_brain.db` lên VERIFIED và cập nhật `CURRENT_RULES.md`."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "required": ["page_name"],
-            "properties": {
-                "page_name": {"type": "string"},
-                "approver": {"type": "string", "default": "CEO"},
-                "note": {"type": "string", "default": ""},
             },
         },
     },
@@ -439,6 +423,8 @@ def dispatch_tool(store: OfficeMemoryStore, name: str, args: dict[str, Any]) -> 
     if name == "office_brief":
         return {"brief": store.build_startup_brief(department=args.get("department", "global"))}
     if name == "memory_remember":
+        if la_khoa_trang_wiki(args.get("subject_key")):
+            return {"ok": False, "error": LOI_KHOA_TRANG_WIKI}
         return store.remember(
             title=args["title"],
             content=args["content"],
@@ -495,13 +481,6 @@ def dispatch_tool(store: OfficeMemoryStore, name: str, args: dict[str, Any]) -> 
             buyer_role=str(args["buyer_role"]),
             budget_fit_confirmed=bool(args["budget_fit_confirmed"]),
             vat_invoice_required=bool(args.get("vat_invoice_required", False)),
-        )
-    if name == "approve_wiki_page":
-        return approve_canonical_wiki_page(
-            store,
-            str(args["page_name"]),
-            approver=str(args.get("approver") or "CEO"),
-            note=str(args.get("note") or ""),
         )
     if name == "video_check_env":
         try:

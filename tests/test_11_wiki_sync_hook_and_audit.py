@@ -1911,12 +1911,24 @@ def test_cli_v5_workspace_roster_wiki_and_doctor_safety_audit(
     pause_out = json.loads(capsys.readouterr().out)
     assert pause_out["ok"] is True and pause_out["active_company"] is None
 
-    # 4. approve-wiki
+    # 4. approve-wiki: chỉ người cài có mã chủ duyệt thay chủ được; thiếu mã thì trang giữ nguyên `CHƯA DUYỆT`.
     (ws1 / "wiki" / "san-pham.md").write_text(
         "# Sản phẩm\n- Trạng thái: CHƯA DUYỆT\n- Gói CLI Pro: 6.200.000đ\n",
         encoding="utf-8",
     )
-    rc_aw = cli.main(["approve-wiki", "--page", "san-pham.md", "--approver", "CEO", "--note", "CLI chốt"])
+    ho_so_may = tmp_path / "ho-so-may"
+    (ho_so_may / ".pixel-agents").mkdir(parents=True)
+    ma_chu = "ma-chu-thu-cli-0123456789"
+    (ho_so_may / ".pixel-agents" / "standalone-token").write_text(ma_chu + "\n", encoding="utf-8")
+    with monkeypatch.context() as m:
+        m.setattr(Path, "home", classmethod(lambda cls: ho_so_may))
+        rc_khong_ma = cli.main(["approve-wiki", "--page", "san-pham.md", "--approver", "CEO", "--note", "CLI chốt"])
+        assert rc_khong_ma == 1
+        assert json.loads(capsys.readouterr().out)["ok"] is False
+        assert "CHƯA DUYỆT" in (ws1 / "wiki" / "san-pham.md").read_text(encoding="utf-8")
+        rc_aw = cli.main(
+            ["approve-wiki", "--page", "san-pham.md", "--approver", "CEO", "--note", "CLI chốt", "--ma-chu", ma_chu]
+        )
     assert rc_aw == 0
     aw_out = json.loads(capsys.readouterr().out)
     assert aw_out["ok"] is True
@@ -1989,11 +2001,13 @@ def test_cli_v5_workspace_roster_wiki_and_doctor_safety_audit(
     assert any(f["category"] == "phone_leak" for f in doc_leak["safety_audit"]["findings"])
 
 
-def test_mcp_approve_wiki_page_tool(tmp_path: Path) -> None:
+def test_mcp_khong_duyet_wiki_chi_chu_nang_verified(tmp_path: Path) -> None:
+    """MCP không còn công cụ duyệt trang wiki; chỉ đường của chủ (hàm mà `/api/v4/wiki/approve` gọi) nâng VERIFIED."""
     from ai_office.mcp_server import MCP_TOOLS_V3, dispatch_tool
+    from ai_office.wiki_sync import approve_canonical_wiki_page
 
     tool_names = [t["name"] for t in MCP_TOOLS_V3]
-    assert "approve_wiki_page" in tool_names
+    assert "approve_wiki_page" not in tool_names
 
     store = OfficeMemoryStore(
         db_path=tmp_path / ".memory" / "office_brain.db",
@@ -2018,11 +2032,12 @@ def test_mcp_approve_wiki_page_tool(tmp_path: Path) -> None:
         )
         assert rec_before["count"] == 0
 
-        res = dispatch_tool(
-            store,
-            "approve_wiki_page",
-            {"page_name": "san-pham.md", "approver": "CEO", "note": "Duyệt qua MCP"},
-        )
+        with pytest.raises(ValueError, match="Unknown MCP tool"):
+            dispatch_tool(store, "approve_wiki_page", {"page_name": "san-pham.md", "note": "AI tự duyệt"})
+        assert "CHƯA DUYỆT" in sp.read_text(encoding="utf-8")
+        assert dispatch_tool(store, "memory_recall", {"query": "8.800.000", "verified_only": True})["count"] == 0
+
+        res = approve_canonical_wiki_page(store, "san-pham.md", approver="CEO", note="Chủ bấm Duyệt trên web")
         assert res["ok"] is True
         assert res["page_name"] == "san-pham.md"
         assert res["approval_status"] == "ĐÃ DUYỆT"

@@ -33,7 +33,7 @@
    - Lượt 6: Mục tiêu 90 ngày bằng con số, danh sách việc Làn Đỏ chủ muốn tự duyệt, giờ nhận báo cáo 21:00.
 4. **Ghi nguyên văn từng lượt ngay lập tức:** Chép nguyên văn câu trả lời của chủ vào `nhat-ky/phong-van-<YYYY-MM-DD>.md`. Nếu chủ trả lời mơ hồ, hỏi lại đúng 1 lần kèm 1 ví dụ cụ thể; nếu chủ nói "chưa có", ghi đúng cụm `chưa có dữ liệu`.
 5. **Biên tập hồ sơ doanh nghiệp & chia về mục gốc:** Hoàn thiện `wiki/ho-so-doanh-nghiep.md` (giữ trạng thái `CHƯA DUYỆT`), đồng bộ mục "Từ buổi phỏng vấn" vào `wiki/san-pham.md`, `wiki/khach-hang.md`, `wiki/thuong-hieu.md`, `wiki/bo-nhan-dien.md`, và soạn đề xuất cập nhật `CURRENT_RULES.md` + `ops/FACT_LEDGER.md`.
-6. **Chốt duyệt & kích hoạt bộ nhớ VERIFIED:** Gửi toàn văn tóm tắt cho chủ duyệt. Ngay khi chủ xác nhận duyệt, chạy `ai-office --workspace <duong-dan> approve-wiki ho-so-doanh-nghiep --approver CEO` (hoặc MCP `approve_wiki_page`) và lưu từng sự thật gốc qua `memory_remember(..., confidence_tier="VERIFIED")`.
+6. **Chủ chốt duyệt trên web:** Gửi toàn văn tóm tắt cho chủ và nhắc chủ bấm nút Duyệt trên trang wiki `ho-so-doanh-nghiep.md` ở web. Bạn không tự đổi `ĐÃ DUYỆT`, không chạy lệnh hay công cụ duyệt nào; khi chủ bấm, hệ thống chuyển trang sang `ĐÃ DUYỆT`, nâng lên `VERIFIED` và làm mới `CURRENT_RULES.md`. Thấy thông báo web "Trang wiki … đã được chủ DUYỆT" thì đi tiếp.
 
 ## 4. Định dạng đầu ra chuẩn
 
@@ -69,7 +69,7 @@ Lưu nhật ký nguyên văn tại `nhat-ky/phong-van-<YYYY-MM-DD>.md` và cập
 ## 6. Ví dụ đạt & chưa đạt
 
 - **Ví dụ ĐẠT:**
-  > Phỏng vấn thương hiệu hư cấu **Rang Sớm**, lượt 2 chỉ hỏi đúng 3 câu về món bán chính, chính sách giao hàng và khuyến mãi. Chủ đáp "Gói 250g Sớm Mai giá 165.000đ, giao trong 48h nội thành TP.HCM, chưa có khuyến mãi tháng này". Trợ lý ghi nguyên văn `[nguồn: phỏng vấn 2026-12-01, lượt 2]`, mục khuyến mãi ghi `chưa có dữ liệu`, trình chủ duyệt trước khi chạy `approve-wiki`.
+  > Phỏng vấn thương hiệu hư cấu **Rang Sớm**, lượt 2 chỉ hỏi đúng 3 câu về món bán chính, chính sách giao hàng và khuyến mãi. Chủ đáp "Gói 250g Sớm Mai giá 165.000đ, giao trong 48h nội thành TP.HCM, chưa có khuyến mãi tháng này". Trợ lý ghi nguyên văn `[nguồn: phỏng vấn 2026-12-01, lượt 2]`, mục khuyến mãi ghi `chưa có dữ liệu`, trình chủ bấm Duyệt trên trang wiki ở web.
   *(Đạt vì hỏi đúng nhịp, chép nguyên văn có nguồn, không bịa ưu đãi, chờ chủ chốt duyệt mới mở khóa đội.)*
 
 - **Ví dụ CHƯA ĐẠT:**
@@ -83,14 +83,14 @@ Lưu nhật ký nguyên văn tại `nhat-ky/phong-van-<YYYY-MM-DD>.md` và cập
 | "Hỏi 18 câu một lần cho chủ trả lời cho lẹ" | Chủ bận đọc tường chữ sẽ bỏ qua nửa cuối hoặc trả lời qua loa, làm sai toàn bộ nền dữ liệu. |
 | "Chủ chưa kịp chốt giá gói phụ, điền tạm theo giá thị trường" | Số điền tạm ở hồ sơ gốc sẽ bị bot Content/Sales trích thành giá niêm yết thật. |
 | "Lưu sẵn token và số thẻ vào hồ sơ để tech đỡ hỏi lại" | Bí mật đặt trong workspace dễ rò rỉ vào prompt và git; mọi secret bắt buộc để ở `secrets/<slug>.env` ngoài workspace. |
-| "Chủ gật đầu trong lúc nói chuyện rồi, khỏi cần chạy lệnh duyệt" | Phải có bước xác nhận văn bản và `approve-wiki` để nâng dữ kiện từ `HYPOTHESIS` lên `VERIFIED` trong `office_brain.db`. |
+| "Chủ gật đầu trong lúc nói chuyện rồi, mình duyệt hộ cho nhanh" | Gật đầu không phải lời duyệt. Chủ bấm nút Duyệt trên trang wiki ở web thì dữ kiện mới lên `VERIFIED` trong `office_brain.db`; AI không tự duyệt. |
 
 ## 8. Luật cứng
 
 - **Cấm mở đội khi hồ sơ chưa `ĐÃ DUYỆT`:** Không giao phiếu sản xuất nội dung, thiết kế hay chạy quảng cáo khi `wiki/ho-so-doanh-nghiep.md` chưa được chủ phê duyệt.
 - **Tối đa 3 câu hỏi mỗi lượt:** Nếu chủ dừng giữa buổi, lưu tiến độ vào `ops/STATE.md` để lần sau hỏi tiếp đúng lượt dở dang.
 - **Cấm lưu thông tin nhạy cảm:** Tuyệt đối không ghi mật khẩu, token, OTP, API key, SĐT/CCCD khách vào bất kỳ file nào trong workspace.
-- **Làn Đỏ duyệt wiki & quy tắc (`modify_rules_agents_skills`, trần `<= Lv.3` trên thang `Lv.1–5`):** Chỉ sau khi chủ duyệt trong chat hoặc `ops/DECISIONS.md`, mới thực hiện nâng trạng thái `VERIFIED` và sửa `CURRENT_RULES.md`.
+- **Làn Đỏ duyệt wiki & quy tắc (`modify_rules_agents_skills`, trần `<= Lv.3` trên thang `Lv.1–5`):** Chỉ chủ bấm Duyệt trên web mới nâng trang lên `VERIFIED`; hệ thống tự làm mới khối đồng bộ trong `CURRENT_RULES.md`. AI không tự nâng trạng thái.
 
 ## 9. Bàn giao & phối hợp chéo
 

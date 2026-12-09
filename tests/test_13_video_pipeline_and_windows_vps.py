@@ -292,8 +292,9 @@ def test_video_cli_and_mcp_tools_dispatch(tmp_path: Path, monkeypatch, capsys) -
     from ai_office.memory_store import OfficeMemoryStore
 
     tool_names = [t["name"] for t in MCP_TOOLS_V3]
-    for expected in ("video_check_env", "video_lint_prompt", "video_qa_delivery", "approve_wiki_page"):
+    for expected in ("video_check_env", "video_lint_prompt", "video_qa_delivery"):
         assert expected in tool_names
+    assert "approve_wiki_page" not in tool_names  # trang wiki chỉ chủ duyệt trên web
 
     ws = tmp_path / "Văn Phòng Video"
     prompt_file = ws / "prompts" / "C01.txt"

@@ -114,6 +114,16 @@ def read_standalone_token(home_dir: Path | None = None) -> str:
     return existing if USABLE_TOKEN_RE.match(existing) else ""
 
 
+def dung_ma_chu(gui: str | None, home_dir: Path | None = None) -> bool:
+    """True chỉ khi `gui` đúng bằng mã chủ trong `standalone-token` (so thời gian hằng). Chưa có tệp mã, mã hỏng hay
+    `gui` rỗng thì False: lệnh ghi lời duyệt của chủ ngoài web (CLI) đóng khi không chắc. Không tạo, không in mã."""
+    ma = read_standalone_token(home_dir)
+    gui_sach = str(gui or "").strip()
+    if not ma or not gui_sach:
+        return False
+    return hmac.compare_digest(gui_sach.encode("utf-8"), ma.encode("utf-8"))
+
+
 def ensure_standalone_token(home_dir: Path | None = None) -> str:
     """
     Read `~/.pixel-agents/standalone-token` or atomically mint a UUIDv4 (`0600`)

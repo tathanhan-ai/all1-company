@@ -1617,6 +1617,13 @@ _DUYET_THANG_DAU_HIEU = (
     "read_standalone_token",
     "ceo-verdict",
     "decisions/verdict",
+    # Duyệt trang wiki (đổi `ĐÃ DUYỆT`, nâng VERIFIED): chỉ nút Duyệt của chủ trên web. Lệnh `approve-wiki` của người
+    # cài đòi mã chủ; chặn cả lệnh và lời gọi thẳng hàm/đường duyệt từ shell của AI.
+    "approve-wiki",
+    "approve_wiki_page",
+    "approve_canonical_wiki",
+    "approve_immediately",
+    "wiki/approve",
 )
 # Tự động hoá giao diện gõ vào ô chat của Claude Desktop, hay mở đoạn chat có chữ điền sẵn (`claude://…?q=`).
 _GO_TU_DONG_DAU_HIEU = ("sendkeys", "sendinput", "keybd_event", "appactivate", "claude:/")  # `claude://`, gạch đã gộp
@@ -1649,6 +1656,25 @@ CAU_GHI_DECISIONS = (
     "lời duyệt do hệ thống ghi."
 )
 CAU_BAN_GHI_PHIEN = "Không được sửa bản ghi phiên hay việc hẹn giờ của Claude: hệ thống dùng chúng để xác nhận lời duyệt."
+CAU_DUYET_WIKI = "AI không tự duyệt trang wiki. Chủ bấm nút Duyệt trên trang wiki ở web."
+# Công cụ duyệt trang wiki đã gỡ khỏi MCP văn phòng; tiến trình MCP cũ (chưa khởi động lại sau nâng cấp) hay máy chủ
+# MCP mang tên khác vẫn bị chặn theo đuôi tên.
+_DUOI_CONG_CU_DUYET_WIKI = "__approve_wiki_page"
+
+
+def handle_chan_duyet_wiki(data: dict[str, Any]) -> dict[str, Any] | None:
+    """PreToolUse: công cụ MCP tên đuôi `__approve_wiki_page` (bất kỳ máy chủ nào) luôn bị chặn. Không phụ thuộc mô-đun
+    nào khác nên không thể lỗi mà để lọt."""
+    tool_name = str(data.get("tool_name") or "")
+    if tool_name.startswith("mcp__") and tool_name.lower().endswith(_DUOI_CONG_CU_DUYET_WIKI):
+        return {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason": nfc(CAU_DUYET_WIKI),
+            }
+        }
+    return None
 
 
 def _la_ban_ghi_phien_hay_hen_gio(raw_path: Any, cwd: Any) -> bool:
@@ -1683,8 +1709,9 @@ def _goi_claude_bi_cam(command: str) -> bool:
 
 def handle_chan_duyet_ho(data: dict[str, Any]) -> dict[str, Any] | None:
     """PreToolUse: AI không soạn dòng `Duyệt/Sửa/Bác bỏ <mã>` cho đoạn chat khác hay việc hẹn giờ, không chạy Claude
-    Code CLI/SDK, không gọi thẳng đường ghi lời duyệt, không sửa bản ghi phiên, việc hẹn giờ hay kho bản chờ. Chặn cố
-    gắng tối đa (có lọt, có chặn nhầm); lớp quyết định là hook Stop (`duyet_chat.xac_nhan_va_ap`)."""
+    Code CLI/SDK, không gọi thẳng đường ghi lời duyệt (kể cả lệnh `approve-wiki` và hàm/đường duyệt trang wiki), không
+    sửa bản ghi phiên, việc hẹn giờ hay kho bản chờ. Chặn cố gắng tối đa (có lọt, có chặn nhầm); lớp quyết định là hook
+    Stop (`duyet_chat.xac_nhan_va_ap`) và mã chủ mà máy chủ, lệnh `approve-wiki` đòi."""
     from ai_office.duyet_chat import co_dong_duyet
 
     tool_name = str(data.get("tool_name") or "")
@@ -2730,6 +2757,9 @@ def handle_pre_tool_use(
     core_url: str | None = None,
 ) -> dict[str, Any] | None:
     tool_name = data.get("tool_name")
+    chan_wiki = handle_chan_duyet_wiki(data)  # AI không tự duyệt trang wiki: chỉ nút Duyệt của chủ trên web
+    if chan_wiki is not None:
+        return chan_wiki
     if (
         tool_name in _SHELL_TOOLS
         or tool_name in _LENH_SHELL_KHAC
@@ -2994,7 +3024,12 @@ def process_hook_event(
     """Dispatch any of the 9 Claude Code lifecycle hook events cleanly across platforms.
 
     A Chrome or ticket-tool PreToolUse always gets a decision: any error on the way (even before dispatch) is `deny`.
+    The wiki approval tool is denied first, before anything that could fail.
     """
+    if isinstance(data, dict) and str(data.get("hook_event_name") or "") == "PreToolUse":
+        chan_wiki = handle_chan_duyet_wiki(data)
+        if chan_wiki is not None:
+            return chan_wiki
     if _is_chrome_pre_tool(data) or _is_phieu_pre_tool(data):
         loi = _PHIEU_LOI_HOOK if _is_phieu_pre_tool(data) else _CHROME_LOI_HOOK
         try:

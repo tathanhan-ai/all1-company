@@ -955,6 +955,10 @@ CONG_CU_PHIEU_MATCHER = (
 CHAN_DUYET_HO_MATCHER = (
     "mcp__scheduled-tasks__create_scheduled_task|mcp__scheduled-tasks__update_scheduled_task|CronCreate|RemoteTrigger"
 )
+# Duyệt trang wiki chỉ bằng nút của chủ trên web: công cụ MCP `approve_wiki_page` đã gỡ, nhưng tiến trình MCP cũ hay
+# máy chủ MCP tên khác vẫn bị hook chặn theo đuôi tên (office_hook.handle_chan_duyet_wiki), kèm dòng deny trong quyền.
+CHAN_DUYET_WIKI_MATCHER = "mcp__.*__approve_wiki_page"
+CHAN_DUYET_WIKI_DENY = "mcp__ai-office-memory__approve_wiki_page"
 # Notification types meaning "something waits for the owner inside Claude Desktop" (hooks/cho_chu.py).
 NOTIFICATION_MATCHER = "agent_needs_input|elicitation_dialog|elicitation_url_dialog|permission_prompt"
 
@@ -1084,6 +1088,8 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 # Mẫu luật có thể phân biệt hoa thường trong khi NTFS thì không: thêm dạng chữ thường.
                 "Write(./ops/decisions.md)",
                 "Edit(./ops/decisions.md)",
+                # Trang wiki do chủ bấm Duyệt trên web; AI không gọi công cụ duyệt (bản MCP cũ còn chạy).
+                CHAN_DUYET_WIKI_DENY,
                 *chu_token_deny_rules(),
                 *ban_ghi_phien_deny_rules(),
                 *secrets_deny_rules(),
@@ -1135,6 +1141,11 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 # AI không soạn lời duyệt thay chủ vào việc hẹn giờ (office_hook.handle_chan_duyet_ho).
                 {
                     "matcher": CHAN_DUYET_HO_MATCHER,
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                },
+                # AI không tự duyệt trang wiki (office_hook.handle_chan_duyet_wiki).
+                {
+                    "matcher": CHAN_DUYET_WIKI_MATCHER,
                     "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
                 },
                 {
