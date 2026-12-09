@@ -274,6 +274,25 @@ def test_trigger_sinh_loi_danh_thuc(ops, tmp_path):
     assert _loi(ops, p, "viec_con_xong") == ["leader"]
 
 
+def test_loi_do_trigger_co_cau_chi_dan(ops):
+    """Lời do trigger ghi (noi_dung rỗng) tới đoạn chat vai vẫn có câu chỉ dẫn theo lý do."""
+    ma = _tao(ops)
+    nguoi_cham = str(_phieu(ops, ma)["reviewer_slug"])
+    assert ops.submit_task_draft_and_self_check(task_code=ma, draft_text=NHAP)["ok"] is True
+    cac = nhan_danh_thuc(_db(ops), vai=nguoi_cham, session_id="S3")
+    assert cac is not None and [c["ly_do"] for c in cac] == ["can_cham"]
+    cau = cau_danh_thuc(cac, session_id="S3")
+    assert f"- chấm chéo phiếu {ma}, đọc tasks/{ma}.md" in cau.split("\n")
+
+    # Nhiều lời một lượt: lời sau lời đầu cũng mang lý do của nó.
+    ops.submit_peer_review(task_code=ma, **_TRUOT)
+    cac = nhan_danh_thuc(_db(ops), vai="content", session_id="S2")
+    assert cac is not None and [c["ly_do"] for c in cac] == ["giao_viec", "bi_tra_ve"]
+    dong = cau_danh_thuc(cac, session_id="S2").split("\n")
+    assert dong[1] == f"- nhận phiếu {ma}, đọc tasks/{ma}.md"
+    assert dong[2] == f"- phiếu {ma} bị trả về, đọc bình luận của người chấm trong tasks/{ma}.md"
+
+
 def test_vai_tu_nhan_phieu_khong_tu_danh_thuc_minh(ops):
     a = _tao(ops, tieu_de="Việc trước")
     b = _tao(ops, tieu_de="Việc sau", nguoi_nhan="social")

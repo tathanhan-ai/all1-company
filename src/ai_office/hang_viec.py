@@ -621,9 +621,16 @@ def cho_danh_thuc(
 
 def _dong_loi(loi: dict[str, Any], cau_ly_do: Callable[..., str]) -> str:
     ma = loi.get("ma_phieu")
-    nd = str(loi.get("noi_dung") or "")
-    if loi.get("ly_do") == "binh_luan_chu" and ma:
+    ly_do = str(loi.get("ly_do") or "")
+    nd = str(loi.get("noi_dung") or "").strip()
+    if ly_do == "binh_luan_chu" and ma:
         nd = cau_ly_do("binh_luan_chu", ma, nd)
+    elif not nd:
+        # Lời do trigger ghi (bị trả về, cần chấm, hết bị chặn, việc con xong) chưa có nội dung: câu mặc định theo lý do.
+        try:
+            nd = cau_ly_do(ly_do, ma)
+        except ValueError:
+            nd = ""
     nd = " ".join(nd.split())
     if ma and str(ma) not in nd:
         nd = f"{nd} (phiếu {ma})"
