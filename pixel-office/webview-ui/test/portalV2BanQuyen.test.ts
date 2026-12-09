@@ -35,6 +35,8 @@ export const TEP_CHUYEN_THE: Record<string, string[]> = {
   'features/projects/ProjectView.tsx': ['ui/src/pages/ProjectDetail.tsx'],
   'features/goals/GoalsPage.tsx': ['ui/src/pages/Goals.tsx'],
   'features/goals/GoalView.tsx': ['ui/src/pages/GoalDetail.tsx'],
+  'components/layout/PortalSidebar.tsx': ['ui/src/components/Sidebar.production.tsx'],
+  'components/layout/MobileBottomNav.tsx': ['ui/src/components/MobileBottomNav.tsx'],
 };
 
 const GOC = path.resolve(__dirname, '../src/portal-v2');

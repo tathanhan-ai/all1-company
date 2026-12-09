@@ -199,7 +199,8 @@ describe('Dự án và Mục tiêu', () => {
           chatThreads={{}}
           onAddAgent={vi.fn()}
           onAddProject={vi.fn()}
-          badges={{ inboxCount: 0, openTasksCount: 0 }}
+          nhanSu={[]}
+          badges={{ inboxCount: 0, openTasksCount: 0, dangChay: 0 }}
         />
       </SidebarProvider>,
     );

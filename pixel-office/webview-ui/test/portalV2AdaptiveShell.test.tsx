@@ -133,7 +133,8 @@ describe('Stage 1 — Adaptive 4-tier Shell, Auto-collapse Sidebar, @container &
           chatThreads={{}}
           onAddAgent={vi.fn()}
           onAddProject={vi.fn()}
-          badges={{ inboxCount: 2, openTasksCount: 2 }}
+          nhanSu={[]}
+          badges={{ inboxCount: 2, openTasksCount: 2, dangChay: 0 }}
         />
       </SidebarProvider>,
     );

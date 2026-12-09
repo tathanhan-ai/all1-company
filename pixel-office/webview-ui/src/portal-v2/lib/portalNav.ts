@@ -31,9 +31,9 @@ export const PAGE_TITLES: Record<PortalPageId, string> = {
   agents: 'Nhân sự AI',
   org: 'Sơ đồ tổ chức',
   skills: 'Kỹ năng',
-  costs: 'Chi phí & SePay',
+  costs: 'Chi phí',
   activity: 'Nhật ký',
-  settings: 'Bộ não & Cài đặt',
+  settings: 'Cài đặt',
 };
 
 const page = (p: PortalPageId): PortalView => ({ kind: 'page', page: p });

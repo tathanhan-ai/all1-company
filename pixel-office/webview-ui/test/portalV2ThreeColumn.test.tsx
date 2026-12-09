@@ -141,7 +141,8 @@ function renderSidebar(over: Partial<PortalSidebarProps> = {}): string {
     chatThreads: { 'agent:seo': thread('seo', 'running', 3) },
     onAddAgent: vi.fn(),
     onAddProject: vi.fn(),
-    badges: { inboxCount: 4, openTasksCount: 7 },
+    nhanSu: [],
+    badges: { inboxCount: 4, openTasksCount: 7, dangChay: 0 },
     ...over,
   };
   return renderToStaticMarkup(
@@ -175,7 +176,7 @@ describe('PortalSidebar (Paperclip 5 blocks)', () => {
       expect(html).toContain(id);
     }
     expect(html).toContain('1/10');
-    const order = ['Giao việc mới', 'CÔNG VIỆC', 'DỰ ÁN', 'NHÂN SỰ AI', 'CÔNG TY'].map((t) =>
+    const order = ['Giao việc mới', 'DỰ ÁN', 'CÔNG VIỆC', 'NHÂN SỰ AI', 'CÔNG TY'].map((t) =>
       html.indexOf(t),
     );
     for (const i of order) expect(i).toBeGreaterThan(-1);

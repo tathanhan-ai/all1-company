@@ -49,7 +49,7 @@ import { SidebarInset, SidebarProvider } from '@v2/components/ui/sidebar.js';
 import { ActivityPage } from '@v2/features/activity/ActivityPage.js';
 import { AgentPageLive } from '@v2/features/agents/AgentPage.js';
 import { AgentsPage } from '@v2/features/agents/AgentsPage.js';
-import { nhanSuHienCo } from '@v2/features/agents/nhanSu.js';
+import { dangChayVai, nhanSuHienCo } from '@v2/features/agents/nhanSu.js';
 import {
   agentThreadKey,
   type ChatThread,
@@ -730,7 +730,6 @@ export function PortalV2App({
   );
 
   const effectiveRoster = fullRoster.length > 0 ? fullRoster : (v4State?.roster ?? []);
-  const activeRolesCount = effectiveRoster.filter((r) => r.active !== false).length;
   const openTasksCount = (v4State?.tasks ?? []).filter((t) => t.status !== 'done').length;
   const pendingDecisionsCount = v4State?.pending_decisions_count ?? 0;
   const pendingWikiReviewCount = useMemo(
@@ -875,9 +874,11 @@ export function PortalV2App({
               setOrgThe('them_vai');
             }}
             onAddProject={() => setTaoNhanh('du_an')}
+            nhanSu={nhanSuV6}
             badges={{
               inboxCount: inboxCountOf(ctx),
               openTasksCount,
+              dangChay: nhanSuV6.filter((n) => dangChayVai(n.slug, nhanSuV6, chat.threads[agentThreadKey(n.slug)])).length,
             }}
           />
 
@@ -1028,14 +1029,12 @@ export function PortalV2App({
             </main>
 
             <MobileBottomNav
+              activeView={view}
               activeSection={activeSection}
+              onNavigate={navigate}
               onSelectSection={navigateSection}
-              onOpenSpatialFull={() => onViewLayoutChange('spatial')}
-              badges={{
-                activeRolesCount,
-                openTasksCount,
-                attentionCount: pendingDecisionsCount + mergedPendingQuestions.length,
-              }}
+              onNewIssue={() => moGiaoViec()}
+              badges={{ inboxCount: inboxCountOf(ctx), openTasksCount }}
             />
           </SidebarInset>
 

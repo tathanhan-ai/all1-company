@@ -1,3 +1,4 @@
+// Chuyển thể từ paperclipai/paperclip (MIT) ui/src/components/Sidebar.production.tsx@e77fbbee
 // typescript ~5.9 / src/portal-v2/components/layout/PortalSidebar.tsx / Thanh bên 5 khối kiểu Paperclip (nền shadcn-admin AppSidebar, MIT)
 import { Badge } from '@v2/components/ui/badge.js';
 import { Button } from '@v2/components/ui/button.js';
@@ -24,8 +25,8 @@ import {
 import { type PortalPageId, type PortalView, sameView } from '@v2/lib/portalNav.js';
 import {
   Activity,
+  Bot,
   Boxes,
-  Brain,
   CalendarClock,
   ChevronRight,
   CircleDollarSign,
@@ -34,10 +35,13 @@ import {
   Layers,
   LayoutDashboard,
   Network,
+  PauseCircle,
   Plus,
   Search,
+  Settings,
   SquarePen,
   Target,
+  Users,
   Wand2,
   X,
 } from 'lucide-react';
@@ -48,7 +52,8 @@ import type {
   OnboardingStepItem,
   RosterRoleItem,
 } from '../../../vn/vnOfficeDrawerHelpers.js';
-import type { DuAn } from '../../api/phieuApi.js';
+import type { DuAn, NhanSu } from '../../api/phieuApi.js';
+import { dangChayVai } from '../../features/agents/nhanSu.js';
 import type { ChatThread } from '../../features/chat/chatApi.js';
 import { agentThreadKey } from '../../features/chat/chatApi.js';
 import { CompanySwitcher, type WorkspaceSummaryItem } from './CompanySwitcher.js';
@@ -72,7 +77,8 @@ export interface PortalSidebarProps {
   chatThreads: Readonly<Record<string, ChatThread>>;
   onAddAgent: () => void;
   onAddProject: () => void;
-  badges: { inboxCount: number; openTasksCount: number };
+  nhanSu: readonly NhanSu[];
+  badges: { inboxCount: number; openTasksCount: number; dangChay: number };
 }
 
 interface PageItem {
@@ -92,9 +98,9 @@ const WORK_ITEMS: readonly PageItem[] = [
 const COMPANY_ITEMS: readonly PageItem[] = [
   { page: 'org', testId: 'sidebar-nav-org', title: 'Sơ đồ tổ chức', icon: Network },
   { page: 'skills', testId: 'sidebar-nav-skills', title: 'Kỹ năng', icon: Wand2 },
-  { page: 'costs', testId: 'sidebar-nav-costs', title: 'Chi phí & SePay', icon: CircleDollarSign },
+  { page: 'costs', testId: 'sidebar-nav-costs', title: 'Chi phí', icon: CircleDollarSign },
   { page: 'activity', testId: 'sidebar-nav-activity', title: 'Nhật ký', icon: Activity },
-  { page: 'settings', testId: 'sidebar-nav-settings', title: 'Bộ não & Cài đặt', icon: Brain },
+  { page: 'settings', testId: 'sidebar-nav-settings', title: 'Cài đặt', icon: Settings },
 ];
 
 function GroupHeader({
@@ -158,6 +164,7 @@ export function PortalSidebar({
   chatThreads,
   onAddAgent,
   onAddProject,
+  nhanSu,
   badges,
 }: PortalSidebarProps) {
   const { setOpenMobile } = useSidebar();
@@ -242,18 +249,6 @@ export function PortalSidebar({
               }
             />
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            data-testid="sidebar-search-btn"
-            title="Tìm kiếm"
-            aria-label="Tìm kiếm"
-            className="size-8 shrink-0 text-muted-foreground group-data-[collapsible=icon]:hidden"
-            onClick={run(onOpenCommand)}
-          >
-            <Search className="size-4" />
-          </Button>
         </div>
       </SidebarHeader>
 
@@ -275,6 +270,17 @@ export function PortalSidebar({
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton
+                  tooltip="Tìm kiếm"
+                  data-testid="sidebar-search-btn"
+                  className="max-md:min-h-10 max-md:py-2"
+                  onClick={run(onOpenCommand)}
+                >
+                  <Search className="size-4" />
+                  <span>Tìm kiếm</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
                   isActive={isActive(pageView('overview'))}
                   tooltip="Tổng quan"
                   data-testid="sidebar-nav-overview"
@@ -282,7 +288,15 @@ export function PortalSidebar({
                   onClick={() => go(pageView('overview'))}
                 >
                   <LayoutDashboard className="size-4" />
-                  <span>Tổng quan</span>
+                  <span className="flex-1 truncate">Tổng quan</span>
+                  {badges.dangChay > 0 ? (
+                    <span className="ms-auto inline-flex items-center gap-1 text-[11px] text-emerald-400">
+                      <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
+                      <span data-testid="sidebar-overview-running" title="đang chạy">
+                        {badges.dangChay}
+                      </span>
+                    </span>
+                  ) : null}
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
@@ -306,19 +320,7 @@ export function PortalSidebar({
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {/* Khối 2: CÔNG VIỆC */}
-        <Collapsible defaultOpen className="group/collapsible">
-          <SidebarGroup>
-            <GroupHeader label="CÔNG VIỆC" testId="sidebar-group-work" />
-            <CollapsibleContent>
-              <SidebarGroupContent>
-                <SidebarMenu>{WORK_ITEMS.map(renderPage)}</SidebarMenu>
-              </SidebarGroupContent>
-            </CollapsibleContent>
-          </SidebarGroup>
-        </Collapsible>
-
-        {/* Khối 3: DỰ ÁN */}
+        {/* Khối 2: DỰ ÁN */}
         <Collapsible defaultOpen className="group/collapsible">
           <SidebarGroup>
             <GroupHeader
@@ -379,6 +381,18 @@ export function PortalSidebar({
           </SidebarGroup>
         </Collapsible>
 
+        {/* Khối 3: CÔNG VIỆC */}
+        <Collapsible defaultOpen className="group/collapsible">
+          <SidebarGroup>
+            <GroupHeader label="CÔNG VIỆC" testId="sidebar-group-work" />
+            <CollapsibleContent>
+              <SidebarGroupContent>
+                <SidebarMenu>{WORK_ITEMS.map(renderPage)}</SidebarMenu>
+              </SidebarGroupContent>
+            </CollapsibleContent>
+          </SidebarGroup>
+        </Collapsible>
+
         {/* Khối 4: NHÂN SỰ AI */}
         <Collapsible defaultOpen className="group/collapsible">
           <SidebarGroup>
@@ -392,9 +406,22 @@ export function PortalSidebar({
             <CollapsibleContent>
               <SidebarGroupContent>
                 <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      isActive={isActive(pageView('agents'))}
+                      tooltip="Tất cả nhân sự"
+                      data-testid="sidebar-nav-agents"
+                      className="max-md:min-h-10 max-md:py-2 text-muted-foreground"
+                      onClick={() => go(pageView('agents'))}
+                    >
+                      <Users className="size-4" />
+                      <span className="flex-1 truncate">Tất cả nhân sự</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
                   {activeRoles.map((r) => {
                     const th = chatThreads[agentThreadKey(r.slug)];
-                    const running = th?.run_status === 'running';
+                    const running = dangChayVai(r.slug, nhanSu, th);
+                    const tamDung = nhanSu.some((n) => n.slug === r.slug && n.trang_thai === 'tam_dung');
                     const open = isActive({ kind: 'agent', roleSlug: r.slug });
                     // Chat của nhân sự này đang mở: chủ đang đọc nên không hiện số chưa đọc.
                     const unread = open ? 0 : (th?.unread_count ?? 0);
@@ -407,8 +434,18 @@ export function PortalSidebar({
                           className="max-md:min-h-10 max-md:py-2"
                           onClick={() => go({ kind: 'agent', roleSlug: r.slug })}
                         >
-                          <Layers className="size-4" />
+                          <Bot className="size-4" />
                           <span className="flex-1 truncate">{r.display_name}</span>
+                          {tamDung ? (
+                            <span
+                              data-testid={`sidebar-agent-paused-${r.slug}`}
+                              title="Đang tạm dừng"
+                              aria-label="Đang tạm dừng"
+                              className="inline-flex shrink-0 text-amber-500"
+                            >
+                              <PauseCircle className="size-3.5" />
+                            </span>
+                          ) : null}
                           {running ? (
                             <span
                               data-testid={`sidebar-agent-running-${r.slug}`}

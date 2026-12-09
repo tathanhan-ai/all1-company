@@ -56,6 +56,11 @@ export function nhanSuHienCo(
   return kq && kq.trang === 'co' ? kq.data : nhanSuTuRoster(roster, threads);
 }
 
+/** Vai đang chạy: nhân sự `dang_chay` hoặc luồng chat của vai đang `running`. */
+export function dangChayVai(slug: string, nhanSu: readonly NhanSu[], thread?: ChatThread): boolean {
+  return thread?.run_status === 'running' || nhanSu.some((n) => n.slug === slug && n.trang_thai === 'dang_chay');
+}
+
 export function linkDoanChat(localId: string | null): string | null {
   return localId ? `claude://claude.ai/epitaxy/${localId}` : null;
 }
