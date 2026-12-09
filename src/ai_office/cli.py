@@ -580,6 +580,12 @@ def main(argv: list[str] | None = None) -> int:
     p_ph = sub.add_parser("phieu", help="Việc tay với phiếu việc (chuyen-du-lieu: chuyển phiếu cũ sang khuôn mới, có sao lưu)")
     p_ph.add_argument("viec", choices=["chuyen-du-lieu"], help="chuyen-du-lieu: đọc tasks/*.md vào bảng phiếu, bình luận, dự án, mục tiêu")
     p_ph.add_argument("--thu", action="store_true", help="Chạy thử: chỉ đếm, không ghi gì")
+    p_ph.add_argument(
+        "--them-ma-moi",
+        action="store_true",
+        help="Công ty đã chuyển rồi (bảng là nguồn duy nhất): vẫn chạy, nhưng chỉ đọc vào bảng các mã chưa có, "
+        "không bao giờ ghi đè phiếu đã có",
+    )
     p_ph.add_argument("--root", type=Path, default=None, help="Thư mục công ty (mặc định: công ty đang hoạt động)")
 
     p_tg = sub.add_parser("telegram", help="Bot Telegram của chủ: cài token, ghép tài khoản, chạy bot (giai đoạn 5)")
@@ -1295,6 +1301,14 @@ def main(argv: list[str] | None = None) -> int:
         try:
             store = _open_store(ws, enable_neural=False)
             ops = OfficeOperationsEngine(store)
+            from .phieu_kho import MOC_DA_CHUYEN, doc_moc
+
+            if doc_moc(ops.conn, MOC_DA_CHUYEN) is not None and not args.thu and not args.them_ma_moi:
+                print(json.dumps({"ok": False, "loi": (
+                    "Công ty này đã chuyển phiếu cũ rồi: bảng là nguồn duy nhất, tệp trong tasks/ chỉ là bản sao. "
+                    "Chạy lại thì thêm --them-ma-moi (chỉ đọc vào các mã chưa có trong bảng, không ghi đè phiếu nào)."
+                )}, ensure_ascii=False))
+                return 1
             kq = chuyen_phieu.chuyen_du_lieu_phieu(ops, thu=bool(args.thu))
         except Exception as exc:  # noqa: BLE001 - người cài đặt chỉ cần câu tiếng Việt, không cần traceback
             print(json.dumps({"ok": False, "loi": f"Chưa chuyển xong phiếu cũ ({exc.__class__.__name__}): {exc}"}, ensure_ascii=False))

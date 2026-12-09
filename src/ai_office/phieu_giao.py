@@ -117,7 +117,7 @@ def tao_phieu_cua_chu(
                 nfc(mo_ta), uu_tien, du_an_id, muc_tieu_id, now, now,
             ),
         )
-    ops._sync_tasks_markdown()  # bảng công việc và tệp sao của phiếu mới
+    ops._sync_tasks_markdown(ma=ma)  # bảng công việc và tệp sao của phiếu mới (và phiếu cha)
     if trang_thai == "todo":
         from .hang_viec import danh_thuc
 

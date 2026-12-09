@@ -4185,7 +4185,9 @@ class OfficeOperationsEngine:
             out.append(d)
         return out
 
-    def _sync_tasks_markdown(self) -> None:
+    def _sync_tasks_markdown(self, *, ma: str | None = None) -> None:
+        """Bảng công việc, tệp sao rồi định tuyến lời đánh thức. `ma`: chỉ sinh lại tệp sao của phiếu đó (và phiếu cha),
+        cho đường đã biết đúng phiếu vừa đổi (công cụ phiếu, chủ tạo phiếu); mặc định sinh lại mọi phiếu."""
         if self.store.is_memory_db:
             return
         ops_dir = self.office_root / "ops"
@@ -4216,7 +4218,7 @@ class OfficeOperationsEngine:
         (ops_dir / "TASKS_BOARD.md").write_text(nfc("\n".join(lines)), encoding="utf-8")
         # Tệp sao `tasks/<mã>.md` sinh lại từ bảng TRƯỚC khi đánh thức, để vai thức dậy đọc đúng bản mới.
         try:
-            dong_bo_tep_phieu(self)
+            dong_bo_tep_phieu(self, ma=ma)
         except Exception:  # noqa: BLE001 - tệp bị khoá không được làm hỏng việc vừa ghi; lần đồng bộ sau sinh lại
             logger.warning("Không sinh lại được tệp sao của phiếu", exc_info=True)
         # Lời đánh thức do trigger ghi khi đổi trạng thái phiếu: định tuyến ngay sau mỗi thay đổi.

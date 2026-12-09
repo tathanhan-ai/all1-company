@@ -442,3 +442,118 @@ def test_chi_chuyen_du_lieu_doc_tep_vao_bang() -> None:
         if ".upsert_markdown_task_file(" in p.read_text(encoding="utf-8")
     )
     assert goi == ["ai_office/chuyen_phieu.py"]
+
+
+# ---- Đợt sửa sau lượt kiểm Task 8 ----
+
+
+def _bam(ops, ma: str) -> str | None:
+    r = ops.conn.execute("SELECT bam FROM phieu_tep_bam WHERE ma_phieu = ?", (ma,)).fetchone()
+    return None if r is None else str(r[0])
+
+
+@pytest.mark.parametrize("chi_kiem", [True, False])
+def test_sinh_lai_dong_thoi_khong_bao_nham(ops, tmp_path: Path, bao: list[str], chi_kiem: bool) -> None:
+    """Tiến trình khác vừa ghi bản sao mới nhưng chưa commit mã băm: không được coi là tệp bị sửa ngoài."""
+    from ai_office.phieu_tep import dong_bo_tep_phieu
+
+    ma = _tao(ops)
+    bam_cu = _bam(ops, ma)
+    ops.conn.execute("UPDATE office_tasks SET title = 'Viết bài mới' WHERE task_code = ?", (ma,))
+    ops.conn.commit()
+    dong_bo_tep_phieu(ops, ma=ma)  # "tiến trình kia": ghi tệp mới và mã băm mới
+    moi = _tep(tmp_path, ma).read_bytes()
+    ops.conn.execute("UPDATE phieu_tep_bam SET bam = ? WHERE ma_phieu = ?", (bam_cu, ma))  # mã băm mới chưa commit
+    ops.conn.commit()
+    bao.clear()
+
+    kq = dong_bo_tep_phieu(ops, chi_kiem=chi_kiem)
+
+    assert kq["bi_sua"] == [] and bao == []
+    assert not any(h["loai"] == "tep_bi_sua" for h in liet_ke_hoat_dong(ops.conn, ma))
+    assert _tep(tmp_path, ma).read_bytes() == moi
+    import hashlib
+
+    assert _bam(ops, ma) == hashlib.sha256(moi).hexdigest()  # mã băm được ghi lại lặng lẽ
+
+
+def test_khoa_tep_sao_giua_cac_tien_trinh(tmp_path: Path) -> None:
+    """Khoá tệp sao chặn được mọi bộ mở tệp khác (tiến trình khác, luồng khác) tới khi người giữ nhả."""
+    import threading
+    import time
+
+    from ai_office.phieu_tep import _khoa_tep_sao
+
+    duong = tmp_path / "t.db.tep-sao.khoa"
+    da_giu = threading.Event()
+
+    def giu() -> None:
+        with _khoa_tep_sao(duong):
+            da_giu.set()
+            time.sleep(0.4)
+
+    t = threading.Thread(target=giu)
+    t.start()
+    assert da_giu.wait(5)
+    t0 = time.monotonic()
+    with _khoa_tep_sao(duong):
+        cho = time.monotonic() - t0
+    t.join()
+    assert cho >= 0.25
+
+
+def test_chuyen_lai_khong_doc_tep_bi_sua_vao_bang(ops, tmp_path: Path, bao: list[str]) -> None:
+    """Sau khi lật chiều, tệp bị bỏ dòng ban_sao và đổi trang_thai không bao giờ được đọc vào phiếu đã có."""
+    ma = tao_phieu_cua_chu(ops, tieu_de="Chạy quảng cáo Tết", nguoi_nhan="content", ngan_sach_vnd=500000)["task_code"]
+    tep = _tep(tmp_path, ma)
+    txt = tep.read_text(encoding="utf-8")
+    assert "\ncan_chu_duyet: có\n" in txt
+    sua = (
+        txt.replace("ban_sao: có\n", "")
+        .replace("trang_thai: MỚI", "trang_thai: XONG")
+        .replace("can_chu_duyet: có", "can_chu_duyet: không")
+    )
+    tep.write_text(sua, encoding="utf-8")
+    assert not la_tep_sao(sua)
+    # Một tệp kiểu cũ mang mã mới hẳn vẫn được đọc vào (chỉ mã chưa có trong bảng).
+    (tmp_path / "tasks" / "261201-77.md").write_text(
+        "---\nma: 261201-77\nten: Việc cũ còn sót\ntrang_thai: MỚI\nnguoi_lam: content\nnguoi_cham: leader\n---\n\n"
+        "# 261201-77 Việc cũ còn sót\n",
+        encoding="utf-8",
+    )
+
+    thu = chuyen_du_lieu_phieu(ops, thu=True)
+    assert thu["da_chuyen"] == 1 and thu["bo_qua_da_co"] == [f"{ma}.md"]
+    kq = chuyen_du_lieu_phieu(ops)
+
+    row = ops.conn.execute(
+        "SELECT status, requires_ceo_approval, title FROM office_tasks WHERE task_code = ?", (ma,)
+    ).fetchone()
+    assert (row[0], row[1], row[2]) == ("not_started", 1, "Chạy quảng cáo Tết")
+    moi = tep.read_text(encoding="utf-8")
+    assert la_tep_sao(moi) and "\ntrang_thai: MỚI\n" in moi and "\ncan_chu_duyet: có\n" in moi
+    assert any(h["loai"] == "tep_bi_sua" for h in liet_ke_hoat_dong(ops.conn, ma))
+    assert kq["da_chuyen"] == 1
+    assert ops.conn.execute("SELECT title FROM office_tasks WHERE task_code = '261201-77'").fetchone()[0] == (
+        "Việc cũ còn sót"
+    )
+
+
+def test_cli_chuyen_lai_can_co(ops, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Đã có mốc: lệnh chuyển dữ liệu từ chối nếu không có --them-ma-moi; có cờ thì không ghi đè phiếu đã có."""
+    from ai_office import cli
+
+    ma = _tao(ops)
+    tep = _tep(tmp_path, ma)
+    txt = tep.read_text(encoding="utf-8")
+    tep.write_text(txt.replace("ban_sao: có\n", "").replace("trang_thai: MỚI", "trang_thai: XONG"), encoding="utf-8")
+    capsys.readouterr()
+    assert cli.main(["phieu", "chuyen-du-lieu", "--root", str(tmp_path)]) == 1
+    kq = json.loads(capsys.readouterr().out)
+    assert kq["ok"] is False and "--them-ma-moi" in kq["loi"]
+    assert ops.conn.execute("SELECT status FROM office_tasks WHERE task_code = ?", (ma,)).fetchone()[0] == "not_started"
+    assert cli.main(["phieu", "chuyen-du-lieu", "--them-ma-moi", "--root", str(tmp_path)]) == 0
+    kq = json.loads(capsys.readouterr().out)
+    assert kq["ok"] is True and kq["da_chuyen"] == 0
+    assert ops.conn.execute("SELECT status FROM office_tasks WHERE task_code = ?", (ma,)).fetchone()[0] == "not_started"
+    assert la_tep_sao(tep.read_text(encoding="utf-8"))

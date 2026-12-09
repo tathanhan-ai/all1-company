@@ -263,9 +263,10 @@ def test_cli_loi_khong_traceback(tmp_path, capsys, monkeypatch):
         raise RuntimeError("giả lập")
 
     monkeypatch.setattr(chuyen_phieu, "chuyen_du_lieu_phieu", hong)
-    assert cli.main(["phieu", "chuyen-du-lieu", "--root", str(ws)]) == 1
+    # Công ty mới đã có mốc: chạy lại phải có --them-ma-moi mới tới được bước chuyển (bước đó lỗi ở đây).
+    assert cli.main(["phieu", "chuyen-du-lieu", "--them-ma-moi", "--root", str(ws)]) == 1
     kq = json.loads(capsys.readouterr().out)
-    assert kq["ok"] is False and "loi" in kq
+    assert kq["ok"] is False and "giả lập" in kq["loi"]
 
 
 # ---- Đợt sửa sau lượt kiểm cả nhánh ----

@@ -205,10 +205,11 @@ def _gan(ops: "OfficeOperationsEngine", ma_phien: str, ma: str) -> None:
         luot_chay.gan_phieu(ops.conn, session_id=sid, ma_phieu=ma)
 
 
-def _sau_khi_ghi(ops: "OfficeOperationsEngine") -> None:
-    """Sau khối `tac_gia`: `_sync_tasks_markdown` ghi bảng công việc, sinh lại tệp sao `tasks/<mã>.md` rồi định tuyến
-    lời đánh thức do trigger ghi. `cham_cheo` và `dan_link_van_hanh` đi qua hàm của office_ops tự gọi bước này."""
-    ops._sync_tasks_markdown()
+def _sau_khi_ghi(ops: "OfficeOperationsEngine", ma: str) -> None:
+    """Sau khối `tac_gia`: `_sync_tasks_markdown` ghi bảng công việc, sinh lại tệp sao của phiếu vừa đổi (và phiếu cha)
+    rồi định tuyến lời đánh thức do trigger ghi. `cham_cheo` và `dan_link_van_hanh` đi qua hàm của office_ops tự gọi
+    bước này cho mọi phiếu."""
+    ops._sync_tasks_markdown(ma=ma)
 
 
 # --- Tám công cụ ------------------------------------------------------------------------------------------
@@ -270,7 +271,7 @@ def nhan_phieu(ops: "OfficeOperationsEngine", *, vai: str, ma: str, ma_phien: st
                 "WHERE task_code = ? AND status = 'not_started'",
                 (now_iso(), ma),
             )
-        _sau_khi_ghi(ops)
+        _sau_khi_ghi(ops, ma)
     _gan(ops, ma_phien, ma)
     return _ket_qua(ops, ma, tep=_tep(ops, ma))
 
@@ -304,7 +305,7 @@ def binh_luan(
         kq = phieu_giao.them_binh_luan(
             ops, ma, noi_dung=_sach(noi_dung), tac_gia_loai="vai", tac_gia=vai, nguon="cong_cu"
         )
-    _sau_khi_ghi(ops)
+    _sau_khi_ghi(ops, ma)
     _gan(ops, ma_phien, ma)
     return _ket_qua(ops, ma, id=kq["id"])
 
@@ -354,7 +355,7 @@ def doi_trang_thai(
                 phieu_giao.them_binh_luan(
                     ops, ma, noi_dung=f"Huỷ: {ly}", tac_gia_loai="vai", tac_gia=vai, nguon="cong_cu"
                 )
-    _sau_khi_ghi(ops)
+    _sau_khi_ghi(ops, ma)
     _gan(ops, ma_phien, ma)
     return _ket_qua(ops, ma)
 
@@ -412,7 +413,7 @@ def nop_ket_qua(
             ),
         )
         ghi_hoat_dong(conn, ma, "tu_cham", tac_gia=vai, chi_tiet={"tong": tong, "truc": diem})
-    _sau_khi_ghi(ops)
+    _sau_khi_ghi(ops, ma)
     _gan(ops, ma_phien, ma)
     return _ket_qua(ops, ma, diem_tu_cham=tong, qa_score=kq.get("self_qa_score"))
 
@@ -546,7 +547,7 @@ def tao_viec_con(
                 ma,
             ),
         )
-    _sau_khi_ghi(ops)
+    _sau_khi_ghi(ops, ma)
     nguoi = str(kq["assignee_slug"])
     hang_viec.danh_thuc(ops, nguoi, ly_do="giao_viec", ma_phieu=ma)
     _gan(ops, ma_phien, ma)

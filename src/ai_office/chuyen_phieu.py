@@ -171,9 +171,22 @@ def _la_tep_sao(p: Path) -> bool:
 
 
 def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) -> dict[str, Any]:
+    """Đọc tệp phiếu kiểu cũ vào bảng (lần đầu), rồi đặt mốc và sinh lại mọi tệp thành tệp sao.
+
+    Đã có mốc (đã lật chiều, bảng là nguồn duy nhất): tệp không bao giờ ghi đè phiếu đã có. Tệp sao bị sửa được khôi
+    phục trước; tệp mang mã đã có trong bảng (hoặc đã có mã băm tệp sao) bị bỏ qua (`bo_qua_da_co`); chỉ mã chưa có
+    trong bảng mới được đọc vào.
+    """
     conn = ops.conn
     goc = Path(ops.office_root)
     tasks = goc / "tasks"
+    da_lat = doc_moc(conn, MOC_DA_CHUYEN) is not None
+    if da_lat and not thu:
+        # Tệp sao bị sửa (kể cả bị bỏ dòng ban_sao) được khôi phục trước khi đọc gì.
+        try:
+            dong_bo_tep_phieu(ops, chi_kiem=True)
+        except Exception:  # noqa: BLE001 - vẫn an toàn: tệp mang mã đã có bị bỏ qua ở dưới
+            logger.warning("Chưa khôi phục được tệp sao trước khi chuyển lại", exc_info=True)
     tep = sorted(p for p in tasks.glob("*.md") if p.name.lower() != "readme.md") if tasks.is_dir() else []
     # Tệp sao do máy chủ sinh từ bảng không phải phiếu cũ: không đọc lại, không tính vào da_chuyen, không đọc bình luận.
     tep = [p for p in tep if not _la_tep_sao(p)]
@@ -193,6 +206,21 @@ def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) ->
             phieu.append((p, d))
         elif nfc(p.read_text(encoding="utf-8-sig", errors="replace")).lstrip("\ufeff").startswith("---"):
             hong.append(p)
+
+    bo_qua_da_co: list[str] = []
+    if da_lat:
+        # Sau mốc, thay đổi trong tệp không bao giờ được đọc vào phiếu đã có (spec 5.1).
+        co_san = {nfc(str(m)) for (m,) in conn.execute("SELECT task_code FROM office_tasks").fetchall()}
+        co_san |= {nfc(str(m)) for (m,) in conn.execute("SELECT ma_phieu FROM phieu_tep_bam").fetchall()}
+        giu: list[tuple[Path, dict[str, Any]]] = []
+        for p, d in phieu:
+            if d["task_code"] in co_san or nfc(p.stem) in co_san:
+                bo_qua_da_co.append(p.name)
+            else:
+                giu.append((p, d))
+        phieu = giu
+        bo_qua_da_co += [p.name for p in hong if nfc(p.stem) in co_san]
+        hong = [p for p in hong if nfc(p.stem) not in co_san]
 
     def _dem(bang: str) -> int:
         return int(conn.execute(f"SELECT COUNT(*) FROM {bang}").fetchone()[0])
@@ -223,7 +251,8 @@ def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) ->
             if m not in ma_file
         )
         return {"ok": True, "thu": True, "sao_luu": None, "da_chuyen": len(phieu), "binh_luan_moi": n_bl,
-                "du_an_moi": n_da, "muc_tieu_moi": len(goals), "khong_doc_duoc": [p.name for p in hong]}
+                "du_an_moi": n_da, "muc_tieu_moi": len(goals), "khong_doc_duoc": [p.name for p in hong],
+                "bo_qua_da_co": bo_qua_da_co}
 
     sao_luu: str | None = None
     if tasks.is_dir() and tep:
@@ -360,7 +389,7 @@ def chuyen_du_lieu_phieu(ops: "OfficeOperationsEngine", *, thu: bool = False) ->
     return {
         "ok": True, "thu": False, "sao_luu": sao_luu, "da_chuyen": n_xong,
         "binh_luan_moi": _dem("phieu_binh_luan") - bl0, "du_an_moi": _dem("du_an") - da0,
-        "muc_tieu_moi": _dem("muc_tieu") - mt0, "khong_doc_duoc": ten_hong,
+        "muc_tieu_moi": _dem("muc_tieu") - mt0, "khong_doc_duoc": ten_hong, "bo_qua_da_co": bo_qua_da_co,
     }
 
 
