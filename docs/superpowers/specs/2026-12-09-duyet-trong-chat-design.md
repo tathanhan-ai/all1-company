@@ -78,4 +78,10 @@ Nếu Remote Control (chủ gõ từ điện thoại) không mang nguồn `human
 
 **Rủi ro 1: AI cố ý sửa bản ghi phiên.** Một AI cố ý sửa bản ghi phiên bằng cách mà lớp `PreToolUse` không bắt được, ví dụ một tệp script tự viết. Khi đó nó có thể giả nguồn `human`. Muốn làm vậy, AI phải làm theo một chỉ dẫn rõ ràng là có hại. Rủi ro này cùng loại với việc AI tìm cách đọc tệp mã chủ.
 
+**Rủi ro 3: lớp `PreToolUse` chỉ là lớp chặn cố gắng tối đa.** Lớp này so chuỗi trong lệnh, nên vừa có thể lọt vừa có thể chặn nhầm.
+- Lọt: lệnh tách nhiều bước như `cd ~/.claude; cd projects`, tên lệnh bị chèn ký tự như `cla""ude`, hay script tự viết.
+- Chặn nhầm: lệnh chỉ nhắc `claude -p` trong lời ghi chú, ví dụ `git commit -m "… claude -p …"`.
+
+Một AI chạy được mã Python với quyền của máy cũng có thể gọi thẳng các hàm hệ thống dùng mã chủ, như `OfficeApi`. Lỗ này có từ trước tính năng này, giống việc tìm cách đọc tệp mã chủ. Lớp chặn shell bắt các tên hàm và đường duyệt quen thuộc. Chốt thật vẫn là mã chủ nằm ngoài tầm đọc của AI.
+
 **Rủi ro 2: Claude Desktop đổi tên trường.** Nếu Claude Desktop đổi tên các trường `origin`, `turnOrigin` hay `promptId`, mọi lời duyệt qua chat sẽ bị từ chối. Cách hỏng này an toàn, và test hồi quy dùng đúng dạng đã đo.
