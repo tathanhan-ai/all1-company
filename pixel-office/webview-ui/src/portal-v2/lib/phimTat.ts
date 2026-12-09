@@ -20,14 +20,21 @@ export function lamPhimGiaoViec(e: PhimGiaoViec): boolean {
 
 /** Đang gõ trong ô input, textarea, select hoặc vùng contenteditable. */
 export function dangGoChu(target: EventTarget | null): boolean {
-  if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  return target.closest(O_GO_CHU) !== null;
+  if (!target || typeof target !== 'object') return false;
+  const el = target as { tagName?: unknown; isContentEditable?: unknown; closest?: unknown };
+  if (el.isContentEditable === true) return true;
+  if (typeof el.closest === 'function') {
+    return (el.closest as (s: string) => unknown).call(target, O_GO_CHU) !== null;
+  }
+  return typeof el.tagName === 'string' && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName.toUpperCase());
 }
 
+/** Có hộp thoại, danh sách chọn (listbox) hoặc menu đang mở: phím C là gõ nhanh tìm mục, không mở hộp Giao việc. */
 export function coHopThoaiMo(root?: ParentNode): boolean {
   const goc = root ?? (typeof document !== 'undefined' ? document : null);
-  return goc ? goc.querySelector('[role="dialog"], [role="alertdialog"]') !== null : false;
+  return goc
+    ? goc.querySelector('[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]') !== null
+    : false;
 }
 
 export function phimTatBat(section: CrmSectionId, viewLayout: CrmViewLayout): boolean {

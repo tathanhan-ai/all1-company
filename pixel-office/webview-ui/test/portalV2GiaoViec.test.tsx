@@ -138,10 +138,24 @@ describe('phím C', () => {
     expect(phimTatBat('tasks', 'crm_pip')).toBe(true);
   });
 
-  it('dang_go_chu_va_hop_thoai_an_toan_khi_khong_co_dom', () => {
+  it('co_hop_thoai_mo_gom_dialog_alertdialog_listbox_menu', () => {
+    const goc = (...vaiTro: string[]) =>
+      ({
+        querySelector: (sel: string) => (vaiTro.some((v) => sel.includes('[role="' + v + '"]')) ? {} : null),
+      }) as unknown as ParentNode;
+    for (const v of ['dialog', 'alertdialog', 'listbox', 'menu']) {
+      expect(coHopThoaiMo(goc(v)), v).toBe(true);
+    }
+    expect(coHopThoaiMo(goc())).toBe(false);
+  });
+
+  it('dang_go_chu_nhan_o_nhap_va_bo_qua_the_thuong', () => {
     expect(dangGoChu(null)).toBe(false);
-    expect(coHopThoaiMo({ querySelector: () => ({}) } as unknown as ParentNode)).toBe(true);
-    expect(coHopThoaiMo({ querySelector: () => null } as unknown as ParentNode)).toBe(false);
+    for (const tagName of ['INPUT', 'TEXTAREA', 'SELECT']) {
+      expect(dangGoChu({ tagName } as unknown as EventTarget), tagName).toBe(true);
+    }
+    expect(dangGoChu({ tagName: 'DIV', isContentEditable: true } as unknown as EventTarget)).toBe(true);
+    expect(dangGoChu({ tagName: 'DIV', isContentEditable: false } as unknown as EventTarget)).toBe(false);
   });
 });
 
