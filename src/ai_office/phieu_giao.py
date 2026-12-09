@@ -303,11 +303,18 @@ def doi_nguoi_nhan_cua_chu(ops: "OfficeOperationsEngine", ma: str, nguoi_nhan: s
     hien_thi = trang_thai_hien_thi(row)["ma"]
     if slug == str(row["assignee_slug"]):
         return {"ok": True, "trang_thai": hien_thi, "assignee_slug": slug}
+    # Người chấm tính lại theo người nhận mới (như lúc tạo phiếu); người làm không bao giờ tự chấm mình.
+    loai = "phong" if str(row["ticket_type"] or "") == "phong" else "le"
+    nguoi_cham = ops._resolve_v5_reviewer(vai, ticket_type=loai, delegator_row=None)
+    if nguoi_cham == slug and slug != "ceo":
+        nguoi_cham = "ceo"
     with _tac_gia(conn, "chu"):
         conn.execute(
-            "UPDATE office_tasks SET assignee_slug = ?, updated_at = ? WHERE task_code = ?", (slug, now_iso(), ma)
+            "UPDATE office_tasks SET assignee_slug = ?, reviewer_slug = ?, updated_at = ? WHERE task_code = ?",
+            (slug, nguoi_cham, now_iso(), ma),
         )
     cap_nhat_dong_tep(Path(ops.office_root), ma, "nguoi_lam", slug)
+    cap_nhat_dong_tep(Path(ops.office_root), ma, "nguoi_cham", nguoi_cham)
     if hien_thi in ("todo", "in_progress"):
         bao_truc_ban(ops, ma, ly_do="giao_lai")
-    return {"ok": True, "trang_thai": hien_thi, "assignee_slug": slug}
+    return {"ok": True, "trang_thai": hien_thi, "assignee_slug": slug, "reviewer_slug": nguoi_cham}

@@ -432,6 +432,21 @@ def test_mo_lai_roi_dong_bo_khong_khoi_phuc_vong_cham(ops, tmp_path):
     assert "vong_cham: 0\n" in txt and "diem_cham_cheo: ''\n" in txt and "trang_thai: MỚI\n" in txt
 
 
+def test_giao_lai_tinh_lai_nguoi_cham(ops, tmp_path):
+    ops.enable_role("leader")
+    ma = _tao(ops)
+    assert _dong(ops, ma)["reviewer_slug"] == "leader"
+    doi_nguoi_nhan_cua_chu(ops, ma, "leader")
+    ops.sync_markdown_task_tickets()
+    d = _dong(ops, ma)
+    assert d["assignee_slug"] == "leader"
+    assert d["reviewer_slug"] != "leader"
+    vai = ops._find_roster_row("leader")
+    assert d["reviewer_slug"] == ops._resolve_v5_reviewer(vai, ticket_type="le", delegator_row=None)
+    txt = (tmp_path / "tasks" / f"{ma}.md").read_text(encoding="utf-8")
+    assert f"nguoi_cham: {d['reviewer_slug']}\n" in txt
+
+
 def test_cap_nhat_dong_qua_dai_bao_value_error(ops, tmp_path):
     ma = _tao(ops)
     tep = tmp_path / "tasks" / f"{ma}.md"
