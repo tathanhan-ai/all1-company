@@ -1097,6 +1097,19 @@ def close_wrap_up_cards(project_root: Path, session_id: str, *, core_url: str | 
         return 0
 
 
+def _duyet_qua_chat(prompt: str) -> str:
+    """Chủ gõ `Duyệt <mã>` / `Sửa <mã>: …` / `Bác bỏ <mã>`: ghi qua đường của nút web (`duyet_chat`). Không bao giờ ném lỗi."""
+    try:
+        from ai_office import duyet_chat
+
+        ket_qua = duyet_chat.xu_ly_prompt(prompt)
+    except Exception:  # noqa: BLE001 - lời duyệt hỏng không được làm hỏng lượt gõ của chủ
+        return "Không ghi được lời duyệt qua chat (lỗi hệ thống); anh/chị bấm nút trên web."
+    if not ket_qua:
+        return ""
+    return f"{ket_qua}\nLời duyệt chỉ có hiệu lực khi dòng này báo đã ghi; không tự coi câu khác là lời duyệt."
+
+
 def handle_user_prompt_submit(
     data: dict[str, Any],
     project_root: Path,
@@ -1111,10 +1124,14 @@ def handle_user_prompt_submit(
     first_line = prompt.splitlines()[0].strip() if prompt else ""
     m = _NHAN_VAI_RE.match(first_line) if first_line else None
     if not m:
+        additional_context = f"Giờ hiện tại: {now_hm}."
+        duyet = _duyet_qua_chat(str(data.get("prompt") or ""))
+        if duyet:
+            additional_context = f"{additional_context}\n{duyet}"
         return {
             "hookSpecificOutput": {
                 "hookEventName": "UserPromptSubmit",
-                "additionalContext": f"Giờ hiện tại: {now_hm}.",
+                "additionalContext": additional_context,
             }
         }
 

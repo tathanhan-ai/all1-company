@@ -883,7 +883,10 @@ class ChatRouter:
             env, secrets = built
         else:
             env, secrets = built, ()
-        return dict(env), secret_value_list(secrets)
+        env = dict(env)
+        # Lượt chạy ẩn: hook không coi prompt của làn 1 là lời duyệt của chủ, kể cả khi bộ dựng môi trường được thay.
+        env["AI_OFFICE_HEADLESS"] = "1"
+        return env, secret_value_list(secrets)
 
     def _secrets(self) -> tuple[str, ...]:
         return getattr(self._local, "secrets", ())

@@ -61,7 +61,11 @@ class TelegramError(RuntimeError):
 
 
 class OfficeError(RuntimeError):
-    pass
+    """Lỗi gọi máy chủ văn phòng; `status` là mã HTTP khi máy chủ có trả lời (None: không tới được máy chủ)."""
+
+    def __init__(self, message: str = "", *, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 # --- cấu hình (token, chủ đã ghép) -------------------------------------------------------------
@@ -198,9 +202,12 @@ class TelegramApi:
 
 
 class OfficeApi:
-    def __init__(self, base_url: str = DEFAULT_OFFICE_URL, *, opener: Opener | None = None) -> None:
+    def __init__(
+        self, base_url: str = DEFAULT_OFFICE_URL, *, opener: Opener | None = None, timeout: float = 20.0
+    ) -> None:
         self._base = base_url.rstrip("/")
         self._open = opener or _default_open
+        self.timeout = float(timeout)
 
     def request(self, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
         data = None if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8")
@@ -217,14 +224,14 @@ class OfficeApi:
             method=method,
         )
         try:
-            with self._open(req, 20.0) as resp:
+            with self._open(req, self.timeout) as resp:
                 return json.loads(resp.read().decode("utf-8", errors="replace"))
         except urllib.error.HTTPError as exc:
             try:
                 detail = json.loads(exc.read().decode("utf-8", errors="replace")).get("detail")
             except (ValueError, AttributeError):
                 detail = None
-            raise OfficeError(str(detail or f"Máy chủ văn phòng báo lỗi {exc.code}")) from None
+            raise OfficeError(str(detail or f"Máy chủ văn phòng báo lỗi {exc.code}"), status=exc.code) from None
         except (urllib.error.URLError, OSError, ValueError) as exc:
             raise OfficeError("Máy chủ văn phòng (:8080) chưa chạy.") from exc
 

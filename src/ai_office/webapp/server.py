@@ -1159,10 +1159,11 @@ def create_app(
 
     def _report_verdict_to_duty(conn: Any, decision_id: str, label: str, note: str, source: str) -> dict[str, Any]:
         """Queue the owner's verdict for the Trực ban (giai đoạn 5) so nobody has to paste it into Desktop."""
-        where = "Telegram" if str(source).strip().lower() == "telegram" else "web"
+        where = {"telegram": "Telegram", "chat": "chat"}.get(str(source).strip().lower(), "web")
+        cach = "gõ trong chat" if where == "chat" else f"bấm trên {where}"
         clean_note = nfc(str(note or "")).strip()
         text = (
-            f"Chủ đã chọn {label} cho đề xuất [{decision_id}] (bấm trên {where})."
+            f"Chủ đã chọn {label} cho đề xuất [{decision_id}] ({cach})."
             + (f" Ghi chú của chủ: {clean_note}" if clean_note else "")
             + f" Đọc lại dòng [{decision_id}] trong ops/DECISIONS.md rồi làm bước kế tiếp: DUYỆT thì giao phòng"
             " thực hiện đúng phạm vi đã duyệt; YÊU CẦU SỬA thì chuyển ghi chú cho phòng sửa và trình lại;"

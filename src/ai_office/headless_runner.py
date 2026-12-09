@@ -231,6 +231,9 @@ def _build_env_and_secrets(company_slug: str, workspace_path: Path | str) -> tup
     _set_env_ci(env, "AI_OFFICE_ROOT", nfc(str(ws_root)))
     _set_env_ci(env, "PYTHONUTF8", "1")
     _set_env_ci(env, "PYTHONIOENCODING", "utf-8")
+    # Dấu hiệu lượt chạy ẩn: hook UserPromptSubmit không bao giờ coi prompt của lượt này là lời duyệt của chủ
+    # (prompt có thể chứa chữ do AI viết). Xem `duyet_chat.la_chu_go`.
+    _set_env_ci(env, "AI_OFFICE_HEADLESS", "1")
 
     secret_values = _collect_secret_values(runtime_secrets, company_secrets, env)
     return env, secret_values
@@ -243,6 +246,7 @@ def build_headless_claude_env(company_slug: str, workspace_path: Path | str) -> 
     - Unconditionally removes `ANTHROPIC_API_KEY` and `AI_OFFICE_DB` (case-insensitively)
     - Normalizes `CLAUDE_CODE_OAUTH_TOKEN`
     - Sets `AI_OFFICE_ROOT`, `PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8`
+    - Sets `AI_OFFICE_HEADLESS=1` so the office hook never takes this run's prompt as the owner's approval
     """
     env, _ = _build_env_and_secrets(company_slug, workspace_path)
     return env
