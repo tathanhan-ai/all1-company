@@ -59,7 +59,7 @@ Làm đúng 7 bước ở mục 5 của `CLAUDE.md`; phiếu chỉ đổi bằng
 - Có ít nhất một câu nguyên văn của khách lấy từ `wiki/khach-hang.md` hoặc `wiki/nguon-nghien-cuu.md`.
 - Đúng một lời mời hành động.
 - Không có từ cấm ghi trong `wiki/thuong-hieu.md`.
-- Đọc to lên nghe như lời nói, không như văn viết; chạy `verify_vietnamese_copy` đạt chuẩn chống văn mẫu AI, nhịp thở video ngắn (`<= 18–20` âm tiết/câu) và NĐ 38/2021 trước khi đặt `CHỜ CHẤM`.
+- Đọc to lên nghe như lời nói, không như văn viết; chạy `verify_vietnamese_copy` đạt chuẩn chống văn mẫu AI, nhịp thở video ngắn (`<= 18–20` âm tiết/câu) và NĐ 38/2021 trước khi `nop_ket_qua`.
 
 ## CHUYỂN CHỦ NGAY KHI
 

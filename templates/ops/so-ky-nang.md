@@ -31,7 +31,7 @@ Cột "Thân skill" ghi "có" khi skill nằm trong `.claude/skills/`, hoặc "c
 |---|---|---|---|---|---|
 | `chien-luoc-thuong-hieu` | `leader` | Định vị, giọng nói, từ cấm của thương hiệu | `wiki/thuong-hieu.md` | có | đang dùng |
 | `ke-hoach-chien-dich` | `leader` | Kế hoạch một chiến dịch nhiều nội dung, nhiều kênh | `campaigns/chien-dich/` | có | đang dùng |
-| `cong-kiem-duyet` | `leader` | Chấm chéo mọi nội dung sẽ đưa ra ngoài | Mục "Chấm chéo" của phiếu được chấm | có | đang dùng |
+| `cong-kiem-duyet` | `leader` | Chấm chéo mọi nội dung sẽ đưa ra ngoài | `cham_cheo` trên phiếu được chấm | có | đang dùng |
 | `doc-pheu-kpi` | `leader` | Quyết giữ, sửa hay dừng một hướng nội dung theo số liệu | `thanh-pham/<mã việc>/doc-kpi.md` | có | đang dùng |
 | `tuyen-noi-dung` | `leader` | Chốt các tuyến nội dung và tỉ lệ giữa các tuyến | `wiki/tuyen-noi-dung.md` | có | đang dùng |
 | `xu-ly-khung-hoang` | `leader` | Có phản ứng xấu lan rộng, lỗi đã tới tay khách, hoặc bị tố công khai | `thanh-pham/<mã việc>/` | có | đang dùng |

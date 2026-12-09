@@ -427,6 +427,20 @@ def test_luat_moi() -> None:
     for tok in ("tao_viec_con", "cham_cheo", "nop_ket_qua", "`261205-01a`", "`261205-01b`",
                 "Mã phiếu con là mã phiếu phòng cộng một chữ"):
         assert tok in truong_phong, tok
+    # Duyệt chỉ ở Hộp thư; chat không mở cổng; vai không tự đặt trạng thái (khớp mã sau đợt sửa).
+    assert "Hộp thư" in luat and "Hộp thư" in nhan_vai and "Hộp thư" in ceo
+    assert "Chỉ lời duyệt của chủ trong chat" not in luat
+    assert "＠[CEO] sẽ mở cổng" not in nhan_vai
+    assert "lời duyệt của chủ |" not in luat
+    assert "Việc con đã xong hết" in luat and "ban-gop.md" in luat
+    assert "tự `cham_cheo` được" in ceo
+    assert "Máy chủ không tự đóng phiếu phòng của bạn" in truong_phong
+    san_xuat = _doc("agents/san-xuat.md")
+    assert "Đặt `CHỜ DUYỆT` kèm số tín dụng" not in san_xuat
+    assert "`can_chu_duyet`" in san_xuat and "Hộp thư" in san_xuat
+    for rel in ("agents/leader.md", "agents/social.md", "agents/sale-cskh.md", "agents/san-pham-dao-tao.md",
+                "agents/so-lieu.md", "skills/cong-kiem-duyet/SKILL.md"):
+        assert 'Mục "Chấm chéo" của phiếu' not in _doc(rel), rel
     truc_ban = _doc("skills/truc-ban/SKILL.md")
     assert "[ĐÁNH THỨC #" in truc_ban
     dong = next(d for d in truc_ban.splitlines() if "[ĐÁNH THỨC #" in d and d.startswith("|"))

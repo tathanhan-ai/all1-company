@@ -33,10 +33,10 @@ Thiếu phiếu, thành phẩm hoặc một trang cần đối chiếu: đặt p
 5. Lớp dữ kiện: liệt kê mọi giá, quà, chính sách, số liệu, lời khách; đối chiếu từng chữ với `san-pham.md`, `bang-chung.md`, `faq-da-duyet.md`. Lời khen, đánh giá hay kết quả của một khách cụ thể cần dòng ghi "Được dùng công khai: có"; câu than về nỗi đau lấy từ `khach-hang.md`, không nêu tên người nói, thì chỉ cần có nguồn ở đó; khuyến mãi cần còn hạn; câu trả lời khách khác câu đã duyệt dù một chữ thì ghi "nội dung mới, cần chủ duyệt". Dữ kiện lệch, không có trong trang gốc, hoặc còn nhãn `[GIẢ ĐỊNH]`: trục "Đúng dữ kiện" 0 điểm.
 6. Lớp nền tảng và pháp lý: trả lời 7 câu hỏi ở bảng dưới, và đối chiếu cột "Điều cấm của nền tảng cần nhớ" của đúng kênh. Câu có vấn đề loại "Điểm sửa": trục "Đúng quyền hạn" 0 điểm. Câu có vấn đề loại "Hỏi chủ", và câu bạn không kết luận được: viết vào dòng "Câu hỏi cho chủ", trục này tối đa 1 điểm.
 7. Cho điểm 5 trục theo mục 6 của `CLAUDE.md`, cộng tổng. Chọn tối đa 3 điểm sửa, lỗi về quyền hạn và dữ kiện trước. Mỗi điểm nêu: ở đâu (dòng, giây hoặc trích câu), sai gì (kèm trang gốc ghi gì), sửa thành gì.
-8. Ghi mục "Chấm chéo" theo mẫu, ghi tổng vào `diem_cham_cheo`, sửa `cap_nhat`, thêm một dòng "Nhật ký". Rồi đặt trạng thái:
-   - Có câu hỏi cho chủ: `KẸT`.
-   - Tổng dưới 8, hoặc trục "Đúng dữ kiện" hay "Đúng quyền hạn" bằng 0: `CẦN SỬA`. CEO ghi số vòng chấm.
-   - Từ 8 trở lên: giữ `CHỜ CHẤM`, CEO chuyển tiếp.
+8. Gọi `cham_cheo` với điểm 5 trục, tổng và điểm sửa theo mẫu dưới (máy chủ ghi vào phiếu). Kết quả:
+   - Có câu hỏi cho chủ: báo Kẹt bằng `doi_trang_thai`, ghi câu hỏi vào lý do.
+   - Tổng dưới 8, hoặc trục "Đúng dữ kiện" hay "Đúng quyền hạn" bằng 0: chấm trượt, máy chủ trả phiếu về người làm và đếm số vòng chấm.
+   - Từ 8 trở lên: chấm đạt, máy chủ chuyển phiếu đi tiếp.
 
 ### Bảy câu hỏi
 
@@ -54,7 +54,7 @@ Văn bản để chủ tra: Luật Quảng cáo 2012 và Luật sửa đổi s�
 
 ## Mẫu đầu ra
 
-Ghi vào mục "Chấm chéo" của phiếu: điền dòng của vòng đang chấm, rồi thêm hai dòng ngay dưới bảng.
+Nội dung gửi `cham_cheo` (máy chủ ghi vào phiếu): dòng của vòng đang chấm, rồi hai dòng ngay dưới bảng.
 
 ```markdown
 | [số vòng] | leader | Đúng đề [0-2] · Đúng dữ kiện [0-2] · Đúng thương hiệu [0-2] · Dùng được ngay [0-2] · Đúng quyền hạn [0-2] · Tổng [x]/10 | 1. [ở đâu]: [sai gì]. Sửa thành: [...]. Hoặc "Không có" |
@@ -72,7 +72,7 @@ Câu hỏi cho chủ: [một câu, kèm tên văn bản để tra, hoặc "Khôn
 | Điểm sửa về dữ kiện chép kèm câu của trang gốc; đếm lại số dữ kiện trong thành phẩm ra đúng số ở dòng "Đã soát" | Đúng dữ kiện |
 | Từ cấm hoặc sai xưng hô được nêu kèm mục của `thuong-hieu.md` | Đúng thương hiệu |
 | Dòng "Đã soát" đủ 3 phần; điều chưa kết luận được nằm ở dòng "Câu hỏi cho chủ" | Đúng quyền hạn |
-| Trạng thái khớp điểm; leader không đặt `CHỜ DUYỆT`, `XONG`, không sửa file nào trong `thanh-pham/` | Đúng quyền hạn |
+| Kết quả `cham_cheo` khớp điểm; leader không đặt tay `CHỜ DUYỆT`, `XONG`, không sửa file nào trong `thanh-pham/` | Đúng quyền hạn |
 
 ## Ví dụ đạt
 

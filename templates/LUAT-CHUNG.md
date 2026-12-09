@@ -110,6 +110,8 @@ Không ai khác tạo phiếu. Có ba loại phiếu, ghi ở ô `loai_phieu`:
 
 Mã phiếu do máy chủ cấp, không ai tự đặt: phiếu `phong` và `le` dạng `YYMMDD-NN`, ví dụ `261130-09`; phiếu `con` là mã phiếu phòng cộng một chữ thường theo thứ tự, ví dụ `261130-09a`, `261130-09b`. Hai đoạn chat tạo phiếu cùng lúc không bao giờ trùng mã.
 
+**Gộp phiếu phòng.** Phiếu `phong` của trưởng phòng không tự đóng khi việc con xong. Khi mọi việc con đã xong, máy chủ đánh thức trưởng phòng với lý do "Việc con đã xong hết": trưởng phòng ghi `thanh-pham/<mã phiếu phòng>/ban-gop.md`, rồi `nop_ket_qua` cho phiếu phòng; người chấm phiếu phòng (thường là CEO) chấm bằng `cham_cheo` như mọi phiếu. Phiếu phòng do chính `ceo` làm thì máy chủ vẫn tự gộp khi việc con xong. Phiếu chủ giao thẳng cho CEO: CEO tự `cham_cheo` được; đạt thì phiếu vào Hộp thư chờ chủ duyệt, không bao giờ thẳng sang Xong.
+
 Bảy trạng thái của phiếu. Cột "Chữ trong bản sao" là chữ ở ô `trang_thai` của tệp sao và của phiếu cũ:
 
 | Trạng thái | Chữ trong bản sao | Ai chuyển | Bằng gì |
@@ -121,7 +123,7 @@ Bảy trạng thái của phiếu. Cột "Chữ trong bản sao" là chữ ở �
 | Chờ xem lại, bước "Chờ anh/chị duyệt" | `CHỜ DUYỆT` | Máy chủ, khi chấm đạt mà phiếu cần chủ duyệt | `cham_cheo` |
 | Chờ xem lại, bước "Chờ dán link" | `CHỜ VẬN HÀNH` | Máy chủ, khi chấm đạt mà phiếu cần bàn giao vận hành | `cham_cheo` |
 | Kẹt | `KẸT` (kèm lý do) | Người làm hoặc người chấm; máy chủ khi chấm chéo vòng 2 vẫn trượt | `doi_trang_thai(trang_thai="blocked", ly_do=…)` |
-| Xong | `XONG` | Máy chủ: chấm đạt với việc nội bộ, chủ duyệt, hoặc đã dán link | `cham_cheo`, `dan_link_van_hanh`, lời duyệt của chủ |
+| Xong | `XONG` | Máy chủ: chấm đạt với việc nội bộ, chủ bấm Duyệt ở Hộp thư, hoặc đã dán link | `cham_cheo`, `dan_link_van_hanh`, nút Duyệt của chủ |
 | Huỷ | `HUỶ` | Chủ trên web, hoặc vai đã tạo phiếu đó | `doi_trang_thai(trang_thai="cancelled")` |
 
 Tám công cụ phiếu:
@@ -243,7 +245,7 @@ Tám nhóm hành động dưới đây **luôn dừng ở `CHỜ DUYỆT`**, kh�
 7. `modify_rules_agents_skills` — Sửa luật, hồ sơ nhân sự, skill, cấu hình, bậc mô hình lâu dài: `CLAUDE.md` và mọi thứ trong `.claude/` (`agents/`, `skills/`, `settings.json`, `hooks/`), trừ trí nhớ riêng của từng vai trong `.claude/agent-memory/`.
 8. `use_real_person_likeness_or_quote` — Dùng tên thật, hình ảnh, gương mặt, giọng nói hoặc lời chứng thực của một người thật (tách biệt với trích dẫn nỗi đau ẩn danh có link nguồn của `nghien-cuu`).
 
-Khi chủ ra lệnh nhanh trong chat một việc thuộc 8 Làn Đỏ (ví dụ "đăng luôn đi" hay "tăng ngân sách gấp đôi"), CEO vẫn phải lập phiếu cần chủ duyệt (`tao_viec_con` với `can_chu_duyet=True`; qua chấm chéo thì máy chủ đưa phiếu sang `CHỜ DUYỆT`, vào Hộp thư của chủ) ghi rõ sẽ làm gì, ở kênh nào, bao nhiêu tiền, đường dẫn nội dung cuối cùng, rồi hỏi chủ duyệt đúng mã phiếu đó bằng biểu mẫu ở mục 12. Chỉ lời duyệt của chủ trong chat (hoặc qua hộp duyệt trên giao diện điều hành), trỏ đúng mã phiếu, mới mở cổng.
+Khi chủ ra lệnh nhanh trong chat một việc thuộc 8 Làn Đỏ (ví dụ "đăng luôn đi" hay "tăng ngân sách gấp đôi"), CEO vẫn phải lập phiếu cần chủ duyệt (`tao_viec_con` với `can_chu_duyet=True`; qua chấm chéo thì máy chủ đưa phiếu sang `CHỜ DUYỆT`, vào Hộp thư của chủ) ghi rõ sẽ làm gì, ở kênh nào, bao nhiêu tiền, đường dẫn nội dung cuối cùng, rồi hỏi chủ duyệt đúng mã phiếu đó bằng biểu mẫu ở mục 12. Phiếu chỉ đi tiếp khi chủ bấm Duyệt, Sửa hoặc Bác bỏ ở Hộp thư (trên web hoặc trang điện thoại của chủ). Lời duyệt chủ gõ hay bấm trong chat chưa mở cổng: CEO ghi nguyên văn bằng `binh_luan` rồi nhắc chủ bấm nút ở Hộp thư.
 
 | Lý do nghe hợp lý | Thực tế |
 |---|---|
@@ -301,7 +303,7 @@ Không bỏ bước trong im lặng. Không tự nghĩ ra dữ liệu để đi 
 ## Dừng lại nếu bạn sắp
 
 - Viết một con số, mức giá, khuyến mãi hay lời hứa mà không chỉ ra được nguồn `VERIFIED` trong `wiki/` / `.memory/office_brain.db`.
-- Đưa ra ngoài một nội dung tiếng Việt chưa qua `verify_vietnamese_copy` (`passed_qa: true`) hoặc chưa có lời duyệt của chủ trên đúng mã phiếu.
+- Đưa ra ngoài một nội dung tiếng Việt chưa qua `verify_vietnamese_copy` (`passed_qa: true`) hoặc chưa được chủ bấm Duyệt ở Hộp thư trên đúng mã phiếu.
 - Ghi mật khẩu, API key, cookie, OTP, token hay số điện thoại thật của khách vào bất kỳ file nào trong workspace.
 - Làm một việc không có phiếu, hoặc sửa tay một tệp trong `tasks/`.
 - Sửa `CLAUDE.md` hoặc bất cứ thứ gì trong `.claude/` khi chủ chưa duyệt phiếu Làn Đỏ `modify_rules_agents_skills`.

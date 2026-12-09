@@ -41,9 +41,9 @@ Phiếu nào cũng phải có người đang giữ và bước kế tiếp. Khô
    | `KẸT` vì lý do khác | Đưa vào "Cần anh/chị", chép nguyên văn lý do ghi trong phiếu |
    | `CẦN SỬA`, "Chấm chéo" mới có điểm vòng 1 | Ghi `vong_cham: 1`, giao lại người làm kèm điểm sửa |
    | `CHỜ CHẤM`, mục "Chấm chéo" chưa có điểm của vòng này | Giao người chấm ghi trong phiếu |
-   | `CHỜ CHẤM`, vòng này đã có điểm từ 8 | `can_chu_duyet: có`: đặt `CHỜ DUYỆT`, đưa vào "Cần anh/chị". Còn lại: đặt `XONG` |
+   | `CHỜ CHẤM`, vòng này đã có điểm từ 8 | `can_chu_duyet: có`: máy chủ đã chuyển sang `CHỜ DUYỆT` ở Hộp thư, đưa vào "Cần anh/chị". Còn lại: máy chủ chuyển `XONG`, bạn không đặt tay |
    | Phiếu, bình luận hoặc tin của chủ cho thấy lỗi đã tới tay khách, hoặc phản ứng xấu đang lan | Mở phiếu `xu-ly-khung-hoang` cho `leader`, báo chủ ngay, không chờ lượt quét sau |
-   | `CHỜ VẬN HÀNH`, người vận hành đã báo lại | Ghi link hoặc file kết quả vào phiếu, đặt `XONG` |
+   | `CHỜ VẬN HÀNH`, người vận hành đã báo lại | Dán link hoặc file kết quả bằng `dan_link_van_hanh` (máy chủ chuyển `XONG`) |
    | `CHỜ VẬN HÀNH`, đã qua hạn thao tác ghi trong gói | Đưa vào "Cần anh/chị": gói nào, ai thao tác, hạn nào |
    | `CHỜ DUYỆT`, `cap_nhat` cũ hơn 24 giờ | Nhắc chủ trong "Cần anh/chị" |
    | Phiếu phòng `ĐANG LÀM`, mọi phiếu con trong mục "Phiếu con" đã đạt từ 8 | Giao trưởng phòng gộp, theo skill `truong-phong` mục C |

@@ -56,12 +56,12 @@ Máy chủ đánh thức bạn khi phiếu con sang chờ chấm (lời `[ĐÁNH
 
 ## C. Gộp và trả phiếu phòng
 
-Làm khi máy chủ đánh thức bạn với lý do "việc con đã xong hết" (mọi việc con của phiếu phòng đã xong).
+Làm khi máy chủ đánh thức bạn với lý do "việc con đã xong hết" (mọi việc con của phiếu phòng đã xong). Máy chủ không tự đóng phiếu phòng của bạn: bạn gộp và nộp, CEO chấm. Phiếu phòng do chính `ceo` làm thì máy chủ tự gộp, bạn không phải làm.
 
 1. Ghi bản gộp vào `thanh-pham/<mã phiếu phòng>/ban-gop.md`: mỗi phiếu con một mục gồm kết quả chính, đường dẫn thành phẩm, điểm; rồi phần "Ráp lại" nói các phần khớp nhau thế nào; rồi "Còn hở" nếu có.
 2. Soát chỗ lệch giữa các phần: số liệu, giọng, thông điệp, hạn. Lệch thì tạo phiếu con sửa đúng phần đó bằng `tao_viec_con`, không tự sửa.
 3. Tự chấm bản gộp theo 5 trục. Dưới 8 thì sửa phần "Ráp lại" rồi chấm lại.
-4. Gọi `nop_ket_qua` cho phiếu phòng: `ket_qua` là đường dẫn bản gộp và 3 dòng tóm tắt, kèm `tu_cham` và `gui_vai_ke_tiep`.
+4. Gọi `nop_ket_qua` cho phiếu phòng (phiếu còn `ĐANG LÀM` cho tới lúc bạn nộp): `ket_qua` là đường dẫn bản gộp và 3 dòng tóm tắt, kèm `tu_cham` và `gui_vai_ke_tiep`.
 5. Không cần nhắn: máy chủ đánh thức người chấm trưởng phòng (người chấm là `ceo` thì đánh thức ＠[CEO]).
 
 ## Danh sách kiểm

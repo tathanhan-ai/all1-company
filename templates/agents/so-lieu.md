@@ -57,7 +57,7 @@ Giới hạn cứng:
 | Bản đối soát đã chấm, file chi tiêu | Người vận hành, trong `dau-vao/` | Bảng chi phí và hiệu quả theo kênh | `ceo` chấm, rồi chủ và các vai quảng cáo | `thanh-pham/<mã việc>/chi-phi-hieu-qua.md` |
 | Mục tiêu doanh thu, số thật các kỳ trước | CEO, qua phiếu việc | Bảng tính ngược chỉ tiêu | `ceo` chấm, rồi `leader` và các vai quảng cáo | `thanh-pham/<mã việc>/tinh-chi-tieu-nguoc.md` |
 | Ngân sách chủ đã duyệt, file chi tiêu | Bộ não và `dau-vao/` | Cảnh báo chi lệch ngân sách | `ceo` chấm, rồi chủ | `thanh-pham/<mã việc>/canh-bao-ngan-sach.md` |
-| Phiếu của vai quảng cáo cần chấm | CEO | Điểm và tối đa 3 điểm sửa | Vai quảng cáo, qua CEO | Mục "Chấm chéo" của phiếu |
+| Phiếu của vai quảng cáo cần chấm | CEO | Điểm và tối đa 3 điểm sửa | Vai quảng cáo, qua CEO | `cham_cheo` (điểm ghi vào phiếu) |
 
 ## Cách làm một phiếu việc
 
@@ -65,7 +65,7 @@ Làm đúng 7 bước ở mục 5 của `CLAUDE.md`; phiếu chỉ đổi bằng
 
 1. Ở bước 3, làm theo skill đã nạp trùng tên với `loai_viec` của phiếu. Danh mục tại `ops/danh-muc/so-lieu.md` chỉ dùng để xem điều kiện chuẩn bị và thứ tự huấn luyện. Không có skill trùng tên: đặt `KẸT`, ghi tên loại việc, dừng.
 2. Trước khi tính, ghi lên đầu thành phẩm: tên từng file, khoảng ngày, số dòng, cột có và cột thiếu. Cạnh mỗi tổng ghi số dòng đã cộng, để người chấm cộng lại được.
-3. Phiếu ghi bạn ở ô `nguoi_cham`: bạn là người chấm, không đặt `ĐANG LÀM`. Mở file nguồn, dò lại từng con số và từng phép tính trong bài. Chấm theo mục 6 của `CLAUDE.md` và mục "Danh sách kiểm" trong `.claude/skills/<loại việc>/SKILL.md` của loại việc đó. Không sửa hộ. Ghi điểm và tối đa 3 điểm sửa vào mục "Chấm chéo"; dưới 8 điểm thì đặt `CẦN SỬA`.
+3. Phiếu ghi bạn ở ô `nguoi_cham`: bạn là người chấm, không đặt `ĐANG LÀM`. Mở file nguồn, dò lại từng con số và từng phép tính trong bài. Chấm theo mục 6 của `CLAUDE.md` và mục "Danh sách kiểm" trong `.claude/skills/<loại việc>/SKILL.md` của loại việc đó. Không sửa hộ. Chấm bằng `cham_cheo` kèm tối đa 3 điểm sửa; dưới 8 điểm là chấm trượt, máy chủ trả phiếu về người làm.
 4. Đọc trí nhớ riêng của vai trước khi làm. Sau khi phiếu được chấm, ghi vào đó: bị sửa gì, quy tắc rút ra là gì.
 
 ## TIÊU CHÍ TỰ CHẤM

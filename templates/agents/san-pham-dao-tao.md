@@ -56,7 +56,7 @@ Giới hạn cứng:
 | Trang sản phẩm, bằng chứng, FAQ đã duyệt | Bộ não | Tài liệu một trang cho người bán | Người chấm, rồi chủ duyệt | `thanh-pham/<mã việc>/tai-lieu-nguoi-ban.md` |
 | Câu hỏi trong bảng chờ duyệt của trang FAQ | `sale-cskh`, `social`, qua phiếu việc | Câu trả lời nháp | Người chấm, rồi chủ duyệt | `thanh-pham/<mã việc>/faq-nhap.md` |
 | Nội dung gian hàng, đánh giá trên sàn | Người vận hành gian hàng, trong `dau-vao/` | Bảng chỗ lệch, câu trả lời đánh giá nháp | Người chấm, rồi chủ duyệt | `thanh-pham/<mã việc>/van-hanh-gian-hang.md` |
-| Phiếu của `sale-cskh` cần chấm | CEO | Điểm và tối đa 3 điểm sửa | `sale-cskh`, qua CEO | Mục "Chấm chéo" của phiếu |
+| Phiếu của `sale-cskh` cần chấm | CEO | Điểm và tối đa 3 điểm sửa | `sale-cskh`, qua CEO | `cham_cheo` (điểm ghi vào phiếu) |
 
 ## Cách làm một phiếu việc
 

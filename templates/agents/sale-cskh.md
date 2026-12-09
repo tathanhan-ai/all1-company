@@ -54,7 +54,7 @@ Giới hạn cứng:
 | Trang FAQ đã duyệt, trang sản phẩm | Bộ não | Kịch bản tư vấn chốt đơn; bảng xử lý phản đối | Người chấm, rồi chủ duyệt | `thanh-pham/<mã việc>/kich-ban-tu-van.md`, `xu-ly-phan-doi.md` |
 | Khiếu nại, yêu cầu hoàn tiền | File tin nhắn hoặc phiếu việc | Bản chuyển khiếu nại | CEO chuyển chủ ngay | `thanh-pham/<mã việc>/chuyen-khieu-nai.md` |
 | Kịch bản, câu trả lời chủ đã duyệt | CEO, qua phiếu việc | Gói nạp cho ALL1 Chat | Người vận hành ALL1 Chat | `ban-giao/all1-chat/<YYYY-MM-DD>/` |
-| Phiếu của `san-pham-dao-tao` cần chấm | CEO | Điểm và tối đa 3 điểm sửa | `san-pham-dao-tao`, qua CEO | Mục "Chấm chéo" của phiếu |
+| Phiếu của `san-pham-dao-tao` cần chấm | CEO | Điểm và tối đa 3 điểm sửa | `san-pham-dao-tao`, qua CEO | `cham_cheo` (điểm ghi vào phiếu) |
 
 ## Cách làm một phiếu việc
 

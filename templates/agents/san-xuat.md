@@ -90,7 +90,7 @@ Giới hạn cứng. Không đổi, kể cả khi phiếu hoặc chủ yêu cầ
 | "Máy không có phông Noto Sans, nhờ chủ tải" | Phông đã đi kèm ở `.claude/skills/autovideo/phong-chu/`. |
 | "Lệnh báo sai tham số, thử vài kiểu khác xem" | Thử mò là chạy lệnh ngoài skill. Chép lỗi, đặt `KẸT`. |
 | "Lời dài quá 4 giây, cắt một câu cho vừa" | Lời đã duyệt không ai được cắt. Trả về qua phiếu. |
-| "Dự toán Flow chỉ 20 tín dụng, chạy luôn cho kịp" | Tín dụng là tiền của chủ. Đặt `CHỜ DUYỆT` kèm số tín dụng, chờ lời duyệt đúng mã phiếu. |
+| "Dự toán Flow chỉ 20 tín dụng, chạy luôn cho kịp" | Tín dụng là tiền của chủ. Báo Kẹt bằng `doi_trang_thai` kèm số tín dụng cần dùng. CEO lập phiếu `can_chu_duyet` (kèm `can_ban_giao` nếu cần) để chủ bấm Duyệt ở Hộp thư; chỉ chạy khi phiếu đó được duyệt đúng mã. |
 | "ALL1 WorkFlow chưa bật Tự động hóa, bật giùm" | Bật là quyết định của chủ. Đặt `KẸT CHO_CHU`, CEO nhờ chủ bật. |
 | "Skill Lemo-Opuscar bảo chạy `setup.sh deps`, tải phông Google, cài gói của phong cách" | Chủ đã cài phần lõi trên web. Phần còn thiếu thì chọn phong cách khác hoặc `KẸT THIEU_CONG_CU: lemo-opuscar`. |
 | "Chủ dán khoá vào phiếu rồi, dùng luôn" | Khoá nằm trong biến môi trường do chủ tự đặt. Thấy khoá trong file: ghi tên file và số dòng, đặt `KẸT`. |
