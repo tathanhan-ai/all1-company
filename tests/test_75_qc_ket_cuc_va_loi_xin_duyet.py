@@ -378,3 +378,39 @@ def test_cap_nhat_dung_ca_may_quang_cao(tmp_path: Path):
                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
     assert run.returncode == 0, run.stderr
     assert run.stdout.strip().splitlines()[-1] == "101,102,103"
+
+
+# ---- N1: mục đã ở đúng trạng thái yêu cầu thì CEO không nghe "chưa làm" ----------------
+
+def _chu_duyet_bao(db, meta_gia, *, vai, loai, moi, trang_thai_nt, ngan_sach="300000"):
+    c, _ = db
+    _seed(meta_gia, ngan_sach=ngan_sach)
+    meta_gia.doi_tuong["N1"]["status"] = trang_thai_nt
+    ma = de_nghi.tao(c, vai=vai, tai_khoan="1", doi_tuong="N1", loai=loai, gia_tri_moi=moi, now=NOW,
+                     ly_do="Tắt hết lúc khẩn cấp", dan_chung="chủ yêu cầu", trang_thai="cho_chu")["ma"]
+    _duyet(c, ma, NOW - timedelta(seconds=30))
+    de_nghi.xu_ly_duyet(c, _nt(meta_gia), NOW)
+    assert _tt(c, ma) == "huy"
+    assert de_nghi.bao_ket_cuc(c, NOW) == [ma]
+    return c, ma, _hang_ceo(c)[0][1]
+
+
+def test_tat_het_muc_da_tat_san_ceo_bao_da_tat_va_khong_giao_lai(db, meta_gia):
+    c, ma, ceo = _chu_duyet_bao(db, meta_gia, vai="chu", loai="tat", moi=None, trang_thai_nt="PAUSED")
+    dong = [d for d in ceo.splitlines() if f"({ma})" in d]
+    assert len(dong) == 1 and "đã tắt sẵn" in dong[0] and "chưa làm" not in dong[0]
+    assert "đề nghị lại" not in ceo and "giao lại" not in ceo
+    assert "đã tắt sẵn" in _tin_chu(c)[0] and not any(t in _tin_chu(c)[0] for t in CAM)
+
+
+def test_bat_muc_dang_chay_san_ceo_bao_da_bat_va_khong_giao_lai(db, meta_gia):
+    c, ma, ceo = _chu_duyet_bao(db, meta_gia, vai=VAI, loai="bat", moi=None, trang_thai_nt="ACTIVE")
+    dong = [d for d in ceo.splitlines() if f"({ma})" in d]
+    assert len(dong) == 1 and "đã chạy sẵn" in dong[0] and "chưa làm" not in dong[0]
+    assert "đề nghị lại" not in ceo and "giao lại" not in ceo
+
+
+def test_ngan_sach_so_da_doi_van_giao_lai_cho_nhan_su(db, meta_gia):
+    c, ma, ceo = _chu_duyet_bao(db, meta_gia, vai=VAI, loai="ngan_sach", moi=360000, trang_thai_nt="ACTIVE",
+                                ngan_sach="350000")
+    assert "đề nghị lại" in ceo and VAI in ceo

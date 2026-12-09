@@ -392,17 +392,23 @@ def _so_da_doi(trang_thai: str, ket_luan: object) -> bool:
     return trang_thai == "huy" and ket_luan == KL_SO_DA_DOI
 
 
+def _da_o_trang_thai_can(h: dict) -> bool:
+    """Đề nghị bật/tắt bị huỷ vì số đã đổi: mục đã ở đúng trạng thái được yêu cầu từ trước, không có gì để làm
+    hay đề nghị lại. (Ngân sách, giá thầu bị huỷ vì số đã đổi thì khác: vẫn phải đọc số mới.)"""
+    return h["loai"] in ("tat", "bat") and _so_da_doi(h["trang_thai"], h["ket_luan"])
+
+
 def _cau_cho_chu(conn: sqlite3.Connection, h: dict) -> str:
     """Một dòng cho chủ về kết cục việc chủ đã duyệt: đã làm hay chưa, và vì sao. Không dùng từ kỹ thuật bị cấm."""
     viec = mo_ta(conn, h["ma"])
     tt, kl = h["trang_thai"], str(h["ket_luan"] or "").strip()
     if tt == "da_lam":
         return f"{viec}: em đã làm xong."
-    if _so_da_doi(tt, kl):
+    if _da_o_trang_thai_can(h):
         if h["loai"] == "tat":
             return f"{viec}: mục này đã tắt sẵn từ trước, em không cần làm gì."
-        if h["loai"] == "bat":
-            return f"{viec}: mục này đã chạy sẵn từ trước, em không cần làm gì."
+        return f"{viec}: mục này đã chạy sẵn từ trước, em không cần làm gì."
+    if _so_da_doi(tt, kl):
         return (f"{viec}: em chưa làm vì số trên tài khoản quảng cáo đã khác lúc đề nghị. Phòng Quảng cáo sẽ xem số "
                 "mới và đề nghị lại nếu vẫn cần.")
     if tt == "het_han":
@@ -422,6 +428,9 @@ def _cau_cho_ceo(conn: sqlite3.Connection, h: dict) -> str:
     tt, kl = h["trang_thai"], str(h["ket_luan"] or "").strip()
     if tt == "da_lam":
         kq = "đã làm xong"
+    elif _da_o_trang_thai_can(h):
+        kq = ("mục đã tắt sẵn từ trước, không cần làm gì" if h["loai"] == "tat"
+              else "mục đã chạy sẵn từ trước, không cần làm gì")
     elif _so_da_doi(tt, kl):
         kq = "chưa làm, số trên nền tảng đã khác lúc đề nghị nên máy huỷ"
     else:
@@ -497,7 +506,8 @@ def bao_ket_cuc(conn: sqlite3.Connection, now: datetime) -> list[str]:
     if so_doi:
         phan.append("Việc nhân sự quảng cáo tự làm:\n" + _gom([_cau_cho_ceo(conn, h) for h in so_doi]))
     vai_de_nghi_lai = sorted({h["vai"] for h in chu_duyet + so_doi
-                              if h["vai"] in luat.VAI_NEN_TANG and _so_da_doi(h["trang_thai"], h["ket_luan"])})
+                              if h["vai"] in luat.VAI_NEN_TANG and _so_da_doi(h["trang_thai"], h["ket_luan"])
+                              and not _da_o_trang_thai_can(h)})
     if vai_de_nghi_lai:
         phan.append(
             f"Số trên nền tảng đã đổi nên việc bị huỷ: giao lại cho {', '.join(vai_de_nghi_lai)} đọc số mới "
