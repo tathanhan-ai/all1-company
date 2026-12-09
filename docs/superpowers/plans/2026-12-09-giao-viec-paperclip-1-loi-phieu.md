@@ -197,7 +197,8 @@ END;
 
 | Nội bộ | Chữ trong tệp |
 |---|---|
-| `backlog`, `not_started` | `MỚI` |
+| `backlog` | `CHỜ XẾP` |
+| `not_started` | `MỚI` |
 | `in_progress` | `ĐANG LÀM` |
 | `review` | `CHỜ CHẤM` |
 | `needs_revision` | `CẦN SỬA` |
@@ -261,7 +262,7 @@ END;
     - `status == "not_started"`; dòng bảng có `delegated_by == "chu"`, `uu_tien == "medium"`, `ticket_type == "le"`;
     - có `tasks/<mã>.md`, và `ops._parse_markdown_task_ticket` đọc lại tệp ra `status == "not_started"`, `assignee_slug == "content"`, cùng `reviewer_slug`;
     - hàng đợi Trực ban (`channel_outbox`) có 1 dòng chứa `"nhận phiếu <mã>"`.
-  - `test_backlog_khong_danh_thuc`: `trang_thai="backlog"` → dòng bảng có `status == "backlog"` và không có dòng hàng đợi.
+  - `test_backlog_khong_danh_thuc`: `trang_thai="backlog"` → dòng bảng có `status == "backlog"` và không có dòng hàng đợi. Sau `ops.sync_markdown_task_tickets()`, dòng bảng vẫn là `backlog`, và tệp có `trang_thai: CHỜ XẾP`.
   - `test_vai_tat_bi_tu_choi`: giao cho một vai chưa bật thì `ValueError`, thông điệp chứa `"đang TẮT"`.
   - `test_ngan_sach_bat_lan_do`: `ngan_sach_vnd=500000` → `requires_ceo_approval == 1`.
   - `test_ma_moi_tranh_tep_chua_doc`:
@@ -276,7 +277,9 @@ END;
 
 - [ ] **Step 2: Chạy test, phải hỏng.**
 
-- [ ] **Step 3: Sửa `_generate_task_code`** để xét cả tên tệp `tasks/*.md` (phần tên trước `.md`) cùng mã trong bảng. Bỏ qua khi `self.store.is_memory_db`. Rồi viết `phieu_tep.py` và `phieu_giao.py` theo luật ở trên.
+- [ ] **Step 3: Sửa `_generate_task_code`** để xét cả tên tệp `tasks/*.md` (phần tên trước `.md`) cùng mã trong bảng. Bỏ qua khi `self.store.is_memory_db`.
+  - Thêm `"cho xep": "backlog"` và `"backlog": "backlog"` vào `status_map` của `_parse_markdown_task_ticket` (~dòng 3875). Nếu không, phiếu Chờ xếp sẽ bị lần đọc tệp sau biến thành `not_started`.
+  - Rồi viết `phieu_tep.py` và `phieu_giao.py` theo luật ở trên.
 
 - [ ] **Step 4: Chạy lại test, phải qua.** Chạy thêm `tests/test_15_crm_questions_and_channel.py`: phải qua nguyên.
 
@@ -469,7 +472,7 @@ END;
   - `test_6_dong_chi_cho_ceo`: `sau_dong` với `nguoi_nhan="content"` → 400.
   - `test_binh_luan_va_hoat_dong_qua_api`: POST bình luận → GET bình luận có 1 dòng; GET hoạt động có dòng `tao`.
   - `test_thong_ke_14_ngay`: đúng 14 phần tử; phiếu tạo hôm nay đếm vào phần tử cuối theo trạng thái và ưu tiên của nó.
-  - `test_chu_routes_khong_doi`: GET `/api/v5/chu/den` trả đúng các khoá như trước khi có thay đổi này. Chép tập khoá từ một lần chạy trên nhánh gốc vào test.
+  - `test_chu_routes_khong_doi`: GET `/api/v5/chu/den` trả đúng tập khoá `{"mau", "cau", "viec", "goi"}` như bản 5.2.0 đang chạy.
 - [ ] **Step 2: Chạy test, phải hỏng.**
 - [ ] **Step 3: Viết `phieu_routes.py` và DTO/thống kê**, rồi tách `giao_muc_tieu_6_dong` trong `server.py`.
   - Router lấy `ops`, `store` và `office_root` từ `request.app.state`.
