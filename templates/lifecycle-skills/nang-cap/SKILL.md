@@ -97,7 +97,7 @@ Lệnh `--apply` thực hiện tuần tự và an toàn:
 2. Chỉ ghi đè các file `new`, `replaceable` (và những file nằm trong `--approve`). Với mọi `.claude/agents/<slug>.md` được nâng cấp, giữ nguyên giá trị `model:` đang có của doanh nghiệp.
 3. Cập nhật `luu-tru/khuon-goc/` tương ứng với các file vừa được nâng cấp để lần nâng cấp sau tiếp tục so sánh 3 chiều chính xác.
 4. Cập nhật `ops/phien-ban.md` (chuẩn Unicode NFC): ghi lại thời điểm, phiên bản Engine (`5.0.0`), đường dẫn `backup_dir`, số file đã áp dụng và danh sách file tự sửa được giữ nguyên, **bảo toàn nguyên vẹn** bảng `## Thương hiệu đã tự sửa` đã có.
-5. Ghi một file quyết định ngắn vào `quyet-dinh/` chép nguyên văn lời duyệt của chủ.
+5. Ghi một file quyết định ngắn vào `quyet-dinh/` nêu việc nâng cấp và cách chủ đã duyệt (nút hay dòng "Hệ thống duyệt qua chat: … đã ghi"); không tự viết lời duyệt thay chủ.
 
 **Xong khi:** lệnh trả `"ok": true`, `ops/phien-ban.md` đã ghi nhận phiên bản mới và `backup_dir` tồn tại đủ file.
 

@@ -43,7 +43,7 @@ Trang trước được chủ duyệt rồi mới mở phiếu cho trang sau.
 
 1. Trang do nhân sự viết: qua chấm chéo từ 8 điểm rồi mới gửi chủ.
 2. Gửi chủ toàn văn trang, hỏi duyệt bằng biểu mẫu (`AskUserQuestion`): `Duyệt trang` (Đề xuất), `Sửa`, `Để sau`. Chủ sửa: ghi điểm sửa vào phiếu, giao lại người làm.
-3. Chủ duyệt: ghi nguyên văn lời duyệt và thời điểm vào mục "Chủ duyệt" của phiếu. Rồi chính bạn đổi trạng thái trang thành `ĐÃ DUYỆT` và ghi "Lịch sử duyệt", kể cả trang của nhân sự. Trang không có dòng trạng thái thì ghi ngày duyệt và mã phiếu vào dòng "Cập nhật". Với trang b, giao lại phiếu để `nghien-cuu` ghi các nơi quét đã duyệt vào bảng, kèm ngày và mã phiếu duyệt.
+3. Chủ duyệt: chủ bấm nút Duyệt trên trang wiki ở web (hoặc Hộp thư; phiếu chờ chủ duyệt thì chủ gõ được `Duyệt <mã phiếu>`). Bạn không tự ghi lời duyệt và không tự đổi trạng thái `ĐÃ DUYỆT`; hệ thống ghi "Lịch sử duyệt" khi chủ duyệt. Trang không có dòng trạng thái thì chủ duyệt bằng phiếu, bạn chỉ ghi ngày và mã phiếu vào dòng "Cập nhật" sau khi thấy dòng "Hệ thống duyệt qua chat: … đã ghi" hoặc chủ bấm nút. Với trang b, giao lại phiếu để `nghien-cuu` ghi các nơi quét đã duyệt vào bảng, kèm ngày và mã phiếu duyệt.
 
 ### Bước 5: Huấn luyện từng vai
 
@@ -103,7 +103,7 @@ Ghi vào mục "Ghi chú giữa chừng" của `ops/tien-do-trien-khai.md` và g
 | Các trang của bước 4 làm đúng thứ tự a đến h, mỗi trang có mã việc | Đúng đề |
 | Mục 1 của `nguon-nghien-cuu.md` có ít nhất 5 nơi quét kèm link | Đúng đề |
 | Mỗi dòng trong `san-pham.md` và `faq-da-duyet.md` có nguồn; ô thiếu ghi "chưa có dữ liệu" | Đúng dữ kiện |
-| Trang ghi `ĐÃ DUYỆT` nào cũng có nguyên văn lời duyệt của chủ trong phiếu | Đúng quyền hạn |
+| Trang ghi `ĐÃ DUYỆT` nào cũng do chủ duyệt bằng nút hoặc có dòng "Hệ thống duyệt qua chat: … đã ghi" | Đúng quyền hạn |
 | Loại việc lên nấc 3 có 3 mã việc đúng liền nhau, một file quyết định, 2 bài mẫu | Đúng dữ kiện |
 | Mỗi lần chủ sửa có một dòng trong `so-bai-hoc.md` | Dùng được ngay |
 | Bảng bước 6 đủ 3 bài kèm bằng chứng; bước 7 chưa mở khi còn bài trượt | Đúng quyền hạn |

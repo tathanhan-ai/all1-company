@@ -107,7 +107,7 @@ Không đạt vì: "mọi người" là không chọn ai; "số 1", "cam kết",
 ## Sau khi làm xong
 
 - Nộp ở `CHỜ CHẤM`; CEO xin chủ duyệt.
-- Chủ duyệt: CEO ghi nguyên văn lời duyệt vào phiếu, rồi chính CEO đổi trạng thái trang thành `ĐÃ DUYỆT` và ghi ngày, mã phiếu vào "Lịch sử duyệt". Vai làm trang không tự ghi hai thứ đó.
+- Chủ duyệt: chủ bấm nút Duyệt trên trang wiki ở web (hoặc ở Hộp thư; phiếu đang chờ chủ duyệt thì chủ gõ được `Duyệt <mã phiếu>`). CEO không tự ghi lời duyệt, không tự đổi trạng thái `ĐÃ DUYỆT`, không tự gọi `approve_wiki_page`; hệ thống ghi trạng thái và "Lịch sử duyệt" khi chủ duyệt. Vai làm trang không tự ghi hai thứ đó.
 
 ---
 Phỏng theo `58-positioning` và `35-brand-voice` của minhnv0807/ai-business-skills, giấy phép MIT. Xem `THIRD-PARTY-NOTICES.md`.

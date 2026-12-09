@@ -56,10 +56,10 @@ ai-office init-company --slug <ma-cong-ty> --name "<Tên Thương Hiệu>" --pat
 1. Đọc `.claude/skills/phong-van-thuong-hieu/SKILL.md` (hoặc `<ENGINE_ROOT>/templates/skills/phong-van-thuong-hieu/SKILL.md`).
 2. Phỏng vấn chủ doanh nghiệp tối đa 6 lượt, mỗi lượt tối đa 3 câu hỏi rõ ràng, không đoán thay dữ kiện còn thiếu (để `chưa có dữ liệu`).
 3. Ghi bản thảo `wiki/ho-so-doanh-nghiep.md` (UTF-8 NFC, LF) và trình chủ đọc duyệt.
-4. Ngay sau khi chủ nói duyệt: gọi MCP `approve_wiki_page` (hoặc `ai-office --workspace "<Đường-dẫn-workspace>" approve-wiki ho-so-doanh-nghiep.md --approver CEO`) để chuyển trang sang `ĐÃ DUYỆT`, nâng `subject_key="wiki:ho-so-doanh-nghiep.md"` lên `VERIFIED` trong `.memory/office_brain.db` và tự đồng bộ `CURRENT_RULES.md`.
+4. Chủ duyệt bằng nút Duyệt trên trang wiki ở web (chủ không gõ được lời duyệt trang này nếu chưa có phiếu). Bạn không tự đổi `ĐÃ DUYỆT` và không tự gọi `approve_wiki_page`; hệ thống chuyển trang sang `ĐÃ DUYỆT`, nâng lên `VERIFIED` khi chủ bấm. Thấy thông báo web "Trang wiki … đã được chủ DUYỆT" thì đi tiếp.
 5. Cập nhật `ops/tien-do-trien-khai.md`: đặt bước 1 là `XONG`, ghi ngày.
 
-**Xong khi:** `wiki/ho-so-doanh-nghiep.md` có dòng `Trạng thái: ĐÃ DUYỆT` với nguyên văn lời duyệt của chủ.
+**Xong khi:** `wiki/ho-so-doanh-nghiep.md` có dòng `Trạng thái: ĐÃ DUYỆT` do hệ thống ghi sau khi chủ bấm Duyệt.
 
 ## Bước 2: Thiết kế đội hình lõi + module
 

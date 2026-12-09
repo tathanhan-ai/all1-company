@@ -36,3 +36,37 @@ def test_docs_nhan_duyet_va_tien_do():
     assert "nhãn DUYỆT" in d28
     d22 = _doc("docs/22-tach-code-va-ban-cai.md")
     assert "Chủ duyệt bằng gõ chữ trong chat" in d22
+
+
+def test_luat_hen_han_remote_fanpage_va_cach_bao():
+    luat = _doc("templates/LUAT-CHUNG.md")
+    for cum in ("15 phút", "Remote Control", "nút Đồng ý", "nhãn DUYỆT", "đã nhận, hệ thống sẽ ghi khi em trả lời xong"):
+        assert cum in luat, cum
+    ceo = _doc("templates/agents/ceo.md")
+    for cum in ("Sửa <mã>: <lý do>", "Bác bỏ <mã>", "đã nhận, hệ thống sẽ ghi khi em trả lời xong"):
+        assert cum in ceo, cum
+    assert "lựa chọn bấm trong biểu mẫu hỏi đáp không phải lời duyệt" in ceo
+    assert "nhãn DUYỆT" in _doc("templates/skills/truc-ban/SKILL.md")
+    skill = _doc("templates/lifecycle-skills/dang-da-kenh-tu-dong/SKILL.md")
+    assert "Gõ duyệt để đăng" not in skill
+    assert "Duyệt <mã phiếu>" in skill and "thẻ Tuần này" in skill
+
+
+def test_khong_con_cum_dan_ceo_tu_ghi_loi_duyet():
+    cu = (
+        "CEO ghi nguyên văn lời duyệt vào phiếu",
+        "ghi nguyên văn lời duyệt và thời điểm vào mục",
+        "Ngay sau khi chủ nói duyệt",
+        "ngay sau khi chủ nói duyệt, gọi MCP `approve_wiki_page`",
+        "chính CEO đổi trạng thái trang thành `ĐÃ DUYỆT`",
+        "chính bạn đổi trạng thái trang thành `ĐÃ DUYỆT`",
+        "Chủ duyệt một trang wiki: bạn gọi `approve_wiki_page`",
+        "với nguyên văn lời duyệt của chủ",
+        "chép nguyên văn lời duyệt của chủ",
+        "Gõ duyệt để đăng",
+    )
+    loi = []
+    for p in sorted((ROOT / "templates").rglob("*.md")):
+        text = p.read_text(encoding="utf-8")
+        loi += [f"{p.relative_to(ROOT)}: {c}" for c in cu if c in text]
+    assert not loi, loi

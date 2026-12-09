@@ -122,7 +122,7 @@ Không đạt vì: tên, tuổi, thu nhập, sở thích, kênh đều tự ngh�
 
 ## Sau khi làm xong
 
-Chủ duyệt: CEO ghi nguyên văn lời duyệt vào phiếu, rồi chính CEO đổi trạng thái trang thành `ĐÃ DUYỆT` và ghi ngày, mã phiếu vào "Lịch sử duyệt". Vai làm trang không tự ghi hai thứ đó.
+Chủ duyệt: chủ bấm nút Duyệt trên trang wiki ở web (hoặc ở Hộp thư; phiếu đang chờ chủ duyệt thì chủ gõ được `Duyệt <mã phiếu>`). CEO không tự ghi lời duyệt, không tự đổi trạng thái `ĐÃ DUYỆT`, không tự gọi `approve_wiki_page`; hệ thống ghi trạng thái và "Lịch sử duyệt" khi chủ duyệt. Vai làm trang không tự ghi hai thứ đó.
 
 ---
 Phỏng theo `09-insight-khach-hang` của minhnv0807/ai-business-skills, giấy phép MIT, và `customer-research` của coreyhaines31/marketingskills, giấy phép MIT. Xem `THIRD-PARTY-NOTICES.md`.

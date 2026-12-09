@@ -69,7 +69,7 @@ Trước khi trình: kiểm tra kết nối **Claude in Chrome** và tên tài k
 | STT | Bài | Kênh | Tài khoản đăng | Ngày giờ | Tệp (kèm ảnh bìa) | Nhãn quảng cáo / AI | Tùy chọn (hiển thị, danh sách phát, chủ đề) |
 |---|---|---|---|---|---|---|---|
 
-Ngay dưới bảng, chép **nguyên văn** từng caption và tiêu đề, không rút gọn. Hỏi đúng một câu: `"Gõ duyệt để đăng đúng các bài này."` và dừng chờ. Phản hồi mơ hồ hoặc duyệt một phần chỉ được làm đúng phần đã xác nhận rõ.
+Ngay dưới bảng, chép **nguyên văn** từng caption và tiêu đề, không rút gọn. Hỏi đúng một câu: `"Bấm Duyệt ở Hộp thư, hoặc gõ đúng một dòng Duyệt <mã phiếu> để đăng đúng các bài này."` và dừng chờ. Riêng bài Fanpage tuần: bấm nút Đồng ý trên thẻ Tuần này. Phản hồi mơ hồ ("ok", "được") không coi là duyệt.
 
 Khi hệ thống báo đã ghi lời duyệt ("Hệ thống duyệt qua chat: … đã ghi" hoặc phiếu đã qua cổng): chép dòng báo đó và thời điểm vào `<thư mục lượt>/DUYET.md` kèm toàn bộ bảng; không tự viết lời duyệt thay chủ. Nếu hẹn giờ sau, báo rõ chủ giữ máy Windows VPS, ứng dụng Claude Desktop và trình duyệt Chrome mở liên tục tới giờ đăng.
 
