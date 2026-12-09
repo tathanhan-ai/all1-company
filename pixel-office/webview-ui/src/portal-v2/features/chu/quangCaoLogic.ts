@@ -88,8 +88,12 @@ export function fetchQcTongQuan(fetchImpl: typeof fetch = fetch) {
 
 const LOI_CHUNG = 'Em chưa làm được việc này, anh/chị thử lại giúp em.';
 
+/** Lời khi máy chủ báo yêu cầu đã dùng: lần bấm trước thực ra đã tới nơi. */
+export const LOI_DA_GUI = 'Yêu cầu này đã được gửi rồi, em làm mới danh sách.';
+
 function loiTuMayChu(status: number, detail: unknown): string {
   if (status === 401) {
+    if (typeof detail === 'string' && detail.includes('đã được dùng')) return LOI_DA_GUI;
     return 'Em chưa chắc đây là anh/chị bấm, nên chưa làm. Anh/chị mở lại trang rồi bấm lại giúp em.';
   }
   if (status === 0) return 'Em chưa kết nối được máy văn phòng. Anh/chị thử lại sau ít phút.';
@@ -160,4 +164,78 @@ export function hanHoanTac(da: QcDaLam, bayGioMs: number): boolean {
 export function tongCanDuyet(cd: ChoDuyet | null): number {
   if (!cd) return 0;
   return (cd.bai ?? 0) + (cd.quang_cao ?? 0);
+}
+
+/** Chỉ "Duyệt" và "Sửa số" hoàn tác được; máy chủ chỉ hoàn tác lời đồng ý, nên "Bỏ" không có nút. */
+export function coTheHoanTac(da: QcDaLam, bayGioMs: number): boolean {
+  return da.loai !== 'bo' && hanHoanTac(da, bayGioMs);
+}
+
+export const CAU_DA_BO = 'Em đã bỏ đề nghị này';
+
+/** Trạng thái khối quảng cáo trên màn hình, đổi chỉ bằng các hàm thuần dưới đây. */
+export interface QcTrangThai {
+  /** Mã đề nghị chủ vừa xử lý: ẩn khỏi danh sách dù bản chụp cũ của máy chủ còn nó. */
+  an: ReadonlySet<string>;
+  daLam: readonly QcDaLam[];
+  loi: string;
+  dangGui: boolean;
+}
+
+export const QC_TRANG_THAI_DAU: QcTrangThai = { an: new Set(), daLam: [], loi: '', dangGui: false };
+
+export function batDauGui(st: QcTrangThai): QcTrangThai {
+  return { ...st, dangGui: true, loi: '' };
+}
+
+/** Kết quả Duyệt, Bỏ hay Sửa số. Luôn nên tải lại danh sách sau đó (cả khi lỗi). */
+export function xongHanhDong(
+  st: QcTrangThai,
+  de: Pick<QcDeNghi, 'ma' | 'ma_bam' | 'cau'>,
+  loai: QcDaLam['loai'],
+  kq: QcKetQua,
+  bayGioMs: number,
+): QcTrangThai {
+  if (!kq.ok) return { ...st, dangGui: false, loi: kq.loi ?? '' };
+  return {
+    ...st,
+    dangGui: false,
+    an: new Set(st.an).add(de.ma),
+    daLam: [...st.daLam, doiHanhDong(de, loai, kq, bayGioMs)],
+  };
+}
+
+export function xongHoanTac(st: QcTrangThai, da: QcDaLam, kq: QcKetQua): QcTrangThai {
+  if (!kq.ok) return { ...st, dangGui: false, loi: kq.loi ?? '' };
+  const an = new Set(st.an);
+  an.delete(da.ma_goc);
+  an.delete(da.ma);
+  return { ...st, dangGui: false, an, daLam: st.daLam.filter((d) => d.ma !== da.ma) };
+}
+
+/** Bỏ các việc đã quá 10 giây (hạn tính từ chính trạng thái, không từ bộ hẹn giờ). */
+export function hetHan(st: QcTrangThai, bayGioMs: number): QcTrangThai {
+  const con = st.daLam.filter((d) => hanHoanTac(d, bayGioMs));
+  return con.length === st.daLam.length ? st : { ...st, daLam: con };
+}
+
+/** Mốc gần nhất một việc hết hạn, để hẹn một lần render lại; null nếu không còn việc nào. */
+export function mocHetHanKe(st: QcTrangThai): number | null {
+  return st.daLam.length ? Math.min(...st.daLam.map((d) => d.het_luc)) : null;
+}
+
+/** Máy gửi: mỗi lúc chỉ một yêu cầu bay đi; bấm lần hai trước khi xong thì không gửi gì (trả null). */
+export function taoMayGui(fetchImpl: typeof fetch = fetch) {
+  let ban = false;
+  return {
+    async gui(ma: string, loi: QcLoiGui): Promise<QcKetQua | null> {
+      if (ban) return null;
+      ban = true;
+      try {
+        return await guiHanhDongQc(ma, loi, fetchImpl);
+      } finally {
+        ban = false;
+      }
+    },
+  };
 }

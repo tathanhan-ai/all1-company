@@ -1,19 +1,26 @@
 // typescript ~5.9 / src/portal-v2/features/chu/KhoiQuangCao.tsx / Khối "Quảng cáo" ở trang Cần duyệt và thẻ "Quảng cáo hôm nay" ở trang chính
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
-  doiHanhDong,
+  batDauGui,
+  CAU_DA_BO,
+  coTheHoanTac,
   fetchQcChoDuyet,
   fetchQcTongQuan,
-  guiHanhDongQc,
+  hetHan,
+  mocHetHanKe,
   nhanTien,
-  QC_HOAN_TAC_MS,
+  QC_TRANG_THAI_DAU,
   type QcDaLam,
   type QcDeNghi,
   type QcTongQuan,
+  type QcTrangThai,
   soNhoTuO,
+  taoMayGui,
+  xongHanhDong,
+  xongHoanTac,
 } from './quangCaoLogic.js';
-import { useHoiDinhKy } from './useMotChoDuyet.js';
+import { useHoiDinhKy, useHoiDinhKyCoTai } from './useMotChoDuyet.js';
 
 const NHIP_QC_MS = 15_000;
 
@@ -22,15 +29,16 @@ export interface KhoiQuangCaoViewProps {
   daLam: readonly QcDaLam[];
   loi: string;
   dangGui: boolean;
+  /** Giờ hiện tại (ms) để biết Hoàn tác còn hạn không (do khối có trạng thái cấp, view không tự lấy giờ). */
+  bayGio: number;
   onHanhDong: (de: QcDeNghi, loai: 'dong_y' | 'bo' | 'sua', giaTriMoi?: number) => void;
   onHoanTac: (da: QcDaLam) => void;
 }
 
 const LOI_SO = 'Anh/chị gõ số tiền lớn hơn 0 giúp em, ví dụ 360.000 hoặc 12,50.';
 
-const NHAN_DA_LAM: Record<QcDaLam['loai'], string> = {
+const NHAN_DA_LAM: Record<Exclude<QcDaLam['loai'], 'bo'>, string> = {
   dong_y: 'Em đã ghi nhận anh/chị duyệt',
-  bo: 'Em đã bỏ đề nghị',
   sua: 'Em đã ghi nhận số mới của anh/chị',
 };
 
@@ -110,7 +118,15 @@ function TheDeNghi({
   );
 }
 
-export function KhoiQuangCaoView({ deNghi, daLam, loi, dangGui, onHanhDong, onHoanTac }: KhoiQuangCaoViewProps) {
+export function KhoiQuangCaoView({
+  deNghi,
+  daLam,
+  loi,
+  dangGui,
+  bayGio,
+  onHanhDong,
+  onHoanTac,
+}: KhoiQuangCaoViewProps) {
   if (deNghi.length === 0 && daLam.length === 0 && !loi) return null;
   return (
     <section
@@ -130,15 +146,19 @@ export function KhoiQuangCaoView({ deNghi, daLam, loi, dangGui, onHanhDong, onHo
             data-testid="qc-hoan-tac"
             className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-4 py-3"
           >
-            <span className="text-[16px]">{`${NHAN_DA_LAM[da.loai]}: ${da.cau}`}</span>
-            <button
-              type="button"
-              disabled={dangGui}
-              className="min-h-12 rounded-xl border px-4 text-[16px] font-semibold"
-              onClick={() => onHoanTac(da)}
-            >
-              Hoàn tác
-            </button>
+            <span className="text-[16px]">
+              {da.loai === 'bo' ? `${CAU_DA_BO}: ${da.cau}` : `${NHAN_DA_LAM[da.loai]}: ${da.cau}`}
+            </span>
+            {coTheHoanTac(da, bayGio) ? (
+              <button
+                type="button"
+                disabled={dangGui}
+                className="min-h-12 rounded-xl border px-4 text-[16px] font-semibold"
+                onClick={() => onHoanTac(da)}
+              >
+                Hoàn tác
+              </button>
+            ) : null}
           </li>
         ))}
         {deNghi.map((de) => (
@@ -149,74 +169,56 @@ export function KhoiQuangCaoView({ deNghi, daLam, loi, dangGui, onHanhDong, onHo
   );
 }
 
-/** Khối có trạng thái: hỏi máy chủ mỗi 15 giây (nhịp chung), gửi hành động, giữ Hoàn tác 10 giây. */
+/** Khối có trạng thái: hỏi máy chủ mỗi 15 giây (nhịp chung), tải lại ngay sau mỗi hành động, giữ Hoàn tác 10 giây. */
 export function KhoiQuangCao() {
-  const tai = useHoiDinhKy(fetchQcChoDuyet, NHIP_QC_MS);
-  const [daLam, setDaLam] = useState<QcDaLam[]>([]);
-  const [an, setAn] = useState<ReadonlySet<string>>(new Set());
-  const [loi, setLoi] = useState('');
-  const [dangGui, setDangGui] = useState(false);
-  const hen = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const { duLieu: tai, taiLai } = useHoiDinhKyCoTai(fetchQcChoDuyet, NHIP_QC_MS);
+  const [st, setSt] = useState<QcTrangThai>(QC_TRANG_THAI_DAU);
+  const [bayGio, setBayGio] = useState(() => Date.now());
+  const may = useRef(taoMayGui());
 
+  // Hẹn đúng một lần render lại ở mốc việc gần nhất hết hạn; hạn tính từ trạng thái, bộ hẹn chỉ đánh thức.
+  const moc = mocHetHanKe(st);
   useEffect(() => {
-    const dangHen = hen.current;
-    return () => {
-      for (const t of dangHen) clearTimeout(t);
-    };
-  }, []);
-
-  const henHetHan = useCallback((da: QcDaLam) => {
+    if (moc === null) return undefined;
     const t = setTimeout(() => {
-      hen.current.delete(t);
-      setDaLam((ds) => ds.filter((d) => d.ma !== da.ma));
-    }, QC_HOAN_TAC_MS);
-    hen.current.add(t);
-  }, []);
+      const bay = Date.now();
+      setBayGio(bay);
+      setSt((s) => hetHan(s, bay));
+    }, Math.max(0, moc - Date.now()) + 1);
+    return () => clearTimeout(t);
+  }, [moc]);
 
   const onHanhDong: KhoiQuangCaoViewProps['onHanhDong'] = async (de, loai, giaTriMoi) => {
-    setDangGui(true);
-    setLoi('');
-    const kq = await guiHanhDongQc(de.ma, {
+    setSt(batDauGui);
+    const kq = await may.current.gui(de.ma, {
       hanh_dong: loai,
       ma_bam: de.ma_bam,
       ...(giaTriMoi !== undefined ? { gia_tri_moi: giaTriMoi } : {}),
     });
-    setDangGui(false);
-    if (!kq.ok) {
-      setLoi(kq.loi ?? '');
-      return;
-    }
-    const da = doiHanhDong(de, loai, kq, Date.now());
-    setAn((s) => new Set(s).add(de.ma));
-    setDaLam((ds) => [...ds, da]);
-    henHetHan(da);
+    if (!kq) return; // bấm lần hai khi lần một chưa xong
+    const bay = Date.now();
+    setBayGio(bay);
+    setSt((s) => xongHanhDong(s, de, loai, kq, bay));
+    await taiLai();
   };
 
   const onHoanTac = async (da: QcDaLam) => {
-    setDangGui(true);
-    setLoi('');
-    const kq = await guiHanhDongQc(da.ma, { hanh_dong: 'hoan_tac', ma_bam: da.ma_bam });
-    setDangGui(false);
-    if (!kq.ok) {
-      setLoi(kq.loi ?? '');
-      return;
-    }
-    setDaLam((ds) => ds.filter((d) => d.ma !== da.ma));
-    setAn((s) => {
-      const moi = new Set(s);
-      moi.delete(da.ma_goc);
-      moi.delete(da.ma);
-      return moi;
-    });
+    setSt(batDauGui);
+    const kq = await may.current.gui(da.ma, { hanh_dong: 'hoan_tac', ma_bam: da.ma_bam });
+    if (!kq) return;
+    setBayGio(Date.now());
+    setSt((s) => xongHoanTac(s, da, kq));
+    await taiLai();
   };
 
-  const conLai = (tai?.de_nghi ?? []).filter((d) => !an.has(d.ma));
+  const conLai = (tai?.de_nghi ?? []).filter((d) => !st.an.has(d.ma));
   return (
     <KhoiQuangCaoView
       deNghi={conLai}
-      daLam={daLam}
-      loi={loi}
-      dangGui={dangGui}
+      daLam={st.daLam}
+      loi={st.loi}
+      dangGui={st.dangGui}
+      bayGio={bayGio}
       onHanhDong={(de, loai, so) => void onHanhDong(de, loai, so)}
       onHoanTac={(da) => void onHoanTac(da)}
     />

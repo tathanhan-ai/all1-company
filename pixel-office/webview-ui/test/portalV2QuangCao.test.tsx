@@ -2,17 +2,27 @@
 import { type ChoDuyet,CHU_CHO_DUYET_API } from '@v2/features/chu/chuApi.js';
 import { KhoiQuangCaoView, TheQuangCaoHomNay } from '@v2/features/chu/KhoiQuangCao.js';
 import {
+  batDauGui,
+  CAU_DA_BO,
+  coTheHoanTac,
   doiHanhDong,
   guiHanhDongQc,
   hanHoanTac,
+  hetHan,
+  LOI_DA_GUI,
+  mocHetHanKe,
   nhanTien,
   QC_CHO_DUYET_API,
   QC_DE_NGHI_API,
   QC_TONG_QUAN_API,
+  QC_TRANG_THAI_DAU,
   type QcDaLam,
   type QcTongQuan,
   soNhoTuO,
+  taoMayGui,
   tongCanDuyet,
+  xongHanhDong,
+  xongHoanTac,
 } from '@v2/features/chu/quangCaoLogic.js';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -34,7 +44,7 @@ const DE_NGHI = [
   { ma: 'QC-1', ma_bam: 'bam-1', cau: 'Tăng ngân sách chiến dịch Trà lên 360.000đ', het_han: '2026-12-10T09:00:00+07:00' },
 ];
 
-const KHONG_LAM = { dangGui: false, onHanhDong: vi.fn(), onHoanTac: vi.fn() };
+const KHONG_LAM = { dangGui: false, bayGio: 1000, onHanhDong: vi.fn(), onHoanTac: vi.fn() };
 
 describe('Quảng cáo trên trang của chủ (Task 15b)', () => {
   it('địa chỉ đúng', () => {
@@ -165,5 +175,89 @@ describe('Quảng cáo trên trang của chủ (Task 15b)', () => {
     expect(html).toContain('2 việc');
     expect(html).not.toMatch(/(?<!\p{L})(vai|phiếu|Lv|token|API)(?!\p{L})/iu);
     expect(chu(renderToStaticMarkup(<TheQuangCaoHomNay tongQuan={null} />))).toBe('');
+  });
+});
+
+describe('Luồng duyệt, Hoàn tác, hết hạn (trạng thái thuần mà khối thật dùng)', () => {
+  const OK = { ok: true, status: 200, data: {} };
+  const T0 = 5_000;
+
+  it('Duyệt rồi Hoàn tác trong 10 giây gửi hoan_tac, rồi thẻ được hiện lại', async () => {
+    let st = xongHanhDong(batDauGui(QC_TRANG_THAI_DAU), DE_NGHI[0], 'dong_y', OK, T0);
+    expect(st.an.has('QC-1')).toBe(true);
+    expect(st.daLam).toHaveLength(1);
+    expect(coTheHoanTac(st.daLam[0], T0 + 9_000)).toBe(true);
+    const f = giaFetch(200, { ok: true });
+    const may = taoMayGui(f as unknown as typeof fetch);
+    const kq = await may.gui(st.daLam[0].ma, { hanh_dong: 'hoan_tac', ma_bam: st.daLam[0].ma_bam });
+    expect(bodyDau(f)).toEqual({ hanh_dong: 'hoan_tac', ma_bam: 'bam-1' });
+    st = xongHoanTac(st, st.daLam[0], kq!);
+    expect(st.daLam).toHaveLength(0);
+    expect(st.an.has('QC-1')).toBe(false);
+  });
+
+  it('hết 10 giây thì hàng Hoàn tác biến mất, thẻ vẫn ẩn', () => {
+    const st = xongHanhDong(QC_TRANG_THAI_DAU, DE_NGHI[0], 'dong_y', OK, T0);
+    expect(mocHetHanKe(st)).toBe(T0 + 10_000);
+    expect(hetHan(st, T0 + 9_999).daLam).toHaveLength(1);
+    const sau = hetHan(st, T0 + 10_000);
+    expect(sau.daLam).toHaveLength(0);
+    expect(sau.an.has('QC-1')).toBe(true);
+    expect(mocHetHanKe(sau)).toBeNull();
+  });
+
+  it('Bỏ: không có nút Hoàn tác, chỉ một dòng nói em đã bỏ', () => {
+    const st = xongHanhDong(QC_TRANG_THAI_DAU, DE_NGHI[0], 'bo', OK, T0);
+    expect(coTheHoanTac(st.daLam[0], T0 + 1)).toBe(false);
+    const html = chu(
+      renderToStaticMarkup(
+        <KhoiQuangCaoView deNghi={[]} daLam={st.daLam} loi="" dangGui={false} bayGio={T0 + 1} onHanhDong={vi.fn()} onHoanTac={vi.fn()} />,
+      ),
+    );
+    expect(html).toContain(CAU_DA_BO);
+    expect(html).not.toContain('Hoàn tác');
+    const duyet = xongHanhDong(QC_TRANG_THAI_DAU, DE_NGHI[0], 'dong_y', OK, T0);
+    const htmlDuyet = chu(
+      renderToStaticMarkup(
+        <KhoiQuangCaoView deNghi={[]} daLam={duyet.daLam} loi="" dangGui={false} bayGio={T0 + 1} onHanhDong={vi.fn()} onHoanTac={vi.fn()} />,
+      ),
+    );
+    expect(htmlDuyet).toContain('Hoàn tác');
+    const htmlHet = chu(
+      renderToStaticMarkup(
+        <KhoiQuangCaoView deNghi={[]} daLam={duyet.daLam} loi="" dangGui={false} bayGio={T0 + 10_000} onHanhDong={vi.fn()} onHoanTac={vi.fn()} />,
+      ),
+    );
+    expect(htmlHet).not.toContain('Hoàn tác');
+  });
+
+  it('bấm đúp chỉ gửi một yêu cầu', async () => {
+    let xong: (v: unknown) => void = () => undefined;
+    const f = vi.fn(
+      () => new Promise((giai) => { xong = giai; }),
+    );
+    const may = taoMayGui(f as unknown as typeof fetch);
+    const thu = { hanh_dong: 'dong_y' as const, ma_bam: 'bam-1' };
+    const lan1 = may.gui('QC-1', thu);
+    const lan2 = await may.gui('QC-1', thu);
+    expect(lan2).toBeNull();
+    expect(f).toHaveBeenCalledTimes(1);
+    xong({ ok: true, status: 200, json: async () => ({ ok: true }) });
+    expect((await lan1)?.ok).toBe(true);
+    const lan3 = may.gui('QC-1', thu);
+    expect(f).toHaveBeenCalledTimes(2);
+    xong({ ok: true, status: 200, json: async () => ({}) });
+    await lan3;
+  });
+
+  it('401 "đã được dùng" nói lần trước đã tới nơi; 401 khác giữ lời cũ; mọi kết quả lỗi để lại lời cho chủ', async () => {
+    const dung = await guiHanhDongQc('QC-1', { hanh_dong: 'dong_y', ma_bam: 'x' }, giaFetch(401, { detail: 'Yêu cầu này đã được dùng' }) as unknown as typeof fetch);
+    expect(dung.loi).toBe(LOI_DA_GUI);
+    const khac = await guiHanhDongQc('QC-1', { hanh_dong: 'dong_y', ma_bam: 'x' }, giaFetch(401, { detail: 'Yêu cầu không có chữ ký' }) as unknown as typeof fetch);
+    expect(khac.loi).not.toBe(LOI_DA_GUI);
+    const st = xongHanhDong(batDauGui(QC_TRANG_THAI_DAU), DE_NGHI[0], 'dong_y', dung, T0);
+    expect(st.loi).toBe(LOI_DA_GUI);
+    expect(st.dangGui).toBe(false);
+    expect(st.an.has('QC-1')).toBe(false);
   });
 });
