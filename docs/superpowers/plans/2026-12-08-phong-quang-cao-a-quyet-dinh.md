@@ -74,3 +74,23 @@ Ngày 08/12/2026. Đây là các quyết định người điều phối đặt 
 43. `office_ops` hạ cấp mà không ghi sự cố cho cấp chi tiền: nối ở Task 13.
 44. API cho chủ hiện chỉ phục vụ công ty đang mở trên :8080; cần chọn được công ty khi nối Telegram (Task 14).
 45. Chữ trên giao diện, lọc thẻ đã bỏ hoặc hết hạn, cách xử lý bấm đúp: Task 15. Kiểm tiền tệ, mã thoát của lệnh và tiền tệ chưa hỗ trợ: Task 16.
+
+## Task 12–16 và hai lần gộp `VanPhongAi` (09/12/2026)
+
+46. Commit theo từng task, danh tính `tathanhan-ai`, theo yêu cầu của phiên điều phối. Không push.
+47. Hai test "hẹn giờ" của `test_68` được vá đồng hồ về `NOW`. Test khoá một bản nới lên 20 giây vì máy bận làm nó chậm. Nếu sai: không mất gì.
+48. Task `AI-Office-Ads` có cài đặt riêng, không giới hạn 5 phút. Nó chỉ chạy khi người dùng Windows đang đăng nhập, theo kiểu Interactive như task Desktop. Nếu sai: trên VPS phải giữ phiên đăng nhập.
+49. Cầu chì chờ 60 giây theo từng đối tượng, đổi trạng thái theo lần đọc lại, và không đếm lượt ghi chưa gửi. Dòng "chờ gửi" kẹt quá 5 phút được dọn. Nếu sai: gọi Meta nhiều hơn khi lỗi kéo dài.
+50. Tin cho người cài đặt có tên công ty ở đầu. Tin cầu chì cho chủ chỉ nói "đã tắt" khi nền tảng đã xác nhận. Nếu sai: không mất gì.
+51. Đường thăng cấp chung (promote, canary) không đụng được cấp chi tiền. Hạ cấp vì sự cố thì ghi mốc sự cố. Nếu sai: không mất gì.
+52. Hook chặn lệnh shell và terminal có chuỗi liên quan khoá ký, thư mục bí mật, lệnh `quang-cao` (kể cả có ngoặc), các đường duyệt và mọi tên `qc_`. Không chặn `sqlite3` nói chung. Nếu sai: tên tệp có `qc_` cũng bị chặn.
+53. Vai quảng cáo không được dùng Bash, PowerShell, WebFetch hay terminal. `qc_de_nghi` chỉ nhận khi đúng vai, vai đọc bằng `vai_cua_phien`. Nếu sai: sổ phiên vẫn sửa tay được (giới hạn đã biết).
+54. Proxy :3100 chỉ ký `POST /api/v5/qc/*`. Bot Telegram tự ký. Khoá ký được tạo khi máy chủ khởi động. Nếu sai: không mất gì.
+55. Ba lượt làm việc mỗi ngày (9 giờ, 14 giờ, 20 giờ) do máy quảng cáo tự xếp; lượt trễ quá 2 giờ thì bỏ. CEO tạo phiếu bằng `tao_viec_con`. Nếu sai: thiếu một lượt khi máy tắt.
+56. Lời xin duyệt gửi CEO dưới dạng tin hệ thống, mở đầu "Phòng Quảng cáo xin anh/chị duyệt …". Mọi tin hệ thống được ghi rõ "không phải lời chủ". Nếu sai: không mất gì.
+57. Việc chủ đã duyệt đi tới kết cục nào thì báo đúng một lần cho cả CEO và chủ. Đề nghị chờ quá hạn thì CEO nhắc một lần. Nếu sai: thêm một tin.
+58. Một thay đổi tiền chỉ qua một cửa: vai gửi `qc_de_nghi` sau khi chấm chéo đạt, phiếu không lên CHỜ DUYỆT. **Còn mở:** phiếu đề xuất của vai ở cấp 1–3 vẫn có thể lên Hộp thư của chủ qua hệ phiếu. Muốn chặn hẳn phải sửa mã phiếu, việc của phiên điều phối.
+59. "Sửa số" nhận số kèm dấu chấm, dấu phẩy và đổi theo số mũ tiền tệ. "Bỏ" không có Hoàn tác. Hoàn tác "Tắt hết" huỷ ngay các đề nghị đó. Nếu sai: không mất gì.
+60. Chủ có nút "Dừng AI quảng cáo", "Cho chạy lại", "Tắt hết quảng cáo" (phải gõ đúng cụm `TẮT HẾT`) trên web, và các lệnh `/dungqc`, `/chaylaiqc`, `/tathetqc` trên Telegram. Lệnh "Tắt hết" gửi từ Telegram không hoàn tác được. Nếu sai: phải bật lại trong Ads Manager.
+61. Giữ phiên bản 5.2.0, không tạo gói. Nhánh không chạy thật trên all1, phiên điều phối lo phần này.
+62. **Còn mở (Important), chưa sửa vì quy trình chỉ cho một đợt sửa cuối:** dòng báo CEO sau "Tắt hết" ghi "chưa làm, số đã khác" cho các mục vốn đã tắt sẵn. Dòng báo chủ thì đúng. Cách sửa: chép nhánh bật/tắt của `_cau_cho_chu` sang `_cau_cho_ceo` trong `de_nghi.py`, và không yêu cầu vai đề nghị lại ở các ca đó.
