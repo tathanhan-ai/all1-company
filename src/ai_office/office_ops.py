@@ -38,6 +38,7 @@ from .bridges.decision_writer import (
     list_decisions,
 )
 from .bridges.sepay_bridge import extract_order_code_from_transfer_content
+from .security import ma_quyet_dinh_re
 from .copy_qa import verify_vietnamese_copy
 from .finance_reconciliation import (
     ensure_finance_reconciliation_schema,
@@ -2916,6 +2917,35 @@ class OfficeOperationsEngine:
             (now, agent_slug, skill_name),
         )
 
+    def _ma_quyet_dinh_moi(self, goc: str, task_code: str, *, cu: Any, luon_hau_to: bool) -> str:
+        """Mã quyết định cho một chu kỳ duyệt; không bao giờ trùng mã đã dùng.
+
+        Mở lại phiếu đặt `decision_id = NULL`, `review_round = 0`, nên hậu tố không lấy theo vòng chấm
+        (sẽ ra lại đúng mã cũ, lời DUYỆT cũ mở cổng cho nội dung mới). Hậu tố lấy theo số lượt chấm chéo
+        của phiếu trong `peer_reviews` (bảng này không bị xoá khi mở lại; đã gồm lượt đang chấm); mã trùng mã
+        cũ của phiếu hoặc đã có trong `ops/DECISIONS.md` thì tăng tiếp.
+        """
+        n = max(
+            1,
+            int(self.conn.execute("SELECT COUNT(*) FROM peer_reviews WHERE task_code = ?", (task_code,)).fetchone()[0]),
+        )
+        ma = goc if (n == 1 and not luon_hau_to) else f"{goc}-R{n}"
+        while self._ma_quyet_dinh_da_dung(ma, cu):
+            n += 1
+            ma = f"{goc}-R{n}"
+        return ma
+
+    def _ma_quyet_dinh_da_dung(self, ma: str, cu: Any) -> bool:
+        if cu and str(cu).strip().upper() == ma.upper():
+            return True
+        if self.store.is_memory_db:
+            return False
+        tep = self.office_root / "ops" / "DECISIONS.md"
+        mau = ma_quyet_dinh_re(ma)
+        if mau is None or not tep.is_file():
+            return False
+        return mau.search(nfc(tep.read_text(encoding="utf-8", errors="replace"))) is not None
+
     def submit_peer_review(
         self,
         *,
@@ -3021,10 +3051,9 @@ class OfficeOperationsEngine:
                     int(row["budget_vnd"] or 0) > 0
                 )
                 prefix = "RED" if is_red else "DEC"
-                if decision_id or new_round > 1:
-                    decision_id = f"{prefix}-{task_code}-R{new_round}"
-                else:
-                    decision_id = f"{prefix}-{task_code}"
+                decision_id = self._ma_quyet_dinh_moi(
+                    f"{prefix}-{task_code}", task_code, cu=decision_id, luon_hau_to=bool(decision_id)
+                )
                 if not self.store.is_memory_db:
                     enqueue_decision_request(
                         self.office_root / "ops" / "DECISIONS.md",
@@ -3158,10 +3187,8 @@ class OfficeOperationsEngine:
 
         if new_round >= 2:
             existing_did = row["decision_id"] if "decision_id" in row.keys() else None
-            esc_did = (
-                f"RED-ESC-{task_code}-R{new_round}"
-                if (existing_did or new_round > 1)
-                else f"RED-ESC-{task_code}"
+            esc_did = self._ma_quyet_dinh_moi(
+                f"RED-ESC-{task_code}", task_code, cu=existing_did, luon_hau_to=True
             )
             veto_suffix = f" [PHỦ QUYẾT: {', '.join(veto_reasons)}]" if veto_reasons else ""
             self.conn.execute(

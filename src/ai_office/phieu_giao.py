@@ -154,7 +154,7 @@ def _gio_vn() -> str:
 
 
 def mo_lai_phieu(ops: "OfficeOperationsEngine", ma: str, *, tac_gia_ten: str = "chu") -> None:
-    """Đưa phiếu về MỚI. Người gọi bọc `tac_gia(...)` và lo commit."""
+    """Đưa phiếu về MỚI (chỉ ghi bảng). Người gọi bọc `tac_gia(...)`, lo commit, rồi gọi `ghi_tep_mo_lai`."""
     conn = ops.conn
     cu = _phieu(conn, ma)
     conn.execute(
@@ -173,7 +173,14 @@ def mo_lai_phieu(ops: "OfficeOperationsEngine", ma: str, *, tac_gia_ten: str = "
         "VALUES (?, 'mo_lai', ?, 'not_started', ?, ?, ?)",
         (ma, cu["status"], nfc(tac_gia_ten), chi_tiet, now_iso()),
     )
-    cap_nhat_dong_tep(Path(ops.office_root), ma, "trang_thai", TRANG_THAI_TEP["not_started"])
+
+
+def ghi_tep_mo_lai(ops: "OfficeOperationsEngine", ma: str) -> None:
+    """Sau commit của lần mở lại: tệp phiếu về MỚI, xoá vòng chấm và điểm cũ để lần sync sau không khôi phục chúng."""
+    goc = Path(ops.office_root)
+    cap_nhat_dong_tep(goc, ma, "trang_thai", TRANG_THAI_TEP["not_started"])
+    cap_nhat_dong_tep(goc, ma, "vong_cham", 0)
+    cap_nhat_dong_tep(goc, ma, "diem_cham_cheo", "")
 
 
 def them_binh_luan(
@@ -216,6 +223,8 @@ def them_binh_luan(
             if row["status"] == "blocked" or (row["status"] in ("done", "cancelled") and mo_lai):
                 mo_lai_phieu(ops, ma, tac_gia_ten=ten_tg)
                 da_mo = True
+    if da_mo:
+        ghi_tep_mo_lai(ops, ma)
     moi = _phieu(conn, ma)
     hien_thi = trang_thai_hien_thi(moi)["ma"]
     if hieu_ung and tac_gia_loai == "chu":
@@ -270,7 +279,9 @@ def doi_trang_thai_cua_chu(ops: "OfficeOperationsEngine", ma: str, moi: str) -> 
             conn.execute(
                 "UPDATE office_tasks SET status = ?, updated_at = ? WHERE task_code = ?", (dat, now_iso(), ma)
             )
-    if dat != "mo_lai":
+    if dat == "mo_lai":
+        ghi_tep_mo_lai(ops, ma)
+    else:
         cap_nhat_dong_tep(Path(ops.office_root), ma, "trang_thai", TRANG_THAI_TEP[dat])
     if cu == "backlog" and moi == "todo":
         bao_truc_ban(ops, ma, ly_do="giao_viec")

@@ -185,7 +185,7 @@ def cap_nhat_than_tep(
     return da
 
 
-def cap_nhat_dong_tep(office_root: Path, ma: str, khoa: str, gia_tri: str) -> bool:
+def cap_nhat_dong_tep(office_root: Path, ma: str, khoa: str, gia_tri: str | int) -> bool:
     d = _doc(office_root, ma)
     if d is None:
         return False
@@ -198,9 +198,10 @@ def cap_nhat_dong_tep(office_root: Path, ma: str, khoa: str, gia_tri: str) -> bo
         if dong[i].rstrip("\r") == "---":
             return False
         if mau.match(dong[i]):
-            gon = " ".join(nfc(gia_tri).split())
+            gon: str | int = gia_tri if isinstance(gia_tri, int) else " ".join(nfc(str(gia_tri)).split())
             moi = yaml.safe_dump({khoa: gon}, allow_unicode=True, sort_keys=False, width=10000).rstrip("\n")
-            assert "\n" not in moi, "giá trị front-matter phải nằm trên một dòng"
+            if "\n" in moi:
+                raise ValueError("giá trị front-matter phải nằm trên một dòng")
             cr = "\r" if dong[i].endswith("\r") else ""
             dong[i] = moi + cr
             _ghi(tep, "\n".join(dong), bom)
