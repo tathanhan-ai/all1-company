@@ -366,3 +366,57 @@ def test_sau_dong_danh_thuc_phieu_dang_lam(web):
         trang_thai[ma] = st
     assert "in_progress" in trang_thai.values()
     assert "not_started" in trang_thai.values()
+
+
+# --- Mục 6: lỗi ghi tệp sao sau commit ---------------------------------------------------------------------
+
+
+def test_khoa_tep_sao_loi_khong_lam_hong_binh_luan(web, monkeypatch):
+    app, tc, _ = web
+    ops = app.state.ops
+    if doc_moc(ops.conn, MOC_DA_CHUYEN) is None:
+        dat_moc(ops.conn, MOC_DA_CHUYEN, now_iso())
+    r = tc.post("/api/v6/phieu", json={"tieu_de": "Viết bài Tết", "nguoi_nhan": "content"}, headers=HDR)
+    assert r.status_code == 200, r.text
+    ma = r.json()["phieu"]["ma"]
+
+    @contextmanager
+    def khoa_hong(duong):
+        raise OSError(errno.EACCES, "Permission denied", str(duong))
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(phieu_tep, "_khoa_tep_sao", khoa_hong)
+    r = tc.post(f"/api/v6/phieu/{ma}/binh-luan", json={"noi_dung": "Nhớ ghi rõ giá"}, headers=HDR)
+    assert r.status_code == 200, r.text
+    assert len([b for b in liet_ke_binh_luan(ops.conn, ma) if b["tac_gia_loai"] == "chu"]) == 1
+    assert _loi(ops, ma, "binh_luan_chu") == ["content"]
+    assert _hoat_dong(ops, ma, "tep_bi_sua") == []
+
+    r = tc.patch(f"/api/v6/phieu/{ma}", json={"tieu_de": "Tên mới"}, headers=HDR)
+    assert r.status_code == 200, r.text
+    assert _phieu(ops, ma)["title"] == "Tên mới"
+
+
+def test_ghi_tep_sao_loi_khong_de_dong_tep_bi_sua(ops, tmp_path, monkeypatch):
+    dat_moc(ops.conn, MOC_DA_CHUYEN, now_iso())
+    ma = _tao(ops)
+    tep = duong_tep_phieu(tmp_path, ma)
+    assert tep.is_file()
+    tep.write_text("sửa tay ngoài máy chủ", encoding="utf-8")
+    goc = Path.write_bytes
+
+    def hong(self, data):
+        if self.name == tep.name:
+            raise PermissionError(errno.EACCES, "Permission denied", str(self))
+        return goc(self, data)
+
+    monkeypatch.setattr(Path, "write_bytes", hong)
+    kq = phieu_tep.dong_bo_tep_phieu(ops, ma=ma)
+    assert ma not in kq["da_ghi"] and ma not in kq["bi_sua"]
+    assert not ops.conn.in_transaction
+    assert _hoat_dong(ops, ma, "tep_bi_sua") == []
+    c = sqlite3.connect(ops.store.db_path_str)
+    try:
+        assert c.execute("SELECT COUNT(*) FROM phieu_hoat_dong WHERE loai = 'tep_bi_sua'").fetchone()[0] == 0
+    finally:
+        c.close()

@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -39,6 +40,7 @@ from .chu_routes import chi_chu
 from .giao_muc_tieu import SixLineGoalRequest, giao_muc_tieu_6_dong
 
 router = APIRouter(prefix="/api/v6", tags=["phieu"])
+logger = logging.getLogger(__name__)
 
 TOI_DA_PHIEU = 500
 
@@ -267,7 +269,10 @@ def sua_phieu(request: Request, ma: str, req: SuaPhieuRequest) -> dict[str, Any]
             doi_nguoi_nhan_cua_chu(ops, ma, req.nguoi_nhan)
         if "trang_thai" in co and req.trang_thai:
             doi_trang_thai_cua_chu(ops, ma, req.trang_thai)
-        dong_bo_tep_phieu(ops, ma=ma)  # tệp sao sinh lại từ bảng sau mọi ô vừa đổi
+        try:  # tệp sao sinh lại từ bảng sau mọi ô vừa đổi; bảng đã commit nên lỗi ghi tệp không thành 500
+            dong_bo_tep_phieu(ops, ma=ma)
+        except Exception:  # noqa: BLE001
+            logger.warning("Không sinh lại được tệp sao của phiếu %s", ma, exc_info=True)
         return {"ok": True, "phieu": _dto_mot(ops, ma)}
 
 

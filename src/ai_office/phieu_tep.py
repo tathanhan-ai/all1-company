@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import time
@@ -37,6 +38,8 @@ TRANG_THAI_TEP: dict[str, str] = {
     "cancelled": "HUỶ",
 }
 
+
+logger = logging.getLogger(__name__)
 
 NHAT_KY_TAO_TREN_WEB = "tạo phiếu trên web."
 # Dòng nhật ký máy chủ tự sinh trong tệp phiếu kiểu cũ (tác giả "chủ"): lần chuyển dữ liệu không coi là bình luận.
@@ -567,37 +570,45 @@ def dong_bo_tep_phieu(
             tep = duong_tep_phieu(office_root, ma_p)
         except ValueError:
             continue
-        with _khoa_tep_sao(duong_khoa):
-            rows = _dong_bang(conn, "SELECT * FROM office_tasks WHERE task_code = ?", (ma_p,))
-            if not rows:
-                continue
-            row = rows[0]
-            cu = tep.read_bytes() if tep.is_file() else None
-            r = conn.execute("SELECT bam FROM phieu_tep_bam WHERE ma_phieu = ?", (ma_p,)).fetchone()
-            bam_cu = None if r is None else str(r[0])
-            khop_bam = cu is not None and bam_cu is not None and hashlib.sha256(cu).hexdigest() == bam_cu
-            if chi_kiem and khop_bam:
-                continue
-            moi = _sinh_tu_bang(conn, row, ten_vai)
-            if cu != moi:
-                # Khác bản sinh từ bảng lúc này VÀ khác mã băm đã ghi: tệp bị sửa từ ngoài. Tệp đã đúng bản sinh từ
-                # bảng (ví dụ tiến trình khác vừa sinh lại) thì không phải bị sửa, chỉ cần ghi lại mã băm.
-                if bam_cu is not None and not khop_bam:
-                    ket["bi_sua"].append(ma_p)
-                    ghi_hoat_dong(
-                        conn, ma_p, "tep_bi_sua", tac_gia="hệ thống", chi_tiet="tệp phiếu bị sửa ngoài, đã khôi phục"
+        try:
+            with _khoa_tep_sao(duong_khoa):
+                rows = _dong_bang(conn, "SELECT * FROM office_tasks WHERE task_code = ?", (ma_p,))
+                if not rows:
+                    continue
+                row = rows[0]
+                cu = tep.read_bytes() if tep.is_file() else None
+                r = conn.execute("SELECT bam FROM phieu_tep_bam WHERE ma_phieu = ?", (ma_p,)).fetchone()
+                bam_cu = None if r is None else str(r[0])
+                khop_bam = cu is not None and bam_cu is not None and hashlib.sha256(cu).hexdigest() == bam_cu
+                if chi_kiem and khop_bam:
+                    continue
+                moi = _sinh_tu_bang(conn, row, ten_vai)
+                if cu != moi:
+                    # Khác bản sinh từ bảng lúc này VÀ khác mã băm đã ghi: tệp bị sửa từ ngoài. Tệp đã đúng bản sinh
+                    # từ bảng (ví dụ tiến trình khác vừa sinh lại) thì không phải bị sửa, chỉ cần ghi lại mã băm.
+                    bi_sua = bam_cu is not None and not khop_bam
+                    if bi_sua:
+                        ghi_hoat_dong(
+                            conn, ma_p, "tep_bi_sua", tac_gia="hệ thống", chi_tiet="tệp phiếu bị sửa ngoài, đã khôi phục"
+                        )
+                        moi = _sinh_tu_bang(conn, row, ten_vai)  # bản sao mang luôn dòng hoạt động vừa ghi
+                    tep.parent.mkdir(parents=True, exist_ok=True)
+                    tep.write_bytes(moi)
+                    ket["da_ghi"].append(ma_p)
+                    if bi_sua:
+                        ket["bi_sua"].append(ma_p)
+                bam_moi = hashlib.sha256(moi).hexdigest()
+                if bam_cu != bam_moi:
+                    conn.execute(
+                        "INSERT OR REPLACE INTO phieu_tep_bam (ma_phieu, bam, ghi_luc) VALUES (?, ?, ?)",
+                        (ma_p, bam_moi, now_iso()),
                     )
-                    moi = _sinh_tu_bang(conn, row, ten_vai)  # bản sao mang luôn dòng hoạt động vừa ghi
-                tep.parent.mkdir(parents=True, exist_ok=True)
-                tep.write_bytes(moi)
-                ket["da_ghi"].append(ma_p)
-            bam_moi = hashlib.sha256(moi).hexdigest()
-            if bam_cu != bam_moi:
-                conn.execute(
-                    "INSERT OR REPLACE INTO phieu_tep_bam (ma_phieu, bam, ghi_luc) VALUES (?, ?, ?)",
-                    (ma_p, bam_moi, now_iso()),
-                )
-            conn.commit()
+                conn.commit()
+        except OSError:
+            # Tệp bị khoá, thiếu quyền, đầy ổ: bỏ phần ghi dở của phiếu này (dòng `tep_bi_sua` chưa commit), đi tiếp;
+            # lần đồng bộ sau sinh lại tệp.
+            conn.rollback()
+            logger.warning("Không sinh lại được tệp sao của phiếu %s", ma_p, exc_info=True)
     if ket["bi_sua"]:
         try:
             thong_bao.gui_nguoi_cai_dat("Tệp phiếu bị sửa từ ngoài, đã khôi phục: " + ", ".join(ket["bi_sua"]))

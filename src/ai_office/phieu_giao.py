@@ -38,6 +38,15 @@ class BuocKhongHopLe(PermissionError):
     """
 
 
+def _dong_bo_sau_commit(ops: "OfficeOperationsEngine", ma: str) -> None:
+    """Sinh lại tệp sao sau khi bảng đã commit: lỗi ghi tệp không làm hỏng việc vừa ghi (không 500, vẫn đánh thức);
+    lần đồng bộ sau sinh lại tệp."""
+    try:
+        dong_bo_tep_phieu(ops, ma=ma)
+    except Exception:  # noqa: BLE001
+        logger.warning("Không sinh lại được tệp sao của phiếu %s", ma, exc_info=True)
+
+
 def _ma_phieu_con(ops: "OfficeOperationsEngine", cha: str) -> str:
     co = {
         str(r[0])
@@ -281,15 +290,10 @@ def them_binh_luan(
             if row["status"] == "blocked" or (row["status"] in ("done", "cancelled") and mo_lai):
                 mo_lai_phieu(ops, ma, tac_gia_ten=ten_tg)
                 da_mo = True
-    if cua_chu:
-        dong_bo_tep_phieu(ops, ma=ma)  # sau commit: lỗi ghi tệp không làm mất bình luận hay lần mở lại
-    elif nguon == "he_thong":
-        # Bình luận hệ thống của hàng đánh thức ("Chưa ai nhận"): tệp sao cũng phải có; lỗi ghi tệp không được
-        # làm hỏng việc định tuyến. Bình luận của vai đi qua công cụ phiếu, công cụ tự sinh lại tệp sau khi ghi.
-        try:
-            dong_bo_tep_phieu(ops, ma=ma)
-        except Exception:  # noqa: BLE001
-            logger.warning("Không sinh lại được tệp sao của phiếu %s", ma, exc_info=True)
+    if cua_chu or nguon == "he_thong":
+        # Sau commit: lỗi ghi tệp không làm mất bình luận, lần mở lại hay lời đánh thức. Bình luận hệ thống của hàng
+        # đánh thức ("Chưa ai nhận") cũng cần tệp sao; bình luận của vai đi qua công cụ phiếu, công cụ tự sinh lại tệp.
+        _dong_bo_sau_commit(ops, ma)
     moi = _phieu(conn, ma)
     hien_thi = trang_thai_hien_thi(moi)["ma"]
     if cua_chu and hien_thi != "backlog":
@@ -356,7 +360,7 @@ def doi_trang_thai_cua_chu(ops: "OfficeOperationsEngine", ma: str, moi: str) -> 
             conn.execute(
                 "UPDATE office_tasks SET status = ?, updated_at = ? WHERE task_code = ?", (dat, now_iso(), ma)
             )
-    dong_bo_tep_phieu(ops, ma=ma)
+    _dong_bo_sau_commit(ops, ma)
     if (cu == "backlog" and moi == "todo") or dat == "mo_lai":
         from .hang_viec import danh_thuc
 
@@ -389,7 +393,7 @@ def doi_nguoi_nhan_cua_chu(ops: "OfficeOperationsEngine", ma: str, nguoi_nhan: s
             "UPDATE office_tasks SET assignee_slug = ?, reviewer_slug = ?, updated_at = ? WHERE task_code = ?",
             (slug, nguoi_cham, now_iso(), ma),
         )
-    dong_bo_tep_phieu(ops, ma=ma)
+    _dong_bo_sau_commit(ops, ma)
     if hien_thi in ("todo", "in_progress"):
         from .hang_viec import danh_thuc
 

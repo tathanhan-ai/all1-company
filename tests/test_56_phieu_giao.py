@@ -408,7 +408,7 @@ def test_giao_lai_tinh_lai_nguoi_cham(ops, tmp_path):
 
 
 def test_mo_lai_ghi_tep_sau_commit(ops, tmp_path, monkeypatch):
-    """Ghi tệp lỗi (ví dụ tệp bị khoá) không được làm mất lần mở lại đã ghi vào bảng."""
+    """Ghi tệp lỗi (ví dụ tệp bị khoá) không được làm mất lần mở lại đã ghi vào bảng, cũng không chặn lời đánh thức."""
     import ai_office.phieu_giao as pg
 
     ma = _tao(ops)
@@ -418,7 +418,9 @@ def test_mo_lai_ghi_tep_sau_commit(ops, tmp_path, monkeypatch):
         raise PermissionError("khoá tệp")
 
     monkeypatch.setattr(pg, "dong_bo_tep_phieu", _loi)
-    with pytest.raises(PermissionError):
-        them_binh_luan(ops, ma, noi_dung="Làm lại", mo_lai=True)
+    kq = them_binh_luan(ops, ma, noi_dung="Làm lại", mo_lai=True)
+    assert kq["ok"] is True and kq["mo_lai"] is True
     assert _dong(ops, ma)["status"] == "not_started"
     assert len(_binh_luan_chu(ops, ma)) == 1
+    dong = ops.conn.execute("SELECT COUNT(*) FROM danh_thuc WHERE ma_phieu = ? AND ly_do = 'mo_lai'", (ma,)).fetchone()
+    assert dong[0] == 1

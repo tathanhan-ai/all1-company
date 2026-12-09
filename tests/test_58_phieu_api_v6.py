@@ -256,18 +256,28 @@ def test_patch_trang_thai_la_400(env):
 
 
 def test_loi_khoa_tep_tra_500_tieng_viet(env, monkeypatch):
+    from fastapi import HTTPException
+
     from ai_office.webapp import phieu_routes
 
-    _, tc, _ = env
+    app, tc, _ = env
     ma = _tao(tc)
 
     def khoa(*a, **k):
         raise PermissionError(13, "Permission denied", "tasks/x.md")
 
+    # Bảng đã commit: tệp sao bị khoá không làm hỏng việc vừa ghi (lần đồng bộ sau sinh lại tệp).
     monkeypatch.setattr(phieu_routes, "dong_bo_tep_phieu", khoa)
     r = tc.patch(f"/api/v6/phieu/{ma}", json={"tieu_de": "Tên mới"}, headers=HDR)
-    assert r.status_code == 500
-    chi_tiet = r.json()["detail"]
+    assert r.status_code == 200, r.text
+    assert r.json()["phieu"]["tieu_de"] == "Tên mới"
+
+    # Lỗi hệ điều hành còn lọt tới đường API vẫn là 500 với câu tiếng Việt, không lộ chữ tiếng Anh thô.
+    with pytest.raises(HTTPException) as loi:
+        with phieu_routes._anh_xa_loi():
+            khoa()
+    assert loi.value.status_code == 500
+    chi_tiet = str(loi.value.detail)
     assert "Permission" not in chi_tiet and "Errno" not in chi_tiet
     assert "tệp" in chi_tiet
 
