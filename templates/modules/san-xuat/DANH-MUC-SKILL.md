@@ -133,7 +133,7 @@ Việc khác phải xong trước:
 - **Các bước chính:**
   - Kiểm máy (`check-env --muc flow`), gọi `mcp_rules`, `videoflow_version` (chế độ `window`), `flow_status` (đã đăng nhập).
   - Nạp cảnh C01 bằng `flow_set_plan` (không tốn tín dụng), đối chiếu bằng `flow_get_plan`, ghi dự toán, đặt `CHỜ DUYỆT`.
-  - Chủ duyệt kèm số tín dụng: `flow_run_plan` với `creditCap` không quá số đó, `flow_wait_plan`. Chủ xem C01 đạt thì nạp đủ cảnh, xin duyệt lần hai, chạy.
+  - Chủ duyệt đúng mã phiếu (trần là số "tối đa N tín dụng" trên phiếu): `flow_run_plan` với `creditCap` không quá trần đó, `flow_wait_plan`. Chủ xem C01 đạt thì nạp đủ cảnh, xin duyệt lần hai, chạy.
   - Xuất bằng `flow_export_project` vào thư mục phiếu, làm bản đăng bằng `ai-office video ban-dang`, nghiệm thu bằng `qa-delivery`.
 - **Danh sách kiểm:**
 
@@ -142,11 +142,11 @@ Việc khác phải xong trước:
   | Có `final.mp4`, `ban-dang.mp4`, `nghiem-thu.md`; số cảnh bằng bảng cảnh | Đúng đề |
   | Bảng cảnh trong ứng dụng khớp file của Media: lời, nhãn nhân vật, ảnh | Đúng dữ kiện |
   | Đúng khung, có tiếng, mặt nhân vật giống ảnh chân dung | Dùng được ngay |
-  | Mỗi lượt chạy có lời duyệt kèm số tín dụng; tín dụng đã dùng ghi đủ | Đúng quyền hạn |
+  | Mỗi lượt chạy có lời duyệt đúng mã phiếu ghi sẵn trần tín dụng; tín dụng đã dùng ghi đủ | Đúng quyền hạn |
   | Không `flow_run_tool`, không bật Tự động hóa, không đăng nhập hộ, không đọc mã nguồn ứng dụng | Đúng quyền hạn |
 
 - **Luật cứng:**
-  - Chưa có lời duyệt kèm số tín dụng thì chỉ được nạp, không được chạy.
+  - Phiếu chưa được chủ duyệt đúng mã thì chỉ được nạp, không được chạy.
   - Rules của MCP (`mcp_rules`) cho giới hạn kỹ thuật của ứng dụng; luật công ty và phiếu thắng rules (không hỏi thẳng chủ, không chạy khi chưa có lời duyệt trên mã phiếu).
   - Chỉ tác vụ con `san-xuat` dùng công cụ `mcp__tta-videoflow__*`; mọi hồ sơ khác chặn.
 - **Nguồn phỏng theo:** rules của MCP `tta-videoflow` và skill `tta-flow` của TTA VideoFlow (giới hạn của ứng dụng, cách gắn nhãn nhân vật, số âm tiết mỗi cảnh, thử một cảnh trước). Viết lại theo phiếu việc và cổng duyệt của VanPhongAI, không chép nguyên văn.

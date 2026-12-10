@@ -408,7 +408,7 @@ Xem trạng thái dạng JSON bất cứ lúc nào: `ai-office videoflow trang-t
 - bấm **Duyệt** đúng mã phiếu ở Hộp thư;
 - gõ trong chat **hai dòng riêng**: dòng 1 `Duyệt <mã phiếu>`, dòng 2 `Tối đa N tín dụng`.
 
-Không gõ gộp `Duyệt <mã>, tối đa N` trên một dòng: hệ thống không nhận lời duyệt kiểu đó. Ví dụ trong skill `dung-video-flow` vẫn đang viết kiểu gộp, sẽ sửa ở bản sau.
+Không gõ gộp `Duyệt <mã>, tối đa N` trên một dòng: hệ thống không nhận lời duyệt kiểu đó. Skill `dung-video-flow` đã được sửa theo cách này ngày 10/12, cả bản mẫu lẫn bản riêng của all1. Gói 5.3.0 chưa có bản sửa; khách cài từ gói 5.3.0 thì chép tay skill mẫu.
 
 Muốn trần khác N thì gõ `Sửa <mã phiếu>: tối đa M tín dụng` | AI chạy với `creditCap` không quá N |
 | 5.4.5 | Chủ shop | Hộp thư → **Video** | Xem clip C01. Đạt thì AI nạp đủ cảnh và xin duyệt lần hai như 5.4.4 | Duyệt lần hai |
@@ -777,10 +777,12 @@ Mọi mục ghi [CHƯA CÓ / cần kiểm] trong tài liệu, theo thứ tự qu
 1. **Thử tay giai đoạn 0 trên Trang phụ** (docs/28 mục 2, nhất là bước 5 và 8): repo chưa ghi kết quả. Bước 8 hỏng thì không cài đăng bài cho khách (mục 0.1).
 2. **Phòng Quảng cáo chưa chạy trên tài khoản quảng cáo thật.** docs/28 bắt buộc thử trên all1 với trần nhỏ trước khi cài cho khách nào (mục 0.1, 7.0).
 3. **Tác vụ con `san-xuat` có thấy công cụ `mcp__tta-videoflow__*`** khi hồ sơ chính chặn (việc thử S1 của thiết kế ALL1 WorkFlow) (5.3).
-4. **Cách chủ shop ghi số tín dụng Flow kèm lời duyệt.**
-   - Ví dụ trong skill `dung-video-flow` ("Duyệt 261208-05, tối đa 50") gộp hai ý trên một dòng, nên hệ thống không nhận.
-   - Trước mắt: chủ bấm nút **Duyệt**, hoặc gõ hai dòng riêng (5.4.4).
-   - Cần sửa skill mẫu ở bản sau. Skill này trên all1 không có bản gốc để so, nên trình nâng cấp sẽ không tự thay; phải chép tay.
+4. **Cách chủ shop ghi số tín dụng Flow kèm lời duyệt.** Đã sửa ngày 10/12 (sau gói 5.3.0):
+   - trần là số N trên phiếu;
+   - chủ bấm **Duyệt**, hoặc gõ hai dòng riêng (5.4.4);
+   - bản riêng của all1 cũng đã sửa.
+
+   Còn lại: đóng gói bản sau để khách mới có skill đã sửa.
 5. **Xuất video Flow vào `thanh-pham/<mã phiếu>/`** có thể bị ứng dụng từ chối (chỉ ghi trong `C:\Users`); công cụ chép video từ `xuat\` về công ty **[CHƯA CÓ]** (5.5).
 6. **Trần tín dụng Flow thường trực theo tuần trên web** (thẻ "Video nhân vật") và bật kiểu A: giai đoạn 2, **[CHƯA CÓ]** (5.4).
 7. **Gõ `Duyệt <mã>` trong khung chat của trang web** (Nhắn AI, Trò chuyện với CEO) có hiệu lực hay không: thiết kế chỉ đo trong Claude Desktop (8.3).

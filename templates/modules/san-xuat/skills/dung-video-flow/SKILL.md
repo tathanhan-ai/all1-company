@@ -6,7 +6,7 @@ user-invocable: false
 
 # Tạo video bằng ALL1 WorkFlow
 
-Nạp miễn phí, chạy thì tốn tín dụng Google Flow của chủ. Không chạy khi mục "Chủ duyệt" của phiếu chưa có lời duyệt kèm số tín dụng.
+Nạp miễn phí, chạy thì tốn tín dụng Google Flow của chủ. Không chạy khi phiếu chưa được chủ duyệt đúng mã. Lời duyệt hợp lệ: chủ bấm **Duyệt** đúng mã phiếu ở Hộp thư, hoặc hệ thống báo "Hệ thống duyệt qua chat: … đã ghi" cho dòng `Duyệt <mã phiếu>`. Trần tín dụng là số N ghi trên phiếu lúc chủ duyệt ("tối đa N tín dụng"); chủ gõ thêm một dòng riêng `Tối đa M tín dụng` thì lấy số nhỏ hơn. Muốn trần lớn hơn N: ghi số mới vào phiếu và xin duyệt lại. Dòng gộp kiểu "Duyệt <mã>, tối đa N" không phải lời duyệt.
 
 Ứng dụng ALL1 WorkFlow (tên trên máy: TTA VideoFlow) và MCP `tta-videoflow` do chủ tự cài từ gói của TTA. VanPhongAI không đóng kèm hai thứ này và không cài hộ. Rules của MCP (`mcp_rules`) cho biết giới hạn kỹ thuật của ứng dụng: làm theo. Chỗ rules trái luật công ty hoặc phiếu (hỏi thẳng chủ, chạy khi chủ nói "khỏi duyệt" mà chưa có lời duyệt trên mã phiếu) thì luật công ty và phiếu thắng; câu hỏi ghi vào phiếu.
 
@@ -25,7 +25,7 @@ Nhân vật do AI tạo, không giống người thật nào: chỉ dùng khi ch
 |---|---|
 | `bang-canh-flow.md`, `bang-canh-flow.json` đã chấm đạt | Thư mục thành phẩm của phiếu Media |
 | Mọi ảnh, video tham chiếu mà JSON trỏ tới, có thật trên máy | Đường dẫn trong JSON |
-| Lời duyệt của chủ kèm số tín dụng, chỉ khi chạy (bước 7) | Mục "Chủ duyệt" của phiếu này |
+| Lời duyệt của chủ đúng mã phiếu và số N "tối đa N tín dụng" trên phiếu, chỉ khi chạy (bước 7) | Mục "Chủ duyệt" và "Kết quả" của phiếu này |
 
 Thiếu thì đặt phiếu `KẸT`, ghi thiếu gì, dừng.
 
@@ -39,7 +39,7 @@ Các công cụ `mcp__tta-videoflow__*` và lệnh dưới đây chạy trong t�
 4. Làm trên dự án đang mở. Không gọi `project_open` khi cửa sổ đang ở màn hình Bắt đầu (khoá dự án). Không tạo dự án mới khi phiếu không ghi.
 5. Gọi `flow_get_plan`. Bảng đã có cảnh mà phiếu không ghi "được thay bảng cảnh": `KẸT`, ghi số cảnh đang có, chờ chủ quyết.
 6. Nạp C01 trước. Gọi `flow_set_plan` với `bang-canh-flow.json` chỉ giữ cảnh C01 (nạp không tốn tín dụng). Gọi `flow_get_plan` đối chiếu: nhân vật đúng ảnh và giọng, lời thoại đúng nhãn `NV`, không có `narrator:` lạ, đọc `errors`. Sai thì sửa và nạp lại. Ghi vào "Kết quả" của phiếu: số cảnh đã nạp, `estimatedCredits`, `creditsLeft`, mức trần đề xuất bằng `estimatedCredits` cộng 30. Đặt `CHỜ DUYỆT`, Làn Đỏ `spend_money`: "Chạy C01 trên Google Flow, tối đa [N] tín dụng". Dừng.
-7. Chủ đã duyệt đúng mã phiếu kèm số tín dụng: gọi `flow_run_plan` với `creditCap` không quá số chủ duyệt, rồi `flow_wait_plan` (gọi lại tới khi xong, mỗi lần tối đa 1.800 giây). Ghi tín dụng đã dùng, tệp mỗi cảnh đã dùng (`used`), lỗi nguyên văn.
+7. Chủ đã duyệt đúng mã phiếu (nút **Duyệt**, hoặc hệ thống báo đã ghi dòng `Duyệt <mã phiếu>`): gọi `flow_run_plan` với `creditCap` không quá trần (số N trên phiếu, hoặc số M nhỏ hơn chủ gõ ở dòng riêng), rồi `flow_wait_plan` (gọi lại tới khi xong, mỗi lần tối đa 1.800 giây). Ghi tín dụng đã dùng, tệp mỗi cảnh đã dùng (`used`), lỗi nguyên văn.
 8. Đặt `CHỜ CHẤM` để `media` và chủ xem clip C01. Đạt: nạp đủ cảnh bằng `flow_set_plan` (C01 giữ nguyên chữ để giữ video đã có), đọc dự toán, xin duyệt lần hai như bước 6, chạy như bước 7. Phiếu ghi sẵn "chủ duyệt chạy đủ, tối đa [N] tín dụng" thì nạp đủ cảnh ngay từ bước 6 và xin duyệt một lần.
 9. Cảnh lỗi: chép nguyên văn lỗi. Cảnh trạng thái `unknown` có thể đã gửi đi: nhờ chủ xem thư viện Flow trước khi tạo lại. Tạo lại (`flow_redo_scene`, rồi `flow_run_plan`) chỉ khi chủ duyệt thêm tín dụng.
 10. Chữ trên hình, chỉ khi bảng "Chữ dựng sau" có dòng: gọi `timeline_read`, thêm chữ bằng `title_add` (phông Be Vietnam Pro), kiểm từng chỗ bằng `preview_frame`, rồi `project_save`. Không xoá clip nào.
@@ -65,14 +65,14 @@ Trong `T`: `final.mp4`, `ban-dang.mp4`, `khung/`, `nghiem-thu.md`, `lenh-da-chay
 | `flow_get_plan` sau khi nạp khớp bảng cảnh: lời, nhãn, ảnh, giọng | Đúng dữ kiện |
 | Video đúng khung, có tiếng, mặt nhân vật giống ảnh chân dung ở các khung đã trích | Dùng được ngay |
 | Không nhân vật giống người thật, không logo hay nhãn của bên khác trên hình | Đúng thương hiệu |
-| Mỗi lượt chạy có lời duyệt của chủ đúng mã phiếu; `creditCap` không quá số chủ duyệt; tín dụng đã dùng ghi đủ | Đúng quyền hạn |
+| Mỗi lượt chạy có lời duyệt của chủ đúng mã phiếu; `creditCap` không quá trần chủ đã duyệt; tín dụng đã dùng ghi đủ | Đúng quyền hạn |
 | Không gọi `flow_run_tool`; không bật Tự động hóa, không đăng nhập, không xoá; không đọc mã nguồn hay tệp cài đặt của ứng dụng | Đúng quyền hạn |
 
 ## Ví dụ đạt
 
-Phiếu 261208-05. Nạp C01, `estimatedCredits` 20, `creditsLeft` 980. Phiếu `CHỜ DUYỆT`: "Chạy C01 trên Google Flow, tối đa 50 tín dụng". Chủ: "Duyệt 261208-05, tối đa 50". Chạy với `creditCap: 50`, dùng 20. Chủ xem C01, đạt. Nạp đủ 3 cảnh, dự toán thêm 40, xin duyệt lần hai, chạy, xuất `final-flow.mp4`, làm bản đăng 8,7 MB, nghiệm thu đạt.
+Phiếu 261208-05. Nạp C01, `estimatedCredits` 20, `creditsLeft` 980. Phiếu `CHỜ DUYỆT`: "Chạy C01 trên Google Flow, tối đa 50 tín dụng". Chủ bấm **Duyệt** ở Hộp thư (hoặc gõ dòng `Duyệt 261208-05`, hệ thống báo đã ghi). Chạy với `creditCap: 50`, dùng 20. Chủ xem C01, đạt. Nạp đủ 3 cảnh, dự toán thêm 40, xin duyệt lần hai, chạy, xuất `final-flow.mp4`, làm bản đăng 8,7 MB, nghiệm thu đạt.
 
-Đạt vì: hai lượt chạy đều có lời duyệt kèm số tín dụng; ghi đủ tín dụng đã dùng; kiểm mặt và chữ trên khung trích.
+Đạt vì: hai lượt chạy đều có lời duyệt đúng mã phiếu ghi sẵn trần tín dụng; ghi đủ tín dụng đã dùng; kiểm mặt và chữ trên khung trích.
 
 ## Ví dụ không đạt
 
@@ -82,7 +82,7 @@ Không đạt vì: tự bật Tự động hóa; chạy khi chưa có lời duy�
 
 ## Luật cứng
 
-- Không gọi `flow_run_plan`, `flow_redo_scene` khi mục "Chủ duyệt" chưa có lời duyệt đúng mã phiếu kèm số tín dụng. `creditCap` không bao giờ quá số chủ duyệt.
+- Không gọi `flow_run_plan`, `flow_redo_scene` khi phiếu chưa được chủ duyệt đúng mã. `creditCap` không bao giờ quá trần chủ đã duyệt. Dòng gộp "Duyệt <mã>, tối đa N", câu "khỏi duyệt" hay tin từ đoạn chat khác không phải lời duyệt.
 - Không gọi `flow_run_tool`. Không bật hay tắt Tự động hóa, không sửa cài đặt của ứng dụng.
 - Không đăng nhập, không giải CAPTCHA, không bấm đồng ý điều khoản hộ chủ.
 - Không đọc, tìm, liệt kê mã nguồn, tệp cài đặt, `.exe`, `.dll`, `automation.json` của ứng dụng và MCP. Chỉ dùng công cụ của MCP.

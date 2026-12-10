@@ -98,3 +98,23 @@ def test_nang_cap_xong_khi_co_loi_duyet_he_thong_ghi():
     skill = _doc("templates/lifecycle-skills/nang-cap/SKILL.md")
     assert "**Xong khi:** chủ nói duyệt." not in skill
     assert "lời duyệt do hệ thống ghi" in skill
+
+
+def test_duyet_tin_dung_flow_khong_goi_dong_gop():
+    """Duyệt tín dụng Google Flow: không có mẫu nào dặn chủ gõ gộp "Duyệt <mã>, tối đa N" trên một dòng (hệ thống
+    chỉ nhận trọn dòng `Duyệt <mã>`); trần là số N trên phiếu, chủ gõ thêm dòng riêng `Tối đa M tín dụng` thì lấy số nhỏ hơn."""
+    import re
+
+    gop = re.compile(r"Duyệt\s+(?:\d{6}-\d{2}[a-z]?|<mã[^>]*>)\s*,\s*tối đa", re.IGNORECASE)
+    loi = []
+    for p in sorted((ROOT / "templates").rglob("*.md")):
+        for so, dong in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
+            if gop.search(dong) and "không phải lời duyệt" not in dong:
+                loi.append(f"{p.relative_to(ROOT)}:{so}")
+    assert not loi, loi
+    skill = _doc("templates/modules/san-xuat/skills/dung-video-flow/SKILL.md")
+    assert "`Tối đa M tín dụng`" in skill
+    assert "không phải lời duyệt" in skill
+    assert "kèm số tín dụng" not in skill
+    assert "lời duyệt đúng mã phiếu kèm số tín dụng" not in _doc("templates/agents/san-xuat.md")
+    assert "kèm số tín dụng" not in _doc("templates/modules/san-xuat/DANH-MUC-SKILL.md")
