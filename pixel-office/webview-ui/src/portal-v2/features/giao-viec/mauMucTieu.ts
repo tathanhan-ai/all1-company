@@ -1,4 +1,24 @@
-// typescript ~5.9 / pixel-office/webview-ui/src/portal-v2/features/giao-viec/mauMucTieu.ts / Mẫu mục tiêu, chip hạn và ngân sách của phần 6 dòng
+// typescript ~5.9 / pixel-office/webview-ui/src/portal-v2/features/giao-viec/mauMucTieu.ts / Câu mẫu của ô giao việc; mẫu mục tiêu, chip hạn và ngân sách của phần 6 dòng
+
+/** Nút gợi ý dưới ô nhập: câu mẫu có chỗ trống trong [ ] để chủ sửa. */
+export const MAU_CAU = [
+  {
+    nhan: 'Làm video',
+    cau: 'Làm [số] video về [chủ đề] để [mục đích: ra đơn / tăng người theo dõi / xây thương hiệu], đăng [kênh], xong trước [ngày].',
+  },
+  {
+    nhan: 'Bài Fanpage',
+    cau: 'Viết [số] bài Fanpage về [chủ đề] để [mục đích], giọng [vui / chuyên gia / gần gũi].',
+  },
+  {
+    nhan: 'Quảng cáo',
+    cau: 'Chạy quảng cáo cho [sản phẩm] để [mục đích], ngân sách [số] đồng mỗi ngày, trong [số] ngày.',
+  },
+  {
+    nhan: 'Nghiên cứu đối thủ',
+    cau: 'Nghiên cứu [số] đối thủ về [giá / nội dung / quảng cáo], báo lại điểm mạnh yếu và việc nên làm.',
+  },
+] as const;
 
 export const GOAL_TEMPLATES = [
   {

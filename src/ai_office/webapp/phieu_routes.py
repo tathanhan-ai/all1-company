@@ -55,6 +55,9 @@ class TaoPhieuRequest(BaseModel):
     phieu_cha: str | None = None
     trang_thai: str = "todo"
     sau_dong: SixLineGoalRequest | None = None
+    han: str = ""
+    # Ô "CEO hỏi lại cho rõ trước khi làm": máy chủ ghi lời dặn đầu mô tả và `hoi_lai_truoc: có` trong tệp phiếu.
+    hoi_lai: bool = False
 
 
 class SuaPhieuRequest(BaseModel):
@@ -197,6 +200,8 @@ def tao_phieu(request: Request, req: TaoPhieuRequest) -> dict[str, Any]:
         if req.sau_dong is not None:
             if req.nguoi_nhan != "ceo":
                 raise ValueError("Giao kèm 6 dòng chỉ dành cho CEO")
+            if req.hoi_lai:
+                raise ValueError("Mục tiêu 6 dòng đã đủ ý: bỏ ô CEO hỏi lại, hoặc giao việc thường")
             res = giao_muc_tieu_6_dong(ops, conn, req.sau_dong)
             muc_tieu_id = muc_tieu_theo_goal_title(conn, req.sau_dong.muc_tieu)
             ma_phieu = [str(t["task_code"]) for t in res.get("tasks_created") or [] if t.get("task_code")]
@@ -215,6 +220,8 @@ def tao_phieu(request: Request, req: TaoPhieuRequest) -> dict[str, Any]:
             muc_tieu_id=req.muc_tieu_id,
             phieu_cha=req.phieu_cha,
             trang_thai=req.trang_thai,
+            han=req.han,
+            hoi_lai=req.hoi_lai,
         )
         return {"ok": True, "loai": "phieu", "phieu": _dto_mot(ops, kq["task_code"])}
 

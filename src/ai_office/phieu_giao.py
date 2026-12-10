@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 from .memory_store import now_iso
 from .phieu_kho import TRANG_THAI, UU_TIEN, tac_gia, trang_thai_hien_thi
 from .phieu_kho import tac_gia as _tac_gia
-from .phieu_tep import dong_bo_tep_phieu, khoa_dong_nhat_ky
+from .phieu_tep import LOI_DAN_HOI_LAI, dong_bo_tep_phieu, khoa_dong_nhat_ky
 from .text_vn import nfc
 
 if TYPE_CHECKING:
@@ -76,6 +76,7 @@ def tao_phieu_cua_chu(
     han: str = "",
     ngan_sach_vnd: int = 0,
     can_chu_duyet: bool = False,
+    hoi_lai: bool = False,
 ) -> dict[str, Any]:
     conn = ops.conn
     vai = ops._find_roster_row(nguoi_nhan)
@@ -84,6 +85,11 @@ def tao_phieu_cua_chu(
             f"Vai '{nguoi_nhan}' đang TẮT hoặc chưa có — hãy bật bằng lệnh "
             f"/them-nhan-su {nguoi_nhan} hoặc ai-office enable-role {nguoi_nhan}"
         )
+    if hoi_lai:
+        if str(vai["slug"]) != "ceo":
+            raise ValueError("Chỉ việc giao CEO mới kèm yêu cầu hỏi lại cho rõ")
+        than_mo_ta = nfc(str(mo_ta or "")).strip()
+        mo_ta = f"{LOI_DAN_HOI_LAI}\n\n{than_mo_ta}" if than_mo_ta else LOI_DAN_HOI_LAI
     ten = " ".join(nfc(str(tieu_de or "")).split())
     if not 1 <= len(ten) <= 200:
         raise ValueError("Tiêu đề phải dài 1 đến 200 ký tự")

@@ -301,3 +301,85 @@ def test_du_an_thu_muc_hai_cham_400(env):
     _, tc, _ = env
     r = tc.post("/api/v6/du-an", json={"ten": "A", "thu_muc": "campaigns/a:b"}, headers=HDR)
     assert r.status_code == 400
+
+
+# --- Hộp Giao việc gọn: "CEO hỏi lại cho rõ trước khi làm" và chip Hạn ---
+
+
+def _front_matter(ws: Path, ma: str) -> dict:
+    import yaml
+
+    txt = (ws / "tasks" / f"{ma}.md").read_text(encoding="utf-8")
+    return yaml.safe_load(txt.split("---\n")[1])
+
+
+def test_hoi_lai_ghi_loi_dan_dau_mo_ta_va_front_matter(env):
+    from ai_office.phieu_tep import KHOA_TEP_SAO, LOI_DAN_HOI_LAI
+
+    _, tc, ws = env
+    assert LOI_DAN_HOI_LAI == (
+        "Chủ muốn CEO hỏi lại cho rõ trước khi làm: dùng biểu mẫu (AskUserQuestion) hỏi 1–3 câu có phương án "
+        "(mục đích, khách hàng, kênh, số lượng, hạn), nhận trả lời rồi mới chia việc."
+    )
+    r = tc.post(
+        "/api/v6/phieu",
+        json={"tieu_de": "Làm clip", "mo_ta": "Làm clip\nquay ở quán", "nguoi_nhan": "ceo", "hoi_lai": True},
+        headers=HDR,
+    )
+    assert r.status_code == 200, r.text
+    p = r.json()["phieu"]
+    assert p["mo_ta"] == f"{LOI_DAN_HOI_LAI}\n\nLàm clip\nquay ở quán"
+    fm = _front_matter(ws, p["ma"])
+    assert fm["hoi_lai_truoc"] == "có"
+    assert [k for k in fm if k != "hoi_lai_truoc"] == list(KHOA_TEP_SAO)
+    txt = (ws / "tasks" / f"{p['ma']}.md").read_text(encoding="utf-8")
+    assert f"## Mô tả\n\n{LOI_DAN_HOI_LAI}\n\nLàm clip\nquay ở quán\n" in txt
+
+    chi_mot_dong = tc.post(
+        "/api/v6/phieu", json={"tieu_de": "Làm clip", "nguoi_nhan": "ceo", "hoi_lai": True}, headers=HDR
+    ).json()["phieu"]
+    assert chi_mot_dong["mo_ta"] == LOI_DAN_HOI_LAI
+
+
+def test_khong_hoi_lai_thi_nhu_cu(env):
+    from ai_office.phieu_tep import KHOA_TEP_SAO, LOI_DAN_HOI_LAI
+
+    _, tc, ws = env
+    r = tc.post("/api/v6/phieu", json={"tieu_de": "Làm clip", "mo_ta": "x", "nguoi_nhan": "ceo"}, headers=HDR)
+    assert r.status_code == 200, r.text
+    p = r.json()["phieu"]
+    assert p["mo_ta"] == "x"
+    fm = _front_matter(ws, p["ma"])
+    assert "hoi_lai_truoc" not in fm
+    assert list(fm) == list(KHOA_TEP_SAO)
+    assert LOI_DAN_HOI_LAI not in (ws / "tasks" / f"{p['ma']}.md").read_text(encoding="utf-8")
+
+
+def test_hoi_lai_chi_cho_viec_giao_ceo(env):
+    _, tc, _ = env
+    r = tc.post("/api/v6/phieu", json={"tieu_de": "x", "nguoi_nhan": "content", "hoi_lai": True}, headers=HDR)
+    assert r.status_code == 400
+    r = tc.post(
+        "/api/v6/phieu",
+        json={"tieu_de": "x", "nguoi_nhan": "ceo", "hoi_lai": True, "sau_dong": SAU_DONG},
+        headers=HDR,
+    )
+    assert r.status_code == 400
+
+
+def test_han_cua_viec_thuong_vao_o_han(env):
+    _, tc, ws = env
+    ma = _tao(tc, han="Hôm nay (10/12/2026)")
+    assert tc.get(f"/api/v6/phieu/{ma}").json()["phieu"]["han"] == "Hôm nay (10/12/2026)"
+    assert _front_matter(ws, ma)["han"] == "Hôm nay (10/12/2026)"
+    assert tc.get(f"/api/v6/phieu/{_tao(tc)}").json()["phieu"]["han"] == ""
+
+
+def test_luat_ceo_hoi_lai_truoc_khi_chia():
+    ceo = (Path(__file__).resolve().parents[1] / "templates/agents/ceo.md").read_text(encoding="utf-8")
+    i = ceo.index("`hoi_lai_truoc: có`")
+    cau = ceo[i : ceo.index("\n", i)]
+    for tok in ("AskUserQuestion", "mục 12 của `CLAUDE.md`", "tối đa 4 câu", "phương án đề xuất đứng đầu",
+                "không hỏi điều phiếu đã ghi", "`binh_luan`", "rồi mới chia"):
+        assert tok in cau, tok
+    assert len(ceo.encode("utf-8")) < 24_000

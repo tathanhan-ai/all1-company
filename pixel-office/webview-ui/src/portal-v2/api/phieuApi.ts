@@ -188,6 +188,10 @@ export interface TaoPhieuBody {
   phieu_cha: string | null;
   trang_thai: 'todo' | 'backlog';
   sau_dong?: SauDong;
+  /** Hạn của việc thường, chữ kèm ngày (chip Hạn). */
+  han?: string;
+  /** Chủ muốn CEO hỏi lại cho rõ trước khi chia việc. */
+  hoi_lai?: boolean;
 }
 export type KetQuaGiao =
   | { ok: true; loai: 'phieu'; phieu: PhieuDto }
