@@ -2590,7 +2590,10 @@ def handle_chrome_tool(data: dict[str, Any], project_root: Path, now: datetime |
 _DANG_BAI_CONG_CU_GATE = frozenset(
     {"mcp__ai-office-memory__dang_bai_ghi_so", "mcp__ai-office-memory__dang_bai_canh_bao"}
 )
-_DANG_BAI_CAM = frozenset({"Bash", "PowerShell", "WebSearch", "WebFetch", "NotebookEdit"})
+# `them_bai_le` (đưa bài lẻ vào Tuần này) là việc của CEO và trưởng phòng; vai Đăng bài chỉ hẹn bài trong lượt.
+_DANG_BAI_CAM = frozenset(
+    {"Bash", "PowerShell", "WebSearch", "WebFetch", "NotebookEdit", "mcp__ai-office-memory__them_bai_le"}
+)
 _DANG_BAI_CAM_TIEN_TO = ("mcp__terminal__", "mcp__tta-videoflow__")
 
 

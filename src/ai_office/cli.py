@@ -579,11 +579,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_vt.add_argument("--root", type=Path, default=None, help="Thư mục công ty (mặc định: công ty đang hoạt động)")
 
-    p_db = sub.add_parser(
+    p_db_goc = sub.add_parser(
         "dang-bai",
-        help="Việc tay của người cài đặt với sổ đăng bài fanpage (chot: ghi lại bài đã gỡ khỏi lịch, đã hẹn hay lỗi)",
+        help="Việc tay của người cài đặt với fanpage (chot: ghi sổ bài đã gỡ khỏi lịch, đã hẹn hay lỗi; "
+        "them-bai-le: đưa một bài lẻ vào Tuần này)",
     )
-    p_db.add_argument("viec", choices=["chot"], help="chot: ghi một dòng sổ đăng bài cho bản chủ đồng ý mới nhất")
+    p_db_sub = p_db_goc.add_subparsers(dest="viec", required=True)
+    p_db = p_db_sub.add_parser("chot", help="Ghi một dòng sổ đăng bài cho bản chủ đồng ý mới nhất")
     p_db.add_argument("ma_bai", help="Mã bài, ví dụ T1214-04")
     p_db_tt = p_db.add_mutually_exclusive_group(required=True)
     p_db_tt.add_argument("--go-khoi-lich", dest="trang_thai", action="store_const", const="go_khoi_lich",
@@ -593,6 +595,20 @@ def main(argv: list[str] | None = None) -> int:
     p_db_tt.add_argument("--loi", dest="trang_thai", action="store_const", const="loi", help="Bài không hẹn được")
     p_db.add_argument("--link", default="", help="Link bài trên facebook.com (nếu có)")
     p_db.add_argument("--root", type=Path, default=None, help="Thư mục công ty (mặc định: công ty đang hoạt động)")
+    p_tbl = p_db_sub.add_parser(
+        "them-bai-le",
+        help="Đưa một bài Fanpage lẻ vào lô tuần (Tuần này). Không phải lời duyệt: chủ vẫn bấm Đồng ý. In JSON kết quả",
+    )
+    p_tbl.add_argument("--gio", required=True, help="Giờ đăng: \"2026-12-12 20:00\" (giờ VN) hoặc ISO có múi giờ")
+    p_tbl.add_argument("--loai", required=True, help="Loại bài, ví dụ video-lai, anh-san-pham")
+    p_tbl.add_argument("--chu-thich-tep", type=Path, required=True, help="Tệp .txt chứa nguyên văn chú thích (UTF-8)")
+    p_tbl.add_argument("--tep", action="append", required=True, help="Tệp hình hay video (lặp lại cho nhiều hình)")
+    p_tbl.add_argument("--vi-sao", required=True, help="Một câu: vì sao có bài này")
+    p_tbl.add_argument("--co-ai", action="store_true", help="Bài có hình hoặc clip do AI tạo")
+    p_tbl.add_argument("--co-nguoi-ai", action="store_true", help="Bài có người do AI tạo (luôn xếp màu đỏ)")
+    p_tbl.add_argument("--ma-phieu", required=True, help="Mã phiếu đã làm ra bài, ví dụ 261210-04a")
+    p_tbl.add_argument("--mau", choices=["xanh", "vang", "do"], default="vang", help="Màu đề xuất (máy tự ép đỏ khi cần)")
+    p_tbl.add_argument("--root", type=Path, default=None, help="Thư mục công ty (mặc định: công ty đang hoạt động)")
 
     p_ph = sub.add_parser("phieu", help="Việc tay với phiếu việc (chuyen-du-lieu: chuyển phiếu cũ sang khuôn mới, có sao lưu)")
     p_ph.add_argument("viec", choices=["chuyen-du-lieu"], help="chuyen-du-lieu: đọc tasks/*.md vào bảng phiếu, bình luận, dự án, mục tiêu")
@@ -1362,6 +1378,42 @@ def main(argv: list[str] | None = None) -> int:
                 store.conn.close()
         print(json.dumps(kq, ensure_ascii=False))
         return 0
+
+    if args.cmd == "dang-bai" and args.viec == "them-bai-le":
+        from . import bai_le, so_duyet
+        from .desktop_watchdog import active_workspace
+
+        ws = Path(args.root).expanduser().resolve() if args.root else active_workspace()
+        if ws is None or not ws.is_dir():
+            _emit_json({"ok": False, "loi": ["Chưa có công ty đang hoạt động; truyền --root <thư mục công ty>."]})
+            return 1
+        try:
+            chu_thich = Path(args.chu_thich_tep).expanduser().read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeDecodeError) as exc:
+            _emit_json({"ok": False, "loi": [f"Không đọc được tệp chú thích {args.chu_thich_tep} ({exc.__class__.__name__})."]})
+            return 1
+        tep: list[str] = []
+        for raw in args.tep:
+            p = Path(raw).expanduser()
+            # Đường dẫn tương đối gõ ở cửa sổ lệnh: tính từ thư mục đang đứng nếu tệp có ở đó, không thì từ thư mục công ty.
+            if not p.is_absolute() and (Path.cwd() / p).is_file():
+                p = (Path.cwd() / p).resolve()
+            tep.append(str(p))
+        kq = bai_le.them_bai_le(
+            ws,
+            gio_dang=args.gio,
+            loai=args.loai,
+            chu_thich=chu_thich.replace("\r\n", "\n"),
+            tep_nguon=tep,
+            vi_sao=args.vi_sao,
+            co_ai=bool(args.co_ai),
+            co_nguoi_ai=bool(args.co_nguoi_ai),
+            ma_phieu=args.ma_phieu,
+            mau=args.mau,
+            now=so_duyet.bay_gio(),
+        )
+        _emit_json(kq)
+        return 0 if kq.get("ok") else 1
 
     if args.cmd == "dang-bai":
         import sqlite3

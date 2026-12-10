@@ -943,6 +943,10 @@ DANG_BAI_GHI_SO_MATCHER = "mcp__ai-office-memory__dang_bai_(ghi_so|canh_bao)"
 DANG_BAI_CAM_MATCHER = "WebSearch|WebFetch|NotebookEdit|mcp__terminal__.*|mcp__tta-videoflow__.*"
 # Đề nghị quảng cáo: chỉ phiên mang đúng vai được gửi cho chính mình (office_hook.handle_qc_de_nghi).
 QC_DE_NGHI_MATCHER = "mcp__ai-office-memory__qc_de_nghi"
+# Bài lẻ vào Tuần này: cho phép sẵn (không phải lời duyệt, chủ vẫn bấm Đồng ý trên thẻ Tuần này) nhưng hook chặn vai
+# Đăng bài (office_hook._DANG_BAI_CAM).
+BAI_LE_MCP_TOOLS = ("them_bai_le",)
+THEM_BAI_LE_MATCHER = "mcp__ai-office-memory__them_bai_le"
 # Tám công cụ phiếu: hook chốt `ma_phien` đúng là mã phiên của đoạn chat gọi (office_hook.handle_cong_cu_phieu).
 CONG_CU_PHIEU_MATCHER = (
     "mcp__ai-office-memory__(phieu_cua_toi|nhan_phieu|binh_luan|doi_trang_thai|nop_ket_qua|cham_cheo|tao_viec_con|"
@@ -1064,7 +1068,8 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 "Write(.claude/settings.json)",
             ],
             "allow": [
-                f"mcp__ai-office-memory__{tool}" for tool in (*TRUC_BAN_MCP_TOOLS, *CONG_CU_PHIEU, *QC_CHI_DOC_MCP_TOOLS)
+                f"mcp__ai-office-memory__{tool}"
+                for tool in (*TRUC_BAN_MCP_TOOLS, *CONG_CU_PHIEU, *QC_CHI_DOC_MCP_TOOLS, *BAI_LE_MCP_TOOLS)
             ],
             "deny": [
                 "Bash(rm -rf *)",
@@ -1162,6 +1167,11 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 {
                     "matcher": QC_DE_NGHI_MATCHER,
                     "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                },
+                # Bài lẻ vào Tuần này: vai Đăng bài bị chặn (office_hook._cam_theo_vai), vai khác đi tiếp.
+                {
+                    "matcher": THEM_BAI_LE_MATCHER,
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 5}],
                 },
                 # Công cụ phiếu: `ma_phien` phải là mã phiên của chính đoạn chat gọi, và phiên đó có vai.
                 {
