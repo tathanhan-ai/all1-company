@@ -59,6 +59,7 @@ import {
   ghiLanDoThuGon,
   ghiPhanQuyet,
   type HanhDongPhanQuyet,
+  moLanDoTuDauTrang,
 } from '@v2/features/approvals/phanQuyet.js';
 import {
   agentThreadKey,
@@ -943,7 +944,15 @@ export function PortalV2App({
               pendingQuestionsCount={mergedPendingQuestions.length}
               onOpenQuestionModal={() => setQuestionModalMinimized(false)}
               pendingDecisionsCount={pendingDecisionsCount + pendingWikiReviewCount}
-              onOpenApprovals={() => navigateSection('approvals')}
+              onOpenApprovals={() => {
+                if (moLanDoTuDauTrang(deXuatLanDo) === 'hop-thu') {
+                  navigateSection('approvals');
+                  return;
+                }
+                const conLai = new Set<string>();
+                setLanDoThuGon(conLai);
+                ghiLanDoThuGon(conLai);
+              }}
               commandOpen={commandOpen}
               onCommandOpenChange={setCommandOpen}
               roster={effectiveRoster}

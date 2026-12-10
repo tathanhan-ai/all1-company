@@ -6,6 +6,7 @@ import {
   deXuatChoDuyet,
   docLanDoThuGon,
   ghiLanDoThuGon,
+  moLanDoTuDauTrang,
 } from '@v2/features/approvals/phanQuyet.js';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -80,5 +81,12 @@ describe('LanDoBatLen', () => {
     expect(html).toContain('Thu gọn');
     expect(html).toContain('Mở Hộp thư');
     expect(html).toContain('máy chủ không trả lời');
+  });
+});
+
+describe('nút Làn Đỏ trên thanh đầu trang', () => {
+  it('còn đề xuất chờ thì bật cửa sổ lên, không còn thì sang Hộp thư', () => {
+    expect(moLanDoTuDauTrang([{ id: 'RED-1', state: 'pending' } as DecisionItem])).toBe('bat-len');
+    expect(moLanDoTuDauTrang([])).toBe('hop-thu');
   });
 });

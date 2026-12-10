@@ -39,6 +39,14 @@ export function chonDeXuatBatLen(
 }
 
 /**
+ * Nút Làn Đỏ trên thanh đầu trang: còn đề xuất chờ thì mở lại cửa sổ bật lên (bỏ hết "Thu gọn", đề xuất đầu tiên hiện
+ * ngay), không còn đề xuất nào bật lên được (chỉ có trang wiki chờ xem) thì mới sang Hộp thư.
+ */
+export function moLanDoTuDauTrang(ds: readonly DecisionItem[]): 'bat-len' | 'hop-thu' {
+  return ds.length > 0 ? 'bat-len' : 'hop-thu';
+}
+
+/**
  * Ghi phán quyết qua đúng đường của nút trên Hộp thư (`/api/decisions/verdict`, nguồn web). Trả câu báo cho chủ,
  * hoặc null khi đã báo qua lệnh cho CEO (`onNotifyCeoCommand`). Luôn tải lại dữ liệu sau khi ghi.
  */
