@@ -95,7 +95,6 @@ const WORK_ITEMS: readonly PageItem[] = [
 ];
 
 const COMPANY_ITEMS: readonly PageItem[] = [
-  { page: 'org', testId: 'sidebar-nav-org', title: 'Sơ đồ tổ chức', icon: Network },
   { page: 'costs', testId: 'sidebar-nav-costs', title: 'Chi phí', icon: CircleDollarSign },
   { page: 'settings', testId: 'sidebar-nav-settings', title: 'Cài đặt', icon: Settings },
 ];
@@ -280,6 +279,19 @@ export function PortalSidebar({
                 >
                   <Search className="size-4" />
                   <span>Tìm kiếm</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              {/* Ghim đầu: nơi dễ quan sát nhân sự AI làm việc nhất (sơ đồ cây có luồng giao việc) */}
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  isActive={isActive(pageView('org'))}
+                  tooltip="Đội AI làm việc"
+                  data-testid="sidebar-nav-org"
+                  className={`${LOP_DONG} max-md:min-h-10 max-md:py-2`}
+                  onClick={() => go(pageView('org'))}
+                >
+                  <Network className="size-4" />
+                  <span className="flex-1 truncate">Đội AI làm việc</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>

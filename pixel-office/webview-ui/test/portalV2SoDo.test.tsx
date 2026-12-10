@@ -6,8 +6,8 @@ import { OrgChartControls } from '../src/portal-v2/components/org-chart/OrgChart
 import {
   cayTuNhanSu,
   chanClickSauKeo,
-  laKeoThat,
   duongNoiSoDo,
+  laKeoThat,
   type NutSoDo,
   vuaKhung,
   xepSoDo,
@@ -136,17 +136,11 @@ const baseCtx = (extra: Partial<PortalV2Context> = {}): PortalV2Context =>
   }) as unknown as PortalV2Context;
 
 describe('so_do_ve', () => {
-  it('co the vai, cham trang thai, nut tieng Viet, hai the', () => {
+  it('trang mo thang luong giao viec, khong con the So do don gian', () => {
     const html = renderToStaticMarkup(<SoDoToChucPage ctx={baseCtx()} />);
-    expect(html).toContain('data-testid="org-card-ceo"');
-    expect(html).toContain('data-testid="org-dot-content"');
-    expect(html).toContain('aria-label="Thu nhỏ"');
-    expect(html).toContain('aria-label="Phóng to"');
-    expect(html).toContain('aria-label="Vừa khung"');
-    expect(html).toContain('Sơ đồ');
-    expect(html).toContain('Luồng giao việc');
-    expect(html).not.toContain('Zoom');
-    expect(html).not.toContain('Fit');
+    expect(html).toContain('v2-workforce-page');
+    expect(html).not.toContain('data-testid="org-card-ceo"');
+    expect(html).not.toContain('>Sơ đồ<');
   });
   it('OrgChartControls rieng', () => {
     const html = renderToStaticMarkup(
@@ -157,34 +151,13 @@ describe('so_do_ve', () => {
 });
 
 describe('the_mac_dinh_theo_luong', () => {
-  it('co dispatchedSlugs thi mo the Luong giao viec', () => {
-    const html = renderToStaticMarkup(
-      <SoDoToChucPage ctx={baseCtx({ dispatchedSlugs: new Set(['content']) })} />,
-    );
-    expect(html).toContain('v2-workforce-page');
-  });
-  it('khong co thi mo so do', () => {
-    const html = renderToStaticMarkup(<SoDoToChucPage ctx={baseCtx()} />);
-    expect(html).toContain('org-card-ceo');
-    expect(html).not.toContain('v2-workforce-page');
-  });
-  it('dispatchedSlugs rong van la so do', () => {
-    const html = renderToStaticMarkup(
-      <SoDoToChucPage ctx={baseCtx({ dispatchedSlugs: new Set() })} />,
-    );
-    expect(html).not.toContain('v2-workforce-page');
-  });
-  it('them_vai va luong mo Luong giao viec', () => {
-    for (const the of ['them_vai', 'luong'] as const) {
-      const html = renderToStaticMarkup(<SoDoToChucPage ctx={baseCtx()} theMacDinh={the} />);
+  it('moi the deu mo Luong giao viec', () => {
+    for (const the of [undefined, 'so_do', 'luong', 'them_vai'] as const) {
+      const html = renderToStaticMarkup(
+        <SoDoToChucPage ctx={baseCtx({ dispatchedSlugs: new Set(['x']) })} theMacDinh={the} />,
+      );
       expect(html).toContain('v2-workforce-page');
     }
-  });
-  it('so_do ep mo so do du co dispatchedSlugs', () => {
-    const html = renderToStaticMarkup(
-      <SoDoToChucPage ctx={baseCtx({ dispatchedSlugs: new Set(['x']) })} theMacDinh="so_do" />,
-    );
-    expect(html).toContain('org-card-ceo');
   });
 });
 
