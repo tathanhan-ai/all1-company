@@ -1,12 +1,13 @@
 // typescript ~5.9 / src/portal-v2/features/chu/LichTuanGon.tsx / Lịch tuần gọn (máy tính): mỗi bài một dòng, chỉ xem; nút mở cửa sổ duyệt bài
 import { Button } from '@v2/components/ui/button.js';
 import { cn } from '@v2/lib/utils.js';
-import { Check, ExternalLink, FileText, Play } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { CalendarX2, Check, ExternalLink, FileText, Play } from 'lucide-react';
+import { type ReactNode, useEffect, useState } from 'react';
 
 import {
   conDuyetDuoc,
   gioPhut,
+  goDuoc,
   type KieuTrangThai,
   laVideo,
   ngayThang,
@@ -22,6 +23,8 @@ export interface LichTuanGonProps {
   duLieu: TuanNay;
   now: number;
   onXemBai: (maBai: string) => void;
+  /** Gỡ một bài đang hẹn khỏi lịch Facebook; trả lỗi để hiện (rỗng là xong). */
+  onGoKhoiLich?: (maBai: string) => Promise<string>;
 }
 
 const KIEU_HUY_HIEU: Record<KieuTrangThai, string> = {
@@ -87,7 +90,74 @@ function AnhNho({ bai }: { bai: BaiTuan }) {
   );
 }
 
-function DongBai({ bai, now, onXemBai }: { bai: BaiTuan; now: number; onXemBai: (maBai: string) => void }) {
+/** Nút "Gỡ khỏi lịch": bấm một lần hỏi lại, bấm "Gỡ bài này" mới gửi. */
+function NutGo({ bai, onGo }: { bai: BaiTuan; onGo: (maBai: string) => Promise<string> }) {
+  const [hoi, setHoi] = useState(false);
+  const [dangGui, setDangGui] = useState(false);
+  const [loi, setLoi] = useState('');
+  useEffect(() => {
+    if (!hoi) return;
+    const hen = setTimeout(() => setHoi(false), 8000);
+    return () => clearTimeout(hen);
+  }, [hoi]);
+  if (!hoi) {
+    return (
+      <div className="flex flex-col items-end gap-1">
+        <Button
+          type="button"
+          variant="outline"
+          className="shrink-0 text-destructive"
+          onClick={() => setHoi(true)}
+          aria-label={`Gỡ bài ${bai.gio_chu} khỏi lịch Facebook`}
+          data-testid={`lich-go-${bai.ma_bai}`}
+        >
+          <CalendarX2 />
+          Gỡ khỏi lịch
+        </Button>
+        {loi ? (
+          <p role="alert" className="text-sm text-destructive">
+            {loi}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+  return (
+    <div className="flex shrink-0 items-center gap-1.5" data-testid={`lich-go-hoi-${bai.ma_bai}`}>
+      <span className="text-sm text-muted-foreground">Bài này sẽ không lên Facebook.</span>
+      <Button
+        type="button"
+        variant="destructive"
+        disabled={dangGui}
+        onClick={async () => {
+          setDangGui(true);
+          const l = await onGo(bai.ma_bai);
+          setDangGui(false);
+          setHoi(false);
+          setLoi(l);
+        }}
+        data-testid={`lich-go-xac-nhan-${bai.ma_bai}`}
+      >
+        Gỡ bài này
+      </Button>
+      <Button type="button" variant="ghost" onClick={() => setHoi(false)}>
+        Thôi
+      </Button>
+    </div>
+  );
+}
+
+function DongBai({
+  bai,
+  now,
+  onXemBai,
+  onGoKhoiLich,
+}: {
+  bai: BaiTuan;
+  now: number;
+  onXemBai: (maBai: string) => void;
+  onGoKhoiLich?: (maBai: string) => Promise<string>;
+}) {
   const tt = trangThaiBai(bai, now);
   const duyet = conDuyetDuoc(bai, now);
   const dongDau = bai.chu_thich.split('\n').find((d) => d.trim()) ?? '';
@@ -119,6 +189,7 @@ function DongBai({ bai, now, onXemBai }: { bai: BaiTuan; now: number; onXemBai: 
           </a>
         ) : null}
       </div>
+      {onGoKhoiLich && goDuoc(bai, now) ? <NutGo bai={bai} onGo={onGoKhoiLich} /> : null}
       <Button
         type="button"
         variant={duyet ? 'default' : 'outline'}
@@ -133,7 +204,7 @@ function DongBai({ bai, now, onXemBai }: { bai: BaiTuan; now: number; onXemBai: 
   );
 }
 
-export function LichTuanGon({ duLieu, now, onXemBai }: LichTuanGonProps) {
+export function LichTuanGon({ duLieu, now, onXemBai, onGoKhoiLich }: LichTuanGonProps) {
   if (duLieu.bai.length === 0) {
     return (
       <div
@@ -160,7 +231,7 @@ export function LichTuanGon({ duLieu, now, onXemBai }: LichTuanGonProps) {
           </h3>
           <ul className="divide-y overflow-hidden rounded-xl border bg-card">
             {n.bai.map((b) => (
-              <DongBai key={b.ma_bai} bai={b} now={now} onXemBai={onXemBai} />
+              <DongBai key={b.ma_bai} bai={b} now={now} onXemBai={onXemBai} onGoKhoiLich={onGoKhoiLich} />
             ))}
           </ul>
         </section>

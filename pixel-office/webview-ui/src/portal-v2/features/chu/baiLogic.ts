@@ -220,6 +220,9 @@ export function trangThaiBai(
   const banCu = daVaoLich(bai) && bai.trang_thai !== 'dong_y';
   const ra = (nhan: string, kieu: KieuTrangThai, link: string | null = null) => ({ nhan, kieu, link });
   if (dang === 'da_len') return ra(banCu ? 'Đã đăng (bản cũ)' : 'Đã đăng', 'xong', linkAnToan(bai.link_dang));
+  // Chủ bấm Gỡ khỏi lịch: bài vẫn trong Đã lên lịch tới khi Đăng bài xoá xong.
+  if ((dang === 'da_hen' || dang === 'dang_hen') && bai.trang_thai === 'bo') return ra('Đang gỡ khỏi lịch', 'dang');
+  if (dang === 'go_khoi_lich') return ra('Đã gỡ khỏi lịch', 'tat');
   if (dang === 'da_hen') return banCu ? ra('Facebook giữ bản cũ', 'loi') : ra('Đã hẹn trên Facebook', 'xong');
   if (dang === 'dang_hen') return banCu ? ra('Facebook giữ bản cũ', 'loi') : ra('Đang hẹn giờ', 'dang');
   if (dang === 'gui_chu_tu_dang') return banCu ? ra('Bài đã đổi, đừng đăng', 'loi') : ra('Chờ anh/chị tự đăng', 'dang');
@@ -229,6 +232,17 @@ export function trangThaiBai(
   if (bai.trang_thai === 'bo') return ra('Đã bỏ', 'tat');
   if (bai.trang_thai === 'sua') return ra('Đang sửa', 'dang');
   return ra('Chờ duyệt', 'cho');
+}
+
+/** Bài đang hẹn trên Facebook, chưa tới giờ, chủ chưa bấm gỡ: hiện nút "Gỡ khỏi lịch". */
+export function goDuoc(bai: BaiTuan, now: number): boolean {
+  const gio = Date.parse(bai.gio_dang);
+  return (
+    (bai.trang_thai_dang === 'da_hen' || bai.trang_thai_dang === 'dang_hen') &&
+    bai.trang_thai !== 'bo' &&
+    !Number.isNaN(gio) &&
+    gio > now
+  );
 }
 
 /** Bài còn bấm Đồng ý được (nút "Xem & duyệt"); còn lại chỉ "Xem". Cùng điều kiện với nút Đồng ý của thẻ bài. */

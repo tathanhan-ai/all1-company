@@ -766,3 +766,43 @@ def test_pause_still_works_when_the_installer_notice_breaks(client_factory, monk
     r = tc.post("/api/v5/chu/tam-dung", json={"bat": True})
     assert r.status_code == 200 and r.json()["paused"] is True
     assert so_duyet.paused(conn)[0] is True
+
+
+def test_go_khoi_lich_mot_bai_bo_bai_va_giao_thang_dang_bai(client_factory):
+    """10/12/2026: chủ gỡ một bài đang hẹn ngay trên web; lệnh vào thẳng hàng của Đăng bài, bài không bị hẹn lại."""
+    from ai_office.dang_bai_cong_cu import dang_bai_ghi_so
+
+    app, tc, _ = client_factory([BAI_DO, BAI_XANH])
+    conn = app.state.store.conn
+    b = _week(tc, TUAN)["bai"][1]
+    assert b["ma_bai"] == "T1214-02"
+    # Chưa hẹn thì không gỡ được.
+    assert tc.post("/api/v5/chu/bai/T1214-02/go-khoi-lich").status_code == 409
+    record(conn, ma_bai="T1214-02", ma_bam=b["ma_bam"], hanh_dong="dong_y", now=BAY_GIO)
+    # Đăng bài không tự ghi gỡ khỏi lịch khi chủ chưa bấm gỡ.
+    assert dang_bai_ghi_so(conn, "T1214-02", b["ma_bam"], "go_khoi_lich")["ok"] is False
+    ghi_dang(conn, ma_bai="T1214-02", ma_bam=b["ma_bam"], trang_thai="da_hen", gio_dang="2026-12-16T11:30:00+07:00")
+
+    r = tc.post("/api/v5/chu/bai/T1214-02/go-khoi-lich")
+    assert r.status_code == 200, r.text
+    inbox_id = r.json()["inbox_id"]
+    assert trang_thai_bai(conn, "T1214-02", b["ma_bam"]) == "bo"
+    hang = conn.execute("SELECT target_role, delivered_at FROM channel_outbox WHERE id = ?", (inbox_id,)).fetchone()
+    assert hang[0] == "dang-bai" and hang[1]  # không vào hàng Trực ban (CEO)
+    nd = conn.execute("SELECT vai, noi_dung FROM danh_thuc ORDER BY id DESC LIMIT 1").fetchone()
+    assert nd[0] == "dang-bai" and "T1214-02" in nd[1] and 'trang_thai=\\"go_khoi_lich\\"' not in nd[1]
+    assert 'trang_thai="go_khoi_lich"' in nd[1] and f"inbox_id={inbox_id}" in nd[1]
+    sau = _week(tc, TUAN)["bai"][1]
+    assert sau["trang_thai"] == "bo" and sau["trang_thai_dang"] == "da_hen"
+
+    # Bấm lại khi bài vẫn còn trong lịch: gửi lại lệnh, không ghi thêm "bỏ".
+    so_bo = conn.execute("SELECT COUNT(*) FROM owner_approvals WHERE ma_bai = 'T1214-02' AND hanh_dong = 'bo'").fetchone()[0]
+    assert tc.post("/api/v5/chu/bai/T1214-02/go-khoi-lich").status_code == 200
+    assert conn.execute(
+        "SELECT COUNT(*) FROM owner_approvals WHERE ma_bai = 'T1214-02' AND hanh_dong = 'bo'"
+    ).fetchone()[0] == so_bo
+
+    # Đăng bài xoá xong thì ghi được; bài hết đang hẹn và không gỡ lại được nữa.
+    assert dang_bai_ghi_so(conn, "T1214-02", b["ma_bam"], "go_khoi_lich")["ok"] is True
+    assert trang_thai_dang(conn, "T1214-02") == "go_khoi_lich"
+    assert tc.post("/api/v5/chu/bai/T1214-02/go-khoi-lich").status_code == 409

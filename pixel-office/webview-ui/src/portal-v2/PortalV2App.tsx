@@ -79,6 +79,7 @@ import {
 } from '@v2/features/chat/chatApi.js';
 import { moBaiTuDauTrang } from '@v2/features/chu/baiBatLenLogic.js';
 import { cauHoiBatLen, hienKhoiTao } from '@v2/features/chu/cauHoiChu.js';
+import { goKhoiLich } from '@v2/features/chu/chuApi.js';
 import { ChuHomePage } from '@v2/features/chu/ChuHomePage.js';
 import { CuaSoDuyetBai } from '@v2/features/chu/CuaSoDuyetBai.js';
 import { type LichTuanCtx, TuanNayAdminPage } from '@v2/features/chu/TuanNayAdminPage.js';
@@ -896,6 +897,12 @@ export function PortalV2App({
       onDaDoiTamDung: async () => {
         await boDuyetBai.taiLai();
         await refreshSauGhi();
+      },
+      onGoKhoiLich: async (maBai) => {
+        const res = await goKhoiLich(maBai);
+        await boDuyetBai.taiLai();
+        await refreshSauGhi();
+        return res.ok ? '' : res.data.detail || 'Chưa gỡ được, anh/chị bấm lại giúp em.';
       },
       dienSan: dienSanTuanNay,
       onDongNhanAi: () => setDienSanTuanNay(''),

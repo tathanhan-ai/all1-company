@@ -36,7 +36,7 @@ from .luot_hen_gio import doc_luot
 CANH_BAO_REL = ".memory/canh-bao-facebook.json"
 CACH_GIO_HEN_PHUT = 20
 DUOI_VIDEO = frozenset({".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".wmv", ".mpg", ".mpeg"})
-TRANG_THAI_GHI = ("dang_hen", "da_hen", "da_len", "loi", "gui_chu_tu_dang")
+TRANG_THAI_GHI = ("dang_hen", "da_hen", "da_len", "loi", "gui_chu_tu_dang", "go_khoi_lich")
 # Một dòng nào trong số này cho (ma_bai, ma_bam) là chặn hẹn lại; "loi" một mình không chặn (lỗi trước khi giữ chỗ).
 TRANG_THAI_CHAN = so_duyet.TRANG_THAI_CHAN
 MAY_CHU_LINK = frozenset({"facebook.com", "www.facebook.com", "m.facebook.com", "business.facebook.com", "fb.com", "www.fb.com", "fb.watch"})
@@ -251,6 +251,16 @@ def _link_facebook(link: str) -> bool:
         return False
 
 
+def _chu_cho_go(conn: sqlite3.Connection, ma_bai: str) -> bool:
+    """Vai Đăng bài chỉ tự ghi đã gỡ khỏi lịch khi chủ muốn: lần chủ quyết mới nhất của bài là bỏ, hoặc đang tạm dừng."""
+    if so_duyet.paused(conn)[0]:
+        return True
+    row = conn.execute(
+        "SELECT hanh_dong FROM owner_approvals WHERE ma_bai = ? ORDER BY id DESC LIMIT 1", (ma_bai,)
+    ).fetchone()
+    return row is not None and str(row[0]) == "bo"
+
+
 def dang_bai_ghi_so(
     conn: sqlite3.Connection,
     ma_bai: str,
@@ -279,6 +289,11 @@ def dang_bai_ghi_so(
     ).fetchone() is None:
         # Chủ có thể bỏ/sửa sau khi đã bấm; kết quả vẫn phải ghi được và báo được, nên chỉ cần từng được đồng ý.
         return chua_duyet
+    if trang_thai == "go_khoi_lich" and not _chu_cho_go(conn, ma_bai):
+        return {
+            "ok": False,
+            "ly_do": "Chỉ ghi go_khoi_lich khi chủ đã bấm Gỡ khỏi lịch (bỏ bài) hoặc đang tạm dừng đăng bài.",
+        }
     if trang_thai == "da_len" and not _link_facebook(link):
         return {"ok": False, "ly_do": "da_len cần link https trên facebook.com (www, m, business) hoặc fb.com, fb.watch."}
     id_ = so_duyet.ghi_dang(

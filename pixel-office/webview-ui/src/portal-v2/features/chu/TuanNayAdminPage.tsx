@@ -23,6 +23,8 @@ export interface LichTuanCtx {
   /** Mở cửa sổ duyệt từ bài chờ sớm nhất (bỏ hết "Để sau"). */
   onDuyetLanLuot: () => void;
   onDaDoiTamDung: () => Promise<void>;
+  /** Gỡ một bài đang hẹn khỏi lịch Facebook; trả lỗi để hiện (rỗng là xong). */
+  onGoKhoiLich?: (maBai: string) => Promise<string>;
   /** Lời sửa điền sẵn cho ô Nhắn AI (bấm "Nhắn AI sửa" trong cửa sổ). */
   dienSan: string;
   onDongNhanAi: () => void;
@@ -87,7 +89,7 @@ export function TuanNayAdminPage({ ctx }: { ctx: PortalV2Context }) {
                 Em chưa tải được bản mới nhất, em thử lại sau ít giây.
               </p>
             ) : null}
-            <LichTuanGon duLieu={duLieu} now={lich.now} onXemBai={lich.onXemBai} />
+            <LichTuanGon duLieu={duLieu} now={lich.now} onXemBai={lich.onXemBai} onGoKhoiLich={lich.onGoKhoiLich} />
             <TamDungDangBai gon tamDung={duLieu.tam_dung} onDaGui={lich.onDaDoiTamDung} />
           </>
         )}

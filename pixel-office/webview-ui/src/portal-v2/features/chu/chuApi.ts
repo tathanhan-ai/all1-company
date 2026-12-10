@@ -105,6 +105,15 @@ export function duyetBai(maBai: string, loi: LoiDuyet, fetchImpl: typeof fetch =
   );
 }
 
+/** Chủ gỡ một bài đang hẹn trên Facebook: máy chủ ghi bỏ bài và giao vai Đăng bài xoá trong Đã lên lịch. */
+export function goKhoiLich(maBai: string, fetchImpl: typeof fetch = fetch) {
+  return postJson<{ ok?: boolean; detail?: string; inbox_id?: number }>(
+    `${CHU_BAI_API}/${encodeURIComponent(maBai)}/go-khoi-lich`,
+    {},
+    fetchImpl,
+  );
+}
+
 export function fetchDen(fetchImpl: typeof fetch = fetch) {
   return getJson<DenData>(CHU_DEN_API, fetchImpl);
 }

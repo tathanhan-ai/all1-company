@@ -32,7 +32,7 @@ from ..bai_tuan import (
 )
 from ..den_trang_thai import tinh_den
 from ..bridges.decision_writer import list_decisions
-from ..desktop_bridge import enqueue_web_instruction
+from ..desktop_bridge import enqueue_web_instruction, gui_rieng_vai
 
 TIEU_DE_CHU = "X-VanPhong-Chu"
 LOI_CHI_CHU = "Chỉ chủ shop bấm trên web mới duyệt được"
@@ -314,6 +314,60 @@ def duyet_bai(ma_bai: str, req: DuyetBaiRequest, request: Request) -> dict[str, 
     if req.hanh_dong in {"dong_y", "bo", "hoan_tac"}:
         _dong_phieu_neu_du_bai(request, bai.ma_phieu)
     return {"ok": True, "id": dong, "ma_bai": ma_bai, "trang_thai": so_duyet.trang_thai_bai(conn, ma_bai, req.ma_bam)}
+
+
+def loi_go_mot_bai(bai: Any, ma_bam: str) -> str:
+    """Lệnh cho vai Đăng bài gỡ đúng một bài đã hẹn trên Facebook (chủ bấm Gỡ khỏi lịch trên web)."""
+    dong_dau = next((d.strip() for d in str(bai.chu_thich or "").splitlines() if d.strip()), "")[:80]
+    return (
+        f"Chủ bấm Gỡ khỏi lịch bài {bai.ma_bai} (hẹn {gio_bang_chu(bai.gio_dang)}) trên trang quản trị: "
+        "chủ không muốn bài này lên Facebook nữa và đã bỏ bài trong sổ duyệt.\n"
+        "1. Mở Meta Business Suite của Fanpage, mục Nội dung (Content), thẻ Đã lên lịch (Scheduled).\n"
+        f"2. Tìm đúng bài hẹn {gio_bang_chu(bai.gio_dang)}"
+        + (f", chữ đầu: \"{dong_dau}\"" if dong_dau else "")
+        + ". Chỉ gỡ bài này, không đụng bài hẹn nào khác.\n"
+        "3. Mở menu của bài, chọn Xoá (Delete) rồi xác nhận. Thấy hai bài giống nhau hoặc không chắc đúng bài thì dừng, "
+        "báo lại bằng tra_loi_web và không xoá gì.\n"
+        f"4. Xoá xong: gọi dang_bai_ghi_so(ma_bai=\"{bai.ma_bai}\", ma_bam=\"{ma_bam}\", trang_thai=\"go_khoi_lich\"), "
+        "rồi báo chủ bằng tra_loi_web."
+    )
+
+
+@router.post("/bai/{ma_bai}/go-khoi-lich", dependencies=[Depends(chi_chu)])
+def go_khoi_lich(ma_bai: str, request: Request) -> dict[str, Any]:
+    """Chủ gỡ một bài đã hẹn trên Facebook (10/12/2026: trước đây phải nhắn tay và lệnh không tới Đăng bài).
+
+    Ghi "bỏ" vào sổ duyệt trước (gỡ xong thì vòng hẹn giờ không hẹn lại bài này), rồi giao thẳng vai Đăng bài xoá bài
+    trong Đã lên lịch. Đang tạm dừng thì mở thêm lượt gỡ bài 45 phút để hook cho bấm trên Chrome.
+    """
+    root = request.app.state.office_root
+    conn = request.app.state.store.conn
+    gio = so_duyet.bay_gio()
+    bai = next((b for b in so_duyet.bai_dang_hen(conn, root, gio) if b.ma_bai == ma_bai), None)
+    if bai is None:
+        raise HTTPException(status_code=409, detail="Bài này không còn đang hẹn trên Facebook (đã lên, đã gỡ hoặc đã quá giờ)")
+    ma_bam = so_duyet.ban_duyet_moi_nhat(conn, ma_bai)
+    if ma_bam is None:
+        raise HTTPException(status_code=409, detail="Bài này chưa từng được đồng ý nên không có gì để gỡ")
+    if so_duyet.trang_thai_bai(conn, ma_bai, ma_bam) != "bo":
+        so_duyet.record(
+            conn, ma_bai=ma_bai, ma_bam=ma_bam, hanh_dong="bo", ghi_chu="Chủ bấm Gỡ khỏi lịch",
+            giay_xem=0, da_xac_nhan_gia=False, nguon="web", now=gio,
+        )
+    dang_dung, _ = so_duyet.paused(conn)
+    if dang_dung:
+        try:
+            dang_mo = luot_hen_gio.doc_luot(root, gio)
+            if dang_mo is None or dang_mo["loai"] != "go-khoi-lich":
+                luot_hen_gio.ghi_luot(root, loai="go-khoi-lich", bai=[], het_han=gio + timedelta(minutes=45))
+        except OSError as exc:
+            raise HTTPException(status_code=500, detail="Chưa mở được lượt gỡ bài, anh/chị bấm lại giúp em") from exc
+    text = loi_go_mot_bai(bai, ma_bam)
+    inbox_id = enqueue_web_instruction(
+        conn, text, kind="chi_dao", meta={"ma_bai": ma_bai, "nguon": "chu-go-khoi-lich"}, target_role="dang-bai"
+    )
+    gui_rieng_vai(conn, "dang-bai", inbox_id, text)
+    return {"ok": True, "ma_bai": ma_bai, "inbox_id": inbox_id}
 
 
 def _bao_go_bai_dang_hen(request: Request) -> None:
