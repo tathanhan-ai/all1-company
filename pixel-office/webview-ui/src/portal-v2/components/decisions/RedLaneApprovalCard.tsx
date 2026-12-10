@@ -176,13 +176,13 @@ export function RedLaneApprovalCard({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Ghi chú dặn dò thêm cho Nhân sự AI (không bắt buộc)..."
-              className="h-9 min-w-52 flex-1 text-xs"
+              className="h-8 min-w-52 flex-1 text-xs"
             />
             <Button
               type="button"
               size="sm"
               disabled={busy}
-              className="h-9 gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"
+              className="gap-1.5"
               onClick={() => onApprove(decision.id, note)}
             >
               <CheckCircle2 className="size-3.5" aria-hidden="true" />
@@ -195,7 +195,7 @@ export function RedLaneApprovalCard({
                 variant="outline"
                 size="sm"
                 disabled={busy}
-                className="h-9 gap-1.5 border-amber-500/45 text-amber-800 hover:bg-amber-500/10 dark:text-amber-300"
+                className="gap-1.5"
                 onClick={() => onRevise(decision.id, note || 'Cần điều chỉnh lại phương án trước khi chạy')}
               >
                 <RotateCcw className="size-3.5" aria-hidden="true" />
@@ -208,7 +208,7 @@ export function RedLaneApprovalCard({
               variant="destructive"
               size="sm"
               disabled={busy}
-              className="h-9 gap-1.5"
+              className="gap-1.5"
               onClick={() => onReject(decision.id, note)}
             >
               <XCircle className="size-3.5" aria-hidden="true" />

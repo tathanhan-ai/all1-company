@@ -2,6 +2,7 @@
 import { resolveWikiContentState } from '@v2/api/portalApi.js';
 import { lamMoiV6 } from '@v2/api/useV6.js';
 import { KhungTrang } from '@v2/components/layout/KhungTrang.js';
+import { OTrong } from '@v2/components/layout/OTrong.js';
 import { loiGanDay } from '@v2/features/agents/nhanSu.js';
 import { NutPhanQuyet } from '@v2/features/properties/NutPhanQuyet.js';
 import { formatTaskStatusMeta } from '@v2/lib/humanizeBusinessText.js';
@@ -72,7 +73,7 @@ export function InboxPage({ ctx }: { ctx: PortalV2Context }) {
       <section aria-label="Cần anh/chị" data-testid="inbox-can-chu" className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold">Cần anh/chị</h2>
         {canChu.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Không có việc nào đang dừng chờ anh/chị.</p>
+          <OTrong>Không có việc nào đang dừng chờ anh/chị.</OTrong>
         ) : (
           <ul className="flex flex-col gap-2">
             {canChu.map((p) => (
@@ -94,7 +95,7 @@ export function InboxPage({ ctx }: { ctx: PortalV2Context }) {
       <section aria-label="Phiếu chờ anh/chị duyệt" className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold">Phiếu chờ anh/chị duyệt</h2>
         {awaiting.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Chưa có phiếu nào chờ anh/chị duyệt.</p>
+          <OTrong>Chưa có phiếu nào chờ anh/chị duyệt.</OTrong>
         ) : (
           <ul className="flex flex-col gap-2">
             {awaiting.map((t) => (

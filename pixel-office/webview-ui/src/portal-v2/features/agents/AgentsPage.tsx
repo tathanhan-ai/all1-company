@@ -1,6 +1,7 @@
 // Chuyển thể từ paperclipai/paperclip (MIT) ui/src/pages/Agents.tsx@e77fbbee
 // typescript ~5.9 / pixel-office/webview-ui/src/portal-v2/features/agents/AgentsPage.tsx / Danh sách nhân sự AI
 import { KhungTrang } from '@v2/components/layout/KhungTrang.js';
+import { OTrong } from '@v2/components/layout/OTrong.js';
 import { cn } from '@v2/lib/utils.js';
 import { Plus } from 'lucide-react';
 
@@ -40,9 +41,7 @@ export function AgentsPage({ nhanSu, onOpenAgent, onNewIssue }: AgentsPageProps)
       }
     >
       {nhanSu.length === 0 ? (
-        <p className='rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground'>
-          Chưa có nhân sự AI nào đang bật.
-        </p>
+        <OTrong>Chưa có nhân sự AI nào đang bật.</OTrong>
       ) : (
         <div className='overflow-hidden rounded-lg border border-border'>
           {nhanSu.map((n) => (

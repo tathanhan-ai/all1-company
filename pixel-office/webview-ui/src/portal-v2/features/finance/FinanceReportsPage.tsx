@@ -13,6 +13,7 @@ import {
   postJson,
   type SafetyAuditPayload,
 } from '@v2/api/portalApi.js';
+import { OTrong } from '@v2/components/layout/OTrong.js';
 import { Badge } from '@v2/components/ui/badge.js';
 import { Button } from '@v2/components/ui/button.js';
 import {
@@ -529,7 +530,7 @@ export function FinanceReportsPage({ ctx }: { ctx: PortalV2Context }) {
   return (
     <div className="space-y-3.5" data-testid="v2-finance-page">
       {csvImportBanner ? (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-800 dark:text-emerald-200">
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-800 dark:text-emerald-200">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
             <span>{csvImportBanner}</span>
@@ -726,11 +727,11 @@ export function FinanceReportsPage({ ctx }: { ctx: PortalV2Context }) {
               {/* Tab: Tất cả dòng tiền */}
               <TabsContent value="all_ledger" className="space-y-2.5">
                 {allLedgerEntries.length === 0 ? (
-                  <div className="rounded-xl border border-dashed p-6 text-center text-xs text-muted-foreground">
+                  <OTrong>
                     {normLedgerQuery
                       ? 'Không có bút toán nào khớp từ khóa lọc.'
                       : 'Chưa có bút toán thu chi nào. Bạn có thể tạo mã VietQR, ghi khoản chi hoặc bấm "Nhập sao kê CSV" để đối soát tự động.'}
-                  </div>
+                  </OTrong>
                 ) : (
                   <div className="max-h-104 space-y-2 overflow-y-auto pr-1">
                     {allLedgerPage.pageItems.map((entry) => {
@@ -1037,11 +1038,11 @@ export function FinanceReportsPage({ ctx }: { ctx: PortalV2Context }) {
               {/* Tab: Chờ khớp sao kê */}
               <TabsContent value="unmatched" className="space-y-2.5">
                 {filteredUnmatched.length === 0 ? (
-                  <div className="rounded-xl border border-dashed p-6 text-center text-xs text-muted-foreground">
+                  <OTrong>
                     {normLedgerQuery
                       ? 'Không có dòng sao kê chờ khớp nào trùng từ khóa.'
                       : 'Tuyệt vời — không có dòng sao kê ngân hàng nào bị treo chưa khớp mã đơn.'}
-                  </div>
+                  </OTrong>
                 ) : (
                   <div className="max-h-104 space-y-2 overflow-y-auto pr-1">
                     {unmatchedPage.pageItems.map((stmt) => (
@@ -1102,11 +1103,11 @@ export function FinanceReportsPage({ ctx }: { ctx: PortalV2Context }) {
               {/* Tab: Đơn VietQR */}
               <TabsContent value="orders" className="space-y-2.5">
                 {filteredOrders.length === 0 ? (
-                  <div className="rounded-xl border border-dashed p-6 text-center text-xs text-muted-foreground">
+                  <OTrong>
                     {normLedgerQuery
                       ? 'Không có đơn VietQR nào trùng từ khóa.'
                       : 'Chưa có mã đơn VietQR nào được tạo.'}
-                  </div>
+                  </OTrong>
                 ) : (
                   <div className="max-h-104 space-y-2 overflow-y-auto pr-1">
                     {ordersPage.pageItems.map((ord) => (
@@ -1162,11 +1163,11 @@ export function FinanceReportsPage({ ctx }: { ctx: PortalV2Context }) {
               {/* Tab: Phiếu chi */}
               <TabsContent value="costs" className="space-y-2.5">
                 {filteredCosts.length === 0 ? (
-                  <div className="rounded-xl border border-dashed p-6 text-center text-xs text-muted-foreground">
+                  <OTrong>
                     {normLedgerQuery
                       ? 'Không có khoản chi nào trùng từ khóa.'
                       : 'Chưa có khoản chi nào được ghi nhận.'}
-                  </div>
+                  </OTrong>
                 ) : (
                   <div className="max-h-104 space-y-2 overflow-y-auto pr-1">
                     {costsPage.pageItems.map((c) => (
@@ -1236,11 +1237,11 @@ export function FinanceReportsPage({ ctx }: { ctx: PortalV2Context }) {
               {/* Tab: Vết kiểm toán điều chỉnh */}
               <TabsContent value="audit_log" className="space-y-2.5">
                 {filteredAdjustments.length === 0 ? (
-                  <div className="rounded-xl border border-dashed p-6 text-center text-xs text-muted-foreground">
+                  <OTrong>
                     {normLedgerQuery
                       ? 'Không có bút toán kiểm toán nào trùng từ khóa.'
                       : 'Chưa phát sinh bút toán điều chỉnh nào. Mọi thao tác sửa số tiền hoặc khớp sao kê thủ công đều lưu dấu vết vĩnh viễn tại đây.'}
-                  </div>
+                  </OTrong>
                 ) : (
                   <div className="max-h-104 space-y-2 overflow-y-auto pr-1">
                     {auditPage.pageItems.map((adj) => (
@@ -1278,7 +1279,7 @@ export function FinanceReportsPage({ ctx }: { ctx: PortalV2Context }) {
             </Tabs>
 
             {/* Compact Cashflow Chart right underneath the live ledger */}
-            <div className="rounded-xl border bg-muted/15 p-3">
+            <div className="rounded-lg border bg-muted/15 p-3">
               <div className="mb-2 flex items-center justify-between text-xs">
                 <span className="font-semibold text-foreground">
                   Biểu Đồ Đối Soát Dòng Tiền Thực (22:00)
@@ -1397,7 +1398,7 @@ export function FinanceReportsPage({ ctx }: { ctx: PortalV2Context }) {
           <CardContent className="flex flex-1 flex-col justify-between gap-3">
             {/* Message Stream */}
             <div
-              className="max-h-72 min-h-52 space-y-2.5 overflow-y-auto rounded-xl border bg-muted/20 p-3"
+              className="max-h-72 min-h-52 space-y-2.5 overflow-y-auto rounded-lg bg-muted/30 p-3"
               data-testid="finance-accountant-messages"
             >
               {messages.map((m) => {
@@ -1407,7 +1408,7 @@ export function FinanceReportsPage({ ctx }: { ctx: PortalV2Context }) {
                   <div
                     key={m.id}
                     className={cn(
-                      'rounded-xl border p-2.5 text-xs',
+                      'rounded-lg border p-2.5 text-xs',
                       isAi
                         ? 'border-border bg-card text-foreground'
                         : isHumanAcc
@@ -1455,7 +1456,7 @@ export function FinanceReportsPage({ ctx }: { ctx: PortalV2Context }) {
                           </Badge>
                         </div>
 
-                        <div className="space-y-1 rounded-md border bg-muted/30 p-2 text-[11px]">
+                        <div className="space-y-1 rounded-md bg-muted/40 p-2 text-[11px]">
                           <div className="text-muted-foreground">{m.proposal.before_summary}</div>
                           <div className="flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
                             <ArrowRight className="size-3 shrink-0" />

@@ -9,6 +9,7 @@ import {
 } from '@v2/api/portalApi.js';
 import { DecisionResolverCard } from '@v2/components/decisions/DecisionResolverCard.js';
 import { RedLaneApprovalCard } from '@v2/components/decisions/RedLaneApprovalCard.js';
+import { OTrong } from '@v2/components/layout/OTrong.js';
 import { ExecutiveMarkdownReader } from '@v2/components/markdown/ExecutiveMarkdownReader.js';
 import { Badge } from '@v2/components/ui/badge.js';
 import { Button } from '@v2/components/ui/button.js';
@@ -332,9 +333,9 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
             </div>
 
             {ctx.pendingQuestions.length === 0 ? (
-              <Card className="border-dashed py-3 text-center text-xs text-muted-foreground">
+              <OTrong>
                 Không có câu hỏi nào đang chờ anh/chị trả lời.
-              </Card>
+              </OTrong>
             ) : (
               <>
                 {questionsPage.pageItems.map((batch) => (
@@ -401,11 +402,11 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
             </div>
 
             {filteredPendingDecisions.length === 0 ? (
-              <Card className="border-dashed py-3 text-center text-xs text-muted-foreground">
+              <OTrong>
                 {normDecisionQuery
                   ? 'Không có đề xuất chờ duyệt nào khớp từ khóa.'
                   : 'Không có đề xuất chi tiêu hay đăng bài nào đang chờ duyệt.'}
-              </Card>
+              </OTrong>
             ) : (
               <div className="space-y-3">
                 {pendingPage.pageItems.map((dec) => (
@@ -461,9 +462,9 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
             </div>
 
             {pendingSkillProposals.length === 0 ? (
-              <Card className="border-dashed py-3 text-center text-xs text-muted-foreground">
+              <OTrong>
                 Chưa có đề xuất chỉnh kỹ năng nào chờ anh/chị duyệt.
-              </Card>
+              </OTrong>
             ) : (
               <div className="space-y-3">
                 {skillProposalsPage.pageItems.map((prop) => {
@@ -586,9 +587,9 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
             </div>
 
             {pendingWikiReviews.length === 0 ? (
-              <Card className="border-dashed py-3 text-center text-xs text-muted-foreground">
+              <OTrong>
                 Hiện không có bản nháp Sổ tay nào đang chờ xác nhận.
-              </Card>
+              </OTrong>
             ) : (
               <div className="space-y-3">
                 {pendingWikiReviews.map((wiki) => {
@@ -929,11 +930,11 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
           ) : null}
 
           {filteredHistoryDecisions.length === 0 ? (
-            <Card className="border-dashed py-6 text-center text-xs text-muted-foreground">
+            <OTrong>
               {normDecisionQuery
                 ? 'Không có đề xuất lịch sử nào khớp từ khóa.'
                 : 'Chưa có đề xuất nào trong lịch sử phê duyệt.'}
-            </Card>
+            </OTrong>
           ) : (
             <div className="space-y-2.5">
               {historyPage.pageItems.map((dec) => (

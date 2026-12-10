@@ -78,7 +78,6 @@ export function TheCanChu({
           disabled={busy}
           data-testid={`${tien}-chay-lai`}
           onClick={() => onChoChayLai(phieu.ma)}
-          className="bg-emerald-600 text-white hover:bg-emerald-700"
         >
           <Play className="size-4" />
           Cho chạy lại

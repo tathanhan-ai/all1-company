@@ -1,4 +1,5 @@
 // "Video": watch what the team rendered without opening the VPS (2026-12-07).
+import { OTrong } from '@v2/components/layout/OTrong.js';
 import { Badge } from '@v2/components/ui/badge.js';
 import { Button } from '@v2/components/ui/button.js';
 import { Card } from '@v2/components/ui/card.js';
@@ -71,9 +72,9 @@ export function VideoGalleryView({
       {videos === null ? (
         <p className="text-xs text-muted-foreground">Chưa đọc được danh sách video.</p>
       ) : videos.length === 0 ? (
-        <p className="rounded-lg border border-dashed p-4 text-xs text-muted-foreground">
+        <OTrong>
           Chưa có video nào. Khi vai Sản xuất video dựng xong, video hiện ở đây.
-        </p>
+        </OTrong>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {videos.map((v) => (

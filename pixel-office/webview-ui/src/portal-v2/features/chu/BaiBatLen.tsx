@@ -172,10 +172,7 @@ export function BaiBatLen({
             dangGui={canh.dangGui}
             vuaDoi={canh.vuaDoi}
             onDongY={onDongY}
-            className={cn(
-              buttonVariants({ size: 'lg' }),
-              'min-w-28 bg-emerald-600 text-white hover:bg-emerald-700',
-            )}
+            className={cn(buttonVariants({ size: 'lg' }), 'min-w-28')}
           />
         ) : null}
         {t.moiSua ? (
