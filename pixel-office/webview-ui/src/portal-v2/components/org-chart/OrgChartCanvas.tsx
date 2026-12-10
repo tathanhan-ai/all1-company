@@ -31,7 +31,7 @@ import type {
 } from '../../../vn/vnOfficeDrawerHelpers.js';
 import { FlowEdge, FlowLegend } from './FlowEdges.js';
 import { FlowChip, FlowPacket } from './FlowPackets.js';
-import { FLOW_COLOR_VAR } from './flowStyle.js';
+import { FLOW_COLOR_VAR, tatChamChay } from './flowStyle.js';
 import {
   buildOrgConnectorGraph,
   buildOrgTaskFlowOverlays,
@@ -363,6 +363,15 @@ export function OrgChartCanvas({
     [flowIndex, liveStates],
   );
   const hasLiveSteps = (liveFlow?.events.length ?? 0) > 0;
+  /** Ô có đoạn chat đang làm thật: chỉ đường "Đang làm" tới các ô này mới có chấm chạy (`tatChamChay`). */
+  const oDangLam = useMemo(() => {
+    const ids = new Set<string>();
+    for (const [slug, s] of Object.entries(liveStates ?? {})) {
+      const id = flowIndex.idBySlug.get(slug.toLowerCase());
+      if (id && isChatWorking(s)) ids.add(id);
+    }
+    return ids;
+  }, [flowIndex, liveStates]);
 
   const activeLineage = useMemo(() => {
     const ancestorOverlayPaths: string[] = [];
@@ -751,7 +760,7 @@ export function OrgChartCanvas({
                 <FlowEdge
                   key={`flow-${edge.state}-${edge.state === 'dispatch' ? burstKey : 0}-${edge.childId}`}
                   edge={edge}
-                  motionOff={motionOff}
+                  motionOff={tatChamChay(edge.state, edge.childId, oDangLam, motionOff)}
                 />
               ))}
               {activeLineage.ancestorOverlayPaths.map((d, idx) => (
