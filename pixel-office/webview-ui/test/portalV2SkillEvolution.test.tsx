@@ -218,9 +218,9 @@ describe('Portal v2 — Company Skill Overlay & Governed Evolution', () => {
 
   it('renders Before -> After skill evolution cards in ApprovalsPage without duplicating RED-SKILL-* in section 2', () => {
     const html = renderToStaticMarkup(<ApprovalsPage ctx={makeMockCtx()} />);
-    expect(html).toContain('Đề Xuất Tinh Chỉnh Kỹ Năng Từ Vận Hành Thực Tế (1)');
-    expect(html).toContain('Đề Xuất Chi Tiêu &amp; Đăng Bài Cần Chủ Duyệt (0)');
-    expect(html).toContain('Cần Bạn Quyết Định (1)');
+    expect(html).toContain('Đề xuất chỉnh kỹ năng (1)');
+    expect(html).toContain('Đề xuất chi tiền và đăng bài chờ duyệt (0)');
+    expect(html).toContain('Cần anh/chị quyết (1)');
     expect(html).toContain('SKP-261203-001');
     expect(html).toContain('Trước khi chỉnh');
     expect(html).toContain('Sau khi thêm chuẩn riêng');

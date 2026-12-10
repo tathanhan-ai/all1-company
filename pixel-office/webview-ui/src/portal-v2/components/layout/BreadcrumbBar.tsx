@@ -257,8 +257,8 @@ export function BreadcrumbBar({
               data-testid="crm-layout-pure-btn"
               onClick={() => onViewLayoutChange('crm')}
             >
-              <span className="@4xl/header:hidden">CRM</span>
-              <span className="hidden @4xl/header:inline">CRM thuần</span>
+              <span className="@4xl/header:hidden">Quản trị</span>
+              <span className="hidden @4xl/header:inline">Trang quản trị</span>
             </Button>
             <Button
               type="button"
@@ -266,12 +266,12 @@ export function BreadcrumbBar({
               size="sm"
               className="h-6 gap-1 px-2 text-xs"
               data-testid="crm-layout-pip-btn"
-              title="PiP 2D/3D"
+              title="Cửa sổ nhỏ 2D/3D"
               onClick={() => onViewLayoutChange('crm_pip')}
             >
               <PictureInPicture2 className="size-3.5 shrink-0" />
-              <span className="@4xl/header:hidden">PiP</span>
-              <span className="hidden @4xl/header:inline">PiP 2D/3D</span>
+              <span className="@4xl/header:hidden">Cửa sổ</span>
+              <span className="hidden @4xl/header:inline">Cửa sổ nhỏ 2D/3D</span>
             </Button>
             <Button
               type="button"

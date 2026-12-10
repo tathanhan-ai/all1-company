@@ -63,6 +63,7 @@ import {
   type HanhDongPhanQuyet,
   moLanDoTuDauTrang,
 } from '@v2/features/approvals/phanQuyet.js';
+import { TelegramPairCard } from '@v2/features/approvals/TelegramPairCard.js';
 import {
   chonCanChuBatLen,
   docCanChuDeSau,
@@ -353,6 +354,8 @@ function renderPortalView(
       case 'settings':
         return (
           <KhungTrang tieuDe="Cài đặt" moTa="Bộ não công ty, sao lưu và kết nối">
+            {/* Ghép Telegram là cài đặt kết nối, không phải việc chờ duyệt: chuyển từ Hộp thư sang đây (10/12/2026). */}
+            <TelegramPairCard />
             <KnowledgeBackupPage ctx={ctx} />
           </KhungTrang>
         );

@@ -205,12 +205,11 @@ describe('PortalSidebar (Paperclip 5 blocks)', () => {
     expect(html).toMatch(/sidebar-agent-unread-noi-dung[^>]*>2</);
   });
 
-  it('keeps 2D/3D switches in the footer', () => {
+  it('2D/3D switches live only in the header, not the sidebar footer (10/12/2026)', () => {
     const html = renderSidebar();
-    expect(html).toContain('sidebar-pip-btn');
-    expect(html).toContain('PiP 2D/3D');
-    expect(html).toContain('sidebar-spatial-btn');
-    expect(html).toContain('Văn phòng 2D / 3D');
+    expect(html).not.toContain('sidebar-pip-btn');
+    expect(html).not.toContain('sidebar-spatial-btn');
+    expect(html).not.toContain('Văn phòng 2D / 3D');
   });
 
   it('dark tokens follow Paperclip', () => {
@@ -248,7 +247,7 @@ describe('3-column shell', () => {
       'Phiếu việc',
       'v2-mobile-bottom-nav',
       'crm-layout-pip-btn',
-      'PiP 2D/3D',
+      'Cửa sổ nhỏ 2D/3D',
       'Văn phòng 2D / 3D',
     ]) {
       expect(html).toContain(s);

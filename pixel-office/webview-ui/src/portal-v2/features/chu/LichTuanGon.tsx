@@ -197,11 +197,11 @@ function DongBai({
       className="flex items-center gap-4 px-4 py-3 transition-colors hover:bg-muted/40"
       data-testid={`lich-bai-${bai.ma_bai}`}
     >
-      <span className="w-12 shrink-0 text-[15px] font-semibold tabular-nums">{gioPhut(bai.gio_dang)}</span>
+      <span className="w-12 shrink-0 text-sm font-semibold tabular-nums">{gioPhut(bai.gio_dang)}</span>
       <AnhNho bai={bai} />
       <div className="min-w-0 flex-1">
         <p className="text-sm text-muted-foreground">{nhanLoaiBai(bai)}</p>
-        <p className="line-clamp-2 text-[15px] leading-snug break-words" title={bai.chu_thich}>
+        <p className="line-clamp-2 text-sm leading-snug break-words" title={bai.chu_thich}>
           {dongDau || 'Bài chưa có chữ'}
         </p>
       </div>
@@ -240,10 +240,10 @@ export function LichTuanGon({ duLieu, now, onXemBai, onGoKhoiLich }: LichTuanGon
   if (duLieu.bai.length === 0) {
     return (
       <div
-        className="flex flex-col items-center gap-2 rounded-xl border border-dashed bg-card px-6 py-12 text-center"
+        className="flex flex-col items-center gap-2 rounded-lg border border-dashed bg-card px-6 py-12 text-center"
         data-testid="lich-tuan-rong"
       >
-        <p className="text-[16px] font-medium">Tuần này chưa có bài</p>
+        <p className="text-sm font-medium">Tuần này chưa có bài</p>
         <p className="text-sm text-muted-foreground">Khi em soạn xong, bài sẽ hiện ở đây để anh/chị duyệt.</p>
       </div>
     );
@@ -261,7 +261,7 @@ export function LichTuanGon({ duLieu, now, onXemBai, onGoKhoiLich }: LichTuanGon
               </span>
             ) : null}
           </h3>
-          <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+          <ul className="divide-y overflow-hidden rounded-lg border bg-card">
             {n.bai.map((b) => (
               <DongBai key={b.ma_bai} bai={b} now={now} onXemBai={onXemBai} onGoKhoiLich={onGoKhoiLich} />
             ))}

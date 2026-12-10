@@ -1,14 +1,13 @@
 // typescript ~5.9 / pixel-office/webview-ui/test/portalV2TongQuan.test.tsx / vitest
-import { formatVnd } from '@v2/api/portalApi.js';
 import type { NgayThongKe } from '@v2/api/phieuApi.js';
+import { formatVnd } from '@v2/api/portalApi.js';
 import {
   BieuDoLuotChay,
   BieuDoTrangThai,
   BieuDoUuTien,
 } from '@v2/components/phieu/BieuDo14Ngay.js';
-import { OverviewPage } from '@v2/features/overview/OverviewPage.js';
-import { TongQuanPage } from '@v2/features/overview/TongQuanPage.js';
 import { soTongQuan } from '@v2/features/overview/tongQuan.js';
+import { TongQuanPage } from '@v2/features/overview/TongQuanPage.js';
 import { coLuotChay, nhanNgay, tiLeNgay, tiLeTong } from '@v2/features/phieu/bieuDo.js';
 import type { PortalV2Context } from '@v2/PortalV2App.js';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -98,7 +97,7 @@ describe('so_tong_quan_du_phong', () => {
 });
 
 describe('trang_tong_quan', () => {
-  it('co_bon_o_bieu_do_va_trang_cu', () => {
+  it('co_bon_o_bieu_do_khong_con_ban_tin_cu', () => {
     const ctx = {
       v4State: null,
       overview: null,
@@ -120,8 +119,10 @@ describe('trang_tong_quan', () => {
       expect(html).toContain(t);
     }
     expect(html).toContain('Lượt chạy theo ngày');
-    expect(html).toContain('data-testid="tong-quan-ban-tin"');
-    expect(html).toContain('data-testid="v2-overview-page"');
-    expect(typeof OverviewPage).toBe('function');
+    // 10/12/2026: bản tin cũ (ô số lặp, trò chuyện CEO, khối bàn giao) không còn nằm dưới Tổng quan.
+    expect(html).not.toContain('data-testid="tong-quan-ban-tin"');
+    expect(html).not.toContain('data-testid="v2-overview-page"');
+    expect(html).not.toContain('Trò chuyện với CEO');
+    expect(html).toContain('<h1');
   });
 });

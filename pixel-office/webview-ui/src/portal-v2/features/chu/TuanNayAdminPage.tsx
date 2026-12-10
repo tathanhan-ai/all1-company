@@ -43,21 +43,14 @@ export function TuanNayAdminPage({ ctx }: { ctx: PortalV2Context }) {
       tieuDe="Tuần này"
       moTa="Bài Fanpage của tuần. Bấm Xem & duyệt để xem từng bài và đồng ý."
       testId="trang-tuan-nay-quan-tri"
-      hanhDong={
-        lich && lich.soCho > 0 ? (
-          <Button type="button" onClick={lich.onDuyetLanLuot} data-testid="tuan-nay-duyet-lan-luot">
-            <CalendarCheck2 />
-            {`Duyệt lần lượt (${lich.soCho})`}
-          </Button>
-        ) : null
-      }
     >
-      <div className="w-full max-w-5xl space-y-5 text-[15px] leading-relaxed">
+      {/* Nút duyệt chỉ ở dải báo (trước đây lặp thêm ở đầu trang); cỡ chữ và bề ngang như các trang quản trị khác. */}
+      <div className="w-full space-y-4 text-sm">
         <DaiBaoChoDuyet lich={lich} />
         {lich?.dienSan ? (
-          <section className="space-y-2 rounded-xl border bg-card p-4" data-testid="tuan-nay-nhan-ai">
+          <section className="space-y-2 rounded-lg border bg-card p-4" data-testid="tuan-nay-nhan-ai">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[16px] font-semibold">Nhắn AI sửa bài</h2>
+              <h2 className="text-sm font-semibold">Nhắn AI sửa bài</h2>
               <Button
                 type="button"
                 variant="ghost"
@@ -74,14 +67,14 @@ export function TuanNayAdminPage({ ctx }: { ctx: PortalV2Context }) {
         ) : null}
 
         {!lich || !duLieu ? (
-          <p className="rounded-xl border bg-card p-4 text-muted-foreground" data-testid="lich-tuan-dang-tai">
+          <p className="rounded-lg border bg-card p-4 text-muted-foreground" data-testid="lich-tuan-dang-tai">
             {lich?.loiTai
               ? 'Em chưa tải được bài, em thử lại sau ít giây.'
               : 'Em đang tải bài tuần này…'}
           </p>
         ) : (
           <>
-            <h2 className="text-[16px] font-semibold" data-testid="lich-tuan-tom-tat">
+            <h2 className="text-sm font-semibold" data-testid="lich-tuan-tom-tat">
               {tomTatTuan(duLieu, lich.soCho)}
             </h2>
             {lich.loiTai ? (
@@ -118,7 +111,7 @@ function DaiBaoChoDuyet({ lich }: { lich: LichTuanCtx | undefined }) {
     return (
       <p
         data-testid="tuan-nay-het-cho"
-        className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-[15px] text-emerald-800 dark:text-emerald-300"
+        className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-300"
       >
         Anh/chị đã xem hết bài của tuần. Có bài mới cần duyệt, trang này và cửa sổ duyệt sẽ báo ngay.
       </p>
@@ -127,16 +120,16 @@ function DaiBaoChoDuyet({ lich }: { lich: LichTuanCtx | undefined }) {
   return (
     <section
       data-testid="tuan-nay-dai-cho-duyet"
-      className="flex flex-wrap items-center gap-4 rounded-xl border-2 border-amber-500/60 bg-amber-500/10 px-5 py-4"
+      className="flex flex-wrap items-center gap-4 rounded-lg border border-amber-500/60 bg-amber-500/10 px-4 py-3"
     >
-      <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300">
-        <BellRing className="size-5" aria-hidden="true" />
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300">
+        <BellRing className="size-4" aria-hidden="true" />
       </span>
       <div className="min-w-0 flex-1 space-y-0.5">
-        <p className="text-[17px] font-semibold">{`${lich.soCho} bài đang chờ anh/chị duyệt`}</p>
+        <p className="text-base font-semibold">{`${lich.soCho} bài đang chờ anh/chị duyệt`}</p>
         <p className="text-sm text-muted-foreground">{`Bài sớm nhất đăng ${som.gio_chu}. Chưa duyệt thì bài không đăng.`}</p>
       </div>
-      <Button type="button" size="lg" onClick={lich.onDuyetLanLuot} data-testid="tuan-nay-duyet-ngay">
+      <Button type="button" onClick={lich.onDuyetLanLuot} data-testid="tuan-nay-duyet-ngay">
         <CalendarCheck2 />
         Duyệt ngay
       </Button>

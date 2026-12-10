@@ -59,7 +59,6 @@ import {
   usePhieuCoBai,
 } from '../chu/useMotChoDuyet.js';
 import { deXuatChoDuyet, ghiPhanQuyet, type HanhDongPhanQuyet } from './phanQuyet.js';
-import { TelegramPairCard } from './TelegramPairCard.js';
 import { VideoGallery } from './VideoGallery.js';
 
 const COACHING_DEPARTMENTS = [
@@ -292,7 +291,7 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
         <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="needs_you" className="gap-1.5 text-xs">
             <Sparkles className="size-3.5" aria-hidden="true" />
-            Cần Bạn Quyết Định (
+            Cần anh/chị quyết (
             {ctx.pendingQuestions.length +
               pendingSkillProposals.length +
               pendingDecisions.length +
@@ -302,11 +301,11 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
           </TabsTrigger>
           <TabsTrigger value="copy_qa" className="gap-1.5 text-xs">
             <ShieldCheck className="size-3.5" aria-hidden="true" />
-            Kiểm Tra Bài Viết &amp; Dạy AI Sửa Bài
+            Kiểm bài viết và dạy AI
           </TabsTrigger>
           <TabsTrigger value="history" className="gap-1.5 text-xs">
             <CheckCircle2 className="size-3.5" aria-hidden="true" />
-            Lịch sử Đã Duyệt ({historyDecisions.length})
+            Đã duyệt ({historyDecisions.length})
           </TabsTrigger>
           <TabsTrigger value="videos" className="gap-1.5 text-xs" data-testid="v2-approvals-videos-tab">
             <Film className="size-3.5" aria-hidden="true" />
@@ -321,12 +320,11 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
         <TabsContent value="needs_you" className="space-y-3.5">
           <KhoiQuangCao />
           <DieuKhienQuangCaoTuDong />
-          <TelegramPairCard />
           {/* 1. Claude Cowork AskUserQuestion Queue */}
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-foreground">
-                1. Câu hỏi Nhân sự AI đang chờ bạn chọn hướng ({ctx.pendingQuestions.length})
+                Câu hỏi của nhân sự AI ({ctx.pendingQuestions.length})
               </h2>
               <Badge variant="secondary" className="text-xs">
                 Chọn 1 phương án để AI làm tiếp ngay
@@ -335,7 +333,7 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
 
             {ctx.pendingQuestions.length === 0 ? (
               <Card className="border-dashed py-3 text-center text-xs text-muted-foreground">
-                Hiện không có câu hỏi nào đang chờ bạn trả lời.
+                Không có câu hỏi nào đang chờ anh/chị trả lời.
               </Card>
             ) : (
               <>
@@ -375,10 +373,10 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="space-y-0.5">
                 <h2 className="text-sm font-semibold text-foreground">
-                  2. Đề Xuất Chi Tiêu &amp; Đăng Bài Cần Chủ Duyệt ({pendingDecisions.length})
+                  Đề xuất chi tiền và đăng bài chờ duyệt ({pendingDecisions.length})
                 </h2>
                 <p className="text-xs text-muted-foreground">
-                  AI không bao giờ tự chi tiền hoặc tự đăng công khai khi chưa có lệnh duyệt của bạn
+                  AI không tự chi tiền hay tự đăng công khai khi anh/chị chưa duyệt
                 </p>
                 {verdictNotice ? (
                   <p
@@ -450,11 +448,11 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="space-y-0.5">
                 <h2 className="text-sm font-semibold text-foreground">
-                  3. Đề Xuất Tinh Chỉnh Kỹ Năng Từ Vận Hành Thực Tế ({pendingSkillProposals.length})
+                  Đề xuất chỉnh kỹ năng ({pendingSkillProposals.length})
                 </h2>
                 <p className="text-xs text-muted-foreground">
                   Giữ nguyên 100% quy trình gốc để nâng cấp mượt, chỉ bổ sung lưu ý riêng của công
-                  ty khi bạn bấm duyệt.
+                  ty khi anh/chị bấm duyệt.
                 </p>
               </div>
               <Badge variant="outline" className="text-xs">
@@ -464,7 +462,7 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
 
             {pendingSkillProposals.length === 0 ? (
               <Card className="border-dashed py-3 text-center text-xs text-muted-foreground">
-                Chưa có đề xuất tinh chỉnh kỹ năng nào đang chờ bạn duyệt.
+                Chưa có đề xuất chỉnh kỹ năng nào chờ anh/chị duyệt.
               </Card>
             ) : (
               <div className="space-y-3">
@@ -579,7 +577,7 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="space-y-0.5">
                 <h2 className="text-sm font-semibold text-foreground">
-                  4. Sổ tay Doanh nghiệp chờ bạn xác nhận chuẩn ({pendingWikiReviews.length})
+                  Sổ tay doanh nghiệp chờ xác nhận ({pendingWikiReviews.length})
                 </h2>
                 <p className="text-xs text-muted-foreground">
                   Chỉ hiển thị những trang đã có dữ liệu nháp thực tế (tự động ẩn các trang mẫu còn trống).
@@ -790,7 +788,7 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-1.5 text-sm font-semibold">
                   <GraduationCap className="size-4 text-primary" aria-hidden="true" />
-                  <span>Dạy AI Viết Đúng Giọng Của Bạn</span>
+                  <span>Dạy AI viết đúng giọng của anh/chị</span>
                 </CardTitle>
                 <button
                   type="button"
@@ -807,7 +805,7 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
                 </button>
               </div>
               <CardDescription className="text-xs">
-                Chỉ cần dán câu AI viết chưa ưng và câu bạn sửa lại — hệ thống tự lưu thành quy tắc
+                Chỉ cần dán câu AI viết chưa ưng và câu anh/chị sửa lại — hệ thống tự lưu thành quy tắc
                 để lần sau cả đội AI không lặp lại lỗi cũ.
               </CardDescription>
             </CardHeader>
@@ -847,7 +845,7 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
               </div>
 
               <div className="space-y-1">
-                <Label className="text-xs">3. Câu chuẩn theo ý của bạn</Label>
+                <Label className="text-xs">3. Câu chuẩn theo ý anh/chị</Label>
                 <Textarea
                   value={rightText}
                   onChange={(e) => setRightText(e.target.value)}

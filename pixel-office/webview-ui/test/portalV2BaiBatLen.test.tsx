@@ -375,6 +375,8 @@ describe('lịch tuần gọn (máy tính)', () => {
     ]);
     expect(tomTatTuan(NGAY, 1)).toBe('Tuần 7–13/12 · 4 bài · 1 chờ duyệt');
     expect(tomTatTuan(NGAY, 0)).toBe('Tuần 7–13/12 · 4 bài · không còn bài chờ duyệt');
+    const coTuanSau = { ...NGAY, bai: [...NGAY.bai, { ...NGAY.bai[0], ma_bai: 'T1214-01', gio_dang: '2026-12-14T20:00:00+07:00' }] };
+    expect(tomTatTuan(coTuanSau, 0)).toBe('Tuần 7–13/12 và tuần sau · 5 bài · không còn bài chờ duyệt');
   });
 
   it('mỗi dòng đúng trạng thái; chỉ bài chưa đồng ý có "Xem & duyệt", không có nút Đồng ý', () => {

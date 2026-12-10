@@ -10,7 +10,6 @@ import {
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupAction,
   SidebarGroupContent,
@@ -25,14 +24,12 @@ import {
 import { type PortalPageId, type PortalView, sameView } from '@v2/lib/portalNav.js';
 import {
   Bot,
-  Boxes,
   CalendarClock,
   CalendarDays,
   ChevronRight,
   CircleDollarSign,
   Inbox,
   KanbanSquare,
-  Layers,
   LayoutDashboard,
   MessageSquare,
   Network,
@@ -150,8 +147,6 @@ export function PortalSidebar({
   activeView,
   onNavigate,
   onNewIssue,
-  viewLayout,
-  onViewLayoutChange,
   onOpenOnboarding,
   onOpenCreateCompany,
   workspaces,
@@ -548,30 +543,7 @@ export function PortalSidebar({
         </Collapsible>
       </SidebarContent>
 
-      <SidebarFooter className="gap-1 p-2 group-data-[collapsible=icon]:hidden">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          data-testid="sidebar-pip-btn"
-          className="w-full justify-start gap-2 text-xs"
-          onClick={run(() => onViewLayoutChange(viewLayout === 'crm_pip' ? 'crm' : 'crm_pip'))}
-        >
-          <Layers className="size-3.5 text-primary" />
-          PiP 2D/3D
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          data-testid="sidebar-spatial-btn"
-          className="w-full justify-start gap-2 text-xs"
-          onClick={run(() => onViewLayoutChange('spatial'))}
-        >
-          <Boxes className="size-3.5 text-primary" />
-          Văn phòng 2D / 3D
-        </Button>
-      </SidebarFooter>
+      {/* 10/12/2026: bỏ cặp nút PiP / Văn phòng 2D-3D ở chân thanh bên: thanh đầu trang đã có cụm chuyển chế độ. */}
 
       <SidebarRail />
     </Sidebar>

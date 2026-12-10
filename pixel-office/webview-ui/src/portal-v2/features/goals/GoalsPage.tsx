@@ -1,5 +1,6 @@
 // Chuyển thể từ paperclipai/paperclip (MIT) ui/src/pages/Goals.tsx@e77fbbee
 // typescript ~5.9 / pixel-office/webview-ui/src/portal-v2/features/goals/GoalsPage.tsx / Danh sách mục tiêu kèm tiến độ
+import { KhungTrang } from '@v2/components/layout/KhungTrang.js';
 import { DongThucThe } from '@v2/components/phieu/DongThucThe.js';
 import { NhanTrangThai } from '@v2/components/phieu/NhanTrangThai.js';
 import { ThanhTienDo } from '@v2/components/phieu/ThanhTienDo.js';
@@ -19,7 +20,24 @@ export interface GoalsPageProps {
 
 export function GoalsPage({ mucTieu, onOpenGoal, onTaoMucTieu, onGiaoCeo }: GoalsPageProps) {
   return (
-    <div data-testid='goals-page' className='space-y-4'>
+    <KhungTrang
+      testId='goals-page'
+      tieuDe='Mục tiêu'
+      moTa='Mục tiêu công ty; CEO chia mỗi mục tiêu thành phiếu việc cho đội'
+      hanhDong={
+        <>
+          {mucTieu.length > 0 ? (
+            <Button type='button' size='sm' variant='outline' data-testid='goals-tao' onClick={onTaoMucTieu}>
+              <Plus />
+              Mục tiêu mới
+            </Button>
+          ) : null}
+          <Button type='button' size='sm' data-testid='goals-giao-ceo' onClick={onGiaoCeo}>
+            Giao CEO một mục tiêu
+          </Button>
+        </>
+      }
+    >
       {mucTieu.length === 0 ? (
         <TrangThaiRong
           testId='goals-rong'
@@ -28,19 +46,7 @@ export function GoalsPage({ mucTieu, onOpenGoal, onTaoMucTieu, onGiaoCeo }: Goal
           action='Thêm mục tiêu'
           onAction={onTaoMucTieu}
         />
-      ) : (
-        <div className='flex flex-wrap items-center justify-start gap-2'>
-          <Button type='button' size='sm' variant='outline' data-testid='goals-tao' onClick={onTaoMucTieu}>
-            <Plus className='mr-1.5 size-3.5' />
-            Mục tiêu mới
-          </Button>
-        </div>
-      )}
-      <div>
-        <Button type='button' size='sm' data-testid='goals-giao-ceo' onClick={onGiaoCeo}>
-          Giao việc cho CEO kèm mục tiêu 6 dòng
-        </Button>
-      </div>
+      ) : null}
       {mucTieu.length > 0 ? (
         <div className='overflow-hidden rounded-lg border border-border'>
           {mucTieu.map((m) => (
@@ -68,6 +74,6 @@ export function GoalsPage({ mucTieu, onOpenGoal, onTaoMucTieu, onGiaoCeo }: Goal
           ))}
         </div>
       ) : null}
-    </div>
+    </KhungTrang>
   );
 }

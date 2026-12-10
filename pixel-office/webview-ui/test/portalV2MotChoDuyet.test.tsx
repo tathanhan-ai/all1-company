@@ -100,7 +100,7 @@ describe('Một chỗ duyệt trên các trang cũ (Task 12)', () => {
     expect(bang).toContain(CAU);
     expect(bang).toContain('Mở Tuần này');
     // Con số trên đầu tab cũng tính các bài này, không còn "(0)" trong khi đang có bài chờ.
-    expect(duyet).toContain('Cần Bạn Quyết Định (2)');
+    expect(duyet).toContain('Cần anh/chị quyết (2)');
   });
 
   it('phiếu có bài đăng có chip nhắc xem bài ở Tuần này, phiếu khác thì không', () => {
@@ -165,7 +165,7 @@ describe('Một chỗ duyệt trên các trang cũ (Task 12)', () => {
     expect(html).toContain('data-testid="goi-y-tuan-nay-RED-CT-07"');
     expect(html).not.toContain('data-testid="goi-y-tuan-nay-RED-CT-08"');
     // 2 bài chờ đồng ý + 2 đề xuất: đề xuất của phiếu có bài vẫn đếm.
-    expect(chu(html)).toContain('Cần Bạn Quyết Định (4)');
+    expect(chu(html)).toContain('Cần anh/chị quyết (4)');
   });
 
   it('ngăn kéo văn phòng 2D duyệt được mọi đề xuất, kèm lời nhắc cho phiếu có bài đăng', () => {

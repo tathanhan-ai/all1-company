@@ -1,5 +1,6 @@
 // Chuyển thể từ paperclipai/paperclip (MIT) ui/src/pages/Dashboard.tsx@e77fbbee
-// typescript ~5.9 / pixel-office/webview-ui/src/portal-v2/features/overview/TongQuanPage.tsx / Tổng quan: 4 ô số, 4 biểu đồ, phiếu gần đây, rồi bản tin cũ
+// typescript ~5.9 / pixel-office/webview-ui/src/portal-v2/features/overview/TongQuanPage.tsx / Tổng quan: 4 ô số, 4 biểu đồ, phiếu gần đây
+import { KhungTrang } from '@v2/components/layout/KhungTrang.js';
 import type { PortalV2Context } from '@v2/PortalV2App.js';
 import { CircleDollarSign, Inbox, ListChecks, Users } from 'lucide-react';
 
@@ -19,7 +20,6 @@ import { IssueRow } from '../../components/phieu/IssueRow.js';
 import { MetricCard } from '../../components/phieu/MetricCard.js';
 import { inboxCountOf } from '../inbox/InboxPage.js';
 import { sapXepPhieu } from '../phieu/locPhieu.js';
-import { OverviewPage } from './OverviewPage.js';
 import { demViecDangLam, soTongQuan } from './tongQuan.js';
 
 export interface TongQuanPageProps {
@@ -40,8 +40,10 @@ export function TongQuanPage({ ctx, tongQuan, ngay, phieuGanDay }: TongQuanPageP
   const tenDuAn = (id: number | null): string | undefined =>
     id === null ? undefined : ctx.duAn?.find((d) => d.id === id)?.ten;
 
+  // 10/12/2026: bỏ bản tin cũ (OverviewPage) bên dưới: ô số lặp lại, trò chuyện CEO đã có ở Nhắn CEO, việc chờ duyệt
+  // đã có ở Hộp thư, và khối bàn giao hiện chữ kỹ thuật nội bộ cho chủ.
   return (
-    <div className='space-y-4' data-testid='v2-tong-quan-page'>
+    <KhungTrang tieuDe='Tổng quan' moTa='Việc của đội AI trong 14 ngày qua' testId='v2-tong-quan-page'>
       <div className='grid auto-rows-fr grid-cols-2 gap-2 xl:grid-cols-4'>
         <MetricCard
           testId='tong-quan-o-nhan-su'
@@ -91,11 +93,7 @@ export function TongQuanPage({ ctx, tongQuan, ngay, phieuGanDay }: TongQuanPageP
           ))
         )}
       </section>
-
-      <div data-testid='tong-quan-ban-tin'>
-        <OverviewPage ctx={ctx} />
-      </div>
-    </div>
+    </KhungTrang>
   );
 }
 

@@ -258,12 +258,21 @@ export function goDuoc(bai: BaiTuan, now: number): boolean {
 
 /** Bài còn bấm Đồng ý được (nút "Xem & duyệt"); còn lại chỉ "Xem". Cùng điều kiện với nút Đồng ý của thẻ bài. */
 export function conDuyetDuoc(bai: BaiTuan, now: number): boolean {
+  // Bài chủ đã gỡ khỏi lịch Facebook thì chỉ còn xem (10/12/2026: trước đây vẫn hiện "Xem & duyệt").
+  if (bai.trang_thai_dang === 'go_khoi_lich' && bai.trang_thai === 'bo') return false;
   return !daVaoLich(bai) && !quaGio(bai, now) && bai.trang_thai !== 'dong_y';
 }
 
 /** "Tuần 7–13/12 · 3 bài · 1 chờ duyệt": lấy khoảng tuần từ tiêu đề máy chủ, đếm lại bài chờ theo đúng các dòng đang hiện. */
 export function tomTatTuan(duLieu: TuanNay, soCho: number): string {
-  const khoang = duLieu.tieu_de.split(' · ')[0]?.trim() || 'Tuần này';
+  let khoang = duLieu.tieu_de.split(' · ')[0]?.trim() || 'Tuần này';
+  // Lô tuần sau đã có thì trang hiện cả bài tuần sau: nói rõ để số bài khớp với các dòng đang hiện.
+  const cuoiTuan = Date.parse(`${duLieu.tuan}T00:00:00+07:00`) + 7 * 24 * 3600 * 1000;
+  const tuanSau = (b: BaiTuan): boolean => {
+    const t = Date.parse(b.gio_dang);
+    return t >= cuoiTuan && t < cuoiTuan + 7 * 24 * 3600 * 1000;
+  };
+  if (!Number.isNaN(cuoiTuan) && duLieu.bai.some(tuanSau)) khoang += ' và tuần sau';
   const cho = soCho > 0 ? `${soCho} chờ duyệt` : 'không còn bài chờ duyệt';
   return `${khoang} · ${duLieu.bai.length} bài · ${cho}`;
 }

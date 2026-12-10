@@ -38,7 +38,7 @@ function DongViec({ r, gio, tenVai }: { r: LichRow; gio: string | null; tenVai: 
         )}
       </div>
       <div className="min-w-0 flex-1 space-y-1">
-        <p className="text-[15px] leading-snug">{boGioCuoi(r.mo_ta)}</p>
+        <p className="text-sm leading-snug">{boGioCuoi(r.mo_ta)}</p>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <Bot className="size-3.5" aria-hidden="true" />
@@ -66,7 +66,7 @@ function Nhom({
         {icon}
         {tieuDe}
       </h2>
-      <ul className="divide-y overflow-hidden rounded-xl border bg-card">{children}</ul>
+      <ul className="divide-y overflow-hidden rounded-lg border bg-card">{children}</ul>
     </section>
   );
 }
@@ -106,7 +106,7 @@ export function RoutinesPage({ ctx }: { ctx: PortalV2Context }) {
         </span>
       }
     >
-      <div className="mx-auto w-full max-w-3xl space-y-6">
+      <div className="w-full space-y-6">
         {failed ? (
           <p className="text-sm text-destructive">Không tải được lịch tự chạy.</p>
         ) : data === null ? (
@@ -138,7 +138,7 @@ export function RoutinesPage({ ctx }: { ctx: PortalV2Context }) {
               {vong.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Chưa có bước nào.</p>
               ) : (
-                <ol className="space-y-0 rounded-xl border bg-card px-4 py-2">
+                <ol className="space-y-0 rounded-lg border bg-card px-4 py-2">
                   {vong.map((ma, i) => {
                     const b = buocVongTuan(ma);
                     return (
@@ -152,7 +152,7 @@ export function RoutinesPage({ ctx }: { ctx: PortalV2Context }) {
                           ) : null}
                         </span>
                         <span className="min-w-0 space-y-0.5 pb-1">
-                          <span className="block text-[15px] leading-snug">{b.ten}</span>
+                          <span className="block text-sm leading-snug">{b.ten}</span>
                           {b.khi ? <span className="block text-xs text-muted-foreground">{b.khi}</span> : null}
                         </span>
                       </li>

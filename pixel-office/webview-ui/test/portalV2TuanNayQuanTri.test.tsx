@@ -113,7 +113,8 @@ describe('trang Tuần này trong khung quản trị', () => {
     expect(text).toContain('Tuần 7–13/12 · 1 bài · 1 chờ duyệt');
     expect(html).toContain('data-testid="lich-bai-T1207-01"');
     expect(text).toContain('Xem & duyệt');
-    expect(text).toContain('Duyệt lần lượt (1)');
+    expect(text).not.toContain('Duyệt lần lượt'); // một nút duyệt duy nhất, ở dải báo
+    expect(html).toContain('data-testid="tuan-nay-duyet-ngay"');
     expect(html).toContain('data-testid="tuan-nay-tam-dung"');
     expect(text).toContain('Tạm dừng đăng bài');
     expect(text).not.toMatch(/(?<!\p{L})Đồng ý(?!\p{L})/u);

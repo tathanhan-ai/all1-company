@@ -102,10 +102,8 @@ describe('thanh bên kiểu Paperclip', () => {
 
   it('giu_nut_cu', () => {
     const html = renderSidebar();
-    expect(html).toContain('sidebar-pip-btn');
-    expect(html).toContain('PiP 2D/3D');
-    expect(html).toContain('sidebar-spatial-btn');
-    expect(html).toContain('Văn phòng 2D / 3D');
+    expect(html).not.toContain('sidebar-pip-btn');
+    expect(html).not.toContain('sidebar-spatial-btn');
     expect(html).toContain('sidebar-nav-ceo-chat');
   });
 });

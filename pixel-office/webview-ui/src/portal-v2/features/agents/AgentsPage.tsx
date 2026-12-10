@@ -1,5 +1,6 @@
 // Chuyển thể từ paperclipai/paperclip (MIT) ui/src/pages/Agents.tsx@e77fbbee
 // typescript ~5.9 / pixel-office/webview-ui/src/portal-v2/features/agents/AgentsPage.tsx / Danh sách nhân sự AI
+import { KhungTrang } from '@v2/components/layout/KhungTrang.js';
 import { cn } from '@v2/lib/utils.js';
 import { Plus } from 'lucide-react';
 
@@ -15,16 +16,29 @@ export interface AgentsPageProps {
 
 const cat = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n).trimEnd()}…` : s);
 
+/** Tóm tắt lượt chạy là markdown do AI viết: bỏ dấu đậm, đường dẫn [chữ](tệp) và mã để chủ đọc chữ thường. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function chuThuong(s: string): string {
+  return s
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/\*\*|__|`/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function AgentsPage({ nhanSu, onOpenAgent, onNewIssue }: AgentsPageProps) {
   return (
-    <div data-testid='agents-page' className='space-y-3'>
-      <div className='flex items-center justify-between gap-2'>
-        <h2 className='text-base font-semibold'>Nhân sự AI ({nhanSu.length})</h2>
-        <Button type='button' size='sm' variant='outline' onClick={onNewIssue}>
-          <Plus className='size-4' />
+    <KhungTrang
+      testId='agents-page'
+      tieuDe={`Nhân sự AI (${nhanSu.length})`}
+      moTa='Bấm một người để xem việc, lượt chạy và nhắn trực tiếp'
+      hanhDong={
+        <Button type='button' size='sm' onClick={onNewIssue}>
+          <Plus />
           Giao việc
         </Button>
-      </div>
+      }
+    >
       {nhanSu.length === 0 ? (
         <p className='rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground'>
           Chưa có nhân sự AI nào đang bật.
@@ -53,7 +67,7 @@ export function AgentsPage({ nhanSu, onOpenAgent, onNewIssue }: AgentsPageProps)
                 </span>
                 {n.luot_chay_cuoi?.tom_tat ? (
                   <span className='mt-0.5 block truncate text-xs text-muted-foreground'>
-                    {cat(n.luot_chay_cuoi.tom_tat, 120)}
+                    {cat(chuThuong(n.luot_chay_cuoi.tom_tat), 120)}
                   </span>
                 ) : null}
               </span>
@@ -67,6 +81,6 @@ export function AgentsPage({ nhanSu, onOpenAgent, onNewIssue }: AgentsPageProps)
           ))}
         </div>
       )}
-    </div>
+    </KhungTrang>
   );
 }

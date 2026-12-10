@@ -1,6 +1,7 @@
 // Chuyển thể từ paperclipai/paperclip (MIT) ui/src/pages/Projects.tsx@e77fbbee
 // Chuyển thể từ paperclipai/paperclip (MIT) ui/src/components/ProjectsToolbar.tsx@e77fbbee
 // typescript ~5.9 / pixel-office/webview-ui/src/portal-v2/features/projects/ProjectsPage.tsx / Danh sách dự án: tìm, sắp xếp, dòng kèm tiến độ
+import { KhungTrang } from '@v2/components/layout/KhungTrang.js';
 import { DongThucThe } from '@v2/components/phieu/DongThucThe.js';
 import { NhanTrangThai } from '@v2/components/phieu/NhanTrangThai.js';
 import { ThanhTienDo } from '@v2/components/phieu/ThanhTienDo.js';
@@ -45,7 +46,17 @@ export function ProjectsPage({
   const coDuAn = duAn.some((d) => d.dac_biet !== 'khoi_tao');
   const nhanSapXep = TUY_CHON_SAP_XEP.find((o) => o.khoa === khoa)?.nhan ?? 'Tên';
   return (
-    <div data-testid='projects-page' className='space-y-4'>
+    <KhungTrang
+      testId='projects-page'
+      tieuDe='Dự án'
+      moTa='Mỗi dự án gom các phiếu việc cho một kết quả'
+      hanhDong={
+        <Button type='button' size='sm' data-testid='projects-tao' onClick={onTaoDuAn}>
+          <Plus />
+          Tạo dự án
+        </Button>
+      }
+    >
       <div role='toolbar' aria-label='Điều khiển dự án' className='flex flex-wrap items-center gap-4'>
         <div className='relative w-full max-w-xs'>
           <Search aria-hidden='true' className='pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground' />
@@ -84,17 +95,11 @@ export function ProjectsPage({
             </div>
           </PopoverContent>
         </Popover>
-        <div className='ml-auto'>
-          <Button type='button' size='sm' variant='outline' data-testid='projects-tao' onClick={onTaoDuAn}>
-            <Plus className='mr-1 size-4' />
-            Tạo dự án
-          </Button>
-        </div>
       </div>
 
       <section className='space-y-2'>
         <div className='flex items-center justify-between'>
-          <h2 className='text-sm font-medium'>Dự án</h2>
+          <h2 className='text-sm font-semibold'>Tất cả dự án</h2>
           <span className='text-xs text-muted-foreground'>{khac.length} dự án</span>
         </div>
         <div className='overflow-hidden rounded-lg border border-border'>
@@ -146,6 +151,6 @@ export function ProjectsPage({
           <p className='text-sm text-muted-foreground'>Không có dự án nào khớp với tìm kiếm.</p>
         ) : null}
       </section>
-    </div>
+    </KhungTrang>
   );
 }

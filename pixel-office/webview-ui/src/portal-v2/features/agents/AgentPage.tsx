@@ -21,6 +21,7 @@ import {
   tamDungNhanSu,
 } from '../../api/phieuApi.js';
 import { lamMoiV6, useV6 } from '../../api/useV6.js';
+import { CeoChatPanel } from '../../components/ceo-chat/CeoChatPanel.js';
 import { BonBieuDo } from '../../components/phieu/BieuDo14Ngay.js';
 import { IssueRow } from '../../components/phieu/IssueRow.js';
 import { AgentChatView } from '../chat/AgentChatView.js';
@@ -53,6 +54,8 @@ export interface AgentPageProps {
   onChayNgay: () => void;
   onTamDung: (tamDung: boolean) => void;
   onOpenIssue: (ma: string) => void;
+  /** Vai CEO: thẻ Trò chuyện là đoạn hội thoại với Trực ban (cùng chỗ CEO trả lời web). */
+  onOpenApprovals?: () => void;
 }
 
 const CHU_TRONG = 'Chưa có lượt chạy nào.';
@@ -85,6 +88,7 @@ export function AgentPage({
   onChayNgay,
   onTamDung,
   onOpenIssue,
+  onOpenApprovals,
 }: AgentPageProps) {
   const ten = nhanSu?.ten ?? role?.display_name ?? slug;
   const tamDung = nhanSu?.trang_thai === 'tam_dung';
@@ -222,7 +226,11 @@ export function AgentPage({
           )}
         </TabsContent>
         <TabsContent value='tro_chuyen'>
-          <AgentChatView roleSlug={slug} role={role} thread={thread} />
+          {slug === 'ceo' ? (
+            <CeoChatPanel onOpenApprovals={onOpenApprovals ?? (() => undefined)} />
+          ) : (
+            <AgentChatView roleSlug={slug} role={role} thread={thread} />
+          )}
         </TabsContent>
       </Tabs>
     </div>
@@ -286,6 +294,7 @@ export function AgentPageLive({ slug, ctx, thread, the }: AgentPageLiveProps) {
       onChayNgay={() => void chay()}
       onTamDung={(t) => void doiTamDung(t)}
       onOpenIssue={(ma) => ctx.onOpenIssue?.(ma)}
+      onOpenApprovals={() => ctx.onNavigateSection('approvals')}
     />
   );
 }

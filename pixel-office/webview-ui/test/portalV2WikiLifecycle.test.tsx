@@ -163,8 +163,8 @@ describe('Portal v2 — 4-State Enterprise Wiki Lifecycle in KnowledgeBackupPage
     const html = renderToStaticMarkup(<ApprovalsPage ctx={ctx} />);
 
     // Total count in Cần Bạn Quyết Định includes the 1 pending_review wiki page (`khach-hang.md`)
-    expect(html).toContain('Cần Bạn Quyết Định (1)');
-    expect(html).toContain('Sổ tay Doanh nghiệp chờ bạn xác nhận chuẩn (1)');
+    expect(html).toContain('Cần anh/chị quyết (1)');
+    expect(html).toContain('Sổ tay doanh nghiệp chờ xác nhận (1)');
     expect(html).toContain('Chân dung Khách hàng Mục tiêu');
     expect(html).toContain('Xác nhận chuẩn');
     expect(html).toContain('Mở trang tài liệu');
