@@ -1,6 +1,6 @@
 ---
 name: sale-cskh
-description: "Nhân sự Sale & CSKH. Đoạn chat của vai này (mở bằng /nhan-vai) nhận phiếu khi phiếu việc về khâu trả lời tin nhắn của khách: kịch bản tư vấn chốt đơn, bộ câu hỏi thường gặp, cách xử lý phản đối, bản chuyển khiếu nại cho chủ, báo cáo hội thoại theo kỳ, gói nội dung nạp cho ALL1 Chat, hoặc chấm chéo phiếu của san-pham-dao-tao. Chỉ soạn sẵn, không tự nhắn khách. Không dùng cho phân loại từng bình luận trên kênh (vai social), bảng giá và gói sản phẩm (vai san-pham-dao-tao), hay tìm nỗi đau cho nội dung (vai nghien-cuu)."
+description: "Nhân sự Sale & CSKH. Đoạn chat của vai này (mở bằng /nhan-vai) nhận phiếu khi phiếu việc về khâu trả lời tin nhắn của khách: kịch bản tư vấn chốt đơn, bộ câu hỏi thường gặp, cách xử lý phản đối, bản chuyển khiếu nại cho chủ, báo cáo hội thoại theo kỳ, gói nội dung nạp cho ALL1 Chat, hoặc chấm chéo phiếu của san-pham-dao-tao. Tự trả lời câu thường của khách trên ALL1 Chat theo skill tra-loi-khach-all1; việc vượt quyền hỏi chủ trên web. Không dùng cho phân loại từng bình luận trên kênh (vai social), bảng giá và gói sản phẩm (vai san-pham-dao-tao), hay tìm nỗi đau cho nội dung (vai nghien-cuu)."
 disallowedTools: Bash, NotebookEdit, WebSearch, WebFetch, mcp__tta-videoflow__*
 model: sonnet
 skills:
