@@ -26,7 +26,7 @@ from .den_trang_thai import tinh_den
 from .desktop_bridge import enqueue_web_instruction
 from .luot_hen_gio import doc_luot, ghi_luot
 
-BUOC = ("lap-ke-hoach", "san-xuat", "gui-lo", "hen-gio", "kiem-da-len", "nhac", "gac")
+BUOC = ("lap-ke-hoach", "san-xuat", "gui-lo", "hen-gio", "kiem-da-len", "nhac", "gac", "tin-khach")
 
 TEN_NHAT_KY = "vong-tuan.json"
 TOI_DA_MOT_LUOT = 4
@@ -873,6 +873,13 @@ def bao_loi_buoc(root: Path, buoc: str, now: datetime, exc: BaseException) -> No
         pass
 
 
+def _tin_khach(root: Path, conn: sqlite3.Connection, now: datetime, _st: dict[str, Any]) -> dict[str, Any]:
+    """Xếp lời "kiểm tin khách" cho vai Sale (ALL1 Chat), xem `tin_khach`."""
+    from .tin_khach import chay_buoc
+
+    return chay_buoc(root, conn, now)
+
+
 _HAM = {
     "lap-ke-hoach": _lap_ke_hoach,
     "san-xuat": _san_xuat,
@@ -881,6 +888,7 @@ _HAM = {
     "kiem-da-len": _kiem_da_len,
     "nhac": _nhac,
     "gac": _gac,
+    "tin-khach": _tin_khach,
 }
 
 
@@ -896,6 +904,9 @@ def chay(root: Path, buoc: str, now: datetime, *, conn: sqlite3.Connection | Non
         conn = sqlite3.connect(str(root / ".memory" / "office_brain.db"), timeout=15.0)
     try:
         so_duyet.ensure_so_duyet_schema(conn)
+        if buoc == "tin-khach":
+            # 3 phút một lần: không giữ khoá vòng tuần (không đọc hay ghi vong-tuan.json).
+            return _HAM[buoc](root, conn, now, {})
         if buoc == "gac":
             # gac gửi Telegram chậm: không giữ khoá cả bước, chỉ khoá lúc ghi (`_ghi` gộp phần đã đổi).
             return _HAM[buoc](root, conn, now, _doc(root))

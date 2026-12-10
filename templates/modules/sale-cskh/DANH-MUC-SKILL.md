@@ -1,6 +1,6 @@
 # Danh mục skill của vai Sale & CSKH
 
-Vai này lo khâu trả lời khách: kịch bản tư vấn, bộ câu hỏi thường gặp, cách gỡ phản đối, bản chuyển khiếu nại, nội dung nạp cho ALL1 Chat. Bật khi có tin nhắn khách hằng ngày và `wiki/san-pham.md` đã được chủ duyệt. Vai không tự nhắn khách; cần người vận hành ALL1 Chat xuất tin nhắn và nạp nội dung đã duyệt.
+Vai này lo khâu trả lời khách: kịch bản tư vấn, bộ câu hỏi thường gặp, cách gỡ phản đối, bản chuyển khiếu nại, nội dung nạp cho ALL1 Chat. Bật khi có tin nhắn khách hằng ngày và `wiki/san-pham.md` đã được chủ duyệt. Từ 10/12/2026 vai tự trả lời câu thường trên ALL1 Chat qua MCP (skill `tra-loi-khach-all1`); việc vượt quyền hỏi chủ trên web.
 
 ## Cần chuẩn bị trước khi bật
 
@@ -132,3 +132,13 @@ Vai này lo khâu trả lời khách: kịch bản tư vấn, bộ câu hỏi th
 3. `chuyen-khieu-nai`: việc không được sai, luyện bằng một khiếu nại cũ.
 4. `kich-ban-tu-van-chot-don`: khi FAQ đã đủ câu hay gặp.
 5. `xu-ly-phan-doi`: khi đã có số lần gặp từ báo cáo hội thoại.
+
+## tra-loi-khach-all1
+
+- **Dùng khi:** lời đánh thức "Kiểm tin khách" (tác vụ AI-Office-TinKhach, 3 phút một lần 07:00–22:30) hay chủ dặn kiểm tin khách.
+- **Đầu vào:** tin khách đang chờ trên ALL1 Chat (`crm_pending_replies`), kho sản phẩm, bộ não ALL1, `wiki/san-pham.md`, `wiki/faq-da-duyet.md`.
+- **Đầu ra:** câu trả lời gửi khách qua `crm_inbox_reply`; câu hỏi cho chủ trên web khi vượt quyền.
+- **Luật cứng:**
+  - Chỉ trả lời bằng dữ liệu có thật; không tự cho giảm giá, quà, cam kết.
+  - Không gửi mã VietQR, không đăng bài qua CRM (hook chặn).
+  - Không có tin chờ thì dừng ngay.

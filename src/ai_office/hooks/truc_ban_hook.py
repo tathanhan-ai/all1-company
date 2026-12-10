@@ -170,7 +170,12 @@ def _dong_luot(root: Path, data: dict[str, Any], session_id: str) -> None:
 
 
 def _mo_luot_tu_loi(root: Path, session_id: str, vai: str, items: list[dict[str, Any]]) -> None:
-    """Lượt mở từ lời đánh thức: lý do và phiếu theo lời đầu (cũ nhất)."""
+    """Lượt mở từ lời đánh thức: lý do và phiếu theo lời đầu (cũ nhất).
+
+    Lời chỉ có "kiểm tin khách" (3 phút một lần) không mở lượt: phần lớn không có tin, mở lượt thì biểu đồ lượt chạy
+    và danh sách lượt của vai ngập dòng rỗng."""
+    if items and all(str(i.get("ly_do") or "") == "kiem_tin_khach" for i in items):
+        return
     dau = items[0] if items else {}
     _mo_luot(
         root,

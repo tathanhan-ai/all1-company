@@ -2771,6 +2771,47 @@ def handle_dang_bai_ghi_so(data: dict[str, Any], project_root: Path) -> dict[str
 
 QC_DE_NGHI_TOOL = "mcp__ai-office-memory__qc_de_nghi"
 
+# ALL1 Chat (connector của claude.ai, tên máy chủ là một mã riêng mỗi nơi cài): ba công cụ nói ra ngoài hay tạo việc tiền.
+_ALL1_CHAT_RE = re.compile(r"^mcp__[A-Za-z0-9_.-]+__crm_(inbox_reply|draft_order|social_post_create)$")
+VAI_TRA_LOI_KHACH = "sale-cskh"
+
+
+def la_cong_cu_all1_chat(tool_name: Any) -> str | None:
+    """Tên việc (`inbox_reply`, `draft_order`, `social_post_create`) nếu đây là công cụ ALL1 Chat có chốt, không thì None."""
+    m = _ALL1_CHAT_RE.match(str(tool_name or ""))
+    return m.group(1) if m else None
+
+
+def handle_all1_chat(data: dict[str, Any], project_root: Path) -> dict[str, Any]:
+    """PreToolUse của công cụ ALL1 Chat (10/12/2026, chủ dự án duyệt: AI tự trả lời câu thường).
+
+    - `crm_inbox_reply`: chỉ đoạn chat mang vai Sale & CSKH được gửi tin cho khách.
+    - `crm_draft_order` kèm `send_vietqr`: chặn với mọi vai (mã chuyển tiền gửi khách phải qua chủ).
+    - `crm_social_post_create`: chặn với mọi vai (Fanpage đăng qua Chrome và sổ duyệt, không qua CRM).
+    Không tra được vai hay lỗi: chặn.
+    """
+    viec = la_cong_cu_all1_chat(data.get("tool_name"))
+    try:
+        if viec == "social_post_create":
+            return _chrome_quyet_dinh(
+                "deny", "Không đăng bài qua ALL1 Chat: bài Fanpage đi qua Tuần này (chủ Đồng ý) và vai Đăng bài."
+            )
+        if viec == "draft_order":
+            inp = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+            if inp.get("send_vietqr"):
+                return _chrome_quyet_dinh(
+                    "deny",
+                    "Không tự gửi mã VietQR cho khách: đơn cần chuyển khoản phải đưa lên web cho chủ quyết.",
+                )
+        from ai_office.work_flow import chat_of_session
+
+        vai = chat_of_session(Path(project_root), str(data.get("session_id") or "").strip())["vai"]
+        if vai != VAI_TRA_LOI_KHACH:
+            return _chrome_quyet_dinh("deny", "Chỉ vai Sale & CSKH được nhắn khách hay tạo đơn qua ALL1 Chat.")
+        return _chrome_quyet_dinh("allow", "Vai Sale & CSKH dùng ALL1 Chat")
+    except Exception:  # noqa: BLE001 - a broken gate must close, never open
+        return _chrome_quyet_dinh("deny", "Chốt ALL1 Chat gặp lỗi nên tạm chặn để an toàn.")
+
 
 def handle_qc_de_nghi(data: dict[str, Any], project_root: Path) -> dict[str, Any]:
     """PreToolUse của `qc_de_nghi`: chỉ phiên mang đúng vai `tool_input["vai"]` được đề nghị (CEO hay vai khác không đề
@@ -2878,6 +2919,8 @@ def handle_pre_tool_use(
         return handle_chrome_tool(data, project_root)
     if tool_name in _DANG_BAI_CONG_CU_GATE:
         return handle_dang_bai_ghi_so(data, project_root)
+    if la_cong_cu_all1_chat(tool_name):
+        return handle_all1_chat(data, project_root)
     if tool_name == QC_DE_NGHI_TOOL:
         return handle_qc_de_nghi(data, project_root)
     if isinstance(tool_name, str) and _la_cong_cu_cam_theo_vai(tool_name):
@@ -3080,7 +3123,12 @@ def _is_chrome_pre_tool(data: Any) -> bool:
     if not (isinstance(data, dict) and str(data.get("hook_event_name") or "") == "PreToolUse"):
         return False
     ten = str(data.get("tool_name") or "").lower()
-    return ten.startswith("mcp__claude-in-chrome__") or ten in _DANG_BAI_CONG_CU_GATE or ten == QC_DE_NGHI_TOOL
+    return (
+        ten.startswith("mcp__claude-in-chrome__")
+        or ten in _DANG_BAI_CONG_CU_GATE
+        or ten == QC_DE_NGHI_TOOL
+        or la_cong_cu_all1_chat(data.get("tool_name")) is not None
+    )
 
 
 def _is_phieu_pre_tool(data: Any) -> bool:

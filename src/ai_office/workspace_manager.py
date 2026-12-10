@@ -943,6 +943,9 @@ DANG_BAI_GHI_SO_MATCHER = "mcp__ai-office-memory__dang_bai_(ghi_so|canh_bao)"
 DANG_BAI_CAM_MATCHER = "WebSearch|WebFetch|NotebookEdit|mcp__terminal__.*|mcp__tta-videoflow__.*"
 # Đề nghị quảng cáo: chỉ phiên mang đúng vai được gửi cho chính mình (office_hook.handle_qc_de_nghi).
 QC_DE_NGHI_MATCHER = "mcp__ai-office-memory__qc_de_nghi"
+# ALL1 Chat (connector, tên máy chủ khác nhau mỗi nơi cài): chỉ vai Sale nhắn khách, chặn VietQR và đăng bài qua CRM
+# (office_hook.handle_all1_chat).
+ALL1_CHAT_MATCHER = "mcp__.*__crm_(inbox_reply|draft_order|social_post_create)"
 # Bài lẻ vào Tuần này: cho phép sẵn (không phải lời duyệt, chủ vẫn bấm Đồng ý trên thẻ Tuần này) nhưng hook chặn vai
 # Đăng bài (office_hook._DANG_BAI_CAM).
 # Trần chờ của các hook chặn trước khi dùng công cụ (PreToolUse). Quá trần thì Claude Code cho thao tác đi qua mà
@@ -1176,6 +1179,10 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 },
                 {
                     "matcher": QC_DE_NGHI_MATCHER,
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
+                },
+                {
+                    "matcher": ALL1_CHAT_MATCHER,
                     "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 # Bài lẻ vào Tuần này: vai Đăng bài bị chặn (office_hook._cam_theo_vai), vai khác đi tiếp.

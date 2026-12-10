@@ -1366,9 +1366,9 @@ def test_all1_93_skills_and_lifecycle_parity_and_init_provisioning(
     }
     assert lifecycle_skills == expected_lifecycle
     assert len(core_skills) == 44  # +truc-ban, +phong-van-web (docs/21), +bang-canh-flow (docs/26)
-    assert len(module_skills) == 48  # +dung-video-flow (docs/26), +hen-gio-business-suite (fanpage 1a), +lam-theo-video-mau
+    assert len(module_skills) == 49  # +dung-video-flow (docs/26), +hen-gio-business-suite (fanpage 1a), +lam-theo-video-mau, +tra-loi-khach-all1
     assert len(lifecycle_skills - core_skills) == 7
-    assert len(core_skills | module_skills | lifecycle_skills) == 99  # 44 core + 48 module + 8 lifecycle - 1 shared (xuat-tai-lieu)
+    assert len(core_skills | module_skills | lifecycle_skills) == 100  # 44 core + 49 module + 8 lifecycle - 1 shared (xuat-tai-lieu)
 
     # Verify VanPhongAI v5 adaptations inside cai-dat and van-phong lifecycle skills
     cai_dat_text = (TEMPLATES_ROOT / "lifecycle-skills" / "cai-dat" / "SKILL.md").read_text(encoding="utf-8")
