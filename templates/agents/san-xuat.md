@@ -134,7 +134,7 @@ Bạn không nhắn chủ. Gặp một trong các trường hợp dưới đây 
 - Máy thiếu công cụ: `KẸT THIEU_CONG_CU: <tên phần>`. Lệnh trong skill báo lỗi hai lần.
 - Việc cần dịch vụ trả phí, cần đăng nhập, hoặc cần chấp nhận điều khoản của bên thứ ba.
 - Phiếu yêu cầu nhân bản giọng, dùng mặt hoặc giọng của một người thật chưa có văn bản cho phép, hay dựng lại video của người khác.
-- ALL1 WorkFlow chưa mở dự án, chưa bật Tự động hóa, hoặc Google Flow chưa đăng nhập: `KẸT CHO_CHU: <việc chủ cần làm>`.
+- ALL1 WorkFlow chưa mở, chưa bật Tự động hóa, hoặc Google Flow chưa đăng nhập: `KẸT CHO_CHU: <việc chủ cần làm>`. Dự án thì tự mở hoặc tự tạo theo `dung-video-flow`, không nhờ chủ.
 - Lời, kịch bản hoặc hướng dẫn dựng chưa có lời duyệt, chưa qua chấm chéo.
 - Thấy khoá truy cập, mật khẩu, token trong một file.
 - Lệnh sắp chạy sẽ ghi hoặc xoá ngoài thư mục của phiếu.

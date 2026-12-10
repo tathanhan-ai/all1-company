@@ -41,13 +41,13 @@ Theo rules của MCP `tta-videoflow` và skill `tta-flow` đi kèm ứng dụng.
 | Nhân vật | Tên, ảnh chân dung có thật trên máy, giọng (để trống thì ứng dụng tự chọn) |
 | Ảnh sản phẩm, bối cảnh | Tối đa 8, đánh số SP1, SP2… |
 | Video tham chiếu | Tối đa 1, chỉ dùng video của chính thương hiệu |
-| Khung | `9:16` (mặc định) hoặc `16:9`; giọng `northern` hoặc `southern` |
+| Khung | `9:16` (mặc định) hoặc `16:9`; giọng `northern`, `southern` hoặc `neutral` (trung tính) |
 
 ## Các bước
 
 1. Chia kịch bản thành cảnh. Mỗi cảnh một ý và một vai trò trong mạch: móc ở C01; kết và lời kêu gọi ở cảnh cuối. Cảnh sau nối ý cảnh trước bằng câu nối của kịch bản. C01 là cảnh thử: Sản xuất video chạy C01 trước để chủ xem.
 2. Ghép lời thoại vào cảnh. Chép nguyên văn kịch bản, mỗi câu một dòng, gắn nhãn nhân vật, kể cả cảnh chỉ lộ tay hay lời ngoài khung. Không dùng `narrator:`, `presenter:`, trừ khi kịch bản có người dẫn riêng có ảnh và giọng riêng.
-3. Đếm âm tiết từng cảnh. Cảnh 8 giây cần 25 đến 28 âm tiết, cảnh 10 giây 31 đến 35. Dưới khoảng 16 âm tiết, nhân vật nói chậm và lặp câu; trên 32 âm tiết, câu dễ bị ngắt giữa chừng. Cảnh lệch khoảng: không tự thêm, bớt chữ. Ghi đề xuất cho Content vào mục "Kết quả" của phiếu, đặt `KẸT`, chờ Content sửa qua `bien-tap-giong-that`.
+3. Đếm âm tiết từng cảnh theo khoảng trong `mcp_rules` của ALL1 WorkFlow (luật hiện hành của TTA: cảnh 8 giây 32 đến 35 âm tiết). Sản xuất video đọc `mcp_rules` mỗi lần nạp; luật đổi số thì Sản xuất báo lại và bảng cảnh theo số mới. Luật không ghi khoảng cho cảnh 10 giây thì dùng cảnh 8 giây. Ít hơn khoảng, nhân vật nói chậm và lặp câu; nhiều hơn, câu dễ bị ngắt giữa chừng. Cảnh lệch khoảng: không tự thêm, bớt chữ. Ghi đề xuất cho Content vào mục "Kết quả" của phiếu, đặt `KẸT`, chờ Content sửa qua `bien-tap-giong-that`.
 4. Soát cách viết lời cho máy đọc, chỉ báo cho Content, không tự sửa: câu mở đầu bằng cụm ngắn rồi dấu phẩy ("Thật ra, …") hay bị đọc lặp; số trong lời phải viết bằng chữ; tên nước ngoài khó đọc nên để trên hình; mỗi câu ít nhất 8 âm tiết.
 5. Viết `imagePrompt` từng cảnh bằng tiếng Anh: khung đầu của cảnh. Cảnh có lộ mặt thì khung đầu phải có mặt nhân vật rõ. Nhân vật có ảnh thì không tả lại mặt, ghi "same face and same hairstyle as the portrait". Trang phục, bối cảnh, sản phẩm tả giống hệt nhau ở mọi cảnh. Không cận sát nhãn sản phẩm. Luôn kết thúc bằng "no text, no captions, no logo".
 6. Viết `videoPrompt` từng cảnh bằng tiếng Anh: shot, máy quay, cử chỉ, giọng điệu riêng của cảnh. Một câu khoá giọng chép y hệt ở mọi cảnh, ví dụ "NV1 speaks the dialogue line once in a Northern Vietnamese accent, same voice in every scene, never repeating any words". Không chép lại câu thoại vào `videoPrompt`. Cảnh 8 giây có 1 đến 3 shot, mỗi shot ít nhất 2,5 giây, cắt đúng chỗ ngắt câu.
@@ -114,11 +114,12 @@ Hai file trong `thanh-pham/<mã việc>/`. `bang-canh-flow.md`:
 
 ## Ví dụ đạt
 
-Thương hiệu hư cấu Rang Sớm, 3 cảnh 8 giây, 9:16, giọng Bắc. C01 có hai dòng, 15 và 10 âm tiết, tổng 25:
+Thương hiệu hư cấu Rang Sớm, 3 cảnh 8 giây, 9:16, giọng Bắc. C01 có ba dòng, 15, 10 và 8 âm tiết, tổng 33:
 
 ```
 NV1: Sáng nào cũng uống cà phê mà vẫn thấy mệt thì nghe mình nói này.
 NV1: Có khi bạn mệt vì uống sai giờ đấy nhé.
+NV1: Mình chỉ bạn cách uống cho đúng nha.
 ```
 
 `imagePrompt` của C01 có mặt nhân vật rõ, kết thúc "no text, no captions, no logo". Ảnh chân dung nằm trong `dau-vao/`, kèm văn bản cho phép dùng mặt.
