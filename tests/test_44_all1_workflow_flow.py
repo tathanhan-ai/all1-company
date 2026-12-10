@@ -67,7 +67,7 @@ def test_tao_video_flow_gates_credits_and_never_toggles_the_app() -> None:
                  "Không bật hay tắt Tự động hóa", "automation.json"):
         assert must in sk, must
     # Mỗi lượt chạy có lời duyệt kèm số tín dụng; lượt đầu chỉ C01.
-    assert "Nạp C01 trước" in sk and "không quá số chủ duyệt" in sk
+    assert "Nạp C01 trước" in sk and "không quá trần chủ đã duyệt" in sk
     media = (TPL / "skills" / "bang-canh-flow" / "SKILL.md").read_text(encoding="utf-8")
     for must in ("flow_set_plan", "25 đến 28", "NV1:", "no text", "không gọi công cụ của MCP `tta-videoflow`",
                  "Không đổi một chữ của lời thoại đã duyệt", "văn bản cho phép dùng mặt"):
