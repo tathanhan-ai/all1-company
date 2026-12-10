@@ -59,6 +59,7 @@ import {
   useChoDuyet,
   usePhieuCoBai,
 } from '../chu/useMotChoDuyet.js';
+import { deXuatChoDuyet, ghiPhanQuyet, type HanhDongPhanQuyet } from './phanQuyet.js';
 import { TelegramPairCard } from './TelegramPairCard.js';
 import { VideoGallery } from './VideoGallery.js';
 
@@ -111,15 +112,6 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
     () => (ctx.skillProposals ?? []).filter((p) => p.status === 'pending'),
     [ctx.skillProposals],
   );
-  const coveredSkillDecisionIds = useMemo(
-    () =>
-      new Set(
-        pendingSkillProposals
-          .map((p) => p.decision_id?.trim().toUpperCase())
-          .filter((id): id is string => Boolean(id)),
-      ),
-    [pendingSkillProposals],
-  );
 
   const decisions = useMemo(() => ctx.v4State?.decisions ?? [], [ctx.v4State?.decisions]);
   // Đề xuất của phiếu có bài đăng vẫn duyệt hay bác bỏ ở đây như mọi đề xuất; chỉ kèm lời nhắc xem bài ở Tuần này.
@@ -127,14 +119,10 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
     () => deXuatCoBaiDang(ctx.v4State?.tasks ?? [], phieuBai),
     [ctx.v4State?.tasks, phieuBai],
   );
+  // Cùng một bộ lọc với cửa sổ bật lên (phanQuyet.deXuatChoDuyet): hai chỗ luôn đếm cùng các đề xuất.
   const pendingDecisions = useMemo(
-    () =>
-      decisions.filter(
-        (d) =>
-          (d.state || 'pending') === 'pending' &&
-          !coveredSkillDecisionIds.has(d.id.trim().toUpperCase()),
-      ),
-    [decisions, coveredSkillDecisionIds],
+    () => deXuatChoDuyet(decisions, ctx.skillProposals ?? []),
+    [decisions, ctx.skillProposals],
   );
   const historyDecisions = useMemo(
     () => decisions.filter((d) => (d.state || 'pending') !== 'pending'),
@@ -224,60 +212,11 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
     }
   };
 
-  const handleVerdict = async (
-    decisionId: string,
-    action: 'approve' | 'revise' | 'reject',
-    note: string,
-  ) => {
+  const handleVerdict = async (decisionId: string, action: HanhDongPhanQuyet, note: string) => {
     setBusy(true);
     try {
-      const res = await postJson<{
-        ok?: boolean;
-        ceo_command?: string;
-        verdict_label?: string;
-        bao_truc_ban?: { inbox_id: number | null; online: boolean } | null;
-        idempotent_noop?: boolean;
-        detail?: unknown;
-      }>(
-        '/api/decisions/verdict',
-        {
-          decision_id: decisionId,
-          action,
-          actor_name: 'CEO',
-          note: normalizeNfc(note),
-          nguon: 'web',
-        },
-      );
-      const report = res.data.bao_truc_ban;
-      if (!res.ok) {
-        // Never say "Đã phê duyệt" for a verdict the server did not write (2026-12-08, DEC-261207-14I).
-        const detail = typeof res.data.detail === 'string' ? res.data.detail : '';
-        setVerdictNotice(
-          `Chưa ghi được phán quyết cho ${decisionId}` +
-            (detail ? `: ${detail}` : res.status ? ` (máy chủ trả mã ${res.status}).` : ': máy chủ không trả lời.'),
-        );
-      } else if (res.data.idempotent_noop) {
-        setVerdictNotice(`${decisionId} đã có phán quyết từ trước; không ghi lại.`);
-      } else if (report?.inbox_id) {
-        // Giai đoạn 5: the server already queued the verdict for the Trực ban — nothing to paste.
-        setVerdictNotice(
-          `Đã ghi ${res.data.verdict_label ?? action} cho ${decisionId}. ` +
-            (report.online
-              ? `Đã báo Trực ban (#${report.inbox_id}) làm bước tiếp.`
-              : `Trực ban chưa online: lệnh #${report.inbox_id} đã xếp hàng, sẽ chạy khi Claude Desktop sẵn sàng.`),
-        );
-      } else if (action === 'approve') {
-        ctx.onNotifyCeoCommand(
-          res.data.ceo_command || `＠[CEO] Đã phê duyệt đề xuất ${decisionId} ${note}`.trim(),
-          `Đã phê duyệt đề xuất ${decisionId}`,
-        );
-      } else if (action === 'revise') {
-        ctx.onNotifyCeoCommand(
-          res.data.ceo_command || `＠[CEO] Yêu cầu chỉnh sửa đề xuất ${decisionId}: ${note}`.trim(),
-          `Đã gửi yêu cầu chỉnh sửa cho ${decisionId}`,
-        );
-      }
-      await ctx.onRefresh();
+      const thongBao = await ghiPhanQuyet(ctx, decisionId, action, note);
+      if (thongBao) setVerdictNotice(thongBao);
     } finally {
       setBusy(false);
     }

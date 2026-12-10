@@ -29,6 +29,7 @@ import {
 import { lamMoiV6, useV6 } from '@v2/api/useV6.js';
 import { DecisionResolverCard } from '@v2/components/decisions/DecisionResolverCard.js';
 import { DesktopWaitBanner } from '@v2/components/decisions/DesktopWaitBanner.js';
+import { LanDoBatLen } from '@v2/components/decisions/LanDoBatLen.js';
 import { BreadcrumbBar } from '@v2/components/layout/BreadcrumbBar.js';
 import type { WorkspaceSummaryItem } from '@v2/components/layout/CompanySwitcher.js';
 import { CreateCompanyModal } from '@v2/components/layout/CreateCompanyModal.js';
@@ -51,6 +52,14 @@ import { ActivityPage } from '@v2/features/activity/ActivityPage.js';
 import { AgentPageLive } from '@v2/features/agents/AgentPage.js';
 import { AgentsPage } from '@v2/features/agents/AgentsPage.js';
 import { dangChayVai, nhanSuHienCo } from '@v2/features/agents/nhanSu.js';
+import {
+  chonDeXuatBatLen,
+  deXuatChoDuyet,
+  docLanDoThuGon,
+  ghiLanDoThuGon,
+  ghiPhanQuyet,
+  type HanhDongPhanQuyet,
+} from '@v2/features/approvals/phanQuyet.js';
 import {
   agentThreadKey,
   type ChatThread,
@@ -453,6 +462,10 @@ export function PortalV2App({
   const [switchingCompany, setSwitchingCompany] = useState(false);
   const [submittingQuestion, setSubmittingQuestion] = useState(false);
   const [questionModalMinimized, setQuestionModalMinimized] = useState(false);
+  // Cửa sổ bật lên Làn Đỏ: đề xuất chủ đã Thu gọn (nhớ trong phiên tab), đang ghi, câu báo của lần ghi lỗi.
+  const [lanDoThuGon, setLanDoThuGon] = useState<ReadonlySet<string>>(() => docLanDoThuGon());
+  const [lanDoBan, setLanDoBan] = useState(false);
+  const [lanDoThongBao, setLanDoThongBao] = useState<{ id: string; chu: string } | null>(null);
   const [localResolvedIds, setLocalResolvedIds] = useState<ReadonlySet<string>>(new Set());
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showCreateCompany, setShowCreateCompany] = useState(false);
@@ -836,6 +849,33 @@ export function PortalV2App({
     mergedPendingQuestions,
   );
 
+  const deXuatLanDo = useMemo(
+    () => deXuatChoDuyet(v4State?.decisions ?? [], skillProposals),
+    [v4State?.decisions, skillProposals],
+  );
+  const deXuatBatLen = chonDeXuatBatLen(
+    activeSection,
+    showOnboarding,
+    Boolean(activeHeadQuestion),
+    lanDoThuGon,
+    deXuatLanDo,
+  );
+  const thuGonLanDo = (id: string): void => {
+    const next = new Set(lanDoThuGon);
+    next.add(id.trim().toUpperCase());
+    setLanDoThuGon(next);
+    ghiLanDoThuGon(next);
+  };
+  const phanQuyetBatLen = async (id: string, action: HanhDongPhanQuyet, note: string): Promise<void> => {
+    setLanDoBan(true);
+    try {
+      const chu = await ghiPhanQuyet(ctx, id, action, note);
+      setLanDoThongBao(chu ? { id, chu } : null);
+    } finally {
+      setLanDoBan(false);
+    }
+  };
+
   return (
     <div
       className={cn(
@@ -1091,6 +1131,40 @@ export function PortalV2App({
               }
               onAnswerInDesktop={(qid) => void handleAnswerQuestion(qid, 'delegate_to_claude', {})}
               onMinimize={() => setQuestionModalMinimized(true)}
+            />
+          ) : null}
+        </CredenzaContent>
+      </Credenza>
+
+      {/* Làn Đỏ chờ chủ duyệt: bật lên như câu hỏi, nhường câu hỏi của nhân sự AI; Thu gọn thì vẫn chờ ở Hộp thư. */}
+      <Credenza
+        open={Boolean(deXuatBatLen)}
+        onOpenChange={(open) => {
+          if (!open && deXuatBatLen) thuGonLanDo(deXuatBatLen.id);
+        }}
+      >
+        <CredenzaContent className="overflow-hidden p-0 sm:max-w-xl" showCloseButton={false}>
+          <CredenzaHeader className="sr-only">
+            <CredenzaTitle>Làn Đỏ chờ anh/chị duyệt</CredenzaTitle>
+            <CredenzaDescription>Duyệt, yêu cầu sửa hoặc bác bỏ đề xuất này; Thu gọn thì đề xuất vẫn chờ ở Hộp thư.</CredenzaDescription>
+          </CredenzaHeader>
+          {deXuatBatLen ? (
+            <LanDoBatLen
+              key={deXuatBatLen.id}
+              className="rounded-none sm:rounded-xl"
+              deXuat={deXuatBatLen}
+              thuTu={deXuatLanDo.indexOf(deXuatBatLen) + 1}
+              tong={deXuatLanDo.length}
+              busy={lanDoBan}
+              thongBao={lanDoThongBao?.id === deXuatBatLen.id ? lanDoThongBao.chu : undefined}
+              onDuyet={(id, note) => void phanQuyetBatLen(id, 'approve', note)}
+              onSua={(id, note) => void phanQuyetBatLen(id, 'revise', note)}
+              onBacBo={(id, note) => void phanQuyetBatLen(id, 'reject', note)}
+              onThuGon={() => thuGonLanDo(deXuatBatLen.id)}
+              onMoHopThu={() => {
+                thuGonLanDo(deXuatBatLen.id);
+                navigateSection('approvals');
+              }}
             />
           ) : null}
         </CredenzaContent>
