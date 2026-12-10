@@ -171,4 +171,5 @@ Luật:
 | Bản 5.3.2 (2026-12-10) | Như 5.3.1, cộng: trên máy tính nút "Mở Tuần này" mở trang **Tuần này** ngay trong khung quản trị (còn thanh bên, mục mới dưới Hộp thư), không nhảy sang trang chủ shop một cột; rời trang chủ shop thì bỏ `?the=` khỏi địa chỉ |
 | Bản 5.3.3 (2026-12-10) | Như 5.3.2, cộng: hình, video, tiếng mà AI vừa gửi cho chủ từ ngoài thư mục công ty (ALL1 WorkFlow xuất clip ra `Desktop\All1 VideoFlow\...\xuat`) được chép vào `thanh-pham/tep-gui-chu/` và hiện ngay trong cửa sổ hỏi chủ trên web |
 | Bản 5.3.4 (2026-12-10) | Như 5.3.3, cộng: người gác `desktop-watch` (mỗi 2 phút) kiểm web :8080/:3100, hỏng hai lần liền thì bật lại qua tác vụ `AI-Office-Startup` (cách bật giãn dần, báo kênh người cài đặt) |
+| Bản 5.3.5 (2026-12-10) | Như 5.3.4, cộng: đề xuất Làn Đỏ chờ duyệt bật lên giữa màn hình như câu hỏi của AI (Duyệt / Yêu cầu sửa / Bác bỏ, Thu gọn, Mở Hộp thư), cùng đường ghi với Hộp thư |
 | Nút cập nhật trên web | Chưa làm; sẽ gọi `cap-nhat.ps1` |
