@@ -181,4 +181,5 @@ Luật:
 | Bản 5.3.12 (2026-12-10) | Như 5.3.11, cộng: nút "Gỡ khỏi lịch" cho từng bài đang hẹn trên Facebook ở trang Tuần này (hỏi lại một lần; bỏ bài trong sổ duyệt và giao thẳng vai Đăng bài xoá trong Đã lên lịch). |
 | Bản 5.3.13 (2026-12-10) | Như 5.3.12, cộng: Đăng bài kiểm ý chủ gỡ bài bằng công cụ `dang_bai_go_kiem` (đọc sổ duyệt), nên nút Gỡ khỏi lịch là lời chủ hợp lệ. |
 | Bản 5.3.14 (2026-12-10) | Như 5.3.13, cộng: dọn giao diện quản trị: Tổng quan bỏ bản tin cũ, trò chuyện CEO chỉ ở Nhắn CEO, bỏ nút 2D/3D lặp ở thanh bên, các trang dùng chung khung đầu trang, cỡ chữ, nút duyệt và ô trống; Telegram sang Cài đặt; Video đã dựng thành trang riêng; chữ Title Case đổi sang câu thường. |
+| Bản 5.3.15 (2026-12-10) | Như 5.3.14, cộng: trực tin nhắn khách qua ALL1 Chat MCP: vai Sale & CSKH tự trả lời câu thường, việc vượt quyền hỏi chủ trên web (skill `tra-loi-khach-all1`); tác vụ AI-Office-TinKhach 3 phút một lần 07:00–22:30; hook chỉ cho vai Sale nhắn khách, chặn gửi VietQR và đăng bài qua CRM. |
 | Nút cập nhật trên web | Chưa làm; sẽ gọi `cap-nhat.ps1` |
