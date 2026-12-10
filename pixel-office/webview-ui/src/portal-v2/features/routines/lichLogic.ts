@@ -48,7 +48,10 @@ export const BUOC_VONG_TUAN: Record<string, BuocVongTuan> = {
   'kiem-da-len': { ten: 'Kiểm bài đã lên Facebook, ghi đường link', khi: '8 giờ 30 sáng và 9 giờ tối mỗi ngày' },
   nhac: { ten: 'Nhắc anh/chị bài chưa duyệt khi còn 4 tiếng tới giờ đăng', khi: '30 phút một lần' },
   gac: { ten: 'Người gác: báo khi có bước trễ hay bài hẹn giờ bị kẹt', khi: '30 phút một lần' },
-  'tin-khach': { ten: 'Nhắc vai Sale kiểm và trả lời tin khách trên ALL1 Chat', khi: '3 phút một lần, 7 giờ sáng đến 10 giờ 30 tối' },
+  'tin-khach': {
+    ten: 'Nhắc vai Sale kiểm và trả lời tin khách trên ALL1 Chat',
+    khi: '24/24: 1 phút một lần khi đang có khách, 5 phút ban ngày, 15 phút ban đêm',
+  },
 };
 
 export function buocVongTuan(ma: string): BuocVongTuan {

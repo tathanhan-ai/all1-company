@@ -79,24 +79,40 @@ def test_settings_co_nhom_hook_all1_chat(tmp_path: Path) -> None:
     assert not re.fullmatch(ALL1_CHAT_MATCHER, REPLY.replace("crm_inbox_reply", "crm_inbox_read"))
 
 
-def test_xep_kiem_tin_khach_trong_gio_mot_loi_va_bo_khi_khong_co_doan_chat(ops) -> None:
+def test_xep_kiem_tin_khach_nhip_thich_ung_va_bo_khi_khong_co_doan_chat(ops) -> None:
+    from datetime import timedelta
+
     root = Path(ops.office_root)
-    # Ngoài giờ trực: không xếp.
-    assert tin_khach.xep(ops, datetime(2026, 12, 10, 23, 0, tzinfo=VN_TZ))["ly_do"] == "ngoai_gio"
     # Đoạn chat Sale không mở: lời bị bỏ, không đẩy qua Trực ban.
     kq = tin_khach.xep(ops, TRONG_GIO)
     assert kq["da_xep"] is False and kq["ly_do"] == "bo"
     assert ops.conn.execute("SELECT COUNT(*) FROM channel_outbox").fetchone()[0] == 0
-    # Đoạn chat Sale đang mở: lời nằm ở hàng riêng; lần sau không xếp thêm khi lời trước còn chờ.
+    # Đoạn chat Sale đang mở: lời nằm ở hàng riêng; lời trước còn chờ thì không xếp thêm.
     _so_phien(root, DONG_SALE)
     touch_heartbeat(ops.store.db_path_str, session_id="S-SALE", role="phien", state="cho_lenh")
     kq = tin_khach.xep(ops, TRONG_GIO)
-    assert kq["da_xep"] is True and kq["ly_do"] == "vai"
-    assert tin_khach.xep(ops, TRONG_GIO)["ly_do"] == "dang_co_loi_cho"
-    so = ops.conn.execute(
-        "SELECT COUNT(*) FROM danh_thuc WHERE vai = 'sale-cskh' AND ly_do = 'kiem_tin_khach' AND trang_thai = 'cho'"
-    ).fetchone()[0]
-    assert so == 1
+    assert kq["da_xep"] is True and kq["ly_do"] == "vai" and kq["nhip_phut"] == 5
+    # Ban ngày không có khách: chưa đủ 5 phút thì chưa tới lượt.
+    assert tin_khach.xep(ops, TRONG_GIO + timedelta(minutes=2))["ly_do"] == "chua_toi_luot"
+    ops.conn.execute("UPDATE danh_thuc SET trang_thai = 'da_nhan' WHERE ly_do = 'kiem_tin_khach'")
+    ops.conn.commit()
+    assert tin_khach.xep(ops, TRONG_GIO + timedelta(minutes=5))["da_xep"] is True
+    ops.conn.execute("UPDATE danh_thuc SET trang_thai = 'da_nhan' WHERE ly_do = 'kiem_tin_khach'")
+    ops.conn.commit()
+    # Sale vừa trả lời khách: 1 phút một lần trong 20 phút.
+    tin_khach.ghi_vua_tra_loi(root, TRONG_GIO + timedelta(minutes=5))
+    assert tin_khach.nhip_phut(root, TRONG_GIO + timedelta(minutes=6)) == 1
+    assert tin_khach.xep(ops, TRONG_GIO + timedelta(minutes=6))["da_xep"] is True
+    assert tin_khach.nhip_phut(root, TRONG_GIO + timedelta(minutes=30)) == 5
+    # Ban đêm: 15 phút.
+    dem = datetime(2026, 12, 10, 23, 30, tzinfo=VN_TZ)
+    assert tin_khach.nhip_phut(root, dem) == 15
+
+
+def test_hook_ghi_moc_vua_tra_loi_khi_sale_nhan_khach(tmp_path: Path) -> None:
+    _so_phien(tmp_path, DONG_SALE)
+    assert _hook(REPLY, "S-SALE", tmp_path, conversation_id="c", message="Dạ") == "allow"
+    assert tin_khach._doc(tmp_path).get("lan_tra_loi_cuoi")
 
 
 def test_loi_danh_thuc_kiem_tin_khach_chi_dan_skill_tra_loi(ops) -> None:
@@ -116,10 +132,10 @@ def test_skill_va_luat_vai_sale(tmp_path: Path) -> None:
     assert "tra-loi-khach-all1" in vai
 
 
-def test_task_tin_khach_3_phut() -> None:
+def test_task_tin_khach_moi_phut_24_24() -> None:
     text = (REPO_ROOT / "deploy" / "windows-vps" / "register-tasks.ps1").read_text(encoding="utf-8-sig")
-    assert "-Name 'TinKhach' -Buoc 'tin-khach' -Schedule 'Daily 07:00-22:30 every 3 min' -TriggerKind 'daily-repeat3'" in text
-    assert "'daily-repeat3'" in text and "-Minutes 3)" in text
+    assert "-Name 'TinKhach' -Buoc 'tin-khach' -Schedule 'Every 1 min' -TriggerKind 'daily-repeat1'" in text
+    assert "'daily-repeat1'" in text and "-Minutes 1)" in text
 
 
 def test_lenh_web_cho_ceo_kem_ma_phien() -> None:

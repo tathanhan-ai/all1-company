@@ -2808,6 +2808,15 @@ def handle_all1_chat(data: dict[str, Any], project_root: Path) -> dict[str, Any]
         vai = chat_of_session(Path(project_root), str(data.get("session_id") or "").strip())["vai"]
         if vai != VAI_TRA_LOI_KHACH:
             return _chrome_quyet_dinh("deny", "Chỉ vai Sale & CSKH được nhắn khách hay tạo đơn qua ALL1 Chat.")
+        if viec == "inbox_reply":
+            # Đang có khách: bước tin-khach đánh thức Sale 1 phút một lần trong 20 phút tới (tin_khach.nhip_phut).
+            try:
+                from ai_office.bai_tuan import VN_TZ
+                from ai_office.tin_khach import ghi_vua_tra_loi
+
+                ghi_vua_tra_loi(Path(project_root), datetime.now(VN_TZ))
+            except Exception:  # noqa: BLE001 - ghi nhịp hỏng không được chặn câu trả lời cho khách
+                pass
         return _chrome_quyet_dinh("allow", "Vai Sale & CSKH dùng ALL1 Chat")
     except Exception:  # noqa: BLE001 - a broken gate must close, never open
         return _chrome_quyet_dinh("deny", "Chốt ALL1 Chat gặp lỗi nên tạm chặn để an toàn.")

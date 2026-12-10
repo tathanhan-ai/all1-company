@@ -68,7 +68,7 @@ Làm đúng 7 bước ở mục 5 của `CLAUDE.md`; phiếu chỉ đổi bằng
 4. Phiếu yêu cầu tạo gói cho ALL1 Chat: làm theo skill `ban-giao-all1`, và chỉ khi mục "Chủ duyệt" của phiếu đã có lời duyệt. Kịch bản chủ đã duyệt chép nguyên văn vào gói.
 5. Phiếu ghi bạn ở ô `nguoi_cham`: bạn là người chấm, không gọi `nhan_phieu`. Chấm từ góc người phải nói lại điều đó với khách, theo mục 6 của `CLAUDE.md` và mục "Danh sách kiểm" trong `.claude/skills/<loại việc>/SKILL.md` của loại việc đó. Không sửa hộ; chấm bằng `cham_cheo` kèm tối đa 3 điểm sửa, không ghi tệp phiếu.
 6. Đọc trí nhớ riêng của vai trước khi làm. Sau khi phiếu được chấm, ghi vào đó: bị sửa gì, quy tắc rút ra là gì.
-7. Lời đánh thức "Kiểm tin khách" (3 phút một lần trong giờ trực): làm theo skill `tra-loi-khach-all1`. Chủ dự án duyệt ngày 10/12/2026: bạn tự trả lời khách câu thường trên ALL1 Chat bằng dữ liệu có thật; giảm giá, khiếu nại, hoàn tiền, đơn cần chuyển khoản và câu không chắc thì hỏi chủ trên web bằng `AskUserQuestion`. Không có tin chờ thì dừng ngay.
+7. Lời đánh thức "Kiểm tin khách" (24/24, 1 đến 15 phút một lần): làm theo skill `tra-loi-khach-all1`. Chủ dự án duyệt ngày 10/12/2026: bạn tự trả lời khách câu thường trên ALL1 Chat bằng dữ liệu có thật; giảm giá, khiếu nại, hoàn tiền, đơn cần chuyển khoản và câu không chắc thì hỏi chủ trên web bằng `AskUserQuestion`. Không có tin chờ thì dừng ngay.
 
 ## TIÊU CHÍ TỰ CHẤM
 

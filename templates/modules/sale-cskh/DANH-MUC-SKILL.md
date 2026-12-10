@@ -135,7 +135,7 @@ Vai này lo khâu trả lời khách: kịch bản tư vấn, bộ câu hỏi th
 
 ## tra-loi-khach-all1
 
-- **Dùng khi:** lời đánh thức "Kiểm tin khách" (tác vụ AI-Office-TinKhach, 3 phút một lần 07:00–22:30) hay chủ dặn kiểm tin khách.
+- **Dùng khi:** lời đánh thức "Kiểm tin khách" (tác vụ AI-Office-TinKhach, 24/24: 1 phút khi đang có khách, 5 phút ban ngày, 15 phút ban đêm) hay chủ dặn kiểm tin khách.
 - **Đầu vào:** tin khách đang chờ trên ALL1 Chat (`crm_pending_replies`), kho sản phẩm, bộ não ALL1, `wiki/san-pham.md`, `wiki/faq-da-duyet.md`.
 - **Đầu ra:** câu trả lời gửi khách qua `crm_inbox_reply`; câu hỏi cho chủ trên web khi vượt quyền.
 - **Luật cứng:**
