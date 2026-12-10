@@ -234,6 +234,17 @@ export function trangThaiBai(
   return ra('Chờ duyệt', 'cho');
 }
 
+/** Chủ đã bấm gỡ mà bài vẫn còn trong lịch, chưa tới giờ: hiện nút "Nhắc gỡ lại" (gửi lại lệnh, không ghi thêm gì). */
+export function nhacGoDuoc(bai: BaiTuan, now: number): boolean {
+  const gio = Date.parse(bai.gio_dang);
+  return (
+    (bai.trang_thai_dang === 'da_hen' || bai.trang_thai_dang === 'dang_hen') &&
+    bai.trang_thai === 'bo' &&
+    !Number.isNaN(gio) &&
+    gio > now
+  );
+}
+
 /** Bài đang hẹn trên Facebook, chưa tới giờ, chủ chưa bấm gỡ: hiện nút "Gỡ khỏi lịch". */
 export function goDuoc(bai: BaiTuan, now: number): boolean {
   const gio = Date.parse(bai.gio_dang);

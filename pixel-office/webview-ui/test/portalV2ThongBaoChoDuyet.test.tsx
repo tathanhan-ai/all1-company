@@ -1,6 +1,6 @@
 // typescript ~5.9 / pixel-office/webview-ui/test/portalV2ThongBaoChoDuyet.test.tsx / vitest
 // Chủ phải thấy ngay khi có bài chờ Đồng ý: dải báo đầu trang Tuần này, huy hiệu đỏ ở thanh bên, số trên tab trình duyệt.
-import { goDuoc, trangThaiBai } from '@v2/features/chu/baiLogic.js';
+import { goDuoc, nhacGoDuoc, trangThaiBai } from '@v2/features/chu/baiLogic.js';
 import { baiChoSomNhat } from '@v2/features/chu/TuanNayAdminPage.js';
 import { soViecChoChu, tieuDeVoiSoCho } from '@v2/lib/tieuDeTab.js';
 import { describe, expect, it } from 'vitest';
@@ -41,6 +41,9 @@ describe('gỡ khỏi lịch', () => {
     expect(goDuoc(bai({ trang_thai_dang: 'da_len' }), NOW)).toBe(false);
     expect(goDuoc(bai({ trang_thai_dang: null }), NOW)).toBe(false);
     expect(goDuoc(bai({ gio_dang: '2026-12-10T18:00:00+07:00' }), NOW)).toBe(false);
+    expect(nhacGoDuoc(bai({ trang_thai: 'bo' }), NOW)).toBe(true);
+    expect(nhacGoDuoc(bai({}), NOW)).toBe(false);
+    expect(nhacGoDuoc(bai({ trang_thai: 'bo', trang_thai_dang: 'go_khoi_lich' }), NOW)).toBe(false);
   });
 
   it('nhãn: đang gỡ, rồi đã gỡ', () => {

@@ -11,6 +11,7 @@ import {
   type KieuTrangThai,
   laVideo,
   ngayThang,
+  nhacGoDuoc,
   nhanLoaiBai,
   nhomTheoNgay,
   trangThaiBai,
@@ -147,6 +148,36 @@ function NutGo({ bai, onGo }: { bai: BaiTuan; onGo: (maBai: string) => Promise<s
   );
 }
 
+/** Đã bấm gỡ mà bài vẫn còn trong lịch: gửi lại lệnh cho Đăng bài (chủ đã xác nhận ở lần bấm trước). */
+function NutNhacGo({ bai, onGo }: { bai: BaiTuan; onGo: (maBai: string) => Promise<string> }) {
+  const [dangGui, setDangGui] = useState(false);
+  const [bao, setBao] = useState('');
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <Button
+        type="button"
+        variant="outline"
+        disabled={dangGui}
+        onClick={async () => {
+          setDangGui(true);
+          const l = await onGo(bai.ma_bai);
+          setDangGui(false);
+          setBao(l || 'Đã nhắc Đăng bài gỡ lại.');
+        }}
+        data-testid={`lich-nhac-go-${bai.ma_bai}`}
+      >
+        <CalendarX2 />
+        Nhắc gỡ lại
+      </Button>
+      {bao ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {bao}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function DongBai({
   bai,
   now,
@@ -190,6 +221,7 @@ function DongBai({
         ) : null}
       </div>
       {onGoKhoiLich && goDuoc(bai, now) ? <NutGo bai={bai} onGo={onGoKhoiLich} /> : null}
+      {onGoKhoiLich && nhacGoDuoc(bai, now) ? <NutNhacGo bai={bai} onGo={onGoKhoiLich} /> : null}
       <Button
         type="button"
         variant={duyet ? 'default' : 'outline'}
