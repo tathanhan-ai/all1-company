@@ -19,12 +19,13 @@ from __future__ import annotations
 
 import functools
 import json
+import logging
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from . import hang_viec, luot_chay, phieu_giao
+from . import can_chu, hang_viec, luot_chay, phieu_giao
 from .memory_store import now_iso
 from .phieu_kho import UU_TIEN, ghi_hoat_dong, tac_gia, trang_thai_hien_thi
 from .phieu_tep import duong_tep_phieu
@@ -32,6 +33,8 @@ from .text_vn import nfc
 
 if TYPE_CHECKING:
     from .office_ops import OfficeOperationsEngine
+
+log = logging.getLogger(__name__)
 
 CONG_CU_PHIEU: tuple[str, ...] = (
     "phieu_cua_toi",
@@ -51,11 +54,19 @@ CAU_KHONG_CO_VIEC = "Không có việc. Trả lời đúng một câu \"Không c
 CAU_TU_CHAM_SAI = "Tự chấm dưới 8 hoặc có trục phủ quyết bằng 0: tự sửa rồi chấm lại (mục 6 của CLAUDE.md)."
 CAU_CHI_KET_HOAC_HUY = (
     "Chỉ đổi được sang Kẹt (blocked, kèm lý do), Huỷ (cancelled), hoặc Đang làm (dang_lam, kèm lý do) để tự gỡ "
-    "Kẹt do chính vai AI đã báo khi lý do kẹt đã hết"
+    "Kẹt do chính vai AI đã báo khi lý do kẹt đã hết (CEO gỡ được Kẹt do mọi vai AI báo)"
 )
 CAU_KET_CUA_CHU = (
-    "Phiếu này không do vai AI báo Kẹt (chủ hoặc máy chủ đặt Kẹt): chỉ chủ gỡ được, bằng cách bình luận vào phiếu "
-    "trên web. Báo CEO nếu cần chủ quyết."
+    "Phiếu này không do vai AI báo Kẹt (chủ hoặc máy chủ đặt Kẹt): chỉ chủ gỡ được, bằng nút Cho chạy lại hoặc "
+    "bình luận vào phiếu trên web. Báo CEO nếu cần chủ quyết."
+)
+CAU_CHI_GO_KET = "Chỉ người làm, người chấm của phiếu hoặc CEO được gỡ Kẹt"
+CAU_CHO_CHU_CUA_NGUOI_KHAC = (
+    "Kẹt này đã được đánh dấu cần chủ quyết (CHO_CHU) bởi vai khác: chỉ CEO, chính vai đó hoặc chủ gỡ được"
+)
+CAU_CEO_CHI_DANH_DAU_CHO_CHU = (
+    "CEO chỉ đặt Kẹt trên phiếu của vai khác để đánh dấu cần chủ quyết: ly_do bắt đầu bằng "
+    "CHO_CHU: <điều chủ cần quyết>. Vướng việc khác thì giao lại, mở phiếu bổ sung hoặc bình luận"
 )
 CAU_CHI_CEO_TRUONG_PHONG = "Chỉ CEO hoặc trưởng phòng được tạo phiếu"
 TRUC_CHAM: tuple[str, ...] = ("yeu_cau", "du_kien", "thuong_hieu", "dung_duoc_ngay", "trong_quyen_han")
@@ -383,8 +394,32 @@ def _lan_ket_cua_vai(ops: "OfficeOperationsEngine", ma: str) -> tuple[str | None
     return nguoi, str(hd["tu"] or "")
 
 
+def _la_ket_leo_thang(row: Any) -> bool:
+    """Kẹt vì chấm chéo 2 vòng vẫn trượt (mã quyết định `RED-ESC`): việc chủ quyết, không vai AI nào gỡ được."""
+    return str(row["decision_id"] or "").strip().upper().startswith("RED-ESC")
+
+
+def _ket_ky_thuat_tam_thoi(ops: "OfficeOperationsEngine", row: Any) -> bool:
+    """Kẹt kỹ thuật tự động: lý do `TAM_THOI:` và lần Kẹt không do chủ (hay bước chuyển dữ liệu của chủ) đặt, không
+    phải Kẹt leo thang chấm chéo."""
+    if not can_chu.la_tam_thoi(row["blocked_reason"]) or _la_ket_leo_thang(row):
+        return False
+    return can_chu.nguoi_dat_ket(ops.conn, str(row["task_code"])) not in can_chu.TAC_GIA_CHU
+
+
+def ceo_go_duoc(ops: "OfficeOperationsEngine", row: Any) -> bool:
+    """CEO gỡ được lần Kẹt đang có: do một vai AI báo (kể cả vai khác), hoặc kẹt kỹ thuật tạm thời máy chủ đặt."""
+    if str(row["status"] or "") != "blocked" or _la_ket_leo_thang(row):
+        return False
+    if _lan_ket_cua_vai(ops, str(row["task_code"]))[0] is not None:
+        return True
+    return _ket_ky_thuat_tam_thoi(ops, row)
+
+
 def _go_ket(ops: "OfficeOperationsEngine", *, vai: str, ma: str, ly: str, ma_phien: str) -> dict[str, Any]:
-    """Người làm hoặc người chấm gỡ Kẹt khi lý do đã hết. Chỉ gỡ lần Kẹt do vai AI báo; Kẹt của chủ vẫn chỉ chủ gỡ.
+    """Gỡ Kẹt khi lý do đã hết. Người làm, người chấm gỡ lần Kẹt do vai AI báo; CEO (điều phối viên) gỡ thêm được
+    kẹt kỹ thuật tạm thời máy chủ đặt (`TAM_THOI:`). Kẹt của chủ vẫn chỉ chủ gỡ. Kẹt CEO đánh dấu cần chủ (`CHO_CHU`) trên
+    phiếu của vai khác: người làm, người chấm không gỡ được.
 
     Phiếu về đúng bước trước lần Kẹt nếu đó là chờ chấm hoặc bị trả về; còn lại về Đang làm. Người gỡ không phải người
     làm thì người làm được đánh thức (`het_bi_chan`).
@@ -393,8 +428,10 @@ def _go_ket(ops: "OfficeOperationsEngine", *, vai: str, ma: str, ly: str, ma_phi
     if row is None:
         return _khong_co(ma)
     nguoi_lam, nguoi_cham = str(row["assignee_slug"] or ""), str(row["reviewer_slug"] or "")
-    if vai not in (nguoi_lam, nguoi_cham):
-        return _loi("Chỉ người làm hoặc người chấm của phiếu được gỡ Kẹt")
+    la_nguoi_phieu = vai in (nguoi_lam, nguoi_cham)
+    la_ceo = vai == hang_viec.TRUC_BAN_ROLE
+    if not (la_nguoi_phieu or la_ceo):
+        return _loi(CAU_CHI_GO_KET)
     if not ly:
         return _loi("Gỡ Kẹt phải kèm lý do (ly_do): việc gì đã xong nên hết kẹt")
     st = str(row["status"] or "")
@@ -405,9 +442,17 @@ def _go_ket(ops: "OfficeOperationsEngine", *, vai: str, ma: str, ly: str, ma_phi
     if st != "blocked":
         return _loi(f"Phiếu đang {_nhan(row)}, không Kẹt nên không có gì để gỡ")
     nguoi_bao, truoc = _lan_ket_cua_vai(ops, ma)
+    if _la_ket_leo_thang(row):
+        nguoi_bao = None
     if nguoi_bao is None:
-        return _loi(CAU_KET_CUA_CHU)
+        if not (la_ceo and _ket_ky_thuat_tam_thoi(ops, row)):
+            return _loi(CAU_KET_CUA_CHU)
+        hd = can_chu.lan_ket_gan_nhat(ops.conn, ma)
+        truoc = str(hd["tu"] or "") if hd is not None else ""
+    elif not la_ceo and nguoi_bao != vai and can_chu.la_cho_chu(row["blocked_reason"]):
+        return _loi(CAU_CHO_CHU_CUA_NGUOI_KHAC)
     dich = truoc if truoc in _TRUOC_KET_GIU else "in_progress"
+    nhan = "Hết Kẹt (CEO)" if la_ceo and not la_nguoi_phieu else "Hết Kẹt"
     conn = ops.conn
     with tac_gia(conn, vai):
         conn.execute(
@@ -416,7 +461,7 @@ def _go_ket(ops: "OfficeOperationsEngine", *, vai: str, ma: str, ly: str, ma_phi
             (dich, now_iso(), ma),
         )
         phieu_giao.them_binh_luan(
-            ops, ma, noi_dung=f"Hết Kẹt: {ly}", tac_gia_loai="vai", tac_gia=vai, nguon="cong_cu"
+            ops, ma, noi_dung=f"{nhan}: {ly}", tac_gia_loai="vai", tac_gia=vai, nguon="cong_cu"
         )
     _sau_khi_ghi(ops, ma)
     if dich == "in_progress" and nguoi_lam and vai != nguoi_lam:
@@ -443,11 +488,16 @@ def doi_trang_thai(
     row = _doc(ops, ma)
     if row is None:
         return _khong_co(ma)
+    ceo_danh_dau = False
     if dich == "blocked":
         if vai not in (str(row["assignee_slug"] or ""), str(row["reviewer_slug"] or "")):
-            return _loi("Chỉ người làm hoặc người chấm của phiếu được báo Kẹt")
+            if vai != hang_viec.TRUC_BAN_ROLE:
+                return _loi("Chỉ người làm hoặc người chấm của phiếu được báo Kẹt")
+            ceo_danh_dau = True
         if not ly:
             return _loi("Báo Kẹt phải kèm lý do (ly_do); thiếu công cụ thì ghi THIEU_CONG_CU: <tên công cụ>")
+        if ceo_danh_dau and not can_chu.la_cho_chu(ly):
+            return _loi(CAU_CEO_CHI_DANH_DAU_CHO_CHU)
     else:
         nguoi_tao = str(row["delegated_by"] or "")
         if vai != nguoi_tao:
@@ -457,12 +507,19 @@ def doi_trang_thai(
     if dich == "blocked" and str(row["status"] or "") in ("awaiting_ceo", "awaiting_ops"):
         return _loi(f"Phiếu đang {_nhan(row)} ở Hộp thư của chủ, không báo Kẹt được")
     conn = ops.conn
+    # Phiếu đã Kẹt do vai AI báo, CEO đánh dấu cần chủ: ghi một dòng hoạt động để lần Kẹt mang tên CEO (người làm không
+    # tự gỡ dấu này được). Kẹt của chủ hay máy chủ thì giữ nguyên người đặt: vẫn chỉ chủ gỡ.
+    ghi_dau_ceo = (
+        ceo_danh_dau and str(row["status"] or "") == "blocked" and _lan_ket_cua_vai(ops, ma)[0] is not None
+    )
     with tac_gia(conn, vai):
         if dich == "blocked":
             conn.execute(
                 "UPDATE office_tasks SET status = 'blocked', blocked_reason = ?, updated_at = ? WHERE task_code = ?",
                 (ly, now_iso(), ma),
             )
+            if ghi_dau_ceo:
+                ghi_hoat_dong(conn, ma, "can_chu", tac_gia=vai, tu="blocked", den="blocked", chi_tiet=f"Cần chủ: {ly}")
             phieu_giao.them_binh_luan(
                 ops, ma, noi_dung=f"Kẹt: {ly}", tac_gia_loai="vai", tac_gia=vai, nguon="cong_cu"
             )
@@ -475,8 +532,89 @@ def doi_trang_thai(
                     ops, ma, noi_dung=f"Huỷ: {ly}", tac_gia_loai="vai", tac_gia=vai, nguon="cong_cu"
                 )
     _sau_khi_ghi(ops, ma)
+    if dich == "blocked" and vai != hang_viec.TRUC_BAN_ROLE and not can_chu.la_tam_thoi(ly):
+        _bao_ceo_ket(ops, ma=ma, vai=vai, ly=ly)
     _gan(ops, ma_phien, ma)
     return _ket_qua(ops, ma)
+
+
+def _bao_ceo_ket(ops: "OfficeOperationsEngine", *, ma: str, vai: str, ly: str) -> None:
+    """Đánh thức CEO (`co_viec_ket`) khi một vai báo Kẹt. Kẹt `TAM_THOI:` thì người gác tự thử lại trước, không báo ngay.
+    Lỗi đánh thức không làm hỏng lần báo Kẹt đã ghi."""
+    noi_dung = (
+        f"Nhân viên báo Kẹt phiếu {ma} (vai {vai}): {' '.join(ly.split())[:300]}. Tự xử lý theo skill "
+        "dieu-phoi-bang-viec mục \"Nhân viên báo Kẹt\"; chỉ hỏi chủ khi thật cần chủ quyết."
+    )
+    try:
+        hang_viec.danh_thuc(ops, hang_viec.TRUC_BAN_ROLE, ly_do="co_viec_ket", ma_phieu=ma, noi_dung=noi_dung)
+    except Exception:  # noqa: BLE001
+        log.warning("Không đánh thức được CEO cho phiếu Kẹt %s", ma, exc_info=True)
+
+
+def tu_mo_ket_tam_thoi(ops: "OfficeOperationsEngine", ma: str, *, lan: int, toi_da: int) -> bool:
+    """Người gác: mở lại phiếu Kẹt `TAM_THOI:` (tác giả `he_thong`), về đúng bước trước lần Kẹt, đánh thức người làm.
+
+    Trả False khi phiếu không còn Kẹt tạm thời (đã có người gỡ, đổi lý do) hay lần Kẹt do chủ đặt.
+    """
+    row = _doc(ops, ma)
+    if row is None or str(row["status"] or "") != "blocked" or not _ket_ky_thuat_tam_thoi(ops, row):
+        return False
+    hd = can_chu.lan_ket_gan_nhat(ops.conn, ma)
+    truoc = str(hd["tu"] or "") if hd is not None else ""
+    dich = truoc if truoc in _TRUOC_KET_GIU else "in_progress"
+    ly = _sach(row["blocked_reason"])
+    conn = ops.conn
+    with tac_gia(conn, "he_thong"):
+        cur = conn.execute(
+            "UPDATE office_tasks SET status = ?, blocked_reason = NULL, updated_at = ? "
+            "WHERE task_code = ? AND status = 'blocked'",
+            (dich, now_iso(), ma),
+        )
+        doi = cur.rowcount == 1
+    if not doi:
+        return False
+    phieu_giao.them_binh_luan(
+        ops,
+        ma,
+        noi_dung=f"Hệ thống tự mở lại sau lỗi tạm thời (lần {lan}/{toi_da}). Lý do Kẹt trước: {ly}",
+        tac_gia_loai="he_thong",
+        tac_gia="hệ thống",
+        nguon="he_thong",
+        hieu_ung=False,
+    )
+    _sau_khi_ghi(ops, ma)
+    nguoi_lam = str(row["assignee_slug"] or "")
+    if dich == "in_progress" and nguoi_lam:
+        hang_viec.danh_thuc(
+            ops,
+            nguoi_lam,
+            ly_do="het_bi_chan",
+            ma_phieu=ma,
+            noi_dung=(
+                f"phiếu {ma} được hệ thống tự mở lại sau lỗi tạm thời (lần {lan}/{toi_da}): nhận phiếu và thử lại "
+                "đúng bước đã lỗi; vẫn lỗi thì báo Kẹt với ly_do bắt đầu bằng TAM_THOI:"
+            ),
+        )
+    return True
+
+
+def bao_ceo_ket_tam_thoi(ops: "OfficeOperationsEngine", ma: str, *, so_lan: int) -> bool:
+    """Người gác: phiếu Kẹt tạm thời đã tự mở lại `so_lan` lần vẫn Kẹt: chuyển CEO (`co_viec_ket`)."""
+    row = _doc(ops, ma)
+    if row is None or str(row["status"] or "") != "blocked":
+        return False
+    ly = " ".join(_sach(row["blocked_reason"]).split())[:300]
+    hang_viec.danh_thuc(
+        ops,
+        hang_viec.TRUC_BAN_ROLE,
+        ly_do="co_viec_ket",
+        ma_phieu=ma,
+        noi_dung=(
+            f"Phiếu {ma} (vai {row['assignee_slug']}) Kẹt vì lỗi tạm thời, đã tự thử lại {so_lan} lần vẫn lỗi: {ly}. "
+            "Tự xử lý theo skill dieu-phoi-bang-viec mục \"Nhân viên báo Kẹt\"; cần chủ thì đánh dấu CHO_CHU."
+        ),
+    )
+    return True
 
 
 @_bat_loi
@@ -773,7 +911,9 @@ MCP_CONG_CU_PHIEU: list[dict[str, Any]] = [
         "Báo phiếu Kẹt (blocked, người làm hoặc người chấm, bắt buộc kèm ly_do; thiếu công cụ thì ghi "
         "THIEU_CONG_CU: <tên>), Huỷ phiếu (cancelled, chỉ người tạo phiếu), hoặc tự gỡ Kẹt (dang_lam, người làm "
         "hoặc người chấm, bắt buộc kèm ly_do là việc đã xong) khi lý do kẹt đã hết. Chỉ gỡ được Kẹt do vai AI "
-        "báo; Kẹt do chủ hay máy chủ đặt thì chỉ chủ gỡ. Các bước khác đi bằng nhan_phieu, nop_ket_qua, "
+        "báo; Kẹt do chủ hay máy chủ đặt thì chỉ chủ gỡ. CEO gỡ được Kẹt do mọi vai AI báo và kẹt kỹ thuật "
+        "TAM_THOI, và đánh dấu phiếu của vai khác cần chủ bằng blocked kèm ly_do CHO_CHU: <điều chủ cần quyết>. "
+        "Lỗi mạng tạm thời đã tự thử lại vẫn lỗi: ly_do bắt đầu bằng TAM_THOI:. Các bước khác đi bằng nhan_phieu, nop_ket_qua, "
         "cham_cheo, dan_link_van_hanh.",
         {
             "ma": _MA,

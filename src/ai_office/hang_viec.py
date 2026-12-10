@@ -58,6 +58,7 @@ LY_DO_SANG_LUOT: dict[str, str] = {
     "bi_tra_ve": "bi_tra_ve",
     "het_bi_chan": "het_bi_chan",
     "viec_con_xong": "viec_con_xong",
+    "co_viec_ket": "co_viec_ket",
 }
 NHAN_LY_DO: dict[str, str] = {
     "giao_viec": "Được giao việc",
@@ -66,6 +67,7 @@ NHAN_LY_DO: dict[str, str] = {
     "viec_con_xong": "Việc con đã xong hết",
     "het_bi_chan": "Hết bị chặn",
     "chay_ngay": "Chủ bấm Chạy ngay",
+    "co_viec_ket": "Nhân viên báo Kẹt",
     "chu_go": "Chủ gõ vào đoạn chat",
     "khac": "Khác",
 }
@@ -342,6 +344,8 @@ def _da_cu(conn: sqlite3.Connection, ma: str | None, ly_do: str) -> bool:
         return True
     if ly_do == "bi_tra_ve" and st != "needs_revision":
         return True
+    if ly_do == "co_viec_ket" and st != "blocked":
+        return True  # phiếu đã hết Kẹt trước khi CEO nhận lời
     return ly_do == "can_cham" and st != "review"
 
 

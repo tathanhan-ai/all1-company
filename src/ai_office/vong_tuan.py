@@ -16,7 +16,7 @@ import sys
 import threading
 import time
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +37,8 @@ GIO_KIEM_HEN = 9  # docs/27: số bài đã hẹn phải bằng số bài đã d
 KHOA_CHO_GIAY = 30.0
 NHAC_TRUOC_GIO = 4
 KIEM_CHO_GIO = 2
+KET_TAM_THOI_PHUT = 30  # Kẹt `TAM_THOI:` quá chừng này thì người gác tự mở lại
+TOI_DA_TU_MO_KET = 3  # số lần tự mở lại mỗi phiếu; quá thì chuyển CEO
 
 TEXT_HEN_GIO = "Vai Đăng bài: hẹn giờ lượt đang mở theo skill hen-gio-business-suite (gọi dang_bai_luot)"
 
@@ -765,6 +767,73 @@ def _gac_hen_gio_sang(root: Path, conn: sqlite3.Connection, now: datetime, st: d
     )
 
 
+@contextlib.contextmanager
+def _mo_ops(root: Path, conn: sqlite3.Connection):
+    """Bộ máy phiếu trên CSDL của công ty: người gác chỉ có kết nối sqlite thô, còn mở lại phiếu và đánh thức cần `ops`."""
+    from .memory_store import OfficeMemoryStore
+    from .office_ops import OfficeOperationsEngine
+
+    store = OfficeMemoryStore(db_path=Path(root) / ".memory" / "office_brain.db", office_root=Path(root), enable_neural=False)
+    try:
+        yield OfficeOperationsEngine(store)
+    finally:
+        store.close()
+
+
+def _luc_utc(s: Any) -> datetime | None:
+    try:
+        t = datetime.fromisoformat(str(s or "").replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo is not None else t.replace(tzinfo=timezone.utc)
+
+
+def _gac_ket_tam_thoi(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any], viec: list[str]) -> None:
+    """Phiếu Kẹt với lý do `TAM_THOI:` (lỗi mạng, dịch vụ ngoài: đã tự thử lại vẫn lỗi) quá 30 phút: tự mở lại một lần
+    (tác giả `he_thong`) và đánh thức người làm. Tối đa 3 lần mỗi phiếu, đếm ở `st["ket_tam_thoi"]`; quá 3 lần thì chuyển
+    CEO (`co_viec_ket`) một lần cho mỗi lần Kẹt. Không đụng Kẹt khác loại hay Kẹt do chủ đặt."""
+    from . import cong_cu_phieu
+    from .can_chu import TAC_GIA_CHU, la_tam_thoi
+
+    try:
+        rows = conn.execute("SELECT task_code, blocked_reason FROM office_tasks WHERE status = 'blocked'").fetchall()
+    except sqlite3.Error:
+        return  # công ty chưa có bảng phiếu
+    moc = now.astimezone(timezone.utc) - timedelta(minutes=KET_TAM_THOI_PHUT)
+    den_han: list[tuple[str, str]] = []
+    for r in rows:
+        if not la_tam_thoi(r[1]):
+            continue
+        ma = str(r[0])
+        hd = conn.execute(
+            "SELECT tac_gia, tao_luc FROM phieu_hoat_dong WHERE ma_phieu = ? AND den = 'blocked' ORDER BY id DESC LIMIT 1",
+            (ma,),
+        ).fetchone()
+        if hd is None or str(hd[0] or "").strip().lower() in TAC_GIA_CHU:
+            continue
+        luc = _luc_utc(hd[1])
+        if luc is None or luc > moc:
+            continue
+        den_han.append((ma, str(hd[1])))
+    if not den_han:
+        return
+    dem = _muc(st, "ket_tam_thoi")
+    with _mo_ops(root, conn) as ops:
+        for ma, luc in den_han:
+            m = dem.get(ma) if isinstance(dem.get(ma), dict) else {}
+            lan = int(m.get("lan") or 0)
+            if lan < TOI_DA_TU_MO_KET:
+                if cong_cu_phieu.tu_mo_ket_tam_thoi(ops, ma, lan=lan + 1, toi_da=TOI_DA_TU_MO_KET):
+                    dem[ma] = {**m, "lan": lan + 1, "luc": luc}
+                    viec.append(f"tự mở lại phiếu {ma} Kẹt tạm thời (lần {lan + 1}/{TOI_DA_TU_MO_KET})")
+                    _ghi(root, st)
+            elif m.get("bao_ceo") != luc:
+                if cong_cu_phieu.bao_ceo_ket_tam_thoi(ops, ma, so_lan=lan):
+                    dem[ma] = {**m, "bao_ceo": luc}
+                    viec.append(f"chuyển CEO phiếu {ma}: Kẹt tạm thời đã tự thử lại {lan} lần")
+                    _ghi(root, st)
+
+
 def _bao_loi_gac(root: Path, st: dict[str, Any], now: datetime, ten: str, exc: BaseException) -> None:
     khoa = f"gac/{ten}:{now.date().isoformat()}"
     try:
@@ -783,6 +852,7 @@ def _gac(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]
         ("buoc-tuan", _gac_buoc_tuan),
         ("hen-gio-sang", _gac_hen_gio_sang),
         ("bai-ket", _gac_bai_ket),
+        ("ket-tam-thoi", _gac_ket_tam_thoi),
     ):
         try:
             ham(root, conn, now, st, viec)
