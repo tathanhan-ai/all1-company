@@ -77,7 +77,7 @@ export interface PortalSidebarProps {
   onAddAgent: () => void;
   onAddProject: () => void;
   nhanSu: readonly NhanSu[];
-  badges: { inboxCount: number; openTasksCount: number; dangChay: number };
+  badges: { inboxCount: number; openTasksCount: number; dangChay: number; baiCho?: number };
 }
 
 interface PageItem {
@@ -361,6 +361,15 @@ export function PortalSidebar({
                 >
                   <CalendarDays className="size-4" />
                   <span className="flex-1 truncate">Tuần này</span>
+                  {(badges.baiCho ?? 0) > 0 ? (
+                    <span
+                      data-testid="sidebar-tuan-nay-cho"
+                      title="Bài chờ anh/chị duyệt"
+                      className="ms-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold text-white"
+                    >
+                      {badges.baiCho}
+                    </span>
+                  ) : null}
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>

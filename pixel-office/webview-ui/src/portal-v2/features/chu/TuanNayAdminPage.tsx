@@ -3,7 +3,7 @@
 import { KhungTrang } from '@v2/components/layout/KhungTrang.js';
 import { Button } from '@v2/components/ui/button.js';
 import type { PortalV2Context } from '@v2/PortalV2App.js';
-import { CalendarCheck2, X } from 'lucide-react';
+import { BellRing, CalendarCheck2, X } from 'lucide-react';
 
 import { tomTatTuan } from './baiLogic.js';
 import type { TuanNay } from './chuApi.js';
@@ -51,6 +51,7 @@ export function TuanNayAdminPage({ ctx }: { ctx: PortalV2Context }) {
       }
     >
       <div className="w-full max-w-5xl space-y-5 text-[15px] leading-relaxed">
+        <DaiBaoChoDuyet lich={lich} />
         {lich?.dienSan ? (
           <section className="space-y-2 rounded-xl border bg-card p-4" data-testid="tuan-nay-nhan-ai">
             <div className="flex items-center justify-between gap-2">
@@ -92,5 +93,51 @@ export function TuanNayAdminPage({ ctx }: { ctx: PortalV2Context }) {
         )}
       </div>
     </KhungTrang>
+  );
+}
+
+/** Bài chờ sớm nhất (theo giờ đăng) trong lô đang hiện, hoặc null. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function baiChoSomNhat(duLieu: TuanNay | null): { gio_chu: string } | null {
+  const cho = (duLieu?.bai ?? []).filter((b) => b.trang_thai === 'cho');
+  if (cho.length === 0) return null;
+  cho.sort((a, b) => Date.parse(a.gio_dang) - Date.parse(b.gio_dang));
+  return cho[0];
+}
+
+/**
+ * Dải báo to, đầu trang: còn bài chờ Đồng ý thì chủ thấy ngay số bài, hạn của bài sớm nhất và một nút duyệt.
+ * Không có bài chờ thì một dòng xanh "đã duyệt hết", để chủ biết không còn gì phải làm.
+ */
+function DaiBaoChoDuyet({ lich }: { lich: LichTuanCtx | undefined }) {
+  if (!lich || !lich.duLieu) return null;
+  const som = baiChoSomNhat(lich.duLieu);
+  if (lich.soCho <= 0 || !som) {
+    return (
+      <p
+        data-testid="tuan-nay-het-cho"
+        className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-[15px] text-emerald-800 dark:text-emerald-300"
+      >
+        Anh/chị đã xem hết bài của tuần. Có bài mới cần duyệt, trang này và cửa sổ duyệt sẽ báo ngay.
+      </p>
+    );
+  }
+  return (
+    <section
+      data-testid="tuan-nay-dai-cho-duyet"
+      className="flex flex-wrap items-center gap-4 rounded-xl border-2 border-amber-500/60 bg-amber-500/10 px-5 py-4"
+    >
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300">
+        <BellRing className="size-5" aria-hidden="true" />
+      </span>
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <p className="text-[17px] font-semibold">{`${lich.soCho} bài đang chờ anh/chị duyệt`}</p>
+        <p className="text-sm text-muted-foreground">{`Bài sớm nhất đăng ${som.gio_chu}. Chưa duyệt thì bài không đăng.`}</p>
+      </div>
+      <Button type="button" size="lg" onClick={lich.onDuyetLanLuot} data-testid="tuan-nay-duyet-ngay">
+        <CalendarCheck2 />
+        Duyệt ngay
+      </Button>
+    </section>
   );
 }

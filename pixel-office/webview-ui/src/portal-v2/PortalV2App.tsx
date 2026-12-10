@@ -124,6 +124,7 @@ import {
   viewFromSection,
   writeThemeChoice,
 } from '@v2/lib/portalNav.js';
+import { soViecChoChu, tieuDeVoiSoCho } from '@v2/lib/tieuDeTab.js';
 import { cn } from '@v2/lib/utils.js';
 import { Copy, Network, X } from 'lucide-react';
 import {
@@ -838,6 +839,18 @@ export function PortalV2App({
     },
     canChuDs,
   );
+  // Tab trình duyệt báo số việc đang chờ chủ ("(3) …"), để chủ thấy cả khi đang ở tab khác.
+  const tieuDeGoc = useRef(typeof document !== 'undefined' ? document.title : '');
+  const tongChoChu = soViecChoChu({
+    baiCho: cuaSoBai.soCho,
+    lanDo: deXuatLanDo.length,
+    cauHoi: mergedPendingQuestions.length,
+    canChu: canChuDs.length,
+  });
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.title = tieuDeVoiSoCho(tieuDeGoc.current, tongChoChu);
+  }, [tongChoChu]);
   const deSauCanChu = (p: PhieuCanChu): void => {
     const next = new Set(canChuDeSau).add(khoaDeSauCanChu(p));
     setCanChuDeSau(next);
@@ -1009,6 +1022,7 @@ export function PortalV2App({
             badges={{
               inboxCount: inboxCountOf(ctx),
               openTasksCount,
+              baiCho: cuaSoBai.soCho,
               dangChay: nhanSuV6.filter((n) => dangChayVai(n.slug, nhanSuV6, chat.threads[agentThreadKey(n.slug)])).length,
             }}
           />
