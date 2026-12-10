@@ -44,7 +44,7 @@ export const BUOC_VONG_TUAN: Record<string, BuocVongTuan> = {
   'lap-ke-hoach': { ten: 'Lập kế hoạch 6 bài cho tuần sau', khi: 'Thứ Sáu, 7 giờ sáng' },
   'san-xuat': { ten: 'Làm ảnh, video còn thiếu của lô bài', khi: 'Thứ Sáu đến Chủ nhật, 7 giờ sáng' },
   'gui-lo': { ten: 'Gửi anh/chị xem và duyệt lô bài tuần sau', khi: 'Chủ nhật, 5 giờ chiều' },
-  'hen-gio': { ten: 'Hẹn giờ trên Facebook các bài đã duyệt', khi: '30 phút một lần, 6 giờ 30 sáng đến 10 giờ tối' },
+  'hen-gio': { ten: 'Hẹn giờ trên Facebook các bài đã duyệt', khi: '5 phút một lần, 6 giờ 30 sáng đến 10 giờ tối' },
   'kiem-da-len': { ten: 'Kiểm bài đã lên Facebook, ghi đường link', khi: '8 giờ 30 sáng và 9 giờ tối mỗi ngày' },
   nhac: { ten: 'Nhắc anh/chị bài chưa duyệt khi còn 4 tiếng tới giờ đăng', khi: '30 phút một lần' },
   gac: { ten: 'Người gác: báo khi có bước trễ hay bài hẹn giờ bị kẹt', khi: '30 phút một lần' },

@@ -936,3 +936,10 @@ def test_i3_telegram_hong_thi_lan_sau_bao_lai(tmp_path, gui, monkeypatch):
     monkeypatch.setattr(thong_bao, "gui_nguoi_cai_dat", lambda text, **k: (gui.ky_thuat.append(text) or True))
     _chay(ws, "gac", NOW + timedelta(minutes=30))
     assert len(_ky_thuat_su_co(gui)) == 1
+
+
+def test_hen_gio_chay_5_phut_mot_lan():
+    """10/12/2026: bài chủ vừa Đồng ý phải tới Đăng bài sớm, không chờ tới 45 phút (15 phút rút lại + nhịp 30 phút)."""
+    text = (REPO / "deploy" / "windows-vps" / "register-tasks.ps1").read_text(encoding="utf-8-sig")
+    assert "-Name 'HenGio' -Buoc 'hen-gio' -Schedule 'Daily 06:30-22:00 every 5 min' -TriggerKind 'daily-repeat5'" in text
+    assert "'daily-repeat5'" in text and "-Minutes 5)" in text

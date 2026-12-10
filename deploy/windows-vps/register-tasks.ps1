@@ -101,7 +101,7 @@ $vongTuanSpecs = @(
     (New-VongTuanSpec -Name 'Tuan-KeHoach' -Buoc 'lap-ke-hoach' -Schedule 'Weekly Fri 07:00' -TriggerKind 'weekly' -At '07:00' -DaysOfWeek @('Friday') -Description 'Vòng tuần: lập kế hoạch 6 bài tuần sau (lo-bai.json).'),
     (New-VongTuanSpec -Name 'Tuan-SanXuat' -Buoc 'san-xuat' -Schedule 'Weekly Fri,Sat,Sun 07:00' -TriggerKind 'weekly' -At '07:00' -DaysOfWeek @('Friday', 'Saturday', 'Sunday') -Description 'Vòng tuần: làm các tệp còn thiếu của lô bài tuần sau.'),
     (New-VongTuanSpec -Name 'Tuan-GuiLo' -Buoc 'gui-lo' -Schedule 'Weekly Sun 17:00' -TriggerKind 'weekly' -At '17:00' -DaysOfWeek @('Sunday') -Description 'Vòng tuần: gửi chủ shop lô bài tuần sau qua Telegram.'),
-    (New-VongTuanSpec -Name 'HenGio' -Buoc 'hen-gio' -Schedule 'Daily 06:30-22:00 every 30 min' -TriggerKind 'daily-repeat30' -At '06:30' -DurationMinutes 930 -Description 'Vòng tuần: lập lượt bài đã duyệt cho vai Đăng bài hẹn giờ.'),
+    (New-VongTuanSpec -Name 'HenGio' -Buoc 'hen-gio' -Schedule 'Daily 06:30-22:00 every 5 min' -TriggerKind 'daily-repeat5' -At '06:30' -DurationMinutes 930 -Description 'Vòng tuần: lập lượt bài đã duyệt cho vai Đăng bài hẹn giờ.'),
     (New-VongTuanSpec -Name 'KiemDaLen' -Buoc 'kiem-da-len' -Schedule 'Daily 08:30 and 21:00' -TriggerKind 'daily' -At @('08:30', '21:00') -Description 'Vòng tuần: vai Đăng bài đọc danh sách bài đã đăng và ghi sổ.'),
     (New-VongTuanSpec -Name 'Nhac' -Buoc 'nhac' -Schedule 'Every 30 min' -TriggerKind 'daily-repeat30' -At '00:00' -DurationMinutes 1440 -Description 'Vòng tuần: nhắc chủ shop bài chưa duyệt còn 4 giờ nữa tới giờ đăng.'),
     (New-VongTuanSpec -Name 'Gac' -Buoc 'gac' -Schedule 'Every 30 min' -TriggerKind 'daily-repeat30' -At '00:00' -DurationMinutes 1440 -Description 'Người gác: báo đổi màu đèn, bước quá hạn, bài hẹn giờ kẹt.')
@@ -261,6 +261,11 @@ foreach ($spec in $taskSpecs) {
         'daily-repeat30' {
             $trigger = New-ScheduledTaskTrigger -Daily -At $spec.At
             $trigger.Repetition = (New-ScheduledTaskTrigger -Once -At $spec.At -RepetitionInterval (New-TimeSpan -Minutes 30) -RepetitionDuration (New-TimeSpan -Minutes $spec.DurationMinutes)).Repetition
+        }
+        # Hẹn giờ: chạy 5 phút một lần (10/12/2026), để bài chủ vừa Đồng ý được giao Đăng bài chậm nhất 5 phút sau 15 phút chờ rút lại.
+        'daily-repeat5' {
+            $trigger = New-ScheduledTaskTrigger -Daily -At $spec.At
+            $trigger.Repetition = (New-ScheduledTaskTrigger -Once -At $spec.At -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Minutes $spec.DurationMinutes)).Repetition
         }
         'logon-watch' {
             $trigger = New-ScheduledTaskTrigger -AtLogOn -User $UserId

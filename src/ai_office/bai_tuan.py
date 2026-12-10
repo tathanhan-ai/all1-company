@@ -68,10 +68,15 @@ def tuan_mac_dinh(root: Path, luc: date | datetime) -> date:
 
 
 def cac_tuan_hien(root: Path, luc: datetime) -> list[date]:
-    """Các tuần trang chủ shop đang hiện: [tuần này], hoặc Chủ nhật đã chuyển thì [tuần này (bài còn lại), tuần sau]."""
+    """Các tuần trang chủ shop đang hiện: tuần này, cộng tuần sau **bất cứ lúc nào lô tuần sau đã có**.
+
+    Trước 10/12/2026 tuần sau chỉ hiện từ Chủ nhật 17:00 (giờ gửi lô); bài lẻ hay bài CEO lên lịch sớm cho tuần sau
+    vì thế không bật lên chờ duyệt, chủ phải tự tìm tới phiếu. Tuần mặc định của trang (tiêu đề) vẫn theo
+    `tuan_mac_dinh`.
+    """
     nay = monday_of(_gio_vn(luc).date())
-    mac_dinh = tuan_mac_dinh(root, luc)
-    return [nay] if mac_dinh == nay else [nay, mac_dinh]
+    sau = nay + timedelta(days=7)
+    return [nay, sau] if (Path(root) / _tuan_dir(sau)).is_file() else [nay]
 
 
 def _sha(data: bytes) -> str:

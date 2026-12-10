@@ -175,10 +175,10 @@ def test_sunday_flips_only_from_17h_and_keeps_this_weeks_evening_post_first(clie
     (nxt / "lo-bai.json").write_text(json.dumps({"bai": [dict(BAI_XANH, ma_bai="T1221-01", gio_dang="2026-12-21T11:30:00+07:00")]}), encoding="utf-8")
     gio = {"t": datetime(2026, 12, 20, 0, 30, tzinfo=VN_TZ)}
     monkeypatch.setattr(so_duyet, "bay_gio", lambda: gio["t"])
-    # 00:30 Chủ nhật: lô tuần sau đã có từ thứ Sáu nhưng trang vẫn là tuần này.
+    # 00:30 Chủ nhật: lô tuần sau đã có từ thứ Sáu; trang vẫn là tuần này nhưng bài tuần sau hiện luôn để chủ duyệt sớm.
     d = _week(tc)
-    assert d["tuan"] == TUAN and [b["ma_bai"] for b in d["bai"]] == ["T1214-05", "T1214-06"]
-    assert tc.get("/api/v5/chu/cho-duyet").json()["bai"] == 2
+    assert d["tuan"] == TUAN and [b["ma_bai"] for b in d["bai"]] == ["T1214-05", "T1214-06", "T1221-01"]
+    assert tc.get("/api/v5/chu/cho-duyet").json()["bai"] == 3
     # 17:30: sang tuần sau, bài 20:00 tối nay vẫn hiện trước và vẫn được đếm; bài sáng nay đã qua thì không.
     gio["t"] = datetime(2026, 12, 20, 17, 30, tzinfo=VN_TZ)
     d = _week(tc)

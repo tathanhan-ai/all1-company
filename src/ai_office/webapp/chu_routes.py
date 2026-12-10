@@ -28,6 +28,7 @@ from ..bai_tuan import (
     load_week,
     monday_of,
     quen_bam_hien_thi,
+    tuan_mac_dinh,
 )
 from ..den_trang_thai import tinh_den
 from ..bridges.decision_writer import list_decisions
@@ -213,12 +214,15 @@ def tuan_nay(request: Request, tuan: str = "") -> dict[str, Any]:
         # Chủ nhật từ 17:00 đã có lô tuần sau: trang sang tuần sau, nhưng bài còn chưa tới giờ của tuần này hiện trước.
         gio = so_duyet.bay_gio()
         cac_tuan = cac_tuan_hien(root, gio)
-        thu_hai = cac_tuan[-1]
+        thu_hai = tuan_mac_dinh(root, gio)
         bai = load_week(root, thu_hai)
-        con_lai = [
-            (b, t) for t in cac_tuan[:-1] for b in load_week(root, t) if _gio_vn(b.gio_dang) > gio
+        # Tuần mặc định hiện đủ; tuần trước nó chỉ hiện bài chưa tới giờ; tuần sau (lô đã có) hiện đủ để chủ duyệt sớm.
+        hien = [
+            (b, t)
+            for t in cac_tuan
+            for b in (bai if t == thu_hai else load_week(root, t))
+            if t >= thu_hai or _gio_vn(b.gio_dang) > gio
         ]
-        hien = con_lai + [(b, thu_hai) for b in bai]
     return {
         "tuan": thu_hai.isoformat(),
         "tieu_de": _tieu_de(thu_hai, bai),

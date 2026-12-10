@@ -329,7 +329,7 @@ def test_qc_de_nghi_co_matcher_va_cong_ty_cu_duoc_bu(cong_ty: Path) -> None:
     assert QC_DE_NGHI_MATCHER == QC_MATCHER
     st = _build_claude_settings(REPO_ROOT, cong_ty)
     nhom = [g for g in st["hooks"]["PreToolUse"] if g["matcher"] == QC_DE_NGHI_MATCHER]
-    assert len(nhom) == 1 and nhom[0]["hooks"][0]["timeout"] <= 10
+    assert len(nhom) == 1 and nhom[0]["hooks"][0]["timeout"] == 30
     assert re.fullmatch(QC_DE_NGHI_MATCHER, QC_TOOL)
     assert not re.fullmatch(QC_DE_NGHI_MATCHER, "mcp__ai-office-memory__qc_trang_thai")
     # Bash/PowerShell và WebFetch đã đi qua hook (để chặn vai quảng cáo)

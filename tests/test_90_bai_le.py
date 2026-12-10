@@ -367,7 +367,9 @@ def test_lo_chi_co_bai_le_khong_hong_gui_lo_va_lap_ke_hoach(cong_ty, gui, monkey
     truoc = (root / "campaigns" / "tuan-2026-12-21" / "lo-bai.json").read_bytes()
     kq_gui = vong_tuan.chay(root, "gui-lo", CHU_NHAT)
     assert kq_gui["da_gui"] is True, kq_gui
-    assert gui.chu == [("Tuần 21–27/12 · 1 bài chờ anh/chị xem", "tuan-nay")]
+    # Lô tuần sau đã có nên bài lẻ chờ duyệt được báo ngay giữa tuần (đèn vàng), rồi Chủ nhật gửi lô như cũ.
+    assert gui.chu[-1] == ("Tuần 21–27/12 · 1 bài chờ anh/chị xem", "tuan-nay")
+    assert any(c.startswith("Cần anh/chị: 1 bài chờ đồng ý") for c, _ in gui.chu[:-1])
     assert (root / "campaigns" / "tuan-2026-12-21" / "lo-bai.json").read_bytes() == truoc  # không đổi lô
 
 

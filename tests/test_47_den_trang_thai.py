@@ -271,9 +271,10 @@ def test_chu_nhat_0h30_chua_sang_tuan_sau(conn, tmp_path, may):
     ws = _ws_hai_lo(tmp_path)
     luc = datetime(2026, 12, 20, 0, 30, tzinfo=VN_TZ)
     assert tuan_mac_dinh(ws, luc).isoformat() == "2026-12-14"
-    assert [b.ma_bai for b in so_duyet.bai_cho(conn, ws, luc)] == ["T1214-06"]
+    # Lô tuần sau đã có: bài tuần sau cũng chờ duyệt ngay (10/12/2026), tiêu đề trang vẫn là tuần này.
+    assert [b.ma_bai for b in so_duyet.bai_cho(conn, ws, luc)] == ["T1214-06", "T1221-01"]
     den = tinh_den(conn, ws, luc)
-    assert den["mau"] == "vang" and den["cau"] == "Cần anh/chị: 1 bài chờ đồng ý trước Chủ nhật, 8 giờ tối"
+    assert den["mau"] == "vang" and den["cau"] == "Cần anh/chị: 2 bài chờ đồng ý trước Chủ nhật, 8 giờ tối"
 
 
 def test_chu_nhat_17h30_sang_tuan_sau_ma_van_dem_bai_20h(conn, tmp_path, may):
@@ -301,3 +302,14 @@ def test_chu_nhat_17h30_chua_co_lo_tuan_sau_thi_van_tuan_nay(conn, tmp_path, may
     assert tuan_mac_dinh(ws, luc).isoformat() == "2026-12-14"
     assert tuan_mac_dinh(ws, luc.date()).isoformat() == "2026-12-14"  # chỉ có ngày: coi là đầu ngày
     assert [b.ma_bai for b in so_duyet.bai_cho(conn, ws, luc)] == ["T1214-06"]
+
+
+def test_giua_tuan_co_lo_tuan_sau_thi_bai_tuan_sau_cung_cho_duyet(conn, tmp_path, may):
+    """10/12/2026: bài CEO lên lịch sớm cho tuần sau phải bật lên chờ duyệt ngay, không đợi Chủ nhật 17:00."""
+    from ai_office.bai_tuan import cac_tuan_hien, tuan_mac_dinh
+
+    ws = _ws_hai_lo(tmp_path)
+    luc = datetime(2026, 12, 17, 18, 0, tzinfo=VN_TZ)  # thứ Năm
+    assert tuan_mac_dinh(ws, luc).isoformat() == "2026-12-14"
+    assert [t.isoformat() for t in cac_tuan_hien(ws, luc)] == ["2026-12-14", "2026-12-21"]
+    assert [b.ma_bai for b in so_duyet.bai_cho(conn, ws, luc)] == ["T1214-06", "T1221-01"]
