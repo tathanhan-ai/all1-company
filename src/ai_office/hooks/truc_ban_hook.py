@@ -19,6 +19,9 @@ Registered next to `office_hook.py` in the workspace `.claude/settings.json`:
 * Every other chat that has a role in the session register (`ops/so-phien.md`) waits on its role's own wake-up
   queue instead (`hang_viec.cho_danh_thuc`, same generation / owner-watch pattern), on `Stop` and on `SessionStart`
   (`startup|resume`). A prompt carrying `[ĐÁNH THỨC #<id>]` (relayed by the Trực ban) marks that wake-up as received.
+* A role's chat reopened by Claude Desktop under a new Claude session id (incident 10/12/2026) is matched to its old
+  register row from the head of its transcript, and the row (and the Trực ban marker, for CEO) moves to the new id
+  when the old id is dead (`doi_ma_phien`), on `SessionStart` and again on `Stop`.
 * The waiter watches the Claude Code process that started it (`proc_watch`). When the chat is archived or
   closed it stops waiting and leaves a `da_dong` heartbeat, so the web shows offline and no instruction is
   claimed for a chat that no longer exists. `AI_OFFICE_TRUC_BAN_WATCH_OWNER=0` turns the watch off.
@@ -245,12 +248,30 @@ def _ngat_luot_cu(root: Path, session_id: str) -> None:
         pass
 
 
+def _tu_doi_ma_phien(data: dict[str, Any], root: Path) -> None:
+    """Đoạn chat vai mở lại với mã phiên Claude mới: sổ phiên (và phiên trực của CEO) theo mã mới
+    (`doi_ma_phien.cap_nhat_khi_mo_lai`). Mã đã có trong sổ thì không làm gì; mọi lỗi nuốt."""
+    sid = str(data.get("session_id") or "").strip()
+    if not sid:
+        return
+    try:
+        if vai_cua_phien(root, sid):
+            return
+        from ai_office.doi_ma_phien import cap_nhat_khi_mo_lai
+
+        cap_nhat_khi_mo_lai(root, sid, str(data.get("transcript_path") or "") or None)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def handle_session_start(data: dict[str, Any], root: Path) -> tuple[int, str, str]:
     """Claude Desktop started (or restarted) a chat's process: the Trực ban (or a role's chat) goes back to waiting."""
     if str(data.get("source") or "").strip().lower() not in RESTART_SOURCES:
         return 0, "", ""
     # The old process is gone: its run cannot finish (otherwise the waiter's fresh heartbeats keep it "running").
     _ngat_luot_cu(root, str(data.get("session_id") or "").strip())
+    # Reopened with a new Claude session id: fix the register first, so the waiter below waits on the role's queue.
+    _tu_doi_ma_phien(data, root)
     if os.environ.get("AI_OFFICE_TRUC_BAN_MODE", "async").strip().lower() == "block":
         return 0, "", ""  # SessionStart cannot block; the next Stop takes over
     session_id = _duty_session(data, root)
@@ -267,6 +288,8 @@ def handle_session_start(data: dict[str, Any], root: Path) -> tuple[int, str, st
 def handle_stop(data: dict[str, Any], root: Path) -> tuple[int, str, str]:
     """Return (exit_code, stdout_text, stderr_text)."""
     session_id = str(data.get("session_id") or "").strip()
+    # SessionStart có thể chạy trước khi transcript có dòng đầu: hết lượt thì thử lại việc theo mã phiên mới.
+    _tu_doi_ma_phien(data, root)
     state = read_truc_ban_state(root)
     mode = os.environ.get("AI_OFFICE_TRUC_BAN_MODE", "async").strip().lower()
     if session_id and (_vai_an_toan(root, session_id) is not None):
