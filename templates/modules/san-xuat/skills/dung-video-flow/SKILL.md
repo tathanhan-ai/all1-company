@@ -44,12 +44,12 @@ Các công cụ `mcp__tta-videoflow__*` và lệnh dưới đây chạy trong t�
 9. Cảnh lỗi: chép nguyên văn lỗi. Cảnh trạng thái `unknown` có thể đã gửi đi: nhờ chủ xem thư viện Flow trước khi tạo lại. Tạo lại (`flow_redo_scene`, rồi `flow_run_plan`) chỉ khi chủ duyệt thêm tín dụng.
 10. Chữ trên hình, chỉ khi bảng "Chữ dựng sau" có dòng: gọi `timeline_read`, thêm chữ bằng `title_add` (phông Be Vietnam Pro), kiểm từng chỗ bằng `preview_frame`, rồi `project_save`. Không xoá clip nào.
 11. Xuất: `flow_export_project` với `export.folder` là đường dẫn tuyệt đối của `T`, `export.name` là `final-flow`, không ghi đè; theo dõi bằng `flow_wait_plan`. Chép thành `T/final.mp4`.
-12. Bản đăng và nghiệm thu: `ai-office video ban-dang T/final.mp4 --trich-khung 6` (ra `ban-dang.mp4` dưới 9,5 MB và `khung/`), rồi `ai-office video qa-delivery T/final.mp4 --resolution 1080x1920` (khung 16:9 thì `1920x1080`). Mở từng khung trích bằng Read: mặt nhân vật giống ảnh chân dung, chữ đủ dấu, không có chữ lạ do AI vẽ.
+12. Khung kiểm và nghiệm thu: `ai-office video ban-dang T/final.mp4 --trich-khung 6` để trích `khung/` (lệnh này cũng ra bản nén `ban-dang.mp4`, chỉ là bản phụ tuỳ chọn; tệp đưa vào lô bài là `final.mp4` gốc, không nén, tối đa 300 MB), rồi `ai-office video qa-delivery T/final.mp4 --resolution 1080x1920` (khung 16:9 thì `1920x1080`). Mở từng khung trích bằng Read: mặt nhân vật giống ảnh chân dung, chữ đủ dấu, không có chữ lạ do AI vẽ.
 13. Ghi `T/nghiem-thu.md` và `T/lenh-da-chay.md`: mỗi công cụ, lệnh đã gọi một dòng gồm giờ, tên, kết quả một câu; tín dụng dự toán, được duyệt, đã dùng.
 
 ## Mẫu đầu ra
 
-Trong `T`: `final.mp4`, `ban-dang.mp4`, `khung/`, `nghiem-thu.md`, `lenh-da-chay.md`. Dòng tín dụng trong `nghiem-thu.md`:
+Trong `T`: `final.mp4` (bản gốc, đưa vào lô bài), `khung/`, `nghiem-thu.md`, `lenh-da-chay.md`; `ban-dang.mp4` là bản nén tuỳ chọn, không bắt buộc. Dòng tín dụng trong `nghiem-thu.md`:
 
 ```markdown
 | Lượt | Cảnh | Dự toán | Chủ duyệt tối đa | Đã dùng | Lời duyệt |
@@ -61,7 +61,7 @@ Trong `T`: `final.mp4`, `ban-dang.mp4`, `khung/`, `nghiem-thu.md`, `lenh-da-chay
 
 | Kiểm | Trục |
 |---|---|
-| Có `final.mp4`, `ban-dang.mp4` dưới 9,5 MB, `nghiem-thu.md`; số cảnh bằng bảng cảnh | Đúng đề |
+| Có `final.mp4` (tối đa 300 MB), `nghiem-thu.md`; số cảnh bằng bảng cảnh | Đúng đề |
 | `flow_get_plan` sau khi nạp khớp bảng cảnh: lời, nhãn, ảnh, giọng | Đúng dữ kiện |
 | Video đúng khung, có tiếng, mặt nhân vật giống ảnh chân dung ở các khung đã trích | Dùng được ngay |
 | Không nhân vật giống người thật, không logo hay nhãn của bên khác trên hình | Đúng thương hiệu |
@@ -98,4 +98,4 @@ Không đạt vì: tự bật Tự động hóa; chạy khi chưa có lời duy�
 
 ## Sau khi làm xong
 
-Nhân sự trả lời CEO tối đa 10 dòng: đường dẫn `final.mp4`, `ban-dang.mp4`, tín dụng đã dùng, phần chưa kiểm. CEO báo chủ.
+Nhân sự trả lời CEO tối đa 10 dòng: đường dẫn `final.mp4`, tín dụng đã dùng, phần chưa kiểm. CEO báo chủ.

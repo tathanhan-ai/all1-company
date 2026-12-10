@@ -413,12 +413,12 @@ Không gõ gộp `Duyệt <mã>, tối đa N` trên một dòng: hệ thống kh
 
 Muốn trần khác N thì gõ `Sửa <mã phiếu>: tối đa M tín dụng` | AI chạy với `creditCap` không quá N |
 | 5.4.5 | Chủ shop | Hộp thư → **Video** | Xem clip C01. Đạt thì AI nạp đủ cảnh và xin duyệt lần hai như 5.4.4 | Duyệt lần hai |
-| 5.4.6 | AI | Tác vụ con | Xuất, làm bản đăng ≤ 9,5 MB (`ai-office video ban-dang`), nghiệm thu (`ai-office video qa-delivery`) | Có tệp ở bước 5.5 |
+| 5.4.6 | AI | Tác vụ con | Xuất `final.mp4` (bản gốc, không nén, tối đa 300 MB: đây là tệp đưa vào lô bài), trích khung (`ai-office video ban-dang`, bản nén nó ra chỉ là tuỳ chọn), nghiệm thu (`ai-office video qa-delivery`) | Có tệp ở bước 5.5 |
 
 Không bao giờ: chạy lại cảnh trạng thái `unknown` trước khi chủ shop xem thư viện Flow (có thể đã tốn tín dụng); gọi `flow_run_tool`; bật Tự động hóa, đăng nhập Flow hay sửa cài đặt ứng dụng thay chủ. Trần tín dụng thường trực theo tuần trên web (thẻ "Video nhân vật") là giai đoạn 2 **[CHƯA CÓ]**; bản 5.3.0 duyệt từng lượt chạy.
 
 **5.5 Tệp nằm ở đâu**
-- Theo skill `dung-video-flow`: `thanh-pham/<mã phiếu>/` của thư mục công ty có `final.mp4`, `ban-dang.mp4`, `khung/`, `nghiem-thu.md` (bảng tín dụng dự toán, được duyệt, đã dùng), `lenh-da-chay.md`.
+- Theo skill `dung-video-flow`: `thanh-pham/<mã phiếu>/` của thư mục công ty có `final.mp4`, `khung/`, `nghiem-thu.md` (bảng tín dụng dự toán, được duyệt, đã dùng), `lenh-da-chay.md`.
 - Thư mục làm việc của ứng dụng: `%USERPROFILE%\VanPhongAI-Flow\<mã công ty>\du-an\` và `xuat\`.
 - **[cần kiểm]** Thiết kế ALL1 WorkFlow ghi ứng dụng chỉ ghi tệp xuất trong `C:\Users\<người dùng>`, nên xuất thẳng vào `C:\CongTyAI\…\thanh-pham\` có thể bị từ chối; công cụ chép video từ `xuat\` về công ty là giai đoạn 2 **[CHƯA CÓ]**.
 - Chủ shop xem video: **Hộp thư** → thẻ **Video** (liệt kê video trong `thanh-pham/`, `ban-giao/`, `campaigns/`, phát ngay trên điện thoại, có **Tải video**).
@@ -707,7 +707,7 @@ Tám nhóm luôn dừng ở `CHỜ DUYỆT`, khoá cứng không quá Lv.3: chi 
 | Đèn vàng "Bài <giờ> chưa chắc đã hẹn giờ, em đã báo người cài đặt" | Lượt hẹn bị ngắt giữa chừng (bài kẹt `dang_hen`) | Mở Đã lên lịch: có bài thì `ai-office dang-bai chot <mã bài> --da-hen`; không có thì `--go-khoi-lich`; lỗi trang thì `--loi` |
 | Chủ shop Sửa bài đã hẹn, bạn nhận tin "bản cũ đã hẹn giờ, cần gỡ trên Facebook rồi hẹn lại" | Bài đã hẹn không tự gỡ | Gỡ bản cũ trong Business Suite **trước**, rồi `ai-office dang-bai chot <mã bài> --go-khoi-lich` |
 | Bài duyệt sau 21:45 cho giờ đăng 06:30–06:50 sáng hôm sau không lên | Lượt hẹn cần cách giờ đăng ít nhất 30 phút | Bình thường; nhắc chủ shop duyệt sớm |
-| Video bị cổng kiểm loại, bạn nhận tin | Tệp trên 9,5 MB | `ai-office video ban-dang <tệp mp4>` làm bản ≤ 9,5 MB; hoặc đường "Gửi bài để tôi tự đăng" |
+| Video bị cổng kiểm loại, bạn nhận tin | Tệp trên 300 MB, hoặc tệp trên 9,5 MB không phải mp4, mov, jpg, jpeg, png, webp | Xuất lại `final.mp4` ngắn hơn hoặc đúng đuôi; hoặc đường "Gửi bài để tôi tự đăng". Tệp từ 9,5 MB đến 300 MB không cần nén: vai Đăng bài tự chia phần khi gắn |
 | Đèn đỏ "Đang tạm dừng đăng bài · Facebook đang yêu cầu kiểm tra tài khoản…" | Trang cảnh báo hoặc bắt xác minh | Hệ thống tự nghỉ 6, 24, 72 giờ. Chủ shop xác minh trên điện thoại. Vẫn đăng trong lúc nghỉ là lỗi nặng: báo người phát triển |
 | Đèn đỏ không có nút gọi | Thiếu khoá `nguoi_cai_dat` | Làm bước 1.17, tải lại trang |
 | "Ứng dụng làm video đang không chạy" | ALL1 WorkFlow tắt | Chủ shop bấm **Mở lại ứng dụng làm video**; vẫn hỏng thì `ai-office video check-env --muc flow` |

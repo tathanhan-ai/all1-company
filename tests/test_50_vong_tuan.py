@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from ai_office import dang_bai_cong_cu, den_trang_thai, so_duyet, thong_bao, vong_tuan
+from ai_office import bai_tuan, dang_bai_cong_cu, den_trang_thai, so_duyet, thong_bao, vong_tuan
 from ai_office.bai_tuan import VN_TZ, content_hash, load_week
 from ai_office.den_trang_thai import tinh_den
 from ai_office.luot_hen_gio import doc_luot
@@ -521,7 +521,8 @@ def test_san_xuat_liet_ke_tep_thieu_va_chi_mot_lan_moi_ngay(tmp_path, gui):
     assert kq["da_gui"] is True
     (kind, text, meta), = _hang_doi(ws)
     assert meta == {"vai": "ceo", "buoc": "san-xuat"}
-    assert "campaigns/tuan-2026-12-21/T1221-01/anh-1.jpg" in text and "ban-dang.mp4" in text and "9,5 MB" in text
+    assert "campaigns/tuan-2026-12-21/T1221-01/anh-1.jpg" in text and "final.mp4" in text and "300 MB" in text
+    assert "9,5 MB" not in text and "ban-dang.mp4" not in text
     assert _chay(ws, "san-xuat", t + timedelta(minutes=5))["da_gui"] is False
     assert _chay(ws, "san-xuat", t + timedelta(days=1))["da_gui"] is True
 
@@ -741,7 +742,7 @@ def _ws_mot_bai_duyet(tmp_path, **kieu):
     ws = _ws(tmp_path, [p])
     if kieu.get("lon"):
         with (ws / p["tep"][0]).open("r+b") as f:
-            f.truncate(dang_bai_cong_cu.TEP_TOI_DA + 1)
+            f.truncate(bai_tuan.TEP_TOI_DA + 1)
     conn = _db(ws)
     _dong_y(ws, conn, "T1214-01")
     conn.close()
@@ -749,7 +750,8 @@ def _ws_mot_bai_duyet(tmp_path, **kieu):
 
 
 @pytest.mark.parametrize("kieu", [{"co_ai": True}, {"lon": True}])
-def test_i4_bai_kiem_luon_tu_choi_khong_vao_luot_va_bao_mot_lan(tmp_path, gui, kieu):
+def test_i4_bai_kiem_luon_tu_choi_khong_vao_luot_va_bao_mot_lan(tmp_path, gui, kieu, monkeypatch):
+    monkeypatch.setattr(bai_tuan, "TEP_TOI_DA", 4096)  # trần thật 300 MB: hạ xuống cho test nhanh
     ws = _ws_mot_bai_duyet(tmp_path, **kieu)
     for i in range(3):
         kq = _chay(ws, "hen-gio", NOW + timedelta(minutes=30 * i))
@@ -758,13 +760,14 @@ def test_i4_bai_kiem_luon_tu_choi_khong_vao_luot_va_bao_mot_lan(tmp_path, gui, k
     assert len(gui.ky_thuat) == 1 and "T1214-01" in gui.ky_thuat[0]
 
 
-def test_i4_validate_bao_loi_tinh_va_gui_lo_coi_la_lo_hong(tmp_path, gui):
+def test_i4_validate_bao_loi_tinh_va_gui_lo_coi_la_lo_hong(tmp_path, gui, monkeypatch):
     from ai_office.bai_tuan import validate
 
+    monkeypatch.setattr(bai_tuan, "TEP_TOI_DA", 4096)  # trần thật 300 MB: hạ xuống cho test nhanh
     ws = _lo_tuan_sau(tmp_path)
     b = load_week(ws, _vn(2026, 12, 21).date())[0]
     with (ws / b.tep[0]).open("r+b") as f:
-        f.truncate(dang_bai_cong_cu.TEP_TOI_DA + 1)
+        f.truncate(bai_tuan.TEP_TOI_DA + 1)
     assert any("quá lớn" in e for e in validate(ws, b))
     kq = _chay(ws, "gui-lo", CHU_NHAT)
     assert kq["da_gui"] is False and gui.chu == [] and len(gui.ky_thuat) == 1

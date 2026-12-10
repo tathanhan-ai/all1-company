@@ -586,7 +586,7 @@ def test_only_exact_lowercase_back_forward_are_history(company, url):
 
 import hashlib  # noqa: E402
 
-from ai_office.chrome_ma_duyet import DOAN_CHAN, DOAN_DOC, MA_DA_DUYET, ma_bam_doan_ma  # noqa: E402
+from ai_office.chrome_ma_duyet import DOAN_CHAN, DOAN_DOC, DOAN_NAP_PHAN, MA_DA_DUYET, ma_bam_doan_ma  # noqa: E402
 
 
 def _tep(root: Path, rel: str = "media/a.png", data: bytes = b"anh-that-da-duyet") -> dict:
@@ -633,7 +633,7 @@ def test_hash_normalises_line_endings_and_trailing_space():
     assert ma_bam_doan_ma(a) == ma_bam_doan_ma("x = 1;\r\n  y = 2;\t\r\n\n") == ma_bam_doan_ma("\n" + a.replace("\n", "\r"))
     assert ma_bam_doan_ma(a) != ma_bam_doan_ma("x = 1;\n y = 2;\n")
     assert len(ma_bam_doan_ma(a)) == 64
-    assert MA_DA_DUYET == frozenset({ma_bam_doan_ma(DOAN_CHAN), ma_bam_doan_ma(DOAN_DOC)})
+    assert MA_DA_DUYET == frozenset({ma_bam_doan_ma(DOAN_CHAN), ma_bam_doan_ma(DOAN_DOC), ma_bam_doan_ma(DOAN_NAP_PHAN)})
     assert DOAN_DOC == "({events: window.__vpai.events, n: window.__vpai.captured.length})"
     assert "removeAttribute('aria-label')" in DOAN_CHAN and "removeAttribute('data-vpai')" in DOAN_CHAN
 
@@ -747,7 +747,8 @@ def test_file_upload_over_9_5_mb_denied(company):
     sha = hashlib.sha256(p.read_bytes()).hexdigest()
     _luot_tep(company, [{"duong": "media/lon.mp4", "sha256": sha}])
     out = _up(company, "s-dang", [str(p)])
-    assert _quyet_dinh(out) == "deny" and "quá lớn" in _ly_do(out)
+    # Bỏ trần 9,5 MB (10/12/2026): tệp lớn hơn vẫn không gắn thẳng được, phải gắn bằng các phần đã chia.
+    assert _quyet_dinh(out) == "deny" and "gắn bằng các phần mà dang_bai_luot trả về (mục phan)" in _ly_do(out)
     with p.open("wb") as f:
         f.write(b"\0" * 9_961_472)
     sha = hashlib.sha256(p.read_bytes()).hexdigest()

@@ -203,7 +203,10 @@ MCP_TOOLS_V3: list[dict[str, Any]] = [
         "name": "dang_bai_luot",
         "description": (
             "Vai Đăng bài: lấy các bài trong lượt hẹn giờ đang mở (mã bài, mã băm, giờ đăng, ngày/giờ/phút, loại ảnh hay "
-            "thước phim, chú thích nguyên văn, đường dẫn tệp tuyệt đối, có AI hay không). Không có lượt thì trả bai rỗng kèm ly_do."
+            "thước phim, chú thích nguyên văn, đường dẫn tệp tuyệt đối, có AI hay không). Mỗi bài có tep_chi_tiet: mỗi tệp "
+            "gồm duong, sha256, co (byte), phan (tệp lớn hơn 9,5 MB: các phần chia sẵn theo thứ tự, gắn lần lượt mỗi phần một "
+            "lần file_upload) và doan_ghep (đoạn mã ghép đã duyệt cho đúng tệp đó, chạy nguyên văn; tệp nhỏ thì phan rỗng, "
+            "doan_ghep null). Không có lượt thì trả bai rỗng kèm ly_do; bài không chuẩn bị được phần nằm trong bo_qua."
         ),
         "inputSchema": {"type": "object", "properties": {}},
     },
@@ -211,7 +214,8 @@ MCP_TOOLS_V3: list[dict[str, Any]] = [
         "name": "dang_bai_kiem",
         "description": (
             "Vai Đăng bài: kiểm một bài có được hẹn giờ ngay lúc này không (chưa tạm dừng, không có cảnh báo Facebook, "
-            "nằm trong lượt, chủ đã đồng ý đúng mã băm, đủ dòng AI, tệp không quá 9,5 MB, còn ít nhất 20 phút, chưa hẹn trước đó). "
+            "nằm trong lượt, chủ đã đồng ý đúng mã băm, đủ dòng AI, mỗi tệp không quá 300 MB và tệp lớn hơn 9,5 MB có đuôi "
+            "mp4, mov, jpg, jpeg, png hoặc webp, còn ít nhất 20 phút, chưa hẹn trước đó). "
             "Trả duoc_dang và ly_do."
         ),
         "inputSchema": {

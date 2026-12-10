@@ -39,19 +39,19 @@ Các lệnh dưới đây chạy trong tác vụ con `san-xuat` (đoạn chat gi
 4. Kiểm tệp: `ai-office video dung-khung-doc huong-dan-dung.json --kiem`. Báo lỗi (cảnh không nối liền, thiếu tệp hình, màu sai dạng): sửa đúng chỗ đó theo bản md; vẫn lỗi thì `KẸT`, chép nguyên văn. Cảnh báo "phông … không đóng kèm": thêm `"thu_muc_phong"` trỏ tới thư mục phông của thương hiệu; không có phông đó thì `KẸT`, không đổi phông.
 5. Đối chiếu khung với vùng an toàn chữ: y 288 đến 1248, x 120 đến 888; dưới y 840 mép phải lùi về x 780. Vùng chữ nào nằm ngoài: vẫn dựng đúng khung đã duyệt, ghi vùng kèm toạ độ vào mục "Đề xuất sửa bộ não" của phiếu, gửi `media`.
 6. Bản nháp: `ai-office video dung-khung-doc huong-dan-dung.json --nhap --trich-khung 3`. Mở 3 khung trong `khung/` bằng Read.
-7. Bản cuối: `ai-office video dung-khung-doc huong-dan-dung.json --ban-dang --trich-khung 6`. Ra `final.mp4`, `ban-dang.mp4` (dưới 9,5 MB, để tải lên qua trình duyệt) và 6 khung. Script ghi đúng lệnh FFmpeg đã chạy vào `lenh-dung.txt`.
+7. Bản cuối: `ai-office video dung-khung-doc huong-dan-dung.json --trich-khung 6`. Ra `final.mp4` (bản gốc, đưa vào lô bài) và 6 khung. Thêm `--ban-dang` chỉ khi phiếu cần thêm bản nén `ban-dang.mp4` (tuỳ chọn, không bắt buộc). Script ghi đúng lệnh FFmpeg đã chạy vào `lenh-dung.txt`.
 8. Nghiệm thu: `ai-office video qa-delivery final.mp4 --resolution 1080x1920 --fps 30` (MCP `video_qa_delivery`). Mở từng khung trong `khung/` bằng Read, so chữ với `phu-de-khop.srt`: đủ dấu, không ô vuông, không tràn khung, khung đầu không đen. Cảnh báo "đứng hình" trùng đúng cảnh ô màu (không có ảnh) là bình thường: ghi vào nghiệm thu, không phải lỗi.
-9. Ghi `nghiem-thu.md` theo mẫu. Còn mục không đạt: sửa, xuất lại một lần; vẫn không đạt: `KẸT`. Đạt: ghi đường dẫn `final.mp4` và `ban-dang.mp4` vào "Kết quả" của phiếu, đặt `CHỜ CHẤM`.
+9. Ghi `nghiem-thu.md` theo mẫu. Còn mục không đạt: sửa, xuất lại một lần; vẫn không đạt: `KẸT`. Đạt: ghi đường dẫn `final.mp4` vào "Kết quả" của phiếu, đặt `CHỜ CHẤM`.
 
 ## Video cho lô bài tuần (đăng lên Fanpage)
 
-- Luôn chạy bước 7 với `--ban-dang`. Tệp đưa vào bài của lô là `ban-dang.mp4` ≤ 9,5 MB, không phải `final.mp4`. Không ra được bản ≤ 9,5 MB: `KẸT`, không đưa bản lớn hơn vào lô.
+- Tệp đưa vào bài của lô là bản gốc `final.mp4`, không nén (nén làm vỡ nét), tối đa 300 MB. Vai Đăng bài tự chia tệp lớn thành phần khi gắn lên Business Suite. `ban-dang.mp4` chỉ là bản nén tuỳ chọn, không đưa vào lô. `final.mp4` lớn hơn 300 MB: `KẸT`, không đưa vào lô.
 - Phụ đề và mọi chữ không nằm trong 20% đáy khung: mép dưới vùng `phu_de` (và toạ độ `y` của mọi `chu_phu`) không quá y 1536 trên khung cao 1920, vì nút và chú thích của Facebook che phần này. Khung đã duyệt đặt thấp hơn: không tự dời, đặt phiếu `KẸT` và gửi đề xuất cho `media`.
 - Riêng phụ đề phải cao hơn nữa: thước phim che tới 35% đáy khung, nên mép dưới vùng `phu_de` không quá y 1248. Thấp hơn: xử lý như dòng trên (`KẸT`, đề xuất cho `media`).
 
 ## Mẫu đầu ra
 
-Trong `thanh-pham/<mã việc>/`: `huong-dan-dung.json`, `nhap.mp4`, `final.mp4`, `ban-dang.mp4`, `khung/`, `lenh-dung.txt`, `lenh-da-chay.md`, và `nghiem-thu.md`.
+Trong `thanh-pham/<mã việc>/`: `huong-dan-dung.json`, `nhap.mp4`, `final.mp4`, `khung/`, `lenh-dung.txt`, `lenh-da-chay.md`, và `nghiem-thu.md` (thêm `ban-dang.mp4` khi chạy `--ban-dang`, tuỳ chọn).
 
 `huong-dan-dung.json` (đường dẫn tính từ thư mục chứa tệp):
 
@@ -75,7 +75,7 @@ Trong `thanh-pham/<mã việc>/`: `huong-dan-dung.json`, `nhap.mp4`, `final.mp4`
 ```markdown
 # Nghiệm thu [mã việc]: [tên ngắn]
 
-- File: `thanh-pham/[mã việc]/final.mp4` · Bản đăng: `ban-dang.mp4` ([MB] MB)
+- File: `thanh-pham/[mã việc]/final.mp4` ([MB] MB, bản gốc đưa vào lô bài)
 - Dựng theo: `huong-dan-dung.json` ([do Media giao | san-xuat chép từ bản md]), hệ số co giãn: [không | số]
 
 | Mục | Số đo hoặc điều nhìn thấy | Đạt |
@@ -94,7 +94,7 @@ Chưa kiểm: chưa ai nghe tiếng, chưa ai xem trong ứng dụng của kênh
 
 | Kiểm | Trục |
 |---|---|
-| Có `nhap.mp4`, `final.mp4`, `ban-dang.mp4` ≤ 9,5 MB, `nghiem-thu.md`, `lenh-dung.txt` | Đúng đề |
+| Có `nhap.mp4`, `final.mp4` (tối đa 300 MB), `nghiem-thu.md`, `lenh-dung.txt` | Đúng đề |
 | Video của lô bài tuần: không chữ nào trong 20% đáy khung (không quá y 1536) | Dùng được ngay |
 | qa-delivery: 1080 × 1920, có tiếng, dài bằng giọng cộng tối đa 1 giây (hoặc đúng số giây kịch bản khi giọng ngắn hơn trong 3 giây) | Dùng được ngay |
 | Mỗi khung đã trích: chữ trùng `phu-de-khop.srt`, đủ dấu, không ô vuông | Đúng dữ kiện |
@@ -137,7 +137,7 @@ Không đạt vì: tự dời vùng, đổi phông của bộ nhận diện; đ�
 ## Sau khi làm xong
 
 - `media` chấm, rồi chủ xem `final.mp4` và nghe tiếng.
-- Đăng là phiếu khác, qua cổng duyệt Làn Đỏ. `ban-dang.mp4` là bản dùng khi đăng qua trình duyệt. Không chép video ra ngoài `thanh-pham/`.
+- Đăng là phiếu khác, qua cổng duyệt Làn Đỏ. Bản đăng qua trình duyệt là `final.mp4` gốc; `ban-dang.mp4` (nếu có) chỉ là bản nén tuỳ chọn. Không chép video ra ngoài `thanh-pham/`.
 
 ---
 Phỏng theo cách làm của `any2video` của chanktb/any2video, giấy phép MIT. Xem `THIRD-PARTY-NOTICES.md`.
