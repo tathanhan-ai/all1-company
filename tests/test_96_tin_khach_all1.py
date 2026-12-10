@@ -120,3 +120,11 @@ def test_task_tin_khach_3_phut() -> None:
     text = (REPO_ROOT / "deploy" / "windows-vps" / "register-tasks.ps1").read_text(encoding="utf-8-sig")
     assert "-Name 'TinKhach' -Buoc 'tin-khach' -Schedule 'Daily 07:00-22:30 every 3 min' -TriggerKind 'daily-repeat3'" in text
     assert "'daily-repeat3'" in text and "-Minutes 3)" in text
+
+
+def test_lenh_web_cho_ceo_kem_ma_phien() -> None:
+    """10/12/2026: sau khi mở lại Claude Desktop, CEO dùng mã phiên cũ; lệnh web nay kèm mã phiên hiện tại."""
+    from ai_office.hooks.truc_ban_hook import _kem_ma_phien
+
+    assert _kem_ma_phien("[LỆNH TỪ WEB #1]", "ea58589c").endswith("\nMã phiên này: ea58589c.")
+    assert _kem_ma_phien("x", "") == "x"

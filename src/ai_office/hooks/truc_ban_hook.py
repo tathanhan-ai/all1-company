@@ -358,6 +358,13 @@ def _mo_luot_tu_lenh(root: Path, session_id: str, item: dict[str, Any]) -> None:
     _mo_luot(root, session_id, TRUC_BAN_ROLE, ly_do, ma)
 
 
+def _kem_ma_phien(text: str, session_id: str) -> str:
+    """Lệnh web gửi CEO kèm mã phiên hiện tại (10/12/2026: sau khi Claude Desktop mở lại, CEO dùng mã cũ trong trí nhớ
+    nên công cụ phiếu từ chối; các lời đánh thức vai đã kèm dòng này)."""
+    sid = str(session_id or "").strip()
+    return f"{text}\nMã phiên này: {sid}." if sid else text
+
+
 def _wait_for_web(root: Path, session_id: str, *, mode: str) -> tuple[int, str, str]:
     """Wait for the next web instruction as the newest waiter of this chat (Stop and SessionStart share it)."""
     generation = bump_generation(root, session_id)
@@ -389,7 +396,7 @@ def _wait_for_web(root: Path, session_id: str, *, mode: str) -> tuple[int, str, 
         )
         if item is not None:
             _mo_luot_tu_lenh(root, session_id, item)
-            return 0, json.dumps({"decision": "block", "reason": format_instruction_for_claude(item)}), ""
+            return 0, json.dumps({"decision": "block", "reason": _kem_ma_phien(format_instruction_for_claude(item), session_id)}), ""
         if chat_closed():
             return 0, "", ""
         if still_current() and os.environ.get("AI_OFFICE_TRUC_BAN_KEEPALIVE", "1") != "0":
@@ -406,7 +413,7 @@ def _wait_for_web(root: Path, session_id: str, *, mode: str) -> tuple[int, str, 
         chat_closed()
         return 0, "", ""
     _mo_luot_tu_lenh(root, session_id, item)
-    return 2, "", format_instruction_for_claude(item)
+    return 2, "", _kem_ma_phien(format_instruction_for_claude(item), session_id)
 
 
 def process(data: dict[str, Any]) -> tuple[int, str, str]:
