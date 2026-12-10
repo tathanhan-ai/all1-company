@@ -39,7 +39,7 @@ function clip(text: string): string {
 export function ChatMessageItem({ message }: { message: ChatMessage }) {
   const isChrome = message.lane === 'desktop_chrome';
   const laneBadge = isChrome ? (
-    <span className="rounded border border-amber-500/40 px-1 py-px text-[10px] text-amber-500">
+    <span className="rounded border border-amber-500/40 px-1 py-px text-[10px] text-amber-700 dark:text-amber-400">
       {LANE_CHROME_LABEL}
     </span>
   ) : null;
@@ -74,7 +74,7 @@ export function ChatMessageItem({ message }: { message: ChatMessage }) {
           className={cn(
             'max-w-[90%] whitespace-pre-wrap break-words rounded-md px-3 py-1.5 text-center text-xs',
             isError
-              ? 'border border-red-500/40 bg-red-500/10 text-red-400'
+              ? 'border border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-400'
               : isHandoff
                 ? 'border border-amber-500/40 bg-amber-500/10 text-amber-500'
                 : 'bg-muted/40 text-muted-foreground',
@@ -96,7 +96,7 @@ export function ChatMessageItem({ message }: { message: ChatMessage }) {
       <div
         className={cn(
           'max-w-[85%] rounded-xl px-3 py-2 text-sm',
-          mine ? 'bg-primary/15 text-foreground' : 'border bg-card text-foreground',
+          mine ? 'bg-primary/15 text-foreground' : 'border bg-muted/40 text-foreground',
         )}
       >
         <div className="mb-0.5 flex items-center gap-2 text-[11px] text-muted-foreground">
@@ -192,16 +192,16 @@ export function ChatThreadView({
       <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-1 text-[11px] text-muted-foreground">
         <span
           data-testid="chat-run-status"
-          className={cn(status === 'error' && 'text-red-400', running && 'text-emerald-400')}
+          className={cn(status === 'error' && 'text-red-600 dark:text-red-400', running && 'text-emerald-600 dark:text-emerald-400')}
         >
           {statusText ?? ''}
         </span>
         <span data-testid="chat-connection">{connectionText(chat.connection)}</span>
       </div>
 
-      <div data-testid="chat-composer" className="shrink-0 space-y-2 border-t bg-[#111114] p-3">
+      <div data-testid="chat-composer" className="shrink-0 space-y-2 border-t bg-muted/40 p-3">
         {chat.error ? (
-          <p data-testid="chat-send-error" role="alert" className="text-xs text-red-400">
+          <p data-testid="chat-send-error" role="alert" className="text-xs text-red-600 dark:text-red-400">
             {chat.error}
           </p>
         ) : null}

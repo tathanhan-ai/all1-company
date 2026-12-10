@@ -26,7 +26,7 @@ export function AgentChatView({ roleSlug, role, thread, initialPage }: AgentChat
   return (
     <div
       data-testid="agent-chat-view"
-      className="flex h-[calc(100dvh-9rem)] min-h-96 flex-col overflow-hidden rounded-xl border bg-[#0b0b0d]"
+      className="flex h-[calc(100dvh-15rem)] min-h-96 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground"
     >
       <header className="flex shrink-0 items-center gap-2 border-b px-4 py-2.5">
         <span className={cn('size-2.5 rounded-full', dot)} aria-hidden="true" />
