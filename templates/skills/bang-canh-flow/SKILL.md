@@ -40,7 +40,7 @@ Theo rules của MCP `tta-videoflow` và skill `tta-flow` đi kèm ứng dụng.
 | `dialogue` | Mỗi dòng một câu, mở đầu bằng nhãn `NV1:`, `NV2:`… |
 | Nhân vật | Tên, ảnh chân dung có thật trên máy, giọng (để trống thì ứng dụng tự chọn) |
 | Ảnh sản phẩm, bối cảnh | Tối đa 8, đánh số SP1, SP2… |
-| Video tham chiếu | Tối đa 1, chỉ dùng video của chính thương hiệu |
+| Video tham chiếu | Tối đa 1, chỉ dùng video của chính thương hiệu hoặc video có văn bản cho phép dùng |
 | Khung | `9:16` (mặc định) hoặc `16:9`; giọng `northern`, `southern` hoặc `neutral` (trung tính) |
 
 ## Các bước
@@ -101,6 +101,46 @@ Hai file trong `thanh-pham/<mã việc>/`. `bang-canh-flow.md`:
 }
 ```
 
+Phiếu có phân tích video mẫu: thêm các trường của mục dưới.
+
+## Khi phiếu có phân tích video mẫu
+
+Phiếu `lam-theo-video-mau` của Sản xuất video đã tách video mẫu thành các đoạn. Mục "Đầu vào" của phiếu bảng cảnh khi đó có thêm hai tệp trong thư mục thành phẩm của phiếu phân tích:
+
+- `phan-tich-mau.md`: bản đọc. Lấy từ đây chế độ, mốc giây từng đoạn, bối cảnh, chuyển động, hiệu ứng, khung trích.
+- `phan-tich-mau/decompose.json`: bản gốc của công cụ, để đối chiếu mốc giây.
+
+Media chỉ đọc hai tệp này, không gọi công cụ của MCP `tta-videoflow`. Cách dùng:
+
+1. Chia cảnh theo các đoạn của mẫu, vẫn 8 hoặc 10 giây mỗi cảnh. Mỗi cảnh ghi `refStartSecs` và `refEndSecs`: đoạn tương ứng trong video mẫu, tính bằng giây.
+2. `referenceVideo` của bảng là đường dẫn tuyệt đối của video mẫu, chỉ khi chế độ không phải `analyze_only`. Chế độ `analyze_only` thì để `null`; chỉ học nhịp, cỡ cảnh, bố cục của mẫu rồi tả bằng lời trong `imagePrompt` và `videoPrompt`.
+3. `sourceFrame`: đường dẫn tuyệt đối của khung trích từ mẫu ghi trong `phan-tich-mau.md`, làm "Image 1" cho đổi mặt hoặc nền sạch. Chỉ ghi khi chế độ là `face_swap` hoặc `clean_background`. Chế độ khác thì bỏ trường này.
+4. `attachRefVideo`: `false` khi không gắn video mẫu vào cảnh, luôn `false` với `analyze_only`.
+5. Lời thoại vẫn lấy từ kịch bản đã duyệt. Không chép lời, chữ trên hình, nhạc hay logo của mẫu.
+6. `bang-canh-flow.md` thêm dòng "Video mẫu" (đường dẫn, chế độ, đường dẫn `phan-tich-mau.md`) và cột "Đoạn mẫu (giây)" trong bảng cảnh.
+
+Ví dụ: video mẫu của shop, có văn bản cho phép, chế độ `clean_background`:
+
+```json
+{
+  "aspect": "9:16",
+  "dialect": "neutral",
+  "characters": [{"name": "Lan", "image": "C:/.../dau-vao/lan-chan-dung.jpg", "voice": null}],
+  "productImages": ["C:/.../dau-vao/hop-tra.jpg"],
+  "referenceVideo": "C:/.../dau-vao/video-shop-thang-11.mp4",
+  "scenes": [
+    {"seconds": 8, "refStartSecs": 0, "refEndSecs": 8, "sourceFrame": "C:/.../flow-261210-03/references/[tag]/[khung đoạn 1].jpg",
+     "attachRefVideo": true, "imagePrompt": "... no text, no captions, no logo", "videoPrompt": "...", "dialogue": "NV1: ..."},
+    {"seconds": 8, "refStartSecs": 8, "refEndSecs": 16, "attachRefVideo": false,
+     "imagePrompt": "... no text, no captions, no logo", "videoPrompt": "...", "dialogue": "NV1: ..."}
+  ]
+}
+```
+
+Chế độ `analyze_only` (video của người khác): `referenceVideo` là `null`, mỗi cảnh chỉ có `refStartSecs`, `refEndSecs`, `"attachRefVideo": false`, không có `sourceFrame`.
+
+Chế độ ghi trong `phan-tich-mau.md` không khớp quyền ghi ở phiếu (ví dụ video của người khác mà chế độ khác `analyze_only`): đặt `KẸT`, ghi lý do, không tự sửa.
+
 ## Danh sách kiểm
 
 | Kiểm | Trục |
@@ -111,6 +151,7 @@ Hai file trong `thanh-pham/<mã việc>/`. `bang-canh-flow.md`:
 | Mọi ảnh có thật trên máy, có nguồn và quyền dùng; mặt người thật có văn bản cho phép; nhân vật AI có lời cho phép của chủ và không giống người thật nào | Đúng quyền hạn |
 | Prompt kết thúc bằng "no text"; nhân vật, trang phục, bối cảnh tả giống nhau mọi cảnh; màu theo bộ nhận diện | Đúng thương hiệu |
 | Không có công dụng, giá, số liệu ngoài `wiki/san-pham.md` và `[FACT-xxx]` | Đúng dữ kiện |
+| Phiếu có video mẫu: `analyze_only` thì `referenceVideo` là `null`, không có `sourceFrame`; không chép lời của mẫu | Đúng quyền hạn |
 
 ## Ví dụ đạt
 

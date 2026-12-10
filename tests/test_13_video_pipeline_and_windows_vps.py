@@ -139,7 +139,7 @@ def test_autovideo_and_san_xuat_assets_vendored_cleanly() -> None:
     report = validate_template_tree(TEMPLATES_ROOT)
     assert report["ok"] is True, f"validate_template_tree failed: {report}"
     assert report["core_skills_count"] == 44  # +bang-canh-flow (docs/26)
-    assert report["module_skills_count"] == 47  # +dung-video-flow (docs/26), +hen-gio-business-suite (fanpage 1a)
+    assert report["module_skills_count"] == 48  # +dung-video-flow (docs/26), +hen-gio-business-suite (fanpage 1a), +lam-theo-video-mau
     assert report["stale_brain_refs"] == []
     assert report["stale_all1_cmds"] == []
     assert report["nfd_files"] == []

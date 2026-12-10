@@ -28,6 +28,7 @@ Phiếu ghi đường dựng ở ô `duong_dung`: `khung-doc` (mặc định) ho
 |---|---|---|---|
 | Chữ, ảnh tĩnh, giọng đọc, khung cố định của thương hiệu | FFmpeg + edge-tts của bộ cài | Không tốn tín dụng, không cần tài khoản | `doc-loi-tieng-viet`, `chuan-bi-hinh`, `dung-video-khung-doc` |
 | Người nói trước máy, nhân vật, cảnh quay do AI tạo | Google Flow trong ứng dụng ALL1 WorkFlow (TTA VideoFlow), qua MCP `tta-videoflow` | Tín dụng Google Flow của chủ, mỗi lượt chủ duyệt (Làn Đỏ `spend_money`) | Media `bang-canh-flow`, rồi `dung-video-flow` |
+| Video mới theo một video mẫu chủ đưa | Phân tích mẫu bằng công cụ `flow_decompose_video` của ALL1 WorkFlow, rồi đi đường Google Flow như dòng trên | Phân tích không tốn tín dụng; tạo video như dòng trên | `lam-theo-video-mau`, rồi Media `bang-canh-flow`, rồi `dung-video-flow` |
 | Phim phong cách nghệ thuật làm bằng code | Lemo-Opuscar, chủ bấm cài trên web | Không tốn tín dụng; tải khoảng 500 MB | `lemo-opuscar` |
 
 Đường ALL1 WorkFlow cần chủ tự cài, VanPhongAI không đóng kèm và không cài hộ:
@@ -36,7 +37,7 @@ Phiếu ghi đường dựng ở ô `duong_dung`: `khung-doc` (mặc định) ho
 |---|---|---|---|
 | Ứng dụng TTA VideoFlow (ALL1 WorkFlow) | Bộ cài của TTA (`TTA-VideoFlow-Setup.exe`) | Theo TTA; dựng trên Concat (jub0t/Concat, AGPL-3.0-or-later) | Chủ tự đăng nhập Google Flow trong ứng dụng |
 | MCP `tta-videoflow` và `mcp-rules.md` | Gói `TTA-VideoFlow-MCP` của TTA, chủ bấm `CAI-DAT.cmd`. Gói này tự sửa cấu hình Claude Desktop, Claude Code và thêm luật chặn đọc vào `~/.claude/settings.json` | Máy chủ MCP theo AGPL-3.0 (tệp `LICENSE` trong gói) | Chủ tự bật Cài đặt > Tự động hóa > Script và ứng dụng trong ứng dụng. Khi bật, chương trình khác trên máy cũng điều khiển được ứng dụng |
-| Gói `TTA-Flow-Skills` | Không cần cho VanPhongAI: hai skill `bang-canh-flow`, `dung-video-flow` thay cho `/tta-flow`; `autovideo`, `bien-tap-giong-that` đã có sẵn | `humanizer` là MIT của blader/humanizer; `tta-flow`, `autovideo` bản gốc của TTA | Gói này chép `autovideo` bản gốc vào `~/.claude/skills/` của máy, khác bản `autovideo` VanPhongAI đã sửa |
+| Gói `TTA-Flow-Skills` | Không cần cho VanPhongAI: ba skill `bang-canh-flow`, `dung-video-flow`, `lam-theo-video-mau` thay cho `/tta-flow`; `autovideo`, `bien-tap-giong-that` đã có sẵn | `humanizer` là MIT của blader/humanizer; `tta-flow`, `autovideo` bản gốc của TTA | Gói này chép `autovideo` bản gốc vào `~/.claude/skills/` của máy, khác bản `autovideo` VanPhongAI đã sửa |
 
 Kiểm: `ai-office video check-env --muc flow` (người cài đặt: `deploy/windows-vps/cai-dat.ps1 -Phan videoflow`). Lệnh chỉ kiểm có ứng dụng, có MCP, MCP đã đăng ký với Claude chưa; không đọc tệp kết nối của ứng dụng, không chạy máy chủ MCP. Tự động hóa đã bật chưa thì vai biết khi gọi `videoflow_version`.
 
@@ -150,6 +151,31 @@ Việc khác phải xong trước:
   - Rules của MCP (`mcp_rules`) cho giới hạn kỹ thuật của ứng dụng; luật công ty và phiếu thắng rules (không hỏi thẳng chủ, không chạy khi chưa có lời duyệt trên mã phiếu).
   - Chỉ tác vụ con `san-xuat` dùng công cụ `mcp__tta-videoflow__*`; mọi hồ sơ khác chặn.
 - **Nguồn phỏng theo:** rules của MCP `tta-videoflow` và skill `tta-flow` của TTA VideoFlow (giới hạn của ứng dụng, cách gắn nhãn nhân vật, số âm tiết mỗi cảnh, thử một cảnh trước). Viết lại theo phiếu việc và cổng duyệt của VanPhongAI, không chép nguyên văn.
+
+## lam-theo-video-mau
+
+- **Dùng khi:** phiếu có video mẫu (tệp trong thư mục công ty hoặc `dau-vao/`), chủ muốn làm video mới theo mẫu bằng Google Flow trong ALL1 WorkFlow.
+- **Đầu vào:** đường dẫn video mẫu; chế độ (không ghi là `analyze_only`), video mẫu của ai; văn bản cho phép dùng video mẫu khi chế độ khác `analyze_only`; văn bản cho phép dùng mặt khi `face_swap`.
+- **Đầu ra:** trong `thanh-pham/<mã việc>/`: `phan-tich-mau.md` (bản đọc: số đoạn, mốc giây, bối cảnh, chuyển động, hiệu ứng, khung trích), `phan-tich-mau/decompose.json` (bản gốc của công cụ), `lenh-da-chay.md`.
+- **Các bước chính:**
+  - Kiểm máy và ứng dụng như `dung-video-flow`; kiểm quyền, chọn chế độ; mở đúng dự án `flow-<mã việc>` của phiếu.
+  - Gọi `flow_decompose_video` với `applyToPlan: false`. Không tốn tín dụng, không cần xin duyệt chi.
+  - Chép `decompose.json`, viết `phan-tich-mau.md` bằng lời dễ hiểu, đặt `CHỜ CHẤM` để Media lập bảng cảnh.
+- **Danh sách kiểm:**
+
+  | Kiểm | Trục |
+  |---|---|
+  | Có `phan-tich-mau.md`, `phan-tich-mau/decompose.json`; số đoạn và mốc giây khớp | Đúng đề |
+  | Bản phân tích tả đủ bối cảnh, chuyển động, hiệu ứng từng đoạn | Dùng được ngay |
+  | Mặc định `analyze_only`; `motion_clone`, `clean_background`, `face_swap` có văn bản cho phép có thật | Đúng quyền hạn |
+  | Không ghép mặt người thật vào video của người khác; `applyToPlan` chỉ khi phiếu cho thay bảng cảnh và bảng trống | Đúng quyền hạn |
+  | Không chép lời, chữ, nhạc, logo của mẫu để dùng lại | Đúng thương hiệu |
+
+- **Luật cứng:**
+  - Thiếu văn bản cho phép thì `KẸT CHO_CHU`, ghi cần văn bản gì; không tự hạ chế độ rồi "làm gần giống".
+  - Không chạy tạo video trong skill này; không tải video mẫu từ mạng.
+  - Chỉ tác vụ con `san-xuat` dùng công cụ `mcp__tta-videoflow__*`.
+- **Nguồn phỏng theo:** mô tả công cụ `flow_decompose_video` của MCP `tta-videoflow` và công thức `bam-mau-video-co-san` của skill `autovideo`. Viết lại theo phiếu việc và luật quyền của VanPhongAI, không chép nguyên văn.
 
 ## Kỹ năng ngoài: lemo-opuscar (tuỳ chọn, chủ cài trên web)
 

@@ -589,7 +589,9 @@ SIXTEEN_CANONICAL_ROLES: tuple[dict[str, Any], ...] = (
         default_model=FIXED_MODEL_ROLES["san-xuat"],
         default_reviewer="media",
         extra_tools=VIDEO_EXEC_TOOLS,
-        default_skills=("doc-loi-tieng-viet", "chuan-bi-hinh", "dung-video-khung-doc", "dung-video-flow"),
+        default_skills=(
+            "doc-loi-tieng-viet", "chuan-bi-hinh", "dung-video-khung-doc", "dung-video-flow", "lam-theo-video-mau",
+        ),
         avatar_2d_id=15,
         glb_file="character-male-d.glb",
         outfit_tint_hex=0xF59E0B,

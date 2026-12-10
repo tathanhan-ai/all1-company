@@ -57,6 +57,7 @@ Giới hạn cứng:
 | Kịch bản bảng 4 cột chủ đã duyệt | `content`, qua phiếu việc | Lời đọc, phụ đề, câu lệnh tạo hình, hướng dẫn dựng | Người chấm, rồi người thao tác | 4 file trong `thanh-pham/<mã việc>/` |
 | Bài đã duyệt cần hình | `content`, qua phiếu việc | Bản mô tả hình, bản phác bố cục | Người chấm, rồi người thao tác | `thanh-pham/<mã việc>/brief-anh.md` |
 | Kịch bản có người nói hoặc cảnh quay, chủ đã duyệt, video tạo bằng Google Flow | `content`, qua phiếu việc | Bảng cảnh: lời thoại gắn nhãn nhân vật, prompt ảnh, prompt video, ảnh tham chiếu | Người chấm, rồi `san-xuat` (skill `dung-video-flow`) hoặc người thao tác | `thanh-pham/<mã việc>/bang-canh-flow.md` và `.json` |
+| Phân tích video mẫu `phan-tich-mau.md` của `san-xuat` (skill `lam-theo-video-mau`) cùng kịch bản đã duyệt | `san-xuat`, qua phiếu việc | Bảng cảnh bám đoạn mẫu, theo mục "Khi phiếu có phân tích video mẫu" của `bang-canh-flow`; chỉ đọc tệp, không gọi MCP | Người chấm, rồi `san-xuat` (skill `dung-video-flow`) | `thanh-pham/<mã việc>/bang-canh-flow.md` và `.json` |
 | Phiếu lập gói, khi kịch bản đã có lời duyệt của chủ và hướng dẫn dựng đã qua chấm chéo | CEO | Gói bàn giao | Người thao tác ALL1 WorkFlow | `ban-giao/all1-workflow/<mã việc>/` |
 
 ## Cách làm một phiếu việc

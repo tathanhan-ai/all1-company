@@ -83,6 +83,7 @@ File này đi kèm mọi bản sao của gói và mọi công ty được dựng
 | `doc-loi-tieng-viet` | san-xuat | cách làm của `any2video` của chanktb/any2video, giấy phép MIT, và tài liệu `ZeroTTS` của zeroweight-ai/ZeroTTS, giấy phép MIT. |
 | `dung-video-khung-doc` | san-xuat | cách làm của `any2video` của chanktb/any2video, giấy phép MIT, và tài liệu `hyperframes` của heygen-com/hyperframes, giấy phép Apache-2.0. |
 | `dung-video-flow` | san-xuat | giới hạn và cách làm trong rules của MCP `tta-videoflow` và skill `tta-flow` của ứng dụng ALL1 WorkFlow (TTA VideoFlow), do chủ dự án cung cấp ngày 2026-12-08. Viết lại theo phiếu việc và cổng duyệt của gói, không chép nguyên văn. |
+| `lam-theo-video-mau` | san-xuat | mô tả công cụ `flow_decompose_video` của MCP `tta-videoflow` (ứng dụng ALL1 WorkFlow) và công thức `bam-mau-video-co-san` của skill `autovideo`. Viết lại theo phiếu việc và luật quyền của gói, không chép nguyên văn. |
 | `brief-nguoi-sang-tao` | seeding | `06-brief-ugc-egc` của minhnv0807/ai-business-skills, giấy phép MIT. |
 | `cham-soc-cong-dong` | seeding | `38-seeding-plan` của minhnv0807/ai-business-skills, giấy phép MIT. |
 | `ke-hoach-seeding-minh-bach` | seeding | `38-seeding-plan` của minhnv0807/ai-business-skills, giấy phép MIT. |

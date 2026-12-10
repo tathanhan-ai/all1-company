@@ -5,6 +5,7 @@ Mục lục: 1 Là gì · 2 Nhận biết · 3 Cấu trúc và nhịp · 4 Chia 
 ## 1. Dạng này là gì, khi nào dùng
 Người dùng đưa một video (thường là video đang chạy tốt của người khác) và nói "làm tương tự", "làm y hệt nhưng cho nhân vật/sản phẩm của tôi". Autovideo giữ **bố cục, cảnh, động tác, ánh sáng, nhịp cắt, kỹ xảo, cấu trúc lời** của mẫu, và đổi **nhân vật, nội dung, thương hiệu**.
 "Y hệt" nghĩa là y hệt cách kể và cách quay, không phải sao chép mặt người, logo, lời nguyên văn hay nhạc có bản quyền (`references/luat-chung.md` mục 5). Mẫu chỉ là nguồn học cấu trúc.
+Trong VanPhongAI, máy có ALL1 WorkFlow thì vai Sản xuất video phân tích mẫu bằng skill `lam-theo-video-mau` (công cụ `flow_decompose_video`, không tốn tín dụng); mặc định chỉ học cấu trúc.
 Đây là dạng **quy trình**: nó chạy trước và quyết định cách dùng các công thức khác (nhân vật nói, biến hóa, phim ngắn…). Chọn công thức phụ theo kiểu cảnh của mẫu.
 
 ## 2. Nhận biết khi xem video mẫu
