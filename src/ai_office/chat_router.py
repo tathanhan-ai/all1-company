@@ -500,7 +500,10 @@ CLI_TURN_TIMEOUT_S = 1800
 KILL_WAIT_SEC = 5.0
 VN_TZ = timezone(timedelta(hours=7), "ICT")
 
-MSG_NO_CLAUDE = "Máy chủ chưa tìm thấy lệnh claude; nhờ người cài đặt kiểm tra Claude Code."
+MSG_NO_CLAUDE = (
+    "Máy chủ chưa tìm thấy lệnh claude nên Làn 1 không chạy được; chọn Làn 2 hoặc Tự chọn làn, "
+    "hoặc nhờ người cài đặt cài Claude Code."
+)
 MSG_STOPPED = "Đã dừng theo lệnh của chủ."
 MSG_SHUTDOWN = "Máy chủ đang tắt nên em dừng lượt này; gửi lại khi máy chủ chạy lại."
 MSG_TIMEOUT = "Lượt chạy quá 30 phút nên em đã dừng."
@@ -947,6 +950,10 @@ class ChatRouter:
         if not text:
             raise ValueError("Nội dung tin nhắn không được để trống.")
         chosen = resolve_lane(text, lane)
+        if lane == "auto" and chosen == "cli_stream" and not self._co_claude():
+            # Máy chưa có Claude Code (lệnh `claude`): Làn 1 chắc chắn hỏng, nên "Tự chọn" giao qua Làn 2
+            # (Claude Desktop, đoạn chat trực) thay vì trả lỗi. Chủ chọn hẳn Làn 1 thì vẫn báo lỗi như cũ.
+            chosen = "desktop_chrome"
         did = nfc(str(decision_id or "")).strip() or None
         with self._lock:
             if self._alive(thread_key):
@@ -975,6 +982,14 @@ class ChatRouter:
                                   lane=chosen)
                 raise
         return {"message_id": message_id, "lane": chosen, "run_status": "running"}
+
+    def _co_claude(self) -> bool:
+        """Máy chủ tìm được lệnh `claude` cho Làn 1 không; lỗi khi dựng môi trường thì coi như có (lượt sẽ tự báo lỗi)."""
+        try:
+            env, _secrets = self._build_env()
+            return bool(self._claude_bin(env))
+        except Exception:  # noqa: BLE001
+            return True
 
     def stop(self, thread_key: str) -> bool:
         with self._lock:

@@ -573,12 +573,22 @@ def test_issue_first_turn_prompt(tmp_path):
 def test_missing_claude_binary_sets_error(tmp_path):
     fake = FakeSpawner({"*": [_ok("sess-0000")]})
     router = _router(tmp_path, fake, claude_bin=lambda env: None)
-    router.send("agent:seo", "chào em")
+    router.send("agent:seo", "chào em", lane="cli_stream")
     assert router.wait_idle("agent:seo")
     assert fake.calls == []
     assert _thread(tmp_path, "agent:seo")["run_status"] == "error"
     err = [m for m in _msgs(tmp_path, "agent:seo") if m["kind"] == "error"]
     assert err and "chưa tìm thấy lệnh claude" in err[0]["content"]
+
+
+def test_auto_lane_falls_back_to_desktop_when_claude_missing(tmp_path):
+    fake = FakeSpawner({"*": [_ok("sess-0000")]})
+    router = _router(tmp_path, fake, claude_bin=lambda env: None)
+    kq = router.send("agent:seo", "chào em")
+    assert kq["lane"] == "desktop_chrome"
+    assert router.wait_idle("agent:seo")
+    assert fake.calls == []
+    assert not any("chưa tìm thấy lệnh claude" in m["content"] for m in _msgs(tmp_path, "agent:seo"))
 
 
 def test_worker_exception_never_leaves_running(tmp_path):
