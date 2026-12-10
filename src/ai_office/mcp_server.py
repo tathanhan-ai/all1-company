@@ -248,6 +248,36 @@ MCP_TOOLS_V3: list[dict[str, Any]] = [
         "inputSchema": {"type": "object", "required": ["ly_do"], "properties": {"ly_do": {"type": "string"}}},
     },
     {
+        "name": "them_bai_le",
+        "description": (
+            "CEO hoặc trưởng phòng: đưa MỘT bài Fanpage lẻ (ngoài kế hoạch tuần, ví dụ bài của một gói đăng) vào lô tuần "
+            "để chủ thấy trên thẻ Tuần này. Đây không phải lời duyệt: chủ vẫn phải bấm Đồng ý trên thẻ Tuần này (lời đồng "
+            "ý gắn đúng nội dung bài) thì máy mới hẹn giờ. Không mở phiếu can_chu_duyet, không ghi đề xuất vào "
+            "ops/DECISIONS.md cho bài. gio_dang: ISO có múi giờ hoặc 'YYYY-MM-DD HH:MM' (giờ Việt Nam), sau lúc gọi ít "
+            "nhất 30 phút. tep: đường dẫn trong thư mục công ty, hoặc đường dẫn tuyệt đối trong Desktop, Videos, "
+            "Pictures, Music, Downloads, Documents của máy (không lấy thư mục ẩn); chỉ hình hoặc một video; tệp được "
+            "chép vào campaigns/tuan-<thứ Hai>/<mã bài>/. Bài có AI mà chú thích thiếu dòng 'Video có sử dụng AI' thì "
+            "tự thêm. Video quá 9,5 MB vẫn vào lô kèm canh_bao (đường đăng qua Chrome chưa tải được, không tự nén). "
+            "Không sửa bài nào đã có trong lô; gọi lại cùng ma_phieu và gio_dang thì trả bài cũ. Trả ok, ma_bai, tuan, "
+            "tep, canh_bao, loi và cau_cho_chu (câu báo chủ)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["gio_dang", "loai", "chu_thich", "tep", "vi_sao", "co_ai", "co_nguoi_ai", "ma_phieu"],
+            "properties": {
+                "gio_dang": {"type": "string"},
+                "loai": {"type": "string", "description": "Ví dụ video-lai, anh-san-pham, video-meo"},
+                "chu_thich": {"type": "string", "description": "Nguyên văn chú thích đăng (đã qua verify_vietnamese_copy)"},
+                "tep": {"type": "array", "items": {"type": "string"}},
+                "vi_sao": {"type": "string", "description": "Một câu \"Vì sao có bài này\", nêu căn cứ (phiếu, gói đăng)"},
+                "co_ai": {"type": "boolean"},
+                "co_nguoi_ai": {"type": "boolean", "description": "Có người do AI tạo: bài luôn xếp màu đỏ"},
+                "ma_phieu": {"type": "string", "description": "Mã phiếu thật đã làm ra bài, ví dụ 261210-04a"},
+                "mau": {"type": "string", "enum": ["xanh", "vang", "do"], "default": "vang"},
+            },
+        },
+    },
+    {
         "name": "video_check_env",
         "description": (
             "Kiểm tra môi trường sản xuất video Autovideo (Python, Node.js/Remotion, FFmpeg/ffprobe, "
@@ -586,6 +616,25 @@ def dispatch_tool(store: OfficeMemoryStore, name: str, args: dict[str, Any]) -> 
                 root=root,
             )
         return _db.dang_bai_canh_bao(root, str(args["ly_do"]))
+    if name == "them_bai_le":
+        from . import bai_le as _bl
+        from .bai_tuan import _co_ai, _co_nguoi_ai
+
+        tep = args.get("tep")
+        if isinstance(tep, str):
+            tep = [tep]
+        return _bl.them_bai_le(
+            Path(store.office_root),
+            gio_dang=str(args.get("gio_dang") or ""),
+            loai=str(args.get("loai") or ""),
+            chu_thich=str(args.get("chu_thich") or ""),
+            tep_nguon=[str(t) for t in (tep if isinstance(tep, list) else [])],
+            vi_sao=str(args.get("vi_sao") or ""),
+            co_ai=_co_ai(args.get("co_ai")),
+            co_nguoi_ai=_co_nguoi_ai(args.get("co_nguoi_ai")),
+            ma_phieu=str(args.get("ma_phieu") or ""),
+            mau=str(args.get("mau") or _bl.MAU_MAC_DINH),
+        )
     from .quang_cao.mcp_tools import QC_TOOL_NAMES
 
     if name in QC_TOOL_NAMES:

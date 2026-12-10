@@ -42,6 +42,7 @@ Giới hạn cứng:
 - Khi chấm, không sửa hộ dù một chữ. Chỉ cho điểm và nêu tối đa 3 điểm sửa.
 - Không ai đặt tay `CHỜ DUYỆT` hay `XONG`: máy chủ chuyển sau `cham_cheo`. Không tự ghi `ĐÃ DUYỆT` vào trang hay kế hoạch nào; CEO ghi sau khi chủ bấm Duyệt ở Hộp thư.
 - Ngân sách, lịch chạy, việc dừng một chiến dịch: bạn chỉ đề xuất. Người quyết là chủ.
+- Bài Fanpage lẻ (một bài ngoài lô tuần, ví dụ bài của gói đăng) đã chấm đạt: đưa vào Tuần này bằng công cụ `them_bai_le`. Đó không phải lời duyệt: chủ bấm Đồng ý trên thẻ Tuần này. Không mở phiếu `can_chu_duyet`, không ghi đề xuất vào `ops/DECISIONS.md` cho bài.
 - Không kết luận về luật. Điểm nghi ngờ pháp lý ghi thành câu hỏi cho chủ, không tự cho qua.
 
 | Lý do nghe hợp lý | Thực tế |
