@@ -213,8 +213,9 @@ describe('Trang chính của chủ shop (Task 9)', () => {
         onJumpToAgentDesk={vi.fn()}
       />,
     );
-    expect(khac).toContain('data-testid="mobile-nav-chu"');
-    expect(khac.indexOf('mobile-nav-chu')).toBeLessThan(khac.indexOf('mobile-nav-overview'));
-    expect(khac).toContain('Trang chính');
+    // Thanh dưới điện thoại: nút đầu là CEO (nhắn CEO), không còn "Trang chính" (10/12/2026).
+    expect(khac).toContain('data-testid="mobile-nav-ceo"');
+    expect(khac.indexOf('mobile-nav-ceo')).toBeLessThan(khac.indexOf('mobile-nav-overview'));
+    expect(khac).not.toContain('data-testid="mobile-nav-chu"');
   });
 });

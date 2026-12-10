@@ -3,7 +3,7 @@
 import { useSidebar } from '@v2/components/ui/sidebar.js';
 import { type PortalPageId, type PortalView, sameView } from '@v2/lib/portalNav.js';
 import { cn } from '@v2/lib/utils.js';
-import { House, Inbox, KanbanSquare, LayoutDashboard, Menu, SquarePen, Users } from 'lucide-react';
+import { Inbox, KanbanSquare, LayoutDashboard, Menu, MessageSquare, SquarePen, Users } from 'lucide-react';
 import type { ElementType } from 'react';
 
 import type { CrmSectionId } from '../../../crm/crmTypes.js';
@@ -17,20 +17,22 @@ export interface MobileBottomNavProps {
   badges: { inboxCount: number; openTasksCount: number };
 }
 
+/** Nút CEO: mở thẳng thẻ Trò chuyện của CEO. */
+const CHAT_CEO: PortalView = { kind: 'agent', roleSlug: 'ceo', the: 'tro_chuyen' };
+
 const NUT =
   'relative flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[10px] font-medium tracking-tight transition-colors';
 
 export function MobileBottomNav({
   activeView,
-  activeSection,
   onNavigate,
-  onSelectSection,
   onNewIssue,
   badges,
 }: MobileBottomNavProps) {
   const { setOpenMobile } = useSidebar();
   const trang = (p: PortalPageId): PortalView => ({ kind: 'page', page: p });
   const dangO = (p: PortalPageId): boolean => sameView(activeView, trang(p));
+  const laCeo = activeView.kind === 'agent' && activeView.roleSlug === 'ceo';
 
   const nut = (
     id: string,
@@ -69,7 +71,8 @@ export function MobileBottomNav({
       data-testid="v2-mobile-bottom-nav"
       className="flex shrink-0 items-stretch justify-around border-t bg-muted/95 px-1 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] backdrop-blur md:hidden"
     >
-      {nut('chu', 'Trang chính', House, activeSection === 'chu', () => onSelectSection('chu'))}
+      {/* Nút đầu: nhắn CEO (chủ điều hành bằng cách nhắn CEO); trang chủ shop cũ không có thanh này nên bỏ khỏi đây */}
+      {nut('ceo', 'CEO', MessageSquare, laCeo, () => onNavigate(CHAT_CEO))}
       {nut('overview', 'Tổng quan', LayoutDashboard, dangO('overview'), () => onNavigate(trang('overview')))}
       {nut(
         'issues',
@@ -98,7 +101,7 @@ export function MobileBottomNav({
         'agents',
         'Nhân sự',
         Users,
-        dangO('agents') || activeView.kind === 'agent',
+        dangO('agents') || (activeView.kind === 'agent' && !laCeo),
         () => onNavigate(trang('agents')),
       )}
       {nut('inbox', 'Hộp thư', Inbox, dangO('inbox'), () => onNavigate(trang('inbox')), badges.inboxCount)}

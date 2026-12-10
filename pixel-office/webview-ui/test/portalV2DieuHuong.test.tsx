@@ -124,13 +124,13 @@ describe('thanh dưới điện thoại', () => {
         />
       </SidebarProvider>,
     );
-    const ids = ['chu', 'overview', 'issues', 'new-issue', 'agents', 'inbox', 'more'];
+    const ids = ['ceo', 'overview', 'issues', 'new-issue', 'agents', 'inbox', 'more'];
     const vt = ids.map((i) => html.indexOf(`mobile-nav-${i}"`));
     for (const i of vt) expect(i).toBeGreaterThan(-1);
     expect([...vt].sort((a, b) => a - b)).toEqual(vt);
     expect(html.match(/data-testid="mobile-nav-[a-z-]+"/g)).toHaveLength(7);
     expect(html.match(/min-h-12/g)!.length).toBeGreaterThanOrEqual(7);
-    for (const t of ['Trang chính', 'Tổng quan', 'Phiếu việc', 'Giao việc', 'Nhân sự', 'Hộp thư', 'Thêm']) {
+    for (const t of ['CEO', 'Tổng quan', 'Phiếu việc', 'Giao việc', 'Nhân sự', 'Hộp thư', 'Thêm']) {
       expect(html).toContain(t);
     }
     expect(html).not.toContain('mobile-nav-spatial');
