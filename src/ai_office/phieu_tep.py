@@ -139,6 +139,12 @@ KHOA_TEP_SAO: tuple[str, ...] = (
     "du_an", "phu_thuoc", "can_chu_duyet", "decision_id", "diem_tu_cham", "diem_cham_cheo", "vong_cham",
     "tao_luc", "cap_nhat",
 )
+# Ô "CEO hỏi lại cho rõ trước khi làm" của hộp Giao việc: máy chủ ghi lời dặn này thành dòng đầu mô tả phiếu,
+# tệp sao thấy dòng đó thì thêm `hoi_lai_truoc: có` (không cần cột riêng; bỏ dòng dặn là bỏ yêu cầu).
+LOI_DAN_HOI_LAI = (
+    "Chủ muốn CEO hỏi lại cho rõ trước khi làm: dùng biểu mẫu (AskUserQuestion) hỏi 1–3 câu có phương án "
+    "(mục đích, khách hàng, kênh, số lượng, hạn), nhận trả lời rồi mới chia việc."
+)
 DAU_MUC_TEP_SAO: tuple[str, ...] = (
     "Mô tả", "Yêu cầu", "Đầu vào", "Phiếu con", "Kết quả", "Gửi vai kế tiếp", "Tự chấm", "Chấm chéo",
     "Chủ duyệt", "Nhật ký",
@@ -325,10 +331,17 @@ def sinh_tep_sao(
         "cap_nhat": _gio_vn_tu(_val(row, "updated_at")),
     }
     assert tuple(fm) == KHOA_TEP_SAO
-    dau = yaml.safe_dump(fm, allow_unicode=True, sort_keys=False, width=10000)
-
     # Mô tả
     mo_ta = _val(row, "mo_ta").strip()
+    if mo_ta.startswith(LOI_DAN_HOI_LAI):  # ô tuỳ chọn, chỉ có khi chủ bật: phiếu cũ giữ nguyên khuôn
+        co_hoi_lai: dict[str, Any] = {}
+        for k, v in fm.items():
+            co_hoi_lai[k] = v
+            if k == "can_chu_duyet":
+                co_hoi_lai["hoi_lai_truoc"] = "có"
+        fm = co_hoi_lai
+    dau = yaml.safe_dump(fm, allow_unicode=True, sort_keys=False, width=10000)
+
     # Yêu cầu
     yeu_cau = (
         f"- **Ràng buộc:** {_mot_dong(_val(row, 'constraints_text'))}".rstrip()
