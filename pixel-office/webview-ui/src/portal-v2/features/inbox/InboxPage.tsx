@@ -9,6 +9,8 @@ import type { PortalV2Context } from '@v2/PortalV2App.js';
 
 import type { WikiPageStatusItem } from '../../../vn/vnOfficeDrawerHelpers.js';
 import { ApprovalsPage } from '../approvals/ApprovalsPage.js';
+import { TheCanChu } from '../canChu/TheCanChu.js';
+import { useHanhDongCanChu } from '../canChu/useHanhDongCanChu.js';
 
 interface InboxCountSource {
   v4State: {
@@ -18,6 +20,8 @@ interface InboxCountSource {
     wiki_status?: readonly WikiPageStatusItem[];
   } | null;
   pendingQuestions: readonly unknown[];
+  /** Phiếu Kẹt cần chủ (`GET /api/v6/can-chu`). */
+  canChu?: readonly unknown[];
 }
 
 const idKey = (v: string | null | undefined): string => (v ?? '').trim().toUpperCase();
@@ -37,16 +41,21 @@ export function inboxCountOf(ctx: InboxCountSource): number {
   const wiki = (st?.wiki_status ?? []).filter(
     (w) => resolveWikiContentState(w) === 'pending_review',
   ).length;
-  return awaiting + pendingDecisions + wiki + ctx.pendingQuestions.length;
+  return awaiting + pendingDecisions + wiki + ctx.pendingQuestions.length + (ctx.canChu?.length ?? 0);
 }
 
 export function InboxPage({ ctx }: { ctx: PortalV2Context }) {
   const awaiting = (ctx.v4State?.tasks ?? []).filter((t) => t.status === 'awaiting_ceo');
   const loi = loiGanDay(ctx.nhanSu ?? []);
+  const canChu = ctx.canChu ?? [];
   const lamMoi = () => {
     lamMoiV6();
     void ctx.onRefresh?.();
   };
+  const hanhDong = useHanhDongCanChu({
+    onDaGhi: () => void ctx.onRefresh?.(),
+    onMoChatCeo: (slug) => ctx.onOpenAgentChat?.(slug),
+  });
   return (
     <KhungTrang
       testId="inbox-page"
@@ -60,6 +69,28 @@ export function InboxPage({ ctx }: { ctx: PortalV2Context }) {
         </span>
       }
     >
+      <section aria-label="Cần anh/chị" data-testid="inbox-can-chu" className="flex flex-col gap-2">
+        <h2 className="text-sm font-semibold">Cần anh/chị</h2>
+        {canChu.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Không có việc nào đang dừng chờ anh/chị.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {canChu.map((p) => (
+              <li key={p.ma}>
+                <TheCanChu
+                  phieu={p}
+                  busy={hanhDong.dangGui === p.ma}
+                  thongBao={hanhDong.thongBao?.ma === p.ma ? hanhDong.thongBao.cau : undefined}
+                  onChoChayLai={(ma) => void hanhDong.choChayLai(ma)}
+                  onHuy={(ma) => void hanhDong.huy(ma)}
+                  onNhanCeo={hanhDong.nhanCeo}
+                  onMoPhieu={(ma) => ctx.onOpenIssue?.(ma)}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <section aria-label="Phiếu chờ anh/chị duyệt" className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold">Phiếu chờ anh/chị duyệt</h2>
         {awaiting.length === 0 ? (

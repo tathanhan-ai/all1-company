@@ -5,11 +5,13 @@ import './styles/portal-v2.css';
 import {
   danhSach,
   type DuAn,
+  layCanChu,
   layDuAn,
   layMucTieu,
   layNhanSu,
   type MucTieu,
   type NhanSu,
+  type PhieuCanChu,
 } from '@v2/api/phieuApi.js';
 import {
   answerPendingQuestionApi,
@@ -61,6 +63,14 @@ import {
   type HanhDongPhanQuyet,
   moLanDoTuDauTrang,
 } from '@v2/features/approvals/phanQuyet.js';
+import {
+  chonCanChuBatLen,
+  docCanChuDeSau,
+  ghiCanChuDeSau,
+  khoaDeSauCanChu,
+} from '@v2/features/canChu/canChuLogic.js';
+import { TheCanChu } from '@v2/features/canChu/TheCanChu.js';
+import { useHanhDongCanChu } from '@v2/features/canChu/useHanhDongCanChu.js';
 import {
   agentThreadKey,
   type ChatThread,
@@ -197,6 +207,8 @@ export interface PortalV2Context {
   /** Mở hộp Giao việc mới (có khi vỏ cung cấp). */
   onNewIssue?: (mau?: MauGiaoViec) => void;
   nhanSu?: readonly NhanSu[];
+  /** Phiếu Kẹt cần chủ: mục "Cần anh/chị" của Hộp thư. */
+  canChu?: readonly PhieuCanChu[];
   duAn?: readonly DuAn[];
   mucTieu?: readonly MucTieu[];
   /** Mở hộp Khởi tạo công ty (có khi vỏ cung cấp). */
@@ -812,6 +824,33 @@ export function PortalV2App({
   });
   const [dienSanTuanNay, setDienSanTuanNay] = useState('');
 
+  // Phiếu Kẹt cần chủ: mục "Cần anh/chị" ở Hộp thư và cửa sổ bật lên sau câu hỏi của AI, Làn Đỏ và bài chờ duyệt.
+  const canChuDs = danhSach(useV6(activeSection === 'chu' ? null : 'can-chu', (f) => layCanChu(f)));
+  const [canChuDeSau, setCanChuDeSau] = useState<ReadonlySet<string>>(() => docCanChuDeSau());
+  const canChuBatLen = chonCanChuBatLen(
+    {
+      section: activeSection,
+      dangKhoiTao: showOnboarding,
+      coCauHoiDangBat: Boolean(activeHeadQuestion),
+      coLanDoDangBat: Boolean(deXuatBatLen),
+      coBaiDangBat: Boolean(cuaSoBai.bai),
+      daDeSau: canChuDeSau,
+    },
+    canChuDs,
+  );
+  const deSauCanChu = (p: PhieuCanChu): void => {
+    const next = new Set(canChuDeSau).add(khoaDeSauCanChu(p));
+    setCanChuDeSau(next);
+    ghiCanChuDeSau(next);
+  };
+  const hanhDongCanChu = useHanhDongCanChu({
+    onDaGhi: () => void refreshSauGhi(),
+    onMoChatCeo: (slug) => {
+      if (canChuBatLen) deSauCanChu(canChuBatLen);
+      navigate({ kind: 'agent', roleSlug: slug, the: 'tro_chuyen' });
+    },
+  });
+
   const ctx: PortalV2Context = {
     v4State,
     overview,
@@ -852,6 +891,7 @@ export function PortalV2App({
     onAnswerQuestion: handleAnswerQuestion,
     onNewIssue: moGiaoViec,
     nhanSu: nhanSuV6,
+    canChu: canChuDs,
     duAn: duAnV6,
     mucTieu: mucTieuV6,
     onOpenOnboarding: () => setShowOnboarding(true),
@@ -1212,6 +1252,39 @@ export function PortalV2App({
           navigate({ kind: 'page', page: 'tuan-nay' });
         }}
       />
+
+      {/* Việc cần chủ (phiếu Kẹt chỉ chủ gỡ, hay CHO_CHU): sau câu hỏi của AI, Làn Đỏ và bài chờ duyệt; Để sau thì vẫn ở Hộp thư. */}
+      <Credenza
+        open={Boolean(canChuBatLen)}
+        onOpenChange={(open) => {
+          if (!open && canChuBatLen) deSauCanChu(canChuBatLen);
+        }}
+      >
+        <CredenzaContent className="overflow-hidden p-0 sm:max-w-lg" showCloseButton={false}>
+          <CredenzaHeader className="sr-only">
+            <CredenzaTitle>Cần anh/chị</CredenzaTitle>
+            <CredenzaDescription>Một việc đang dừng chờ anh/chị: cho chạy lại, huỷ, hoặc nhắn CEO.</CredenzaDescription>
+          </CredenzaHeader>
+          {canChuBatLen ? (
+            <TheCanChu
+              key={canChuBatLen.ma}
+              className="rounded-none border-0 px-5 py-4 sm:rounded-xl"
+              phieu={canChuBatLen}
+              viTri={{ thuTu: canChuDs.indexOf(canChuBatLen) + 1, tong: canChuDs.length }}
+              busy={hanhDongCanChu.dangGui === canChuBatLen.ma}
+              thongBao={hanhDongCanChu.thongBao?.ma === canChuBatLen.ma ? hanhDongCanChu.thongBao.cau : undefined}
+              onChoChayLai={(ma) => void hanhDongCanChu.choChayLai(ma)}
+              onHuy={(ma) => void hanhDongCanChu.huy(ma)}
+              onNhanCeo={hanhDongCanChu.nhanCeo}
+              onMoPhieu={(ma) => {
+                deSauCanChu(canChuBatLen);
+                navigate({ kind: 'issue', taskCode: ma });
+              }}
+              onDeSau={() => deSauCanChu(canChuBatLen)}
+            />
+          ) : null}
+        </CredenzaContent>
+      </Credenza>
 
       <TaoNhanhDialog
         loai={taoNhanh}
