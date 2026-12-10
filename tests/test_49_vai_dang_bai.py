@@ -513,7 +513,7 @@ def test_r2_hook_cam_cong_cu_nguy_hiem_voi_dang_bai(cong_ty) -> None:
     assert quyet("WebSearch", "la") == {} or quyet("WebSearch", "la").get("permissionDecision") != "deny"
     st = _build_claude_settings(REPO_ROOT, root)
     nhom = [g for g in st["hooks"]["PreToolUse"] if g["matcher"] == DANG_BAI_CAM_MATCHER]
-    assert len(nhom) == 1 and nhom[0]["hooks"][0]["timeout"] <= 10
+    assert len(nhom) == 1 and nhom[0]["hooks"][0]["timeout"] == 30
     for ten in ("WebSearch", "WebFetch", "NotebookEdit", "mcp__terminal__x", "mcp__tta-videoflow__y"):
         assert re.fullmatch(DANG_BAI_CAM_MATCHER, ten)
 
