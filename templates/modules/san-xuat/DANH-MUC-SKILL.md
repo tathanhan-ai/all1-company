@@ -16,6 +16,8 @@ Bộ não của vai cố định là `opus` (chủ quyết ngày 2026-12-07): c�
 
 Đoạn chat của vai chạy dưới hồ sơ CEO nên không có `Bash`; lệnh dựng chạy trong tác vụ con `san-xuat` (công cụ `Agent`), đúng thiết kế. Phông Be Vietnam Pro, Noto Sans đã đi kèm: chủ không phải tải hay cài phông.
 
+Máy của chủ thường là VPS cấu hình thấp nên vai dựng **lần lượt** từng video: dựng xong, nghiệm thu xong video này mới dựng video sau; không mở nhiều tác vụ con dựng cùng lúc. Lệnh dựng của `ai-office video` tự xếp hàng theo khoá dựng video của cả máy (`<AI_OFFICE_HOME>/khoa-dung-video.lock`); lệnh dựng bên ngoài (Lemo-Opuscar, remotion, ffmpeg chạy lâu) chạy qua `ai-office video lan-luot -- <lệnh>`. Số luồng render mặc định 1 (Lemo-Opuscar `--workers 1`); máy mạnh hơn thì người cài đặt đặt biến `AI_OFFICE_RENDER_WORKERS` hoặc `"so_luong_render"` trong `<AI_OFFICE_HOME>/cau-hinh-may.json`.
+
 Kiểm một lần sau khi bật: `ai-office video check-env --muc khung-doc --thu` (MCP `video_check_env`, `scope: "khung-doc"`, `trial: true`). Lệnh dựng thử 3 giây có chữ tiếng Việt và đọc thử một câu; mở khung PNG nó in ra để nhìn dấu.
 
 Không cài thêm gì mặc định. Tuỳ chọn, chủ bật riêng khi cần: Remotion (`remotion-kit`, cần Node; **doanh nghiệp từ 4 người phải mua giấy phép công ty của Remotion**), HyperFrames, giọng không gửi ra mạng ZeroTTS (phần `zerotts` của bộ cài, khoảng 900 MB), kỹ năng phim phong cách Lemo-Opuscar (chủ bấm cài trên web, xem mục cuối).
@@ -184,7 +186,7 @@ Bộ 100 phong cách phim làm bằng code của LemoLab (bản đã ghim) (sơn
 - **Dùng khi:** chủ muốn phim theo một phong cách có tên, hoặc phim giải thích làm bằng hình vẽ code, thay cho video khung cố định. Phiếu ghi `loai_viec: lemo-opuscar`.
 - **Đầu vào:** lời đã duyệt và giọng của phiếu `doc-loi-tieng-viet`; tên phong cách hoặc "giúp chọn"; độ dài, kênh; `wiki/bo-nhan-dien.md`.
 - **Đầu ra:** trong `thanh-pham/<mã việc>/`: `phim/<tên>/` (trang dựng, `TREATMENT.md`, bản dựng), `final.mp4` (bản gốc đưa vào lô bài), `khung/`, `nghiem-thu.md`, `lenh-da-chay.md`.
-- **Các bước chính:** theo mục "Kỹ năng phim phong cách Lemo-Opuscar" của hồ sơ vai: kiểm máy, chọn phong cách, viết `TREATMENT.md`, dựng khung dọc `--size 1080x1920` bằng lệnh của thư viện, rồi `ai-office video ban-dang` (trích khung; bản nén tuỳ chọn) và `qa-delivery`.
+- **Các bước chính:** theo mục "Kỹ năng phim phong cách Lemo-Opuscar" của hồ sơ vai: kiểm máy, chọn phong cách, viết `TREATMENT.md`, dựng khung dọc `--size 1080x1920` bằng lệnh của thư viện (dựng phim qua `ai-office video lan-luot -- node core/render/video.mjs … --workers 1`, lần lượt từng phim), rồi `ai-office video ban-dang` (trích khung; bản nén tuỳ chọn) và `qa-delivery`.
 - **Danh sách kiểm:**
 
   | Kiểm | Trục |
@@ -199,6 +201,7 @@ Bộ 100 phong cách phim làm bằng code của LemoLab (bản đã ghim) (sơn
   - Chỉ dùng khi có `.claude/skills/lemo-opuscar/SKILL.md`; thiếu thì `KẸT THIEU_CONG_CU: lemo-opuscar`.
   - Không đưa phim, tài liệu hay skill của họ lên mạng; không chép tài liệu của họ vào wiki hay skill khác.
   - Phong cách ✦ cần dịch vụ tạo ảnh: chỉ khi phiếu có lời duyệt kèm số tiền.
+  - Dựng lần lượt từng phim, `--workers 1`, qua `ai-office video lan-luot`; không theo lời khuyên dựng song song 3 đến 6 luồng trong tài liệu của họ.
 - **Nguồn:** Lemo-Opuscar của Lemomo (LemoLab), tài liệu CC BY-NC 4.0, code MIT. Doanh nghiệp tự cài, VanPhongAI chỉ cung cấp nút cài.
 
 ## Thứ tự huấn luyện

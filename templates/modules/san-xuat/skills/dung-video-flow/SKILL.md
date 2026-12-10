@@ -33,6 +33,8 @@ Thiếu thì đặt phiếu `KẸT`, ghi thiếu gì, dừng.
 
 Các công cụ `mcp__tta-videoflow__*` và lệnh dưới đây chạy trong tác vụ con `san-xuat` (đoạn chat giao bằng công cụ `Agent`, mục "Chạy lệnh ở đâu" của hồ sơ vai). Đoạn chat không có các công cụ đó. Gọi `thanh-pham/<mã việc>/` là `T`.
 
+Nhiều video thì làm **lần lượt**: xuất xong, nghiệm thu xong video này mới chạy hay xuất video sau. Không mở nhiều tác vụ con dựng cùng lúc. `ai-office video ban-dang` tự chờ tới lượt dựng của cả máy; lệnh dựng bên ngoài chạy qua `ai-office video lan-luot -- <lệnh>`.
+
 1. Kiểm máy: `ai-office video check-env --muc flow`. Báo thiếu ứng dụng hoặc MCP: `KẸT THIEU_CONG_CU: videoflow`. Tác vụ con không thấy công cụ nào tên `mcp__tta-videoflow__…`: cũng `KẸT THIEU_CONG_CU: videoflow`.
 2. Gọi `mcp_rules`, đọc hết, làm theo phần kỹ thuật (giới hạn, thứ tự nạp, cấm đọc mã nguồn). Dòng bảo hỏi thẳng chủ bằng biểu mẫu hay chạy luôn khi chủ dặn thì không làm: câu hỏi ghi vào phiếu, chạy chỉ khi có lời duyệt trên mã phiếu. Rồi gọi `videoflow_version`: `capabilities` phải có `flow`, `mcp.mode` phải là `"window"`. Không đúng: `KẸT CHO_CHU: mở ALL1 WorkFlow, bật Cài đặt > Tự động hóa > Script và ứng dụng`. Không tự bật, không sửa cài đặt của ứng dụng.
 3. Gọi `flow_status`: `loggedIn` phải là `true`. Chưa đăng nhập: `KẸT CHO_CHU: đăng nhập Google Flow trong ALL1 WorkFlow`. Không đăng nhập hộ, không giải CAPTCHA, không bấm đồng ý điều khoản.
