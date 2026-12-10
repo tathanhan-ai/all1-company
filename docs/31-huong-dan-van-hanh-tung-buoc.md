@@ -1,4 +1,4 @@
-# 31. Hướng dẫn vận hành từng bước VanPhongAI 5.3.0 (ngày cài cho khách)
+# 31. Hướng dẫn vận hành từng bước VanPhongAI 5.3.1 (ngày cài cho khách)
 
 Ngày viết: 2026-12-09. Dành cho **người cài đặt**: bạn tự tay dựng "văn phòng AI" trên Claude Desktop ở máy Windows (PC hoặc VPS) của một doanh nghiệp nhỏ, rồi dạy chủ shop dùng. Tài liệu đi từ trên xuống dưới, làm xong trong một ngày.
 
@@ -79,7 +79,7 @@ Kết quả thử giai đoạn 0 và thử quảng cáo trên all1 chưa thấy 
 
 ### 0.3 Mang theo
 
-- `VanPhongAI-v5.3.0.zip` và `VanPhongAI-v5.3.0.zip.sha256` (lấy ở `C:\Code\VanPhongAI\dist\`), chép lên Desktop máy khách. Hai tệp phải nằm cùng thư mục.
+- `VanPhongAI-v5.3.1.zip` và `VanPhongAI-v5.3.1.zip.sha256` (lấy ở `C:\Code\VanPhongAI\dist\`), chép lên Desktop máy khách. Hai tệp phải nằm cùng thư mục.
 - Bộ cài ALL1 WorkFlow và TTA-VideoFlow-MCP của TTA.
 - Giấy rủi ro, thẻ nhớ ba dòng: "Xanh là ổn, vàng là cần anh/chị bấm, đỏ là gọi em".
 
@@ -112,13 +112,13 @@ Có số phiên bản thì làm **1B Nâng cấp**. Lỗi không kết nối đ�
 - Ai: người cài đặt. Ở đâu: PowerShell thường.
 - Làm:
   ```powershell
-  (Get-FileHash "$env:USERPROFILE\Desktop\VanPhongAI-v5.3.0.zip").Hash
+  (Get-FileHash "$env:USERPROFILE\Desktop\VanPhongAI-v5.3.1.zip").Hash
   ```
-- Đạt khi: chuỗi in ra trùng dòng trong `VanPhongAI-v5.3.0.zip.sha256` (không phân biệt hoa thường).
+- Đạt khi: chuỗi in ra trùng dòng trong `VanPhongAI-v5.3.1.zip.sha256` (không phân biệt hoa thường).
 
 **1.2 Giải nén**
 - Ai: người cài đặt. Ở đâu: Explorer.
-- Làm: nhấp phải gói → Extract All… → gõ `C:\` → Extract. Đổi tên `C:\VanPhongAI-v5.3.0` thành `C:\VanPhongAI`.
+- Làm: nhấp phải gói → Extract All… → gõ `C:\` → Extract. Đổi tên `C:\VanPhongAI-v5.3.1` thành `C:\VanPhongAI`.
 - Đạt khi: có `C:\VanPhongAI\CAI-DAT-NHANH.cmd` và `C:\VanPhongAI\vanphong-ai-plugin.zip`.
 
 **1.3 Chạy bộ cài**
@@ -145,8 +145,8 @@ Sang bước 1.11.
 - Ai: người cài đặt. Ở đâu: PowerShell thường, đứng ở `C:\VanPhongAI`.
 - Làm (thay `<thư mục gói>` bằng chỗ để zip và `.sha256`):
   ```powershell
-  powershell -NoProfile -ExecutionPolicy Bypass -File C:\VanPhongAI\deploy\windows-vps\cap-nhat.ps1 -Goi "<thư mục gói>\VanPhongAI-v5.3.0.zip" -DryRun
-  powershell -NoProfile -ExecutionPolicy Bypass -File C:\VanPhongAI\deploy\windows-vps\cap-nhat.ps1 -Goi "<thư mục gói>\VanPhongAI-v5.3.0.zip"
+  powershell -NoProfile -ExecutionPolicy Bypass -File C:\VanPhongAI\deploy\windows-vps\cap-nhat.ps1 -Goi "<thư mục gói>\VanPhongAI-v5.3.1.zip" -DryRun
+  powershell -NoProfile -ExecutionPolicy Bypass -File C:\VanPhongAI\deploy\windows-vps\cap-nhat.ps1 -Goi "<thư mục gói>\VanPhongAI-v5.3.1.zip"
   ```
 - Đạt khi: lần chạy thật thoát mã 0. Mã 1 là từ chối, chưa đổi gì (đọc lý do). Mã 2 là lỗi và đã tự quay về bản cũ. Mã 3 là quay về cũng lỗi: làm theo hướng dẫn in ra, gọi người phát triển. Nhật ký ở `%USERPROFILE%\.ai-office\logs\cap-nhat.log`. Lệnh này tự chạy `upgrade-company --apply` cho từng công ty và in dòng "Plugin đã đổi…" nếu cần tải plugin lại.
 
@@ -408,7 +408,7 @@ Xem trạng thái dạng JSON bất cứ lúc nào: `ai-office videoflow trang-t
 - bấm **Duyệt** đúng mã phiếu ở Hộp thư;
 - gõ trong chat **hai dòng riêng**: dòng 1 `Duyệt <mã phiếu>`, dòng 2 `Tối đa N tín dụng`.
 
-Không gõ gộp `Duyệt <mã>, tối đa N` trên một dòng: hệ thống không nhận lời duyệt kiểu đó. Skill `dung-video-flow` đã được sửa theo cách này ngày 10/12, cả bản mẫu lẫn bản riêng của all1. Gói 5.3.0 chưa có bản sửa; khách cài từ gói 5.3.0 thì chép tay skill mẫu.
+Không gõ gộp `Duyệt <mã>, tối đa N` trên một dòng: hệ thống không nhận lời duyệt kiểu đó. Skill `dung-video-flow` đã được sửa theo cách này ngày 10/12, cả bản mẫu lẫn bản riêng của all1. Gói 5.3.1 đã có bản sửa.
 
 Muốn trần khác N thì gõ `Sửa <mã phiếu>: tối đa M tín dụng` | AI chạy với `creditCap` không quá N |
 | 5.4.5 | Chủ shop | Hộp thư → **Video** | Xem clip C01. Đạt thì AI nạp đủ cảnh và xin duyệt lần hai như 5.4.4 | Duyệt lần hai |
@@ -727,7 +727,7 @@ Tám nhóm luôn dừng ở `CHỜ DUYỆT`, khoá cứng không quá Lv.3: chi 
 
 **Trước khi đi**
 - [ ] Biết kết quả thử giai đoạn 0 trên Trang phụ (bước 5, 8) và thử quảng cáo trên all1 (mục 0.1)
-- [ ] Gói `VanPhongAI-v5.3.0.zip` + `.sha256`; bộ cài ALL1 WorkFlow và TTA-VideoFlow-MCP; giấy rủi ro in sẵn
+- [ ] Gói `VanPhongAI-v5.3.1.zip` + `.sha256`; bộ cài ALL1 WorkFlow và TTA-VideoFlow-MCP; giấy rủi ro in sẵn
 
 **Máy và cài đặt**
 - [ ] Băm gói khớp (1.1); cài mới (1.2–1.4) hoặc nâng cấp mã 0 (1.5)
@@ -782,7 +782,7 @@ Mọi mục ghi [CHƯA CÓ / cần kiểm] trong tài liệu, theo thứ tự qu
    - chủ bấm **Duyệt**, hoặc gõ hai dòng riêng (5.4.4);
    - bản riêng của all1 cũng đã sửa.
 
-   Còn lại: đóng gói bản sau để khách mới có skill đã sửa.
+   Gói 5.3.1 đã có bản sửa.
 5. **Xuất video Flow vào `thanh-pham/<mã phiếu>/`** có thể bị ứng dụng từ chối (chỉ ghi trong `C:\Users`); công cụ chép video từ `xuat\` về công ty **[CHƯA CÓ]** (5.5).
 6. **Trần tín dụng Flow thường trực theo tuần trên web** (thẻ "Video nhân vật") và bật kiểu A: giai đoạn 2, **[CHƯA CÓ]** (5.4).
 7. **Gõ `Duyệt <mã>` trong khung chat của trang web** (Nhắn AI, Trò chuyện với CEO) có hiệu lực hay không: thiết kế chỉ đo trong Claude Desktop (8.3).
