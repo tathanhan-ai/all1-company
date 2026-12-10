@@ -31,7 +31,7 @@ Các lệnh dưới đây chạy trong tác vụ con `san-xuat` (đoạn chat gi
 
 1. Kiểm máy: `ai-office video check-env --muc khung-doc` (hoặc MCP `video_check_env` với `scope: "khung-doc"`). Còn thiếu (`missing_parts` hoặc dòng "Phần cần cài qua bộ cài VanPhongAI" có tên phần): đặt `KẸT THIEU_CONG_CU: <tên phần>`, ví dụ `KẸT THIEU_CONG_CU: video-co-ban`. Không ghi lệnh cài, không gợi ý `winget`, `pip`: CEO lo việc cài qua bộ cài chính thức.
 2. Dùng Read và Write chép `loi-doc.txt`, `phu-de.srt` vào `T/goc/`, UTF-8, không đổi chữ nào.
-3. Đọc giọng bằng script `tao_giong.py` của skill `autovideo`: `ai-office video run tao_giong.py -o giong --file goc/loi-doc.txt --giong <tên giọng> --noi-lien --lang 0.3`. Script đọc từng câu (thử lại 3 lần khi mạng lỗi), nối thành `giong/giong-noi-lien.wav` với 0,3 giây lặng giữa hai câu, ghi mốc từng câu vào `giong/giong.json`. Chữ có dấu chỉ đi qua file, không nằm trên dòng lệnh.
+3. Đọc giọng bằng script `tao_giong.py` của skill `autovideo`: `ai-office video run tao_giong.py -o giong --file goc/loi-doc.txt --giong <tên giọng> --noi-lien --lang 0.3`. Script đọc từng câu (lỗi mạng thì tự thử lại 3 lần, chờ 5, 15, 45 giây; lệnh có trần 900 giây), nối thành `giong/giong-noi-lien.wav` với 0,3 giây lặng giữa hai câu, ghi mốc từng câu vào `giong/giong.json`. Chữ có dấu chỉ đi qua file, không nằm trên dòng lệnh.
 4. Script cảnh báo câu có chữ số hoặc ký hiệu (`/`, `%`): ghi các câu đó vào "Kết quả" để người chấm nghe kỹ. Không tự sửa lời.
 5. Khớp phụ đề: `ai-office video khop-phu-de --phu-de goc/phu-de.srt --giong giong/giong.json -o phu-de-khop.srt`. Lệnh giữ nguyên từng ký tự và số dòng của `phu-de.srt`, chỉ đổi mốc giờ theo giọng thật. Báo "chữ phụ đề lệch lời đọc": phụ đề và lời đọc không cùng bản; đặt `KẸT`, gửi `media`.
 6. So tổng thời lượng (mốc `ket_thuc` của câu cuối trong `giong.json`) với số giây của kịch bản. Lệch quá 3 giây: không cắt lời, không đổi tốc độ, không bỏ khoảng lặng. Giữ các file, ghi tổng thật và 3 câu dài nhất vào "Kết quả", đặt `KẸT`; CEO hỏi chủ một câu: dựng theo độ dài giọng thật (Media co giãn dòng thời gian) hay nhờ `content` sửa lời.
@@ -82,6 +82,7 @@ Không đạt vì: lệch 7 giây phải trả về, không được đổi tố
 - Chỉ dùng giọng mẫu có sẵn. Không nhân bản giọng, không tải mẫu giọng lên bất cứ đâu.
 - `edge-tts` (mặc định, miễn phí, cần mạng) gửi lời đọc tới dịch vụ đọc của Microsoft Edge. Đây không phải dịch vụ chính thức: lỗi 403 thì báo `KẸT THIEU_CONG_CU: giong-doc` sau khi đã thử lại, không tìm cách vòng. Giọng không gửi ra mạng (`ZeroTTS`) và giọng trả phí chỉ dùng khi phiếu ghi rõ.
 - Lệnh lỗi: thử lại đúng một lần, cùng lệnh. Vẫn lỗi: `KẸT`, chép nguyên văn lỗi. Không thử tham số khác.
+- Lỗi mạng của `edge-tts` (1006, hết giờ, mất kết nối) mà script đã tự thử lại vẫn lỗi: `KẸT` với `ly_do` bắt đầu bằng `TAM_THOI:` kèm nguyên văn lỗi. Người gác tự mở lại phiếu sau 30 phút; không ghi "chờ người cài đặt kiểm kết nối", không `CHO_CHU`.
 - Vai này không đọc, không in, không ghi khoá truy cập.
 
 | Lý do nghe hợp lý | Thực tế |

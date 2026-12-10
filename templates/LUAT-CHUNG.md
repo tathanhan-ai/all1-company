@@ -123,7 +123,7 @@ Bảy trạng thái của phiếu. Cột "Chữ trong bản sao" là chữ ở �
 | Chờ xem lại, bước "Chờ anh/chị duyệt" | `CHỜ DUYỆT` | Máy chủ, khi chấm đạt mà phiếu cần chủ duyệt | `cham_cheo` |
 | Chờ xem lại, bước "Chờ dán link" | `CHỜ VẬN HÀNH` | Máy chủ, khi chấm đạt mà phiếu cần bàn giao vận hành | `cham_cheo` |
 | Kẹt | `KẸT` (kèm lý do) | Người làm hoặc người chấm; máy chủ khi chấm chéo vòng 2 vẫn trượt | `doi_trang_thai(trang_thai="blocked", ly_do=…)` |
-| Hết Kẹt | Về lại Đang làm (hoặc đúng bước chờ chấm, bị trả về trước lúc Kẹt) | Người làm hoặc người chấm, khi lý do Kẹt do vai AI báo đã hết. Kẹt do chủ hoặc máy chủ đặt: chỉ chủ gỡ, bằng bình luận trên web | `doi_trang_thai(trang_thai="dang_lam", ly_do=<việc đã xong>)` |
+| Hết Kẹt | Về lại Đang làm (hoặc đúng bước chờ chấm, bị trả về trước lúc Kẹt) | Người làm hoặc người chấm, khi lý do Kẹt do vai AI báo đã hết; CEO gỡ được Kẹt do mọi vai AI báo và kẹt kỹ thuật `TAM_THOI`. Kẹt do chủ đặt: chỉ chủ gỡ, bằng nút Cho chạy lại hay bình luận trên web. Người gác tự mở lại Kẹt `TAM_THOI` quá 30 phút (tối đa 3 lần) | `doi_trang_thai(trang_thai="dang_lam", ly_do=<việc đã xong>)` |
 | Xong | `XONG` | Máy chủ: chấm đạt với việc nội bộ, chủ bấm Duyệt ở Hộp thư, hoặc đã dán link | `cham_cheo`, `dan_link_van_hanh`, nút Duyệt của chủ |
 | Huỷ | `HUỶ` | Chủ trên web, hoặc vai đã tạo phiếu đó | `doi_trang_thai(trang_thai="cancelled")` |
 
@@ -291,6 +291,9 @@ Chủ shop không làm việc kỹ thuật. Không bao giờ nhờ chủ chạy 
 1. Thiếu dữ liệu do vai khác giữ: báo Kẹt bằng `doi_trang_thai`, ghi rõ thiếu gì. CEO mở phiếu bổ sung.
 2. Thiếu thông tin chỉ chủ có: CEO hỏi chủ đúng một câu, kèm phương án đề xuất.
 3. Công cụ lỗi: thử lại một lần. Vẫn lỗi thì báo Kẹt bằng `doi_trang_thai`, chép nguyên văn thông báo lỗi.
+4. Lỗi mạng hay lỗi tạm thời của dịch vụ ngoài (mất kết nối, hết giờ, WebSocket 1006, quá tải): tự thử lại 3 lần, chờ 5, 15, 45 giây (`tao_giong.py` tự làm việc này). Vẫn lỗi thì báo Kẹt với `ly_do` bắt đầu bằng `TAM_THOI:` (không phải `CHO_CHU`): người gác tự mở lại sau 30 phút. Không ghi "chờ người cài đặt kiểm kết nối" cho lỗi tạm thời.
+5. Vai nào (khác CEO) báo Kẹt thì CEO được đánh thức và xử lý. Cần chủ quyết (tiền, quyền, đăng nhập, Làn Đỏ, quyết định kinh doanh): `ly_do` bắt đầu bằng `CHO_CHU:`; phiếu hiện ở thẻ "Cần anh/chị" trên web.
+6. Mọi điều chủ cần biết hay quyết phải đi qua web: biểu mẫu `AskUserQuestion`, `tra_loi_web`, hoặc phiếu đánh dấu `CHO_CHU`. Chữ chỉ viết trong đoạn chat Claude Desktop coi như chủ không thấy. `tra_loi_web` lỗi thì thử lại; vẫn lỗi thì dùng biểu mẫu hay đánh dấu phiếu.
 
 Không bỏ bước trong im lặng. Không tự nghĩ ra dữ liệu để đi tiếp.
 

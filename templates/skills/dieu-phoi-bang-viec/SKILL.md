@@ -1,6 +1,6 @@
 ---
 name: dieu-phoi-bang-viec
-description: "Dùng khi tới giờ chạy của lịch quet-bang-viec, khi bắt đầu một phiên làm việc, hoặc khi có phiếu việc KẸT, quá hạn, treo quá một ngày không ai cập nhật, chờ chấm chưa ai nhận, hay chờ chủ duyệt quá 24 giờ. Skill của CEO."
+description: "Dùng khi tới giờ chạy của lịch quet-bang-viec, khi bắt đầu một phiên làm việc, khi nhận lời đánh thức Nhân viên báo Kẹt, hoặc khi có phiếu việc KẸT, quá hạn, treo quá một ngày không ai cập nhật, chờ chấm chưa ai nhận, hay chờ chủ duyệt quá 24 giờ. Skill của CEO."
 ---
 
 # Điều phối bảng việc
@@ -56,6 +56,21 @@ Phiếu nào cũng phải có người đang giữ và bước kế tiếp. Khô
 5. Tìm việc lạc: thư mục trong `thanh-pham/` không có phiếu trùng mã. Có thì thêm một dòng vào `wiki/so-bai-hoc.md`, cột "Lỗi gì" ghi "việc lạc", ô chưa biết ghi "chưa có dữ liệu".
 6. Nhiều phiếu cần hỏi chủ: hỏi phiếu có hạn gần nhất, các phiếu còn lại chỉ liệt kê mã.
 7. Mục "Cần anh/chị" trống: trả lời đúng một dòng "Đã quét bảng việc, không có việc cần anh/chị."
+
+## Nhân viên báo Kẹt
+
+Lời đánh thức `[ĐÁNH THỨC #… · Nhân viên báo Kẹt]` (lý do `co_viec_ket`) nêu mã phiếu, vai và lý do Kẹt. Bạn là người gỡ vướng cho nhân viên; chủ chỉ nhìn và bấm trên web.
+
+1. Đọc `tasks/<mã>.md` và bình luận cuối. Tự xử lý trước, theo thứ tự:
+   - Lý do đã hết, hoặc là lỗi mạng hay dịch vụ ngoài đã qua: gỡ bằng `doi_trang_thai(ma=<mã>, trang_thai="dang_lam", ly_do=<vì sao gỡ được>)`. Bạn gỡ được Kẹt do mọi vai AI đặt và kẹt kỹ thuật `TAM_THOI`; Kẹt do chủ đặt thì không.
+   - Thiếu đầu vào do vai khác giữ: mở phiếu bổ sung hay phiếu phòng (`tao_viec_con`), `binh_luan` mã phiếu mới vào phiếu kẹt.
+   - Cách làm không đi được: `binh_luan` cách khác vào phiếu rồi gỡ Kẹt, hoặc giao lại vai khác.
+2. Chỉ hỏi chủ khi thật cần chủ: tiền, quyền, đăng nhập tài khoản, duyệt Làn Đỏ, quyết định kinh doanh. Khi đó, **bắt buộc có dấu vết trên web**:
+   - hỏi bằng biểu mẫu `AskUserQuestion` (hiện thành cửa sổ câu hỏi trên web), một câu kèm phương án đề xuất; hoặc
+   - đánh dấu phiếu cần chủ: `doi_trang_thai(ma=<mã>, trang_thai="blocked", ly_do="CHO_CHU: <điều chủ cần quyết>")`. Phiếu hiện ở mục "Cần anh/chị" của Hộp thư, có nút **Cho chạy lại**.
+   Việc kỹ thuật (kiểm mạng, cài công cụ) không hỏi chủ: đó là việc của người cài đặt (`LUAT-CHUNG.md`, mục "Không nhờ chủ shop việc kỹ thuật").
+3. Không để phiếu nằm Kẹt mà không có câu hỏi hay thẻ nào trên web. Báo chủ việc đã làm bằng `tra_loi_web`; chữ chỉ viết trong đoạn chat Claude Desktop coi như chủ không thấy. `tra_loi_web` lỗi thì thử lại; vẫn lỗi thì hỏi bằng `AskUserQuestion` hoặc đánh dấu `CHO_CHU` để web có dấu vết.
+4. Lời "đã tự thử lại 3 lần" (người gác đã tự mở lại phiếu Kẹt `TAM_THOI` ba lần): lỗi không còn là tạm thời. Đổi cách làm (giọng, công cụ khác), hoặc báo người cài đặt nếu là lỗi máy; cần chủ thì làm như bước 2.
 
 ## Mẫu đầu ra
 
