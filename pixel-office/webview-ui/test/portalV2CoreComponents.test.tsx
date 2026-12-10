@@ -102,6 +102,16 @@ describe('Portal v2 extracted MIT components (shadcn-admin + paperclip + kaneo)'
         onToggleRole={vi.fn()}
       />,
     );
+    // Bấm vào ô nhân sự đang bật mở trò chuyện: ô có dấu để canvas nhận ra, vai đang tắt thì không.
+    const coChat = renderToStaticMarkup(
+      <OrgChartCanvas roster={roster} trustRoster={trust} tasks={[]} onOpenChat={vi.fn()} onToggleRole={vi.fn()} />,
+    );
+    expect(coChat).toContain('data-org-chat-slug="ceo"');
+    expect(coChat).toContain('Bấm để nhắn');
+    const khongChat = renderToStaticMarkup(
+      <OrgChartCanvas roster={roster} trustRoster={trust} tasks={[]} onToggleRole={vi.fn()} />,
+    );
+    expect(khongChat).not.toContain('data-org-chat-slug');
     const fourMemberRoster = [
       ...roster,
       {

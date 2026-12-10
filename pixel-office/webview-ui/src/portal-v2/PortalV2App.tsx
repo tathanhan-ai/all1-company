@@ -261,6 +261,7 @@ function renderPortalView(
       <AgentPageLive
         key={view.roleSlug}
         slug={view.roleSlug}
+        the={view.the}
         ctx={ctx}
         thread={chatThreads[agentThreadKey(view.roleSlug)] ?? null}
       />
@@ -847,7 +848,7 @@ export function PortalV2App({
       dienSan: dienSanTuanNay,
       onDongNhanAi: () => setDienSanTuanNay(''),
     },
-    onOpenAgentChat: (slug) => navigate({ kind: 'agent', roleSlug: slug }),
+    onOpenAgentChat: (slug) => navigate({ kind: 'agent', roleSlug: slug, the: 'tro_chuyen' }),
     onAnswerQuestion: handleAnswerQuestion,
     onNewIssue: moGiaoViec,
     nhanSu: nhanSuV6,

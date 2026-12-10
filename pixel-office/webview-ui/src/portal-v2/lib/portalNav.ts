@@ -18,7 +18,7 @@ export type PortalPageId =
 export type PortalView =
   | { kind: 'page'; page: PortalPageId }
   | { kind: 'issue'; taskCode: string }
-  | { kind: 'agent'; roleSlug: string }
+  | { kind: 'agent'; roleSlug: string; the?: 'tro_chuyen' }
   | { kind: 'project'; duAnId: number }
   | { kind: 'goal'; mucTieuId: number };
 

@@ -31,7 +31,7 @@ import type {
 } from '../../../vn/vnOfficeDrawerHelpers.js';
 import { FlowEdge, FlowLegend } from './FlowEdges.js';
 import { FlowChip, FlowPacket } from './FlowPackets.js';
-import { FLOW_COLOR_VAR, tatChamChay } from './flowStyle.js';
+import { FLOW_COLOR_VAR, laBamThe, tatChamChay } from './flowStyle.js';
 import {
   buildOrgConnectorGraph,
   buildOrgTaskFlowOverlays,
@@ -149,6 +149,8 @@ export interface OrgChartCanvasProps {
   liveFlow?: WorkFlowState | null;
   onJumpToDesk?: (roleSlug: string, seatUid?: string) => void;
   onSelectRole?: (roleSlug: string) => void;
+  /** Bấm (không kéo) vào ô một nhân sự đang bật: mở trò chuyện với vai đó. */
+  onOpenChat?: (roleSlug: string) => void;
   onToggleRole?: (roleSlug: string, nextActive: boolean) => void;
 }
 
@@ -164,6 +166,7 @@ export function OrgChartCanvas({
   liveFlow = null,
   onJumpToDesk,
   onSelectRole,
+  onOpenChat,
   onToggleRole,
 }: OrgChartCanvasProps) {
   const [feedOpen, setFeedOpen] = useState(
@@ -363,6 +366,8 @@ export function OrgChartCanvas({
     [flowIndex, liveStates],
   );
   const hasLiveSteps = (liveFlow?.events.length ?? 0) > 0;
+  /** Ô nhân sự vừa được nhấn: chỉ mở trò chuyện khi nhả chuột gần chỗ nhấn (`laBamThe`), kéo sơ đồ thì không. */
+  const chamTheRef = useRef<{ slug: string; x: number; y: number } | null>(null);
   /** Ô có đoạn chat đang làm thật: chỉ đường "Đang làm" tới các ô này mới có chấm chạy (`tatChamChay`). */
   const oDangLam = useMemo(() => {
     const ids = new Set<string>();
@@ -671,6 +676,11 @@ export function OrgChartCanvas({
             ) {
               return;
             }
+            const theNhan = (e.target as HTMLElement).closest<HTMLElement>('[data-org-chat-slug]');
+            chamTheRef.current =
+              theNhan && activePointersRef.current.size === 0
+                ? { slug: theNhan.dataset.orgChatSlug ?? '', x: e.clientX, y: e.clientY }
+                : null;
             activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
             if (activePointersRef.current.size === 2) {
               const pts = [...activePointersRef.current.values()];
@@ -708,6 +718,11 @@ export function OrgChartCanvas({
             });
           }}
           onPointerUp={(e) => {
+            const cham = chamTheRef.current;
+            chamTheRef.current = null;
+            if (cham && cham.slug && onOpenChat && laBamThe(cham, e.clientX, e.clientY)) {
+              onOpenChat(cham.slug);
+            }
             activePointersRef.current.delete(e.pointerId);
             if (activePointersRef.current.size < 2) {
               pinchStartRef.current = null;
@@ -720,6 +735,7 @@ export function OrgChartCanvas({
             }
           }}
           onPointerCancel={(e) => {
+            chamTheRef.current = null;
             activePointersRef.current.delete(e.pointerId);
             pinchStartRef.current = null;
             setDragging(null);
@@ -812,6 +828,7 @@ export function OrgChartCanvas({
                   ? liveStates?.[node.meta.slug.toLowerCase()]
                   : undefined;
               const liveWorking = isActive && isChatWorking(live);
+              const moChat = Boolean(onOpenChat) && isActive && !isActingDept && Boolean(node.meta.slug);
               const onDuty = isActive && isExec && live?.trang_thai === 'cho_lenh';
 
               return (
@@ -820,6 +837,20 @@ export function OrgChartCanvas({
                   data-testid={`org-node-${node.id}`}
                   data-flow-state={nodeFlowState ?? 'idle'}
                   data-live-state={live?.trang_thai ?? 'chua_ro'}
+                  data-org-chat-slug={moChat ? node.meta.slug : undefined}
+                  role={moChat ? 'button' : undefined}
+                  tabIndex={moChat ? 0 : undefined}
+                  title={moChat ? `Bấm để nhắn ${node.name}` : undefined}
+                  onKeyDown={
+                    moChat
+                      ? (e) => {
+                          if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
+                            e.preventDefault();
+                            onOpenChat?.(node.meta.slug);
+                          }
+                        }
+                      : undefined
+                  }
                   onMouseEnter={() => setHoveredNodeId(node.id)}
                   onMouseLeave={() => setHoveredNodeId((prev) => (prev === node.id ? null : prev))}
                   style={{
@@ -846,6 +877,7 @@ export function OrgChartCanvas({
                     liveWorking && 'vn-org-card-live border-emerald-500/80',
                     isHovered && 'border-primary shadow-md',
                     !isActive && 'border-dashed opacity-85 hover:opacity-100',
+                    moChat && 'cursor-pointer',
                   )}
                 >
                   {isActive && !isActingDept && node.meta.levelProgress?.toi ? (

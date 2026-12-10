@@ -35,7 +35,7 @@ import {
   NHAN_TRANG_THAI_NHAN_SU,
 } from './nhanSu.js';
 
-type TheNhanSu = 'tong_quan' | 'luot_chay' | 'tro_chuyen';
+export type TheNhanSu = 'tong_quan' | 'luot_chay' | 'tro_chuyen';
 
 export interface AgentPageProps {
   slug: string;
@@ -233,10 +233,12 @@ export interface AgentPageLiveProps {
   slug: string;
   ctx: PortalV2Context;
   thread?: ChatThread | null;
+  /** Thẻ mở sẵn: 'tro_chuyen' khi tới từ nút/ô "nhắn" (sơ đồ, Hộp thư). */
+  the?: TheNhanSu;
 }
 
 /** Tự tải nhân sự, phiếu, lượt chạy và thống kê của một vai rồi đưa vào `AgentPage`. */
-export function AgentPageLive({ slug, ctx, thread }: AgentPageLiveProps) {
+export function AgentPageLive({ slug, ctx, thread, the }: AgentPageLiveProps) {
   const chiTiet = useV6(`nhan-su:${slug}`, (f) => layMotNhanSu(slug, f));
   const phieuRieng = useV6(`nhan-su-phieu:${slug}`, (f) => layDanhSachPhieu({ nguoi_nhan: slug }, f));
   const thongKe = useV6(`thong-ke:${slug}`, (f) => layThongKe(slug, f));
@@ -269,8 +271,9 @@ export function AgentPageLive({ slug, ctx, thread }: AgentPageLiveProps) {
 
   return (
     <AgentPage
-      key={slug}
+      key={`${slug}:${the ?? ''}`}
       slug={slug}
+      theMacDinh={the}
       nhanSu={nhanSu}
       role={role}
       phieuGanDay={phieu}

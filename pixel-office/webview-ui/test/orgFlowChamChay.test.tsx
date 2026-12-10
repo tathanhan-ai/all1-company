@@ -1,7 +1,7 @@
 // typescript ~5.9 / pixel-office/webview-ui/test/orgFlowChamChay.test.tsx / vitest
 // Sơ đồ tổ chức: chấm chạy trên đường "Đang làm" chỉ khi đoạn chat của vai đó đang làm thật; phiếu mở mà chưa ai làm
 // (chờ tới giờ đăng, chờ người khác) thì đường đứng yên.
-import { tatChamChay } from '@v2/components/org-chart/flowStyle.js';
+import { laBamThe, tatChamChay } from '@v2/components/org-chart/flowStyle.js';
 import { describe, expect, it } from 'vitest';
 
 describe('tatChamChay', () => {
@@ -20,5 +20,12 @@ describe('tatChamChay', () => {
   it('người dùng tắt chuyển động thì không chạy gì', () => {
     expect(tatChamChay('working', 'node-dang-bai', dangLam, true)).toBe(true);
     expect(tatChamChay('dispatch', 'node-dang-bai', dangLam, true)).toBe(true);
+  });
+});
+
+describe('laBamThe', () => {
+  it('nhả gần chỗ nhấn là bấm vào ô, kéo xa là kéo sơ đồ', () => {
+    expect(laBamThe({ x: 100, y: 100 }, 103, 102)).toBe(true);
+    expect(laBamThe({ x: 100, y: 100 }, 130, 100)).toBe(false);
   });
 });

@@ -41,3 +41,8 @@ export function tatChamChay(
   if (motionOff) return true;
   return state === 'working' && !dangLam.has(childId);
 }
+
+/** Nhả chuột gần chỗ nhấn (dưới 6 px): là bấm vào ô, không phải kéo sơ đồ. */
+export function laBamThe(nhan: { x: number; y: number }, x: number, y: number): boolean {
+  return Math.hypot(x - nhan.x, y - nhan.y) < 6;
+}

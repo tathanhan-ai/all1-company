@@ -377,6 +377,7 @@ export function WorkforcePage({
             dispatchedSlugs={ctx.dispatchedSlugs}
             dispatchPulseSeq={ctx.dispatchPulseSeq}
             onJumpToDesk={ctx.onJumpToAgentDesk}
+            onOpenChat={ctx.onOpenAgentChat}
             onToggleRole={(slug, nextActive) => {
               const found = ctx.fullRoster.find((r) => r.slug === slug);
               if (found) handleToggleModuleRole(found, nextActive);
