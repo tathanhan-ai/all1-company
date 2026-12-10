@@ -203,7 +203,7 @@ def test_settings_moi(tmp_path: Path) -> None:
     nhom = [g for g in st["hooks"]["PreToolUse"] if g.get("matcher") == CONG_CU_PHIEU_MATCHER]
     assert len(nhom) == 1
     shell = next(g for g in st["hooks"]["PreToolUse"] if g.get("matcher") == "Bash|PowerShell")
-    assert nhom[0]["hooks"] == [{"type": "command", "command": shell["hooks"][0]["command"], "timeout": 10}]
+    assert nhom[0]["hooks"] == [{"type": "command", "command": shell["hooks"][0]["command"], "timeout": 30}]
     for ten in CONG_CU_PHIEU:
         assert re.fullmatch(CONG_CU_PHIEU_MATCHER, f"mcp__ai-office-memory__{ten}"), ten
     assert not re.fullmatch(CONG_CU_PHIEU_MATCHER, "mcp__ai-office-memory__office_brief")
@@ -571,3 +571,13 @@ def test_cli_chuyen_lai_can_co(ops, tmp_path: Path, capsys: pytest.CaptureFixtur
     assert kq["ok"] is True and kq["da_chuyen"] == 0
     assert ops.conn.execute("SELECT status FROM office_tasks WHERE task_code = ?", (ma,)).fetchone()[0] == "not_started"
     assert la_tep_sao(tep.read_text(encoding="utf-8"))
+
+
+def test_moi_hook_chan_truoc_cong_cu_cho_toi_30_giay(tmp_path):
+    """Hook PreToolUse quá trần thì Claude Code cho thao tác đi qua không kiểm: mọi hook chặn chờ đủ 30 giây (10/12/2026)."""
+    from ai_office.workspace_manager import _build_claude_settings
+
+    st = _build_claude_settings(REPO_ROOT, tmp_path)
+    for g in st["hooks"]["PreToolUse"]:
+        for h in g["hooks"]:
+            assert h["timeout"] >= 30, g.get("matcher")

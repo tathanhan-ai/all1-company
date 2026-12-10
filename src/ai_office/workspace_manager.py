@@ -945,6 +945,11 @@ DANG_BAI_CAM_MATCHER = "WebSearch|WebFetch|NotebookEdit|mcp__terminal__.*|mcp__t
 QC_DE_NGHI_MATCHER = "mcp__ai-office-memory__qc_de_nghi"
 # Bài lẻ vào Tuần này: cho phép sẵn (không phải lời duyệt, chủ vẫn bấm Đồng ý trên thẻ Tuần này) nhưng hook chặn vai
 # Đăng bài (office_hook._DANG_BAI_CAM).
+# Trần chờ của các hook chặn trước khi dùng công cụ (PreToolUse). Quá trần thì Claude Code cho thao tác đi qua mà
+# không kiểm, nên trần phải đủ rộng cho lúc máy bận (đo 10/12/2026: hook trả lời 0,5–1,4 giây lúc rảnh, quá 10 giây
+# khi VPS chạy test song song).
+HOOK_CHAN_TIMEOUT_S = 30
+
 BAI_LE_MCP_TOOLS = ("them_bai_le",)
 THEM_BAI_LE_MATCHER = "mcp__ai-office-memory__them_bai_le"
 # Tám công cụ phiếu: hook chốt `ma_phien` đúng là mã phiên của đoạn chat gọi (office_hook.handle_cong_cu_phieu).
@@ -1125,7 +1130,7 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
             "PreToolUse": [
                 {
                     "matcher": "Agent|Task",
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 {
                     "matcher": "AskUserQuestion",
@@ -1135,21 +1140,21 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 # (only inside this company; anything else still asks).
                 {
                     "matcher": TEAM_SESSION_TOOLS_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 # AI không soạn lời duyệt thay chủ vào việc hẹn giờ (office_hook.handle_chan_duyet_ho).
                 {
                     "matcher": CHAN_DUYET_HO_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 {
                     "matcher": MONITOR_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 # Read-only shell commands inside the company folder run without asking (hooks/cho_chu.py).
                 {
                     "matcher": SHELL_TOOLS_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 # Chrome tools: only the posting role writes, only with an approved round, one chat at a time.
                 {
@@ -1158,25 +1163,25 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 },
                 {
                     "matcher": DANG_BAI_GHI_SO_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 {
                     "matcher": DANG_BAI_CAM_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 5}],
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 {
                     "matcher": QC_DE_NGHI_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 # Bài lẻ vào Tuần này: vai Đăng bài bị chặn (office_hook._cam_theo_vai), vai khác đi tiếp.
                 {
                     "matcher": THEM_BAI_LE_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 5}],
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 # Công cụ phiếu: `ma_phien` phải là mã phiên của chính đoạn chat gọi, và phiên đó có vai.
                 {
                     "matcher": CONG_CU_PHIEU_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
             ],
             "PostToolUse": [
