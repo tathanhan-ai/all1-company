@@ -91,7 +91,7 @@ def _ghi(ws, tt, lan=1):
 
 def _bai_cho_gia(monkeypatch):
     cho = type("B", (), {"gio_dang": datetime(2026, 12, 17, 19, 0, tzinfo=VN_TZ)})()
-    monkeypatch.setattr(so_duyet, "bai_cho", lambda conn, root, now: [cho])
+    monkeypatch.setattr(so_duyet, "bai_cho", lambda conn, root, now, **_: [cho])
 
 
 def test_cong_ty_khong_video_flow_khong_den_khong_tin(conn, tmp_path, gui, may):
