@@ -949,6 +949,8 @@ QC_DE_NGHI_MATCHER = "mcp__ai-office-memory__qc_de_nghi"
 # không kiểm, nên trần phải đủ rộng cho lúc máy bận (đo 10/12/2026: hook trả lời 0,5–1,4 giây lúc rảnh, quá 10 giây
 # khi VPS chạy test song song).
 HOOK_CHAN_TIMEOUT_S = 30
+# Trần chờ máy chủ MCP văn phòng trả lời lần đầu (mili giây, biến MCP_TIMEOUT của Claude Code).
+MCP_TIMEOUT_MS = "120000"
 
 BAI_LE_MCP_TOOLS = ("them_bai_le",)
 THEM_BAI_LE_MATCHER = "mcp__ai-office-memory__them_bai_le"
@@ -1056,6 +1058,9 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
             "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP": "3",
             "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL": "1h",
             "ENABLE_TOOL_SEARCH": "auto",
+            # Máy chủ MCP văn phòng khởi động chậm khi VPS bận (đo 10/12/2026: 3,7 giây lúc CPU 63%, quá 30 giây lúc render
+            # và nhiều đoạn chat mở cùng lúc): mặc định 30 giây của Claude Code làm đoạn chat mất hẳn công cụ tới khi mở lại.
+            "MCP_TIMEOUT": MCP_TIMEOUT_MS,
             **_resolve_runtime_env(engine_root),
             "AI_OFFICE_ROOT": nfc(str(workspace_root)),
         },
@@ -1187,16 +1192,16 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
             "PostToolUse": [
                 {
                     "matcher": "Edit|Write",
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 {
                     "matcher": TEAM_START_TOOL_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 # The CEO's end-of-turn box (question + buttons) is copied to the web for the owner.
                 {
                     "matcher": WRAP_UP_TOOL_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
             ],
             # Claude Desktop is about to ask the owner ("Cho phép Claude chạy lệnh…?"): the request goes to the web

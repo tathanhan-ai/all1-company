@@ -581,3 +581,14 @@ def test_moi_hook_chan_truoc_cong_cu_cho_toi_30_giay(tmp_path):
     for g in st["hooks"]["PreToolUse"]:
         for h in g["hooks"]:
             assert h["timeout"] >= 30, g.get("matcher")
+
+
+def test_cho_mcp_khoi_dong_va_hook_sau_cong_cu_du_lau(tmp_path):
+    """VPS bận thì MCP văn phòng khởi động quá 30 giây: Claude Code phải chờ đủ lâu; hook chép hộp cuối lượt lên web cũng vậy."""
+    from ai_office.workspace_manager import _build_claude_settings
+
+    st = _build_claude_settings(REPO_ROOT, tmp_path)
+    assert int(st["env"]["MCP_TIMEOUT"]) >= 120000
+    for g in st["hooks"]["PostToolUse"]:
+        for h in g["hooks"]:
+            assert h["timeout"] >= 30, g.get("matcher")
