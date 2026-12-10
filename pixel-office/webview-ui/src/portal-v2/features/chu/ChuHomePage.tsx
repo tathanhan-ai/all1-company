@@ -21,7 +21,7 @@ import { TheQuangCaoHomNayTuDong } from './KhoiQuangCao.js';
 import { NhanAiTab } from './NhanAiTab.js';
 import { soHuyHieuTuanNay } from './quangCaoLogic.js';
 import { TuanNayTab } from './TuanNayTab.js';
-import { hanhDongTuViec, type TheId, useTheParam } from './useTheParam.js';
+import { hanhDongTuViec, type TheId, useTheParam, xoaTheTrenDiaChi } from './useTheParam.js';
 import { xuLyKhoiDongLai } from './xuLyKhoiDongLai.js';
 
 const CHU_POLL_MS = 15_000;
@@ -189,7 +189,10 @@ export function ChuHomePage({ ctx, denBanDau, choDuyetBanDau }: ChuHomePageProps
 
       <button
         type="button"
-        onClick={() => ctx.onNavigateSection('overview')}
+        onClick={() => {
+          xoaTheTrenDiaChi();
+          ctx.onNavigateSection('overview');
+        }}
         className="mt-3 min-h-12 rounded-xl border bg-card px-4 font-medium"
       >
         Xem văn phòng AI

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { OfficeTaskItem } from '../../../vn/vnOfficeDrawerHelpers.js';
+import { DESKTOP_MIN_WIDTH } from '../../lib/portalNav.js';
 import { type ChoDuyet, fetchChoDuyet, fetchTuanNay, type TuanNay } from './chuApi.js';
 import { datTheTrenDiaChi } from './useTheParam.js';
 
@@ -92,6 +93,22 @@ export function deXuatCoBaiDang(
 }
 
 export const GOI_Y_TUAN_NAY = 'Có bài đăng: xem ở Tuần này';
+
+/** Màn rộng (máy tính) thì Tuần này mở ngay trong khung quản trị, còn thanh bên; màn hẹp (điện thoại) sang trang chủ shop. */
+export function moTuanNayTheoManHinh(
+  dich: { onNavigateSection: (muc: 'chu') => void; onOpenTuanNay?: () => void },
+  rong: boolean = laManRong(),
+): void {
+  if (rong && dich.onOpenTuanNay) {
+    dich.onOpenTuanNay();
+    return;
+  }
+  moTuanNay(dich.onNavigateSection);
+}
+
+function laManRong(): boolean {
+  return typeof window !== 'undefined' && window.innerWidth >= DESKTOP_MIN_WIDTH;
+}
 
 export function moTuanNay(chuyenTrang: (muc: 'chu') => void): void {
   datTheTrenDiaChi('tuan-nay');

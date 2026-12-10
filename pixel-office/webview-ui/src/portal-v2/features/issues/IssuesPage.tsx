@@ -33,7 +33,7 @@ import { lamMoiV6, useV6 } from '../../api/useV6.js';
 import { BangKeoTha } from '../../components/phieu/BangKeoTha.js';
 import { IssueRow } from '../../components/phieu/IssueRow.js';
 import { KhoiBaiChoDuyet } from '../chu/KhoiBaiChoDuyet.js';
-import { moTuanNay, useChoDuyet, usePhieuCoBai } from '../chu/useMotChoDuyet.js';
+import { moTuanNayTheoManHinh, useChoDuyet, usePhieuCoBai } from '../chu/useMotChoDuyet.js';
 import { apGhiDe, ketQuaTha } from '../phieu/keoTha.js';
 import {
   type CheDoXem,
@@ -489,7 +489,7 @@ export function IssuesPageLive({ ctx }: { ctx: PortalV2Context }) {
       soBaiChoDuyet={choDuyet?.bai ?? 0}
       onOpenIssue={(ma) => ctx.onOpenIssue?.(ma)}
       onNewIssue={() => ctx.onNewIssue?.()}
-      onMoTuanNay={() => moTuanNay(ctx.onNavigateSection)}
+      onMoTuanNay={() => moTuanNayTheoManHinh(ctx)}
       onDaGhi={() => void ctx.onRefresh()}
     />
   );

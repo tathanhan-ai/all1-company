@@ -35,6 +35,17 @@ export function datTheTrenDiaChi(the: TheId): void {
   window.history.replaceState(window.history.state, '', `${pathname}${ghiThe(search, the)}${hash}`);
 }
 
+/** Rời trang chủ shop: bỏ `the` khỏi địa chỉ để tải lại trang không kéo về trang chủ shop (giữ mã đăng nhập). */
+export function xoaTheTrenDiaChi(): void {
+  if (typeof window === 'undefined') return;
+  const { pathname, search, hash } = window.location;
+  const params = new URLSearchParams(search);
+  if (!params.has('the')) return;
+  params.delete('the');
+  const con = params.toString();
+  window.history.replaceState(window.history.state, '', `${pathname}${con ? `?${con}` : ''}${hash}`);
+}
+
 export function useTheParam(): [TheId, (the: TheId) => void] {
   const [the, setThe] = useState<TheId>(() => docThe(diaChiHienTai()));
 

@@ -59,7 +59,8 @@ import {
 } from '@v2/features/chat/chatApi.js';
 import { cauHoiBatLen, hienKhoiTao } from '@v2/features/chu/cauHoiChu.js';
 import { ChuHomePage } from '@v2/features/chu/ChuHomePage.js';
-import { moTuanNay } from '@v2/features/chu/useMotChoDuyet.js';
+import { TuanNayAdminPage } from '@v2/features/chu/TuanNayAdminPage.js';
+import { moTuanNayTheoManHinh } from '@v2/features/chu/useMotChoDuyet.js';
 import { FinanceReportsPage } from '@v2/features/finance/FinanceReportsPage.js';
 import type { MauGiaoViec } from '@v2/features/giao-viec/giaoViec.js';
 import { GiaoViecDialog } from '@v2/features/giao-viec/GiaoViecDialog.js';
@@ -172,6 +173,8 @@ export interface PortalV2Context {
   onJumpToAgentDesk: (roleSlug: string, seatUid?: string) => void;
   /** Mở phiếu ở cột giữa của khung 3 cột (có khi vỏ cung cấp). */
   onOpenIssue?: (taskCode: string) => void;
+  /** Mở trang Tuần này trong khung quản trị (máy tính); không có thì sang trang chủ shop. */
+  onOpenTuanNay?: () => void;
   /** Mở đoạn chat 1-1 với một nhân sự AI ở cột giữa (có khi vỏ cung cấp). */
   onOpenAgentChat?: (roleSlug: string) => void;
   /** Mở hộp Giao việc mới (có khi vỏ cung cấp). */
@@ -280,6 +283,8 @@ function renderPortalView(
         return <IssuesPageLive ctx={ctx} />;
       case 'inbox':
         return <InboxPage ctx={ctx} />;
+      case 'tuan-nay':
+        return <TuanNayAdminPage ctx={ctx} />;
       case 'routines':
         return <RoutinesPage ctx={ctx} />;
       case 'goals':
@@ -764,6 +769,7 @@ export function PortalV2App({
     onOpenWikiDoc: handleOpenWikiDoc,
     onJumpToAgentDesk,
     onOpenIssue: (code) => navigate({ kind: 'issue', taskCode: code }),
+    onOpenTuanNay: () => navigate({ kind: 'page', page: 'tuan-nay' }),
     onOpenAgentChat: (slug) => navigate({ kind: 'agent', roleSlug: slug }),
     onAnswerQuestion: handleAnswerQuestion,
     onNewIssue: moGiaoViec,
@@ -810,7 +816,12 @@ export function PortalV2App({
         mucTieu={mucTieuV6}
         role={effectiveRoster.find((r) => r.slug === phieuKq.phieu?.nguoi_nhan)}
         desktopOnline={chat.desktopOnline}
-        onOpenTuanNay={() => moTuanNay(navigateSection)}
+        onOpenTuanNay={() =>
+          moTuanNayTheoManHinh({
+            onNavigateSection: navigateSection,
+            onOpenTuanNay: () => navigate({ kind: 'page', page: 'tuan-nay' }),
+          })
+        }
         onJumpToAgentDesk={onJumpToAgentDesk}
         onOpenAgent={(slug) => navigate({ kind: 'agent', roleSlug: slug })}
         onOpenIssue={(code) => navigate({ kind: 'issue', taskCode: code })}

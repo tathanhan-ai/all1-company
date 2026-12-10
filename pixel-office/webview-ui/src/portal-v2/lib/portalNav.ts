@@ -3,6 +3,7 @@ import type { CrmSectionId, CrmThemeMode } from '../../crm/crmTypes.js';
 export type PortalPageId =
   | 'overview'
   | 'inbox'
+  | 'tuan-nay'
   | 'issues'
   | 'routines'
   | 'goals'
@@ -24,6 +25,7 @@ export type PortalView =
 export const PAGE_TITLES: Record<PortalPageId, string> = {
   overview: 'Tổng quan',
   inbox: 'Hộp thư',
+  'tuan-nay': 'Tuần này',
   issues: 'Phiếu việc',
   routines: 'Lịch tự chạy',
   goals: 'Mục tiêu',
@@ -79,6 +81,7 @@ export function sectionForView(view: PortalView): CrmSectionId {
         case 'projects':
           return 'tasks';
         case 'inbox':
+        case 'tuan-nay':
           return 'approvals';
         case 'costs':
           return 'reports';

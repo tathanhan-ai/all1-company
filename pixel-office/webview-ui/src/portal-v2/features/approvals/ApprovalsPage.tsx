@@ -55,7 +55,7 @@ import { DieuKhienQuangCaoTuDong, KhoiQuangCao } from '../chu/KhoiQuangCao.js';
 import { tongCanDuyet } from '../chu/quangCaoLogic.js';
 import {
   deXuatCoBaiDang,
-  moTuanNay,
+  moTuanNayTheoManHinh,
   useChoDuyet,
   usePhieuCoBai,
 } from '../chu/useMotChoDuyet.js';
@@ -384,7 +384,7 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
           {choDuyet ? (
             <KhoiBaiChoDuyet
               soBai={choDuyet.bai}
-              onMo={() => moTuanNay(ctx.onNavigateSection)}
+              onMo={() => moTuanNayTheoManHinh(ctx)}
             />
           ) : null}
           <KhoiQuangCao />
@@ -483,7 +483,7 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
                     {deXuatBaiDang.has(dec.id.trim().toUpperCase()) ? (
                       <GoiYTuanNay
                         testId={`goi-y-tuan-nay-${dec.id}`}
-                        onMo={() => moTuanNay(ctx.onNavigateSection)}
+                        onMo={() => moTuanNayTheoManHinh(ctx)}
                       />
                     ) : null}
                     <RedLaneApprovalCard

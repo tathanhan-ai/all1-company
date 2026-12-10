@@ -28,6 +28,7 @@ import {
   Bot,
   Boxes,
   CalendarClock,
+  CalendarDays,
   ChevronRight,
   CircleDollarSign,
   Inbox,
@@ -339,6 +340,18 @@ export function PortalSidebar({
                       {badges.inboxCount}
                     </Badge>
                   ) : null}
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  isActive={isActive(pageView('tuan-nay'))}
+                  tooltip="Tuần này"
+                  data-testid="sidebar-nav-tuan-nay"
+                  className={`${LOP_DONG} max-md:min-h-10 max-md:py-2`}
+                  onClick={() => go(pageView('tuan-nay'))}
+                >
+                  <CalendarDays className="size-4" />
+                  <span className="flex-1 truncate">Tuần này</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
