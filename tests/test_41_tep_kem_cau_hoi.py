@@ -203,3 +203,52 @@ def test_api_stores_the_files_and_streams_them(tmp_path: Path, monkeypatch: pyte
         plain = client.post("/api/v4/questions/enqueue", json={"session_id": "s2", "questions": [question]}).json()["question"]
         assert plain["tep_kem"] == [] and plain["loi_kem"] == ""
         assert client.get(f"/api/v4/questions/{plain['question_id']}/tep/0").status_code == 404
+
+
+def test_video_xuat_ngoai_cong_ty_duoc_chep_vao_va_gan(company: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """ALL1 WorkFlow xuất clip ra `Desktop/All1 VideoFlow/<dự án>/xuat/` (ngoài thư mục công ty): AI gửi clip đó cho chủ
+    rồi hỏi thì hệ thống chép clip vào `thanh-pham/tep-gui-chu/` và gắn vào câu hỏi (all1, phiếu 261210-03c)."""
+    import ai_office.question_files as qf
+
+    home = tmp_path / "nha"
+    xuat = home / "Desktop" / "All1 VideoFlow" / "ND-04 Flow" / "xuat"
+    xuat.mkdir(parents=True)
+    clip = xuat / "c01-thu.mp4"
+    clip.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"v" * 64)
+    (home / ".ai-office").mkdir()
+    (home / ".ai-office" / "bi-mat.png").write_bytes(PNG)  # thư mục chấm: không bao giờ chép
+    (home / "Desktop" / "ghi-chu.txt").write_text("x", encoding="utf-8")  # không phải hình/video/tiếng
+    monkeypatch.setattr(qf, "_home", lambda: home)
+    transcript = _write_transcript(
+        tmp_path / "v.jsonl",
+        [
+            _prompt("làm tiếp"),
+            _tool("s1", "SendUserFile", {"files": [str(clip), str(home / ".ai-office" / "bi-mat.png"), str(home / "Desktop" / "ghi-chu.txt")], "caption": "C01"}),
+            _result("s1"),
+            _tool("ask", "AskUserQuestion", {"questions": []}),
+        ],
+    )
+    shown = files_shown_this_turn(str(transcript), company, current_tool_use_id="ask")
+    assert len(shown["tep"]) == 1
+    tep = shown["tep"][0]
+    assert tep["loai"] == "video"
+    assert tep["duong_dan"].startswith("thanh-pham/tep-gui-chu/") and tep["duong_dan"].endswith("-c01-thu.mp4")
+    chep = company / tep["duong_dan"]
+    assert chep.read_bytes() == clip.read_bytes()
+    assert attachment_path(company, shown, 0) is not None
+    # Gửi lại đúng tệp đó: dùng lại bản đã chép, không chép thêm.
+    again = files_shown_this_turn(str(transcript), company, current_tool_use_id="ask")
+    assert again["tep"][0]["duong_dan"] == tep["duong_dan"]
+    assert len(list((company / "thanh-pham" / "tep-gui-chu").iterdir())) == 1
+
+
+def test_duong_http_van_chi_nhan_tep_trong_cong_ty(company: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Câu hỏi tạo qua API (không phải tệp AI vừa gửi trong lượt): tệp ngoài công ty không được chép vào."""
+    import ai_office.question_files as qf
+
+    home = tmp_path / "nha"
+    (home / "Desktop").mkdir(parents=True)
+    (home / "Desktop" / "a.mp4").write_bytes(b"v" * 32)
+    monkeypatch.setattr(qf, "_home", lambda: home)
+    assert clean_attachments(company, [str(home / "Desktop" / "a.mp4")]) == {"tep": [], "loi": ""}
+    assert not (company / "thanh-pham" / "tep-gui-chu").exists()
