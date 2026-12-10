@@ -172,4 +172,5 @@ Luật:
 | Bản 5.3.3 (2026-12-10) | Như 5.3.2, cộng: hình, video, tiếng mà AI vừa gửi cho chủ từ ngoài thư mục công ty (ALL1 WorkFlow xuất clip ra `Desktop\All1 VideoFlow\...\xuat`) được chép vào `thanh-pham/tep-gui-chu/` và hiện ngay trong cửa sổ hỏi chủ trên web |
 | Bản 5.3.4 (2026-12-10) | Như 5.3.3, cộng: người gác `desktop-watch` (mỗi 2 phút) kiểm web :8080/:3100, hỏng hai lần liền thì bật lại qua tác vụ `AI-Office-Startup` (cách bật giãn dần, báo kênh người cài đặt) |
 | Bản 5.3.5 (2026-12-10) | Như 5.3.4, cộng: đề xuất Làn Đỏ chờ duyệt bật lên giữa màn hình như câu hỏi của AI (Duyệt / Yêu cầu sửa / Bác bỏ, Thu gọn, Mở Hộp thư), cùng đường ghi với Hộp thư |
+| Bản 5.3.6 (2026-12-10) | Như 5.3.5, cộng: đăng video/ảnh gốc lớn hơn 9,5 MB qua Business Suite (Python chia phần 9 MB, vai Đăng bài nạp từng phần, ghép và kiểm SHA-256 trong trang rồi mới gắn; trần mới 300 MB; khâu dựng đưa thẳng `final.mp4` vào lô), công cụ `them_bai_le` đưa bài Fanpage lẻ vào Tuần này (chủ vẫn bấm Đồng ý), web hết trang trắng khi mở thiếu `?token=` |
 | Nút cập nhật trên web | Chưa làm; sẽ gọi `cap-nhat.ps1` |
