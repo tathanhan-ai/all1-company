@@ -50,7 +50,6 @@ import {
 import { useMemo, useState } from 'react';
 
 import { GoiYTuanNay } from '../chu/GoiYTuanNay.js';
-import { KhoiBaiChoDuyet } from '../chu/KhoiBaiChoDuyet.js';
 import { DieuKhienQuangCaoTuDong, KhoiQuangCao } from '../chu/KhoiQuangCao.js';
 import { tongCanDuyet } from '../chu/quangCaoLogic.js';
 import {
@@ -320,12 +319,6 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
         </TabsContent>
 
         <TabsContent value="needs_you" className="space-y-3.5">
-          {choDuyet ? (
-            <KhoiBaiChoDuyet
-              soBai={choDuyet.bai}
-              onMo={() => moTuanNayTheoManHinh(ctx)}
-            />
-          ) : null}
           <KhoiQuangCao />
           <DieuKhienQuangCaoTuDong />
           <TelegramPairCard />

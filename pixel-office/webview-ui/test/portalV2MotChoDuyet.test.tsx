@@ -95,10 +95,10 @@ describe('Một chỗ duyệt trên các trang cũ (Task 12)', () => {
   it('trang Cần duyệt và Kanban hiện cùng số bài chờ, kèm nút mở Tuần này', () => {
     const duyet = chu(renderToStaticMarkup(<ApprovalsPage ctx={ctx} />));
     const bang = chu(renderToStaticMarkup(<IssuesPage {...propsTrang} soBaiChoDuyet={2} />));
-    for (const trang of [duyet, bang]) {
-      expect(trang).toContain(CAU);
-      expect(trang).toContain('Mở Tuần này');
-    }
+    // Hộp thư không còn dải "Bài đăng tuần này" (bài chờ duyệt đã bật lên thành cửa sổ riêng); bảng phiếu vẫn có.
+    expect(duyet).not.toContain(CAU);
+    expect(bang).toContain(CAU);
+    expect(bang).toContain('Mở Tuần này');
     // Con số trên đầu tab cũng tính các bài này, không còn "(0)" trong khi đang có bài chờ.
     expect(duyet).toContain('Cần Bạn Quyết Định (2)');
   });
