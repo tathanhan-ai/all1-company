@@ -16,9 +16,10 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
-from . import so_duyet, thong_bao
+from . import dang_bai_phan, so_duyet, thong_bao
 from .bai_tuan import (
     DONG_AI,
+    TEP_GAN_THANG,
     TEP_TOI_DA,
     VN_TZ,
     BaiDang,
@@ -29,6 +30,7 @@ from .bai_tuan import (
     load_week,
     monday_of,
 )
+from .chrome_ma_duyet import khuon_doan_ghep
 from .luot_hen_gio import doc_luot
 
 CANH_BAO_REL = ".memory/canh-bao-facebook.json"
@@ -118,7 +120,40 @@ def bai_khop_duyet(
     return b, ""
 
 
+def _tep_chi_tiet(root: Path, muc: dict[str, Any]) -> list[dict[str, Any]]:
+    """Mỗi tệp của mục lượt: đường dẫn tuyệt đối, sha256, cỡ, các phần chia sẵn và đoạn ghép (tệp lớn hơn 9,5 MB).
+
+    Tệp nhỏ: `phan` rỗng, `doan_ghep` None (gắn thẳng như cũ). Lỗi chia (OSError, ValueError) để người gọi bỏ qua bài.
+    """
+    out: list[dict[str, Any]] = []
+    for t in muc.get("tep") or []:
+        full = _tuyet_doi(root, t["duong"])
+        co = full.stat().st_size
+        phan: list[str] = []
+        doan: str | None = None
+        if co > TEP_GAN_THANG:
+            doan = khuon_doan_ghep(t["sha256"], full.suffix.lower().lstrip("."))
+            phan = [str(p) for p in dang_bai_phan.chia_phan(root, full, t["sha256"])]
+        out.append({"duong": str(full), "sha256": t["sha256"], "co": co, "phan": phan, "doan_ghep": doan})
+    return out
+
+
+def _don_phan_cu(root: Path, luot: dict[str, Any] | None) -> None:
+    """Xoá thư mục phần chia không thuộc lượt đang mở và cũ hơn 2 ngày; lỗi dọn không làm hỏng việc lấy lượt."""
+    giu = {t["sha256"] for b in (luot or {}).get("bai") or [] for t in b.get("tep") or []}
+    try:
+        dang_bai_phan.don_phan(root, giu)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def dang_bai_luot(root: Path, conn: sqlite3.Connection | None = None, *, now: datetime | None = None) -> dict[str, Any]:
+    """Các bài của lượt hẹn giờ khớp bản chủ đã duyệt, sẵn để vai Đăng bài hẹn giờ trên Business Suite.
+
+    Mỗi bài có `tep` (đường dẫn tuyệt đối, như cũ) và `tep_chi_tiet` (`duong`, `sha256`, `co`, `phan`, `doan_ghep`):
+    tệp lớn hơn 9,5 MB được chia sẵn thành các phần trong `.memory/dang-bai/phan/<sha256>/` để gắn từng phần rồi ghép
+    trong trang bằng `doan_ghep`. Bài không chia được (đĩa đầy, tệp đổi giữa chừng) nằm trong `bo_qua` kèm lý do.
+    """
     now = _gio(now)
     if conn is not None:
         dang_dung, ly_do_dung = so_duyet.paused(conn)
@@ -128,16 +163,23 @@ def dang_bai_luot(root: Path, conn: sqlite3.Connection | None = None, *, now: da
     if canh_bao:
         return {"bai": [], "ly_do": canh_bao}
     luot = doc_luot(root, now)
+    _don_phan_cu(root, luot)
     if luot is None:
         return {"bai": [], "ly_do": "Chưa có lượt hẹn giờ đã duyệt (hoặc lượt đã hết hạn)."}
     if luot["loai"] != "hen-gio":
         return {"bai": [], "ly_do": "Lượt đang mở không phải lượt hẹn giờ."}
     out: list[dict[str, Any]] = []
+    bo_qua: list[dict[str, str]] = []
     for muc in luot["bai"]:
         if conn is None:
             continue
         b, _ly_do = bai_khop_duyet(root, conn, muc, now)
         if b is None:
+            continue
+        try:
+            chi_tiet = _tep_chi_tiet(root, muc)
+        except (OSError, ValueError) as exc:
+            bo_qua.append({"ma_bai": b.ma_bai, "ly_do": f"Không chuẩn bị được các phần của tệp lớn: {exc}"})
             continue
         gio = _gio_vn(b.gio_dang)
         tep = [str(_tuyet_doi(root, t["duong"])) for t in muc.get("tep", [])]
@@ -153,12 +195,14 @@ def dang_bai_luot(root: Path, conn: sqlite3.Connection | None = None, *, now: da
                 "loai": _loai_tep(tep),
                 "chu_thich": b.chu_thich,
                 "tep": tep,
+                "tep_chi_tiet": chi_tiet,
                 "co_ai": b.co_ai,
             }
         )
+    them = {"bo_qua": bo_qua} if bo_qua else {}
     if not out:
-        return {"bai": [], "ly_do": "Lượt không có bài nào khớp bản chủ đã duyệt."}
-    return {"bai": out}
+        return {"bai": [], "ly_do": "Lượt không có bài nào khớp bản chủ đã duyệt.", **them}
+    return {"bai": out, **them}
 
 
 def dang_bai_kiem(

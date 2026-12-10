@@ -49,6 +49,7 @@ if __package__ in (None, ""):
     if _SRC_DIR not in sys.path:
         sys.path.insert(0, _SRC_DIR)
 
+from ai_office.bai_tuan import TEP_GAN_THANG
 from ai_office.memory_store import OfficeMemoryStore
 from ai_office.roster_catalog import (
     CANONICAL_ROLE_BY_SLUG,
@@ -2414,8 +2415,10 @@ def _chrome_xet_bam_ghi(project_root: Path, now: datetime, action: str) -> str |
 
 _CHROME_CAM_MOI_VAI = frozenset({"upload_image", "gif_creator"})
 _CHROME_KHOA_FILE_UPLOAD = frozenset({"paths", "ref", "tabId"})
-_CHROME_TEP_TOI_DA = 9_961_472  # 9,5 MB
+_CHROME_TEP_TOI_DA = TEP_GAN_THANG  # 9,5 MB: gắn thẳng một lần file_upload; tệp lớn hơn gắn bằng các phần đã chia
 _CHROME_KHONG_DUYET = "Đoạn mã này chưa được duyệt, nên Đăng bài không được chạy nó trên Chrome."
+_CHROME_PHAN_TIEN_TO = ".memory/dang-bai/phan/"
+_CHROME_MAU_PHAN = re.compile(r"\.memory/dang-bai/phan/([0-9a-f]{64})/phan-([0-9]{2})-tren-([0-9]{2})\.bin")
 
 
 def _chrome_buoc_la(tool_name: str, tool_input: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
@@ -2436,10 +2439,117 @@ def _chrome_buoc_la(tool_name: str, tool_input: dict[str, Any]) -> list[tuple[st
     return [(name, inp)]
 
 
+def _chrome_ban_duyet(root: Path, muc: dict[str, Any], now: datetime | None) -> tuple[bool, str]:
+    """Bài của một mục lượt có còn đúng bản chủ đã duyệt không (`bai_khop_duyet`, cùng kiểm với `dang_bai_kiem`).
+
+    (True, "") khi khớp; (False, lý do) khi không khớp; (False, "") khi không kiểm được (thiếu sổ, lỗi): coi là chặn.
+    """
+    try:
+        import sqlite3
+
+        from ai_office.bai_tuan import VN_TZ
+        from ai_office.dang_bai_cong_cu import bai_khop_duyet
+
+        db = root / ".memory" / "office_brain.db"
+        if not db.is_file():
+            return False, ""
+        conn = sqlite3.connect(str(db), timeout=_CHROME_SQLITE_TIMEOUT_S)
+        try:
+            b, ly_do = bai_khop_duyet(root, conn, muc, now if now is not None else datetime.now(VN_TZ))
+        finally:
+            conn.close()
+        return (True, "") if b is not None else (False, ly_do or "không rõ lý do")
+    except Exception:  # noqa: BLE001 - không kiểm được thì đóng
+        return False, ""
+
+
+def _chrome_tep_trong_luot(luot: dict[str, Any], sha256: str) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """Các cặp (tệp, mục bài) của lượt có tệp mang đúng mã băm này."""
+    return [(t, bai) for bai in luot.get("bai") or [] for t in bai.get("tep") or [] if t.get("sha256") == sha256]
+
+
+def _chrome_ly_do_cam_phan(root: Path, luot: dict[str, Any], dich: Path, rel: str, now: datetime | None) -> str | None:
+    """Lý do chặn gắn một phần chia `.memory/dang-bai/phan/<sha>/phan-NN-tren-MM.bin`, hoặc None khi được gắn.
+
+    Được khi: tên đúng mẫu; `<sha>` là mã băm một tệp của lượt, mà bài của tệp khớp bản chủ đã duyệt; tệp gốc còn đúng mã
+    băm đó; MM bằng số phần của tệp gốc; nội dung phần đúng bằng lát cắt tương ứng của gốc; phần ≤ 9,5 MB.
+    """
+    from ai_office.dang_bai_phan import phan_khop_goc
+
+    m = _CHROME_MAU_PHAN.fullmatch(rel)
+    if m is None:
+        return "Tên phần không đúng mẫu .memory/dang-bai/phan/<mã băm>/phan-NN-tren-MM.bin nên không được gắn."
+    sha, nn, mm = m.group(1), int(m.group(2)), int(m.group(3))
+    if not 1 <= nn <= mm:
+        return f"Số thứ tự phần NN={nn:02d} phải từ 01 đến MM={mm:02d} nên không được gắn."
+    ung_vien = _chrome_tep_trong_luot(luot, sha)
+    if not ung_vien:
+        return "Phần này không thuộc tệp nào trong lượt hẹn giờ đã duyệt nên không được gắn."
+    try:
+        if not dich.is_file():
+            return "Phần này không còn trên đĩa nên không được gắn."
+        if dich.stat().st_size > _CHROME_TEP_TOI_DA:
+            return "Phần lớn hơn 9,5 MB nên không được gắn."
+    except OSError:
+        return "Không đọc được phần để kiểm nên không được gắn."
+    ly_do = ""
+    for t, muc in ung_vien:
+        try:
+            goc = (root / t["duong"]).resolve()
+            goc.relative_to(root)
+        except (OSError, ValueError):
+            ly_do = "Tệp gốc của phần nằm ngoài thư mục công ty nên không được gắn."
+            continue
+        sai = phan_khop_goc(goc, dich, sha, nn, mm)
+        if sai:
+            ly_do = sai + " Không được gắn."
+            continue
+        khop, ly_do_duyet = _chrome_ban_duyet(root, muc, now)
+        if not khop:
+            ly_do = (
+                "Phần này thuộc bài không khớp bản chủ đã duyệt (" + ly_do_duyet + ")"
+                if ly_do_duyet
+                else "Không kiểm được bản chủ đã duyệt của phần này nên không được gắn."
+            )
+            continue
+        return None
+    return ly_do or "Phần này không thuộc tệp nào trong lượt hẹn giờ đã duyệt nên không được gắn."
+
+
+def _chrome_ly_do_cam_ghep(root: Path, luot: dict[str, Any], sha: str, duoi: str, now: datetime | None) -> str | None:
+    """Lý do chặn chạy một đoạn ghép (đúng khuôn, mang mã băm `sha`, đuôi `duoi`), hoặc None khi được chạy.
+
+    Được khi `sha` là mã băm một tệp của lượt hẹn giờ, đuôi tệp đó đúng `duoi`, và bài của tệp khớp bản chủ đã duyệt.
+    """
+    if luot.get("loai") != "hen-gio":
+        return "Chủ đang tạm dừng đăng bài nên không được ghép hay gắn tệp nào."
+    ung_vien = _chrome_tep_trong_luot(luot, sha)
+    if not ung_vien:
+        return "Đoạn ghép mang mã băm không thuộc tệp nào trong lượt hẹn giờ đã duyệt nên không được chạy."
+    ly_do = ""
+    for t, muc in ung_vien:
+        if Path(t["duong"]).suffix.lower().lstrip(".") != duoi:
+            ly_do = "Đuôi tệp trong đoạn ghép khác đuôi tệp gốc của lượt nên không được chạy."
+            continue
+        khop, ly_do_duyet = _chrome_ban_duyet(root, muc, now)
+        if not khop:
+            ly_do = (
+                "Đoạn ghép thuộc bài không khớp bản chủ đã duyệt (" + ly_do_duyet + ")"
+                if ly_do_duyet
+                else "Không kiểm được bản chủ đã duyệt của tệp này nên không được chạy đoạn ghép."
+            )
+            continue
+        return None
+    return ly_do
+
+
 def _chrome_ly_do_cam_tep(
     project_root: Path, luot: dict[str, Any], tool_input: dict[str, Any], now: datetime | None = None
 ) -> str | None:
-    """Lý do chặn một `file_upload`, hoặc None khi đúng một tệp có trong lượt, trong thư mục công ty, đúng mã băm."""
+    """Lý do chặn một `file_upload`, hoặc None khi đúng một tệp có trong lượt, trong thư mục công ty, đúng mã băm.
+
+    Tệp lớn hơn 9,5 MB không gắn thẳng: gắn từng phần chia trong `.memory/dang-bai/phan/` (`_chrome_ly_do_cam_phan`).
+    """
     import hashlib
     from pathlib import PureWindowsPath
 
@@ -2459,6 +2569,8 @@ def _chrome_ly_do_cam_tep(
         rel = dich.relative_to(root).as_posix()
     except (OSError, ValueError):
         return "Tệp nằm ngoài thư mục công ty nên không được gắn."
+    if rel.lower().startswith(_CHROME_PHAN_TIEN_TO):
+        return _chrome_ly_do_cam_phan(root, luot, dich, rel, now)
     entry = None
     muc = None
     for bai in luot["bai"]:
@@ -2471,7 +2583,7 @@ def _chrome_ly_do_cam_tep(
         if not dich.is_file():
             return "Tệp này không có trong lượt hẹn giờ đã duyệt (tệp không còn trên đĩa)."
         if dich.stat().st_size > _CHROME_TEP_TOI_DA:
-            return "Tệp quá lớn: Business Suite chỉ nhận tệp tối đa 9,5 MB."
+            return "Tệp lớn hơn 9,5 MB: gắn bằng các phần mà dang_bai_luot trả về (mục phan)."
         h = hashlib.sha256()
         with dich.open("rb") as f:
             for chunk in iter(lambda: f.read(1024 * 1024), b""):
@@ -2480,23 +2592,10 @@ def _chrome_ly_do_cam_tep(
         return "Không đọc được tệp để kiểm mã băm nên không được gắn."
     if h.hexdigest() != entry["sha256"]:
         return "Tệp đã khác bản đã duyệt (mã băm không khớp) nên không được gắn."
-    try:
-        import sqlite3
-
-        from ai_office.bai_tuan import VN_TZ
-        from ai_office.dang_bai_cong_cu import bai_khop_duyet
-
-        db = root / ".memory" / "office_brain.db"
-        if not db.is_file():
-            return "Không kiểm được bản chủ đã duyệt của tệp này nên không được gắn."
-        conn = sqlite3.connect(str(db), timeout=_CHROME_SQLITE_TIMEOUT_S)
-        try:
-            b, ly_do = bai_khop_duyet(root, conn, muc, now if now is not None else datetime.now(VN_TZ))
-        finally:
-            conn.close()
-        if b is None:
+    khop, ly_do = _chrome_ban_duyet(root, muc, now)
+    if not khop:
+        if ly_do:
             return "Tệp này không khớp bản chủ đã duyệt của bài (" + ly_do + ")"
-    except Exception:  # noqa: BLE001 - không kiểm được thì đóng
         return "Không kiểm được bản chủ đã duyệt của tệp này nên không được gắn."
     return None
 
@@ -2554,11 +2653,19 @@ def handle_chrome_tool(data: dict[str, Any], project_root: Path, now: datetime |
                 return _chrome_quyet_dinh("deny", ly_do or "Không đọc được lượt hẹn giờ.")
             for ten, inp in la:
                 if ten == "javascript_tool":
-                    from ai_office.chrome_ma_duyet import MA_DA_DUYET, ma_bam_doan_ma
+                    from ai_office.chrome_ma_duyet import MA_DA_DUYET, doc_doan_ghep, ma_bam_doan_ma
 
                     text = inp.get("text")
-                    if not isinstance(text, str) or ma_bam_doan_ma(text) not in MA_DA_DUYET:
+                    if not isinstance(text, str):
                         return _chrome_quyet_dinh("deny", _CHROME_KHONG_DUYET)
+                    if ma_bam_doan_ma(text) not in MA_DA_DUYET:
+                        # Ngoài ba đoạn cố định chỉ còn đoạn ghép đúng khuôn, mang mã băm một tệp của lượt đã duyệt.
+                        ghep = doc_doan_ghep(text)
+                        if ghep is None:
+                            return _chrome_quyet_dinh("deny", _CHROME_KHONG_DUYET)
+                        ly_do = _chrome_ly_do_cam_ghep(root, luot, ghep[0], ghep[1], gio)
+                        if ly_do:
+                            return _chrome_quyet_dinh("deny", ly_do)
                 elif ten == "file_upload":
                     ly_do = _chrome_ly_do_cam_tep(root, luot, inp, gio)
                     if ly_do:

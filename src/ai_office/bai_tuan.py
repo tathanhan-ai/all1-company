@@ -10,11 +10,16 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from ai_office import rui_ro
+from ai_office.chrome_ma_duyet import LOAI_THEO_DUOI
 
 # Việt Nam không có giờ mùa hè nên độ lệch cố định là đúng (máy không có tzdata).
 VN_TZ = timezone(timedelta(hours=7), "ICT")
 
-TEP_TOI_DA = 9_961_472  # 9,5 MB, trần của file_upload qua hook
+# Chủ dự án bỏ trần 9,5 MB ngày 10/12/2026: đăng đúng tệp gốc, không nén. Tệp lớn hơn TEP_GAN_THANG được Python chia
+# thành các phần KICH_THUOC_PHAN byte (dang_bai_phan), vai Đăng bài gắn từng phần rồi ghép lại trong trang.
+TEP_GAN_THANG = 9_961_472  # 9,5 MB: trần một lần file_upload của Claude in Chrome (gắn thẳng một tệp)
+TEP_TOI_DA = 300 * 1024 * 1024  # 300 MB mỗi tệp: trần thực dụng (ghép và băm trong trang trình duyệt)
+KICH_THUOC_PHAN = 9_000_000  # byte mỗi phần chia, dưới TEP_GAN_THANG
 DONG_AI = "Video có sử dụng AI"
 
 _THU = ("Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật")
@@ -68,6 +73,18 @@ def cac_tuan_hien(root: Path, luc: datetime) -> list[date]:
 
 def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def _sha_tep(full: Path) -> str | None:
+    """sha256 của tệp, đọc từng khối 1 MB (tệp tới 300 MB không nạp cả vào bộ nhớ); không đọc được thì None."""
+    h = hashlib.sha256()
+    try:
+        with full.open("rb") as f:
+            for khoi in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(khoi)
+    except OSError:
+        return None
+    return h.hexdigest()
 
 
 def _nfc(s: str) -> str:
@@ -180,16 +197,18 @@ def content_hash(root: Path, bai: BaiDang) -> str:
     h.update(b"\ngio_dang:" + _gio_vn(bai.gio_dang).isoformat().encode("ascii"))
     for rel in bai.tep:
         full = _resolve_inside(root, rel)
-        if full is not None and full.is_file():
-            part = _sha(full.read_bytes())
-        else:
+        part = _sha_tep(full) if full is not None and full.is_file() else None
+        if part is None:
             part = f"THIEU:{rel}"
         h.update(b"\n" + part.encode("utf-8"))
     return h.hexdigest()
 
 
 def kiem_tinh(root: Path, bai: BaiDang, *, bao_tep_khong_doc_duoc: bool = True) -> list[str]:
-    """Điều kiện tĩnh để Business Suite nhận bài: tệp ≤ 9,5 MB, bài có AI thì chú thích có dòng nhãn AI.
+    """Điều kiện tĩnh để Business Suite nhận bài: tệp ≤ 300 MB, bài có AI thì chú thích có dòng nhãn AI.
+
+    Tệp lớn hơn 9,5 MB không gắn thẳng được: vai Đăng bài gắn từng phần rồi ghép trong trang, nên tệp đó phải có đuôi
+    mà đoạn ghép biết loại (mp4, mov, jpg, jpeg, png, webp).
 
     Dùng chung cho `validate` (lô bài, gui-lo), `hen-gio` và `dang_bai_kiem`. Rỗng nghĩa là đạt.
     """
@@ -207,7 +226,12 @@ def kiem_tinh(root: Path, bai: BaiDang, *, bao_tep_khong_doc_duoc: bool = True) 
                 errs.append(f"Không đọc được tệp {rel}.")
             continue
         if kich_thuoc > TEP_TOI_DA:
-            errs.append(f"Tệp {rel} quá lớn: Business Suite chỉ nhận tối đa 9,5 MB.")
+            errs.append(f"Tệp {rel} quá lớn: mỗi tệp đăng tối đa 300 MB.")
+        elif kich_thuoc > TEP_GAN_THANG and full.suffix.lower().lstrip(".") not in LOAI_THEO_DUOI:
+            errs.append(
+                f"Tệp {rel} lớn hơn 9,5 MB nên phải gắn bằng cách chia phần, mà cách này chỉ nhận tệp "
+                f"{', '.join(LOAI_THEO_DUOI)}: xuất lại tệp với một trong các đuôi đó."
+            )
     return errs
 
 

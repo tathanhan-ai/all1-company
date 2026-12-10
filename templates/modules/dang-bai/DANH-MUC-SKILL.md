@@ -19,7 +19,7 @@ Mỗi skill dưới đây có thân skill đầy đủ tại `.claude/skills/<t�
 - **Các bước chính:**
   - Gọi `dang_bai_luot`; rỗng thì dừng.
   - Mở trình soạn, soát trang cảnh báo Facebook; thấy thì `dang_bai_canh_bao` và dừng cả lượt.
-  - Mỗi bài (tối đa 4): `dang_bai_kiem`, chặn ô chọn tệp, gắn đúng một tệp, kiểm đã lên, dán chú thích nguyên văn, bật công tắc ngày giờ, điền ngày giờ, đọc lại.
+  - Mỗi bài (tối đa 4): `dang_bai_kiem`, chặn ô chọn tệp, gắn tệp (đến 9,5 MB gắn thẳng; lớn hơn, tối đa 300 MB, gắn từng phần rồi ghép trong trang bằng `doan_ghep`), kiểm đã lên, dán chú thích nguyên văn, bật công tắc ngày giờ, điền ngày giờ, đọc lại.
   - Gọi `dang_bai_kiem` lần nữa rồi mới bấm "Schedule", đọc lại ở "Đã lên lịch", ghi sổ `da_hen`.
 - **Danh sách kiểm:**
 

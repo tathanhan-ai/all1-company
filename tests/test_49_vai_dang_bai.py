@@ -14,7 +14,7 @@ import pytest
 from ai_office import dang_bai_cong_cu as dbc
 from ai_office import luot_hen_gio, so_duyet
 from ai_office.bai_tuan import VN_TZ, content_hash, load_week
-from ai_office.chrome_ma_duyet import DOAN_CHAN, DOAN_DOC, MA_DA_DUYET, ma_bam_doan_ma
+from ai_office.chrome_ma_duyet import DOAN_CHAN, DOAN_DOC, DOAN_NAP_PHAN, MA_DA_DUYET, ma_bam_doan_ma
 from ai_office.memory_store import OfficeMemoryStore
 from ai_office.office_ops import OfficeOperationsEngine
 from ai_office.workspace_manager import init_company_workspace
@@ -207,10 +207,13 @@ def test_kiem_co_ai_thieu_dong_ai(cong_ty) -> None:
     assert r["duoc_dang"] is False and "Video có sử dụng AI" in r["ly_do"]
 
 
-def test_kiem_tep_qua_lon(cong_ty) -> None:
+def test_kiem_tep_qua_lon(cong_ty, monkeypatch: pytest.MonkeyPatch) -> None:
+    from ai_office import bai_tuan
+
     root, conn = cong_ty
+    monkeypatch.setattr(bai_tuan, "TEP_TOI_DA", 4096)  # trần thật 300 MB: hạ xuống cho test nhanh
     with (root / "campaigns/tuan-2026-12-14/B1/anh.jpg").open("wb") as f:
-        f.truncate(dbc.TEP_TOI_DA + 1)
+        f.truncate(bai_tuan.TEP_TOI_DA + 1)
     _san_sang(root, conn)
     r = _kiem(root, conn)
     assert r["duoc_dang"] is False and "quá lớn" in r["ly_do"]
@@ -653,13 +656,14 @@ def test_skill_co_cac_cum_bat_buoc() -> None:
     assert t.startswith("---\nname: hen-gio-business-suite\n")
 
 
-def test_skill_nhung_hai_doan_ma_da_duyet() -> None:
+def test_skill_nhung_ba_doan_ma_da_duyet() -> None:
     khoi = _khoi_ma(SKILL.read_text(encoding="utf-8"))
-    assert len(khoi) == 2
+    assert len(khoi) == 3
     for k in khoi:
         assert ma_bam_doan_ma(k) in MA_DA_DUYET
     assert {ma_bam_doan_ma(k) for k in khoi} == set(MA_DA_DUYET)
     assert any(k.strip() == DOAN_CHAN.strip() for k in khoi) and any(k.strip() == DOAN_DOC for k in khoi)
+    assert any(k.strip() == DOAN_NAP_PHAN.strip() for k in khoi)
 
 
 def test_truc_ban_dinh_tuyen_lenh_vong_tuan() -> None:

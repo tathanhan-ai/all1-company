@@ -6,7 +6,7 @@ user-invocable: false
 
 # Hẹn giờ bài Facebook trên Business Suite
 
-Chủ shop đã duyệt từng bài. Skill này đặt đúng bài đã duyệt vào đúng giờ, rồi đọc lại để chắc. Mọi bước ghi trên Chrome đều bị hook kiểm: ngoài lượt, ngoài hai đoạn mã đã duyệt hay ngoài tệp đã duyệt thì bị chặn.
+Chủ shop đã duyệt từng bài. Skill này đặt đúng bài đã duyệt vào đúng giờ, rồi đọc lại để chắc. Mọi bước ghi trên Chrome đều bị hook kiểm: ngoài lượt, ngoài các đoạn mã đã duyệt hay ngoài tệp đã duyệt thì bị chặn.
 
 ## Khi nào dùng
 
@@ -24,9 +24,9 @@ Chủ shop đã duyệt từng bài. Skill này đặt đúng bài đã duyệt 
 - Kết quả mơ hồ (bấm xong không thấy báo gì, trang treo, lỗi lạ): mở mục Đã lên lịch (Scheduled) đọc lại trước mọi thao tác khác. Bài đã có ở đó thì ghi sổ `da_hen`. Chưa thấy và vẫn không chắc thì dừng bài đó, ghi sổ `loi`; không bao giờ hẹn lại khi chưa chắc.
 - Cảnh báo nghỉ 6 → 24 → 72 giờ: do `dang_bai_canh_bao` tự tính, bạn chỉ gọi và dừng.
 
-## Hai đoạn mã đã duyệt
+## Các đoạn mã đã duyệt
 
-Chỉ được chạy đúng hai đoạn dưới đây bằng `javascript_tool`, chép nguyên văn từng ký tự. Đoạn nào khác đều bị hook chặn. Không chạy đoạn nào để đọc hay sửa ngày giờ, chú thích hay nút.
+Chỉ được chạy bằng `javascript_tool` đúng ba đoạn dưới đây (chép nguyên văn từng ký tự) và đoạn ghép `doan_ghep` mà `dang_bai_luot` trả cho từng tệp lớn. Đoạn nào khác đều bị hook chặn. Không chạy đoạn nào để đọc hay sửa ngày giờ, chú thích hay nút.
 
 Đoạn chặn (chạy trước khi bấm "Add photo/video"):
 
@@ -71,11 +71,37 @@ Chỉ được chạy đúng hai đoạn dưới đây bằng `javascript_tool`,
 ({events: window.__vpai.events, n: window.__vpai.captured.length})
 ```
 
+Đoạn nạp phần (chỉ cho tệp có `phan`, chạy sau bước bắt ô tệp): tạo ô tạm "vpai-phan-input" để nhận từng phần. Chạy lại thì xoá các phần đã nhận và dùng lại ô cũ.
+
+```js
+(() => {
+  window.__vpaiPhan = [];
+  let el = document.querySelector('input[data-vpai-phan]');
+  if (!el) {
+    el = document.createElement('input');
+    el.type = 'file';
+    el.setAttribute('data-vpai-phan', '1');
+    el.style.cssText = 'position:fixed;left:240px;bottom:8px;width:220px;height:32px;opacity:1;z-index:2147483647;display:block;background:#dff;';
+    el.addEventListener('change', () => {
+      for (const f of el.files) window.__vpaiPhan.push(f);
+    });
+    document.body.appendChild(el);
+  }
+  el.setAttribute('aria-label', 'vpai-phan-input');
+  el.value = '';
+  return 'ready';
+})()
+```
+
+Đoạn ghép: dùng đúng chuỗi `doan_ghep` của tệp đó trong `tep_chi_tiet`, không tự gõ, không sửa ký tự nào. Đoạn này ghép các phần đã nạp, tính SHA-256 trong trang, khớp mã băm của tệp gốc mới gắn vào ô tệp đã bắt. Hook chỉ cho chạy khi mã băm trong đoạn là của một tệp trong lượt đã duyệt.
+
 ## Các bước
 
 ### 0. Lấy lượt
 
-Gọi `dang_bai_luot`. Rỗng (`bai` trống) thì dừng, ghi lại `ly_do`. Mỗi bài có: `ma_bai`, `ma_bam`, `gio_dang`, `gio_chu`, `ngay` (dd/mm/yyyy), `gio` (HH), `phut` (MM), `loai` ("anh" hoặc "thuoc_phim"), `chu_thich`, `tep` (đường dẫn tuyệt đối) và `co_ai`.
+Gọi `dang_bai_luot`. Rỗng (`bai` trống) thì dừng, ghi lại `ly_do`. Mỗi bài có: `ma_bai`, `ma_bam`, `gio_dang`, `gio_chu`, `ngay` (dd/mm/yyyy), `gio` (HH), `phut` (MM), `loai` ("anh" hoặc "thuoc_phim"), `chu_thich`, `tep` (đường dẫn tuyệt đối), `tep_chi_tiet` và `co_ai`.
+
+Mỗi mục của `tep_chi_tiet` ứng với một tệp: `duong` (đường dẫn tuyệt đối), `sha256`, `co` (byte), `phan` và `doan_ghep`. Tệp đến 9,5 MB có `phan` rỗng, gắn thẳng như cũ. Tệp lớn hơn (tối đa 300 MB, bản gốc không nén) có `phan` là các phần đã chia sẵn theo thứ tự và `doan_ghep` là đoạn ghép của riêng tệp đó. Bài nằm trong `bo_qua` (không chuẩn bị được phần) thì ghi `ly_do` vào báo cáo, không làm.
 
 ### 1. Mở trình soạn và soát cảnh báo
 
@@ -97,7 +123,14 @@ d. **Kiểm sự kiện.** Chạy đoạn đọc bằng `javascript_tool`. Kết
 
 e. **Lấy ô tệp.** `find "vpai-file-input"` lấy ref.
 
-f. **Gắn tệp.** Gọi `file_upload` với ref đó và đúng một đường dẫn tuyệt đối trong `tep` của bài (mỗi lần một tệp). Tải hỏng hai lần (bắt lại ô từ bước b đến e rồi thử lần hai) thì gọi `dang_bai_ghi_so(ma_bai, ma_bam, "gui_chu_tu_dang", ghi_chu=...)` và sang bài kế. Ô cũ sau khi trình soạn đổi màn hình không còn tác dụng: mỗi lần gắn phải bắt ô mới.
+f. **Gắn tệp.** Xem mục của tệp trong `tep_chi_tiet`:
+   - `phan` rỗng (tệp đến 9,5 MB): gọi `file_upload` với ref đó và đúng một đường dẫn tuyệt đối `duong` (mỗi lần một tệp).
+   - Tệp có `phan` (lớn hơn 9,5 MB): không gắn thẳng `duong`, hook sẽ chặn. Ô tệp đã bắt ở bước b đến e giữ nguyên, rồi:
+     1. Chạy đoạn nạp phần bằng `javascript_tool`. Kết quả phải là `ready`.
+     2. `find "vpai-phan-input"` lấy ref của ô nạp phần.
+     3. Gọi `file_upload` với ref đó cho từng đường dẫn trong `phan`, đúng thứ tự, mỗi phần một lần gọi riêng. Không gom các phần vào `browser_batch`: cả batch tính chung trần khoảng 10 MB nên bị từ chối hết.
+     4. Chạy `doan_ghep` của tệp đó bằng `javascript_tool`, nguyên văn. Kết quả `{ok: true, co: ...}` với `co` bằng `co` của tệp: đã gắn, sang bước g. Kết quả ok:false (`ma-bam-khac`, `thieu-phan`, `so-phan-khac`, `chua-bat-o-tep`) hay lỗi: dừng bài này, không thử cách khác, ghi sổ `gui_chu_tu_dang` kèm `ly_do` thấy được.
+   Tải hỏng hai lần (bắt lại ô từ bước b đến e rồi thử lần hai) thì gọi `dang_bai_ghi_so(ma_bai, ma_bam, "gui_chu_tu_dang", ghi_chu=...)` và sang bài kế. Ô cũ sau khi trình soạn đổi màn hình không còn tác dụng: mỗi lần gắn phải bắt ô mới.
 
 g. **Chờ và kiểm đã lên.** Chờ vài giây rồi đọc trang (`read_page`, `find`).
    - Ảnh: dòng media có kích thước dạng "1080 x 1080" và khung xem trước hiện ảnh.
@@ -139,6 +172,7 @@ Một bảng: `ma_bai`, kết quả (đã hẹn, bỏ qua, lỗi, giao người)
 
 - Bấm "Schedule" cuối của bài ảnh trên Trang thật: các bước 2i chưa từng được bấm nút cuối.
 - Bài hẹn có lên đúng giờ không: kiểm sau giờ hẹn đầu tiên.
+- Thước phim lớn hơn 9,5 MB đi đường chia phần: ngày 10/12/2026 đã thử tới lúc Business Suite nhận tệp ghép (tải 100%, xem trước chạy, nút Next sáng), chưa bấm "Schedule" và chưa chờ bài lên. Bài đầu tiên đi đường này: đọc lại kỹ ở "Đã lên lịch" và sau giờ hẹn.
 - Gặp khác biệt so với skill: ghi vào trí nhớ riêng của vai và báo người cài đặt, không tự đổi quy trình.
 
 ## Danh sách kiểm
@@ -147,6 +181,7 @@ Một bảng: `ma_bai`, kết quả (đã hẹn, bỏ qua, lỗi, giao người)
 |---|---|
 | Đã gọi `dang_bai_luot` và `dang_bai_kiem` hai lần cho mỗi bài hẹn | Đúng quyền hạn |
 | Chú thích khớp nguyên văn, bài có AI còn dòng "Video có sử dụng AI" | Đúng dữ kiện |
+| Tệp có `phan`: mỗi phần một lần `file_upload`, `doan_ghep` trả `ok: true` trước khi đi tiếp | Đúng dữ kiện |
 | Ngày giờ đọc lại khớp `ngay`, `gio`, `phut` trước khi bấm | Đúng dữ kiện |
 | Không bấm "Share now", "Publish", "Finish later" | Đúng quyền hạn |
 | Mỗi bài có dòng trong sổ, "da_hen" chỉ sau khi đọc lại ở "Đã lên lịch" | Dùng được ngay |
