@@ -8,6 +8,8 @@ scripts and `remotion-kit/kit/` template:
 - Strict script allowlist & containment checks (blocks traversal, `_*.py` private helpers, `mo_chrome.py`)
 - Forced UTF-8 subprocess environment (`PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8`) for Windows Unicode paths
 - Immutable Remotion project scaffolding (`kit/` copied into `<workspace>/campaigns/<slug>/remotion/`)
+- One heavy render at a time per machine: scripts in `KICH_BAN_NANG` wait for the machine-wide video lock
+  (`khoa_video.giu_luot`) before their timeout starts (low-spec VPS, brief lan-luot 10/12/2026)
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from . import khoa_video
 from .text_vn import nfc
 
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
@@ -31,6 +34,24 @@ _SCRIPT_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_]*\.py$")
 _CAMPAIGN_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _RESOLUTION_RE = re.compile(r"^\d+[xX]\d+$")
 _DISALLOWED_SCRIPTS: frozenset[str] = frozenset({"mo_chrome.py"})
+
+# Scripts that encode or analyse a whole video on the CPU: they wait for the machine-wide video lock, so several
+# films are rendered one after another instead of at once. Left out on purpose: `tao_giong.py`,
+# `xem_video_gemini.py` (network calls), `kiem_ban_giao.py` (one decode pass of a short finished clip; locking it
+# would also make an MCP `video_qa_delivery` call wait behind another film's render), `kiem_moi_truong.py`
+# (its `--thu` sample is 3 seconds), and the quick checks (`to_khung`, `do_mau`, `cat_shot`, `kiem_tieng`,
+# `kiem_nhan_dang`, `kiem_prompt_anh`, `khop_phu_de`, `soan_nhac`, `soan_sfx`, `tim_sfx`).
+KICH_BAN_NANG: frozenset[str] = frozenset(
+    {
+        "dung_khung_doc.py",  # libx264 render (and two-pass ban-dang.mp4)
+        "dung_clip.py",  # cut, rescale and join many clips into master.mp4
+        "ghep_cuoi.py",  # final mux with overlays and audio mix
+        "che_goc_logo.py",  # crop/zoom re-encode
+        "chuan_am.py",  # two-pass loudnorm, may re-encode the picture
+        "moc_tu.py",  # faster-whisper on the CPU
+        "kiem_chu_mat.py",  # face detection on every frame
+    }
+)
 
 
 def resolve_engine_root(
@@ -143,17 +164,47 @@ def run_autovideo_script(
     cwd: Path | str | None = None,
     engine_root: Path | str | None = None,
     timeout_sec: int = 120,
+    giu_luot_video: bool | None = None,
 ) -> dict[str, Any]:
-    """Run an allowlisted public script directly inside `templates/skills/autovideo/scripts/`."""
+    """Run an allowlisted public script directly inside `templates/skills/autovideo/scripts/`.
+
+    `giu_luot_video` (default: script in `KICH_BAN_NANG`) waits for the machine-wide video lock first; the wait
+    is not part of `timeout_sec`, which starts only once the lock is held. Waiting longer than the lock's limit
+    raises `khoa_video.HetGioChoLuot` (a `TimeoutError`) without running the script.
+    """
     eng = Path(engine_root).expanduser().resolve() if engine_root is not None else ENGINE_ROOT
     script_path = _validate_script_path(script_name, eng)
     py = resolve_video_python(eng)
+    if giu_luot_video is None:
+        giu_luot_video = script_name in KICH_BAN_NANG
+    if not giu_luot_video:
+        return _run_script_process(script_name, script_path, py, extra_args, cwd=cwd, timeout_sec=timeout_sec)
+    mo_ta = " ".join(["ai-office video run", script_name, *(str(a) for a in (extra_args or []))])
+    with khoa_video.giu_luot(mo_ta) as luot:
+        res = _run_script_process(
+            script_name, script_path, py, extra_args, cwd=cwd, timeout_sec=timeout_sec, giu_khoa=True
+        )
+    return {**res, "cho_luot_s": round(float(luot["cho_s"]), 1)}
+
+
+def _run_script_process(
+    script_name: str,
+    script_path: Path,
+    py: str,
+    extra_args: list[str] | None,
+    *,
+    cwd: Path | str | None,
+    timeout_sec: int,
+    giu_khoa: bool = False,
+) -> dict[str, Any]:
 
     env = dict(os.environ)
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUNBUFFERED"] = "1"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    if giu_khoa:
+        env = khoa_video.moi_truong_con(env)
 
     cmd = [py, "-B", str(script_path), *(str(a) for a in (extra_args or []))]
     run_cwd = str(Path(cwd).expanduser().resolve()) if cwd is not None else None
@@ -293,7 +344,12 @@ def video_build_vertical(
             if frames:
                 args += ["--trich-khung", str(frames)]
         res = run_autovideo_script(
-            "dung_khung_doc.py", args, cwd=guide.parent, engine_root=eng, timeout_sec=timeout_sec
+            "dung_khung_doc.py",
+            args,
+            cwd=guide.parent,
+            engine_root=eng,
+            timeout_sec=timeout_sec,
+            giu_luot_video=not validate_only,  # `--kiem` only reads the JSON: no need to wait for a render
         )
         report = _read_optional_json(json_out)
     return {**res, "guide": nfc(str(guide)), "report": report}
@@ -318,7 +374,9 @@ def video_upload_copy(
         args: list[str] = ["--tu-mp4", str(src), "-o", str(out), "--json", str(json_out)]
         if frames:
             args += ["--trich-khung", str(frames)]
-        res = run_autovideo_script("dung_khung_doc.py", args, cwd=src.parent, engine_root=eng, timeout_sec=timeout_sec)
+        res = run_autovideo_script(
+            "dung_khung_doc.py", args, cwd=src.parent, engine_root=eng, timeout_sec=timeout_sec, giu_luot_video=True
+        )
         report = _read_optional_json(json_out)
     return {**res, "video": nfc(str(src)), "report": report}
 
