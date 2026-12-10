@@ -251,6 +251,42 @@ def _link_facebook(link: str) -> bool:
         return False
 
 
+def dang_bai_go_kiem(root: Path, conn: sqlite3.Connection, ma_bai: str, *, now: datetime | None = None) -> dict[str, Any]:
+    """Vai Đăng bài: chủ có thật sự muốn gỡ bài này khỏi lịch Facebook không, đọc từ sổ duyệt (không tin lời nhắn).
+
+    `duoc_go` khi bài còn đang hẹn, chưa tới giờ, không có cảnh báo Facebook, và lần quyết mới nhất của chủ với bài là
+    "bỏ" (chủ bấm Gỡ khỏi lịch trên trang quản trị, chỉ chủ có khoá mới bấm được) hoặc chủ đang tạm dừng đăng bài.
+    Kèm giờ đăng và dòng chữ đầu để tìm đúng bài trong "Đã lên lịch".
+    """
+    now = _gio(now)
+    ma_bai = str(ma_bai or "").strip()
+    kq: dict[str, Any] = {"duoc_go": False, "ma_bai": ma_bai}
+    canh_bao = canh_bao_con_han(root, now)
+    if canh_bao:
+        return {**kq, "ly_do": "Facebook đang cảnh báo, không bấm gì trên Chrome. " + canh_bao}
+    bai = next((b for b in so_duyet.bai_dang_hen(conn, root, now) if b.ma_bai == ma_bai), None)
+    if bai is None:
+        return {**kq, "ly_do": "Bài này không còn đang hẹn trên Facebook (đã lên, đã gỡ, đã quá giờ hoặc sai mã)."}
+    gio = _gio_vn(bai.gio_dang)
+    kq.update(
+        ma_bam=so_duyet.ban_duyet_moi_nhat(conn, ma_bai) or "",
+        gio_dang=gio.isoformat(),
+        ngay=gio.strftime("%d/%m/%Y"),
+        gio=gio.strftime("%H"),
+        phut=gio.strftime("%M"),
+        dong_dau=next((d.strip() for d in str(bai.chu_thich or "").splitlines() if d.strip()), "")[:120],
+    )
+    dang_dung = so_duyet.paused(conn)[0]
+    row = conn.execute(
+        "SELECT hanh_dong, luc, nguon FROM owner_approvals WHERE ma_bai = ? ORDER BY id DESC LIMIT 1", (ma_bai,)
+    ).fetchone()
+    if row is not None and str(row[0]) == "bo":
+        return {**kq, "duoc_go": True, "ly_do": "", "chu_bam_luc": str(row[1]), "nguon": str(row[2] or "")}
+    if dang_dung:
+        return {**kq, "duoc_go": True, "ly_do": "", "chu_bam_luc": "", "nguon": "tam_dung"}
+    return {**kq, "ly_do": "Chủ chưa bấm Gỡ khỏi lịch cho bài này trên trang quản trị, và không đang tạm dừng."}
+
+
 def _chu_cho_go(conn: sqlite3.Connection, ma_bai: str) -> bool:
     """Vai Đăng bài chỉ tự ghi đã gỡ khỏi lịch khi chủ muốn: lần chủ quyết mới nhất của bài là bỏ, hoặc đang tạm dừng."""
     if so_duyet.paused(conn)[0]:
@@ -441,4 +477,4 @@ def dang_bai_canh_bao(
     return {"het_han": body["het_han"], "gio_nghi": gio_nghi}
 
 
-__all__ = ["dang_bai_luot", "dang_bai_kiem", "dang_bai_ghi_so", "dang_bai_canh_bao", "canh_bao_con_han"]
+__all__ = ["dang_bai_luot", "dang_bai_kiem", "dang_bai_ghi_so", "dang_bai_canh_bao", "canh_bao_con_han", "dang_bai_go_kiem"]

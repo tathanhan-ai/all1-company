@@ -326,8 +326,9 @@ def loi_go_mot_bai(bai: Any, ma_bam: str) -> str:
         f"2. Tìm đúng bài hẹn {gio_bang_chu(bai.gio_dang)}"
         + (f", chữ đầu: \"{dong_dau}\"" if dong_dau else "")
         + ". Chỉ gỡ bài này, không đụng bài hẹn nào khác.\n"
-        "3. Mở menu của bài, chọn Xoá (Delete) rồi xác nhận. Thấy hai bài giống nhau hoặc không chắc đúng bài thì dừng, "
-        "báo lại bằng tra_loi_web và không xoá gì.\n"
+        f"3. Gọi dang_bai_go_kiem(ma_bai=\"{bai.ma_bai}\"): sổ duyệt cho biết chính chủ đã bấm Gỡ khỏi lịch bài này "
+        "(duoc_go). Chỉ khi duoc_go là true: mở menu của bài, chọn Xoá (Delete) rồi xác nhận. Thấy hai bài giống nhau "
+        "hoặc không chắc đúng bài thì dừng, báo lại bằng tra_loi_web và không xoá gì.\n"
         f"4. Xoá xong: gọi dang_bai_ghi_so(ma_bai=\"{bai.ma_bai}\", ma_bam=\"{ma_bam}\", trang_thai=\"go_khoi_lich\"), "
         "rồi báo chủ bằng tra_loi_web."
     )

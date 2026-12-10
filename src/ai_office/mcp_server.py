@@ -244,6 +244,15 @@ MCP_TOOLS_V3: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "dang_bai_go_kiem",
+        "description": (
+            "Vai Đăng bài: kiểm chủ có thật sự muốn gỡ một bài đang hẹn khỏi lịch Facebook không, đọc từ sổ duyệt (chủ bấm "
+            "Gỡ khỏi lịch trên trang quản trị, hoặc đang tạm dừng). Trả duoc_go, ly_do, giờ đăng (ngay, gio, phut) và "
+            "dong_dau của chú thích để tìm đúng bài trong Đã lên lịch."
+        ),
+        "inputSchema": {"type": "object", "required": ["ma_bai"], "properties": {"ma_bai": {"type": "string"}}},
+    },
+    {
         "name": "dang_bai_canh_bao",
         "description": (
             "Vai Đăng bài: Facebook hiện cảnh báo hay trang kiểm tra bảo mật. Ghi cảnh báo, đèn trạng thái đỏ và dừng đăng bài "
@@ -600,7 +609,7 @@ def dispatch_tool(store: OfficeMemoryStore, name: str, args: dict[str, Any]) -> 
             )
         except (FileNotFoundError, ValueError, TypeError, OverflowError, OSError) as exc:
             return {"ok": False, "mp4_path": raw_mp4, "error": str(exc)}
-    if name in ("dang_bai_luot", "dang_bai_kiem", "dang_bai_ghi_so", "dang_bai_canh_bao"):
+    if name in ("dang_bai_luot", "dang_bai_kiem", "dang_bai_ghi_so", "dang_bai_canh_bao", "dang_bai_go_kiem"):
         from . import dang_bai_cong_cu as _db
 
         root = Path(store.office_root)
@@ -608,6 +617,8 @@ def dispatch_tool(store: OfficeMemoryStore, name: str, args: dict[str, Any]) -> 
             return _db.dang_bai_luot(root, store.conn)
         if name == "dang_bai_kiem":
             return _db.dang_bai_kiem(root, store.conn, str(args["ma_bai"]), str(args["ma_bam"]))
+        if name == "dang_bai_go_kiem":
+            return _db.dang_bai_go_kiem(root, store.conn, str(args["ma_bai"]))
         if name == "dang_bai_ghi_so":
             return _db.dang_bai_ghi_so(
                 store.conn,

@@ -781,8 +781,12 @@ def test_go_khoi_lich_mot_bai_bo_bai_va_giao_thang_dang_bai(client_factory):
     record(conn, ma_bai="T1214-02", ma_bam=b["ma_bam"], hanh_dong="dong_y", now=BAY_GIO)
     # Đăng bài không tự ghi gỡ khỏi lịch khi chủ chưa bấm gỡ.
     assert dang_bai_ghi_so(conn, "T1214-02", b["ma_bam"], "go_khoi_lich")["ok"] is False
+    from ai_office.dang_bai_cong_cu import dang_bai_go_kiem as _kiem
+
+    assert _kiem(app.state.office_root, conn, "T1214-02", now=BAY_GIO)["duoc_go"] is False  # chưa hẹn
     ghi_dang(conn, ma_bai="T1214-02", ma_bam=b["ma_bam"], trang_thai="da_hen", gio_dang="2026-12-16T11:30:00+07:00")
 
+    assert _kiem(app.state.office_root, conn, "T1214-02", now=BAY_GIO)["duoc_go"] is False  # chủ chưa bấm gỡ
     r = tc.post("/api/v5/chu/bai/T1214-02/go-khoi-lich")
     assert r.status_code == 200, r.text
     inbox_id = r.json()["inbox_id"]
@@ -802,6 +806,12 @@ def test_go_khoi_lich_mot_bai_bo_bai_va_giao_thang_dang_bai(client_factory):
         "SELECT COUNT(*) FROM owner_approvals WHERE ma_bai = 'T1214-02' AND hanh_dong = 'bo'"
     ).fetchone()[0] == so_bo
 
+    # Đăng bài kiểm ý chủ từ sổ duyệt (không từ lời nhắn) trước khi xoá.
+    from ai_office.dang_bai_cong_cu import dang_bai_go_kiem
+
+    kiem = dang_bai_go_kiem(app.state.office_root, conn, "T1214-02", now=BAY_GIO)
+    assert kiem["duoc_go"] is True and kiem["gio"] == "11" and kiem["phut"] == "30" and kiem["ngay"] == "16/12/2026"
+    assert kiem["nguon"] == "web" and kiem["dong_dau"]
     # Đăng bài xoá xong thì ghi được; bài hết đang hẹn và không gỡ lại được nữa.
     assert dang_bai_ghi_so(conn, "T1214-02", b["ma_bam"], "go_khoi_lich")["ok"] is True
     assert trang_thai_dang(conn, "T1214-02") == "go_khoi_lich"
