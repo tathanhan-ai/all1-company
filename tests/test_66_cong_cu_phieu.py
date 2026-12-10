@@ -247,7 +247,7 @@ def test_doi_trang_thai_ket_va_huy(ops):
     assert ccp.doi_trang_thai(ops, vai="leader", ma=con["ma"], trang_thai="cancelled")["ok"] is False
 
     r = ccp.doi_trang_thai(ops, vai="content", ma=ma, trang_thai="done")
-    assert r["ok"] is False and r["loi"] == "Chỉ đổi được sang Kẹt (kèm lý do) hoặc Huỷ"
+    assert r["ok"] is False and r["loi"] == ccp.CAU_CHI_KET_HOAC_HUY
 
 
 # --- nop_ket_qua ------------------------------------------------------------------------------------------

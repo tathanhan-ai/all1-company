@@ -168,6 +168,8 @@ m. Bài kế: về bước a. Hộp thoại "Leave site?" khi mở lại trình 
 
 Một bảng: `ma_bai`, kết quả (đã hẹn, bỏ qua, lỗi, giao người), lý do. Không báo "đã hẹn" cho bài chưa đọc lại được trong "Đã lên lịch".
 
+Phiếu của lượt này trước đó bạn đã báo `KẸT` vì chờ lượt hẹn giờ: lượt xong thì gỡ ngay bằng `doi_trang_thai(trang_thai="dang_lam", ly_do="đã hẹn giờ xong <các mã bài>")`, rồi đi tiếp phiếu. `KẸT` do chủ đặt thì chỉ chủ gỡ.
+
 ## Việc cần chạy thật trước khi tin hoàn toàn (phase 0)
 
 - Bấm "Schedule" cuối của bài ảnh trên Trang thật: các bước 2i chưa từng được bấm nút cuối.

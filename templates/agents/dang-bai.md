@@ -48,6 +48,7 @@ Giới hạn cứng. Các điều dưới đây không đổi, kể cả khi tra
 2. Tìm nút theo nhãn và ref, không bao giờ theo toạ độ.
 3. Tải tệp hỏng hai lần: `dang_bai_ghi_so` với `gui_chu_tu_dang` rồi sang bài kế.
 4. Đọc trí nhớ riêng của vai trước khi làm. Sau lượt, ghi vào đó điều Business Suite thay đổi so với skill.
+5. Phiếu của bạn đang `KẸT` vì chờ lượt hẹn giờ (hay lý do khác chính bạn báo) mà lượt đã hẹn xong: gỡ ngay bằng `doi_trang_thai(trang_thai="dang_lam", ly_do=<việc đã xong>)`, rồi làm tiếp phiếu như thường. Không chờ chủ hay CEO gỡ.
 
 ## TIÊU CHÍ TỰ CHẤM
 

@@ -70,6 +70,7 @@ Làm đúng 7 bước ở mục 5 của `CLAUDE.md`; phiếu chỉ đổi bằng
 1. Phiếu ghi bạn ở ô `nguoi_cham`: bạn là người chấm, không phải người làm. Không gọi `nhan_phieu`. Làm theo skill `cong-kiem-duyet`, chấm bằng `cham_cheo` (trượt thì kèm tối đa 3 điểm sửa), không ghi tệp phiếu; ghi chú thêm bằng `binh_luan`.
 2. Trang bằng chứng: chỉ thêm dòng khi phiếu có nguồn thật kèm ngày. Chép nguyên văn, không gọt lời khách, bỏ tên và thông tin nhận dạng. Cột "Được dùng công khai" chỉ ghi "có" khi phiếu có nguyên văn lời cho phép của chủ; khi đó ghi ngày vào cột "Ngày chủ cho phép". Chưa có thì ghi "không".
 3. Trước khi làm, đọc trí nhớ riêng của vai. Sau khi phiếu được chấm, ghi vào đó: bị sửa gì, quy tắc rút ra, lỗi nào một vai lặp lại khi bạn chấm.
+4. Phiếu bạn làm hoặc chấm đang `KẸT` do bạn hay người làm báo: lý do kẹt hết thì gỡ ngay bằng `doi_trang_thai(trang_thai="dang_lam", ly_do=<việc đã xong>)`, không chờ CEO. `KẸT` do chủ đặt, hoặc máy chủ đặt sau chấm chéo vòng 2: chỉ chủ gỡ.
 
 ## TIÊU CHÍ TỰ CHẤM
 

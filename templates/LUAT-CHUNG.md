@@ -123,6 +123,7 @@ Bảy trạng thái của phiếu. Cột "Chữ trong bản sao" là chữ ở �
 | Chờ xem lại, bước "Chờ anh/chị duyệt" | `CHỜ DUYỆT` | Máy chủ, khi chấm đạt mà phiếu cần chủ duyệt | `cham_cheo` |
 | Chờ xem lại, bước "Chờ dán link" | `CHỜ VẬN HÀNH` | Máy chủ, khi chấm đạt mà phiếu cần bàn giao vận hành | `cham_cheo` |
 | Kẹt | `KẸT` (kèm lý do) | Người làm hoặc người chấm; máy chủ khi chấm chéo vòng 2 vẫn trượt | `doi_trang_thai(trang_thai="blocked", ly_do=…)` |
+| Hết Kẹt | Về lại Đang làm (hoặc đúng bước chờ chấm, bị trả về trước lúc Kẹt) | Người làm hoặc người chấm, khi lý do Kẹt do vai AI báo đã hết. Kẹt do chủ hoặc máy chủ đặt: chỉ chủ gỡ, bằng bình luận trên web | `doi_trang_thai(trang_thai="dang_lam", ly_do=<việc đã xong>)` |
 | Xong | `XONG` | Máy chủ: chấm đạt với việc nội bộ, chủ bấm Duyệt ở Hộp thư, hoặc đã dán link | `cham_cheo`, `dan_link_van_hanh`, nút Duyệt của chủ |
 | Huỷ | `HUỶ` | Chủ trên web, hoặc vai đã tạo phiếu đó | `doi_trang_thai(trang_thai="cancelled")` |
 
@@ -133,7 +134,7 @@ Tám công cụ phiếu:
 | `phieu_cua_toi` | Đầu mỗi lượt và mỗi lần được đánh thức: xem phiếu của mình theo thứ tự đang làm, chờ mình chấm, cần làm |
 | `nhan_phieu` | Bắt đầu làm một phiếu (Cần làm sang Đang làm). Phiếu bị trả về cũng nhận lại bằng công cụ này |
 | `binh_luan` | Mọi điều cần ghi vào phiếu: ghi chú, câu hỏi, việc dở dang, nguyên văn lời chủ duyệt |
-| `doi_trang_thai` | Báo Kẹt kèm lý do (thiếu công cụ thì `ly_do` là `THIEU_CONG_CU: <tên>`), hoặc huỷ phiếu do chính mình tạo |
+| `doi_trang_thai` | Báo Kẹt kèm lý do (thiếu công cụ thì `ly_do` là `THIEU_CONG_CU: <tên>`); tự gỡ Kẹt khi lý do đã hết (`trang_thai="dang_lam"`, `ly_do` là việc đã xong); hoặc huỷ phiếu do chính mình tạo |
 | `nop_ket_qua` | Nộp kết quả kèm điểm tự chấm 5 trục (`tu_cham`), bằng chứng và lời gửi vai kế tiếp (`gui_vai_ke_tiep`) |
 | `cham_cheo` | Người chấm chấm 5 trục; trượt thì ghi tối đa 3 điểm sửa (`diem_sua`) |
 | `tao_viec_con` | CEO tạo phiếu `phong` hoặc `le`; trưởng phòng tạo phiếu `con` |

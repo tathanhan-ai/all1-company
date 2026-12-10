@@ -49,7 +49,14 @@ CAU_CHUA_NHAN_VAI = (
 )
 CAU_KHONG_CO_VIEC = "Không có việc. Trả lời đúng một câu \"Không có việc.\" rồi dừng."
 CAU_TU_CHAM_SAI = "Tự chấm dưới 8 hoặc có trục phủ quyết bằng 0: tự sửa rồi chấm lại (mục 6 của CLAUDE.md)."
-CAU_CHI_KET_HOAC_HUY = "Chỉ đổi được sang Kẹt (kèm lý do) hoặc Huỷ"
+CAU_CHI_KET_HOAC_HUY = (
+    "Chỉ đổi được sang Kẹt (blocked, kèm lý do), Huỷ (cancelled), hoặc Đang làm (dang_lam, kèm lý do) để tự gỡ "
+    "Kẹt do chính vai AI đã báo khi lý do kẹt đã hết"
+)
+CAU_KET_CUA_CHU = (
+    "Phiếu này không do vai AI báo Kẹt (chủ hoặc máy chủ đặt Kẹt): chỉ chủ gỡ được, bằng cách bình luận vào phiếu "
+    "trên web. Báo CEO nếu cần chủ quyết."
+)
 CAU_CHI_CEO_TRUONG_PHONG = "Chỉ CEO hoặc trưởng phòng được tạo phiếu"
 TRUC_CHAM: tuple[str, ...] = ("yeu_cau", "du_kien", "thuong_hieu", "dung_duoc_ngay", "trong_quyen_han")
 CAU_TRUC_SAI = (
@@ -58,6 +65,8 @@ CAU_TRUC_SAI = (
 _TRUC_PHU_QUYET = ("du_kien", "trong_quyen_han")
 _DANG_NOI_DUNG = ("general", "short_video", "ads", "seo_geo")
 _CON_LAM_DUOC = ("not_started", "in_progress", "needs_revision")
+_GO_KET = ("dang_lam", "in_progress")  # `doi_trang_thai` sang Đang làm: tự gỡ Kẹt
+_TRUOC_KET_GIU = ("review", "needs_revision")  # gỡ Kẹt thì về lại đúng bước này; bước khác về Đang làm
 
 
 # --- Tiện ích ---------------------------------------------------------------------------------------------
@@ -343,6 +352,79 @@ def binh_luan(
     return _ket_qua(ops, ma, id=kq["id"])
 
 
+def _lan_ket_cua_vai(ops: "OfficeOperationsEngine", ma: str) -> tuple[str | None, str]:
+    """(vai AI đã báo lần Kẹt đang có, trạng thái ngay trước lần Kẹt đó).
+
+    Vai là None khi lần Kẹt này không do vai AI báo: lần vào `blocked` gần nhất (dòng hoạt động) phải có bình luận
+    "Kẹt: …" của chính tác giả đó, loại `vai`, ghi cùng lúc hoặc sau. Kẹt do chủ đặt (tác giả `chu`, bình luận loại
+    `chu`), do máy chủ đặt (chấm chéo vòng 2 trượt: không có bình luận "Kẹt:" mới) hay do chuyển dữ liệu đều trả None.
+    """
+    conn = ops.conn
+    hd = conn.execute(
+        "SELECT tu, tac_gia, tao_luc FROM phieu_hoat_dong WHERE ma_phieu = ? AND den = 'blocked' ORDER BY id DESC LIMIT 1",
+        (ma,),
+    ).fetchone()
+    if hd is None:
+        return None, ""
+    nguoi = _slug(hd["tac_gia"])
+    bl = conn.execute(
+        "SELECT tac_gia_loai, tac_gia, tao_luc FROM phieu_binh_luan WHERE ma_phieu = ? AND noi_dung LIKE ? "
+        "ORDER BY id DESC LIMIT 1",
+        (ma, nfc("Kẹt:") + "%"),
+    ).fetchone()
+    if not nguoi or nguoi in ("chu", "chuyen_du_lieu") or bl is None:
+        return None, ""
+    if str(bl["tac_gia_loai"]) != "vai" or _slug(bl["tac_gia"]) != nguoi:
+        return None, ""
+    if str(bl["tao_luc"] or "") < str(hd["tao_luc"] or ""):
+        return None, ""  # bình luận thuộc một lần Kẹt cũ hơn
+    if ops._find_roster_row(nguoi) is None:
+        return None, ""
+    return nguoi, str(hd["tu"] or "")
+
+
+def _go_ket(ops: "OfficeOperationsEngine", *, vai: str, ma: str, ly: str, ma_phien: str) -> dict[str, Any]:
+    """Người làm hoặc người chấm gỡ Kẹt khi lý do đã hết. Chỉ gỡ lần Kẹt do vai AI báo; Kẹt của chủ vẫn chỉ chủ gỡ.
+
+    Phiếu về đúng bước trước lần Kẹt nếu đó là chờ chấm hoặc bị trả về; còn lại về Đang làm. Người gỡ không phải người
+    làm thì người làm được đánh thức (`het_bi_chan`).
+    """
+    row = _doc(ops, ma)
+    if row is None:
+        return _khong_co(ma)
+    nguoi_lam, nguoi_cham = str(row["assignee_slug"] or ""), str(row["reviewer_slug"] or "")
+    if vai not in (nguoi_lam, nguoi_cham):
+        return _loi("Chỉ người làm hoặc người chấm của phiếu được gỡ Kẹt")
+    if not ly:
+        return _loi("Gỡ Kẹt phải kèm lý do (ly_do): việc gì đã xong nên hết kẹt")
+    st = str(row["status"] or "")
+    if st in ("awaiting_ceo", "awaiting_ops"):
+        return _loi(f"Phiếu đang {_nhan(row)} ở Hộp thư của chủ, không gỡ được")
+    if st in ("done", "cancelled"):
+        return _loi(f"Phiếu đã {_nhan(row)}, không đổi được nữa")
+    if st != "blocked":
+        return _loi(f"Phiếu đang {_nhan(row)}, không Kẹt nên không có gì để gỡ")
+    nguoi_bao, truoc = _lan_ket_cua_vai(ops, ma)
+    if nguoi_bao is None:
+        return _loi(CAU_KET_CUA_CHU)
+    dich = truoc if truoc in _TRUOC_KET_GIU else "in_progress"
+    conn = ops.conn
+    with tac_gia(conn, vai):
+        conn.execute(
+            "UPDATE office_tasks SET status = ?, blocked_reason = NULL, updated_at = ? "
+            "WHERE task_code = ? AND status = 'blocked'",
+            (dich, now_iso(), ma),
+        )
+        phieu_giao.them_binh_luan(
+            ops, ma, noi_dung=f"Hết Kẹt: {ly}", tac_gia_loai="vai", tac_gia=vai, nguon="cong_cu"
+        )
+    _sau_khi_ghi(ops, ma)
+    if dich == "in_progress" and nguoi_lam and vai != nguoi_lam:
+        hang_viec.danh_thuc(ops, nguoi_lam, ly_do="het_bi_chan", ma_phieu=ma)
+    _gan(ops, ma_phien, ma)
+    return _ket_qua(ops, ma)
+
+
 @_bat_loi
 def doi_trang_thai(
     ops: "OfficeOperationsEngine",
@@ -354,6 +436,8 @@ def doi_trang_thai(
     ma_phien: str = "",
 ) -> dict[str, Any]:
     vai, ma, dich, ly = _slug(vai), _sach(ma), _slug(trang_thai), _sach(ly_do)
+    if dich in _GO_KET:
+        return _go_ket(ops, vai=vai, ma=ma, ly=ly, ma_phien=ma_phien)
     if dich not in ("blocked", "cancelled"):
         return _loi(CAU_CHI_KET_HOAC_HUY)
     row = _doc(ops, ma)
@@ -687,12 +771,14 @@ MCP_CONG_CU_PHIEU: list[dict[str, Any]] = [
     _luoc_do(
         "doi_trang_thai",
         "Báo phiếu Kẹt (blocked, người làm hoặc người chấm, bắt buộc kèm ly_do; thiếu công cụ thì ghi "
-        "THIEU_CONG_CU: <tên>) hoặc Huỷ phiếu (cancelled, chỉ người tạo phiếu). Các bước khác đi bằng "
-        "nhan_phieu, nop_ket_qua, cham_cheo, dan_link_van_hanh.",
+        "THIEU_CONG_CU: <tên>), Huỷ phiếu (cancelled, chỉ người tạo phiếu), hoặc tự gỡ Kẹt (dang_lam, người làm "
+        "hoặc người chấm, bắt buộc kèm ly_do là việc đã xong) khi lý do kẹt đã hết. Chỉ gỡ được Kẹt do vai AI "
+        "báo; Kẹt do chủ hay máy chủ đặt thì chỉ chủ gỡ. Các bước khác đi bằng nhan_phieu, nop_ket_qua, "
+        "cham_cheo, dan_link_van_hanh.",
         {
             "ma": _MA,
-            "trang_thai": {"type": "string", "enum": ["blocked", "cancelled"]},
-            "ly_do": {"type": "string", "description": "Lý do kẹt hoặc huỷ"},
+            "trang_thai": {"type": "string", "enum": ["blocked", "cancelled", "dang_lam"]},
+            "ly_do": {"type": "string", "description": "Lý do kẹt, huỷ, hoặc việc đã xong khi gỡ Kẹt"},
         },
         ("ma", "trang_thai"),
     ),
