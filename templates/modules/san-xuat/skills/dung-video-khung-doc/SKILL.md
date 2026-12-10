@@ -33,6 +33,8 @@ Thiếu thì đặt phiếu `KẸT`, ghi thiếu gì, dừng.
 
 Các lệnh dưới đây chạy trong tác vụ con `san-xuat` (đoạn chat giao bằng công cụ `Agent`, mục "Chạy lệnh ở đâu" của hồ sơ vai); đoạn chat không có `Bash`. Gọi `thanh-pham/<mã việc>/` là `T`. Lệnh chạy trong `T`.
 
+Nhiều video thì làm **lần lượt**: đi hết 9 bước cho video này (dựng xong, nghiệm thu xong) rồi mới sang video sau. Không mở nhiều tác vụ con dựng cùng lúc. `dung-khung-doc` và `ban-dang` tự chờ tới lượt dựng của cả máy; lệnh in "Đang chờ lượt dựng video: …" thì cứ chờ. Lệnh dựng nào ngoài `ai-office video` (ffmpeg chạy lâu, remotion) chạy qua `ai-office video lan-luot -- <lệnh>`.
+
 1. Kiểm máy: `ai-office video check-env --muc khung-doc` (MCP `video_check_env`, `scope: "khung-doc"`). Lần đầu dựng trên máy này thêm `--thu`: script dựng thử 3 giây có chữ tiếng Việt, đọc thử một câu, in đường dẫn một khung PNG; mở khung đó bằng Read, nhìn dấu. Còn thiếu: `KẸT THIEU_CONG_CU: <tên phần>`. Không ghi lệnh cài.
 2. Media chưa giao `huong-dan-dung.json`: viết `T/huong-dan-dung.json` bằng cách chép đúng các bảng của `huong-dan-dung.md` sang dạng máy đọc (mẫu ở mục "Mẫu đầu ra"): khung, màu nền, toạ độ 5 vùng, phông, cỡ, màu; tiêu đề, tên kênh; mỗi dòng của bảng "Dòng thời gian" là một cảnh (`tu`, `den`, `hinh`, `phong_to`, `do_sang`, `chuyen`, `giay_chuyen`); nhãn chữ trượt vào là `chu_phu`; logo. Không thêm, không bớt điều gì ngoài bảng. Ghi vào "Kết quả": "huong-dan-dung.json do san-xuat chép từ bản md".
 3. Phiếu `doc-loi-tieng-viet` đã được chủ quyết "dựng theo độ dài giọng thật": nhân `tu`, `den` của mọi cảnh, `tu` của chữ phụ và logo với hệ số (giây giọng nối liền ÷ giây kịch bản), làm tròn 0,01 giây. Ghi hệ số vào "Kết quả".
@@ -125,12 +127,14 @@ Không đạt vì: tự dời vùng, đổi phông của bộ nhận diện; đ�
 
 - Không đổi vùng, màu, phông của bộ nhận diện. Thấy lệch thì đề xuất gửi `media`.
 - Không tự ghép câu lệnh FFmpeg thay cho `dung-khung-doc`. Script báo lỗi: thử lại đúng một lần; vẫn lỗi thì `KẸT`, chép nguyên văn.
+- Dựng lần lượt từng video, không dựng hai video cùng lúc. Lệnh dựng bên ngoài chạy qua `ai-office video lan-luot -- <lệnh>`.
 - Không cài phần mềm, không gửi lệnh cài cho chủ: thiếu công cụ là `KẸT THIEU_CONG_CU`.
 - Không đăng nhập, không đưa file lên mạng. Render không báo lỗi chưa phải video đạt: phải có số đo và khung đã nhìn.
 
 | Lý do nghe hợp lý | Thực tế |
 |---|---|
 | "Dời tiêu đề 100 px cho khỏi bị che" | Khung thuộc bộ nhận diện. Dựng đúng, ghi đề xuất. |
+| "Ba video, dựng cùng lúc cho nhanh" | Máy cấu hình thấp nghẹt, các đoạn chat khác treo. Dựng lần lượt từng video. |
 | "Thiếu phông của thương hiệu, cứ để script thay bằng Be Vietnam Pro" | Phông ngoài bộ nhận diện: `KẸT`, xin file phông. |
 | "Giọng ngắn hơn 10 giây, kéo dài cảnh cuối cho đủ 45 giây" | Lệch quá 3 giây là việc chủ quyết ở phiếu đọc lời. |
 

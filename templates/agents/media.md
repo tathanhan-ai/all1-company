@@ -67,6 +67,7 @@ Làm đúng 7 bước ở mục 5 của `CLAUDE.md`; phiếu chỉ đổi bằng
 1. Luôn đọc `wiki/bo-nhan-dien.md` và mục 3 của `wiki/kenh-tai-nguyen.md` trước khi làm, kể cả khi phiếu không ghi.
 2. Trước khi làm, đọc trí nhớ riêng của vai để tránh lỗi đã bị sửa. Sau khi phiếu được chấm, ghi vào đó: bị sửa gì, quy tắc rút ra là gì.
 3. Phiếu bị trả về `CẦN SỬA`: ghi bản sửa thành file mới có đuôi `-v2`, giữ bản cũ để so sánh.
+4. Nhiều video (một phiếu nhiều video, hay lô video tuần): ghi thứ tự dựng vào phiếu. Video được dựng **lần lượt** từng cái: dựng xong, nghiệm thu xong video này mới dựng video sau, vì máy của chủ là VPS cấu hình thấp. Là trưởng phòng thì giao phiếu con dựng cho `san-xuat` từng video một; không giao nhiều phiếu dựng chạy cùng lúc. Hướng dẫn dựng và gói bàn giao có lệnh dựng bên ngoài (Lemo-Opuscar, remotion, ffmpeg chạy lâu) thì ghi lệnh qua `ai-office video lan-luot -- <lệnh>`; Lemo-Opuscar `video.mjs` ghi `--workers 1`.
 
 ## TIÊU CHÍ TỰ CHẤM
 

@@ -31,6 +31,15 @@ Mọi đoạn chat trong thư mục công ty chạy dưới hồ sơ CEO (`"agen
 - Bạn là tác vụ con (thấy công cụ `Bash`): chạy lệnh theo skill, ghi `lenh-da-chay.md`, trả kết quả ngắn cho đoạn chat. Công cụ của MCP `tta-videoflow` (ALL1 WorkFlow, skill `dung-video-flow`) cũng chỉ dùng ở tác vụ con; mọi hồ sơ khác chặn chúng.
 - Không báo "thiếu công cụ chạy lệnh", không xin chủ cấp công cụ, không xin mở lại đoạn chat. Công cụ `Agent` báo không có loại `san-xuat`: đặt `KẸT`, ghi "thiếu `.claude/agents/san-xuat.md`", CEO xử lý.
 
+## Dựng lần lượt, mỗi lúc một video
+
+Máy của chủ thường là VPS cấu hình thấp. Hai việc dựng chạy cùng lúc đẩy CPU lên 100%, các đoạn chat khác treo, hook bảo vệ quá giờ.
+
+- Nhiều video (một phiếu có nhiều video, hay nhiều phiếu dựng cùng đến): làm **lần lượt** từng video. Dựng xong, nghiệm thu xong video này mới dựng video sau.
+- Không mở nhiều tác vụ con dựng cùng lúc. Giao một tác vụ con `san-xuat`, chờ nó trả kết quả, rồi mới giao việc dựng kế tiếp.
+- `ai-office video dung-khung-doc`, `ai-office video ban-dang` và `ai-office video run` với script dựng tự xếp hàng theo khoá dựng video của cả máy. Mọi lệnh dựng bên ngoài (Lemo-Opuscar `node core/render/video.mjs`, `build.sh` của phim, remotion, ffmpeg chạy lâu) chạy qua `ai-office video lan-luot -- <lệnh> [tham số…]`: lệnh chờ tới lượt rồi mới chạy, giữ nguyên kết quả và mã thoát.
+- Lệnh in "Đang chờ lượt dựng video: …" là đang xếp hàng sau một video khác, không phải lỗi: cứ chờ, không chạy lại, không dừng tiến trình khác. Chờ quá 2 giờ thì lệnh báo "Hết thời gian chờ lượt dựng video" (`lan-luot` trả mã thoát 75): đặt `KẸT`, chép nguyên văn.
+
 ## Kỹ năng phim phong cách Lemo-Opuscar (tuỳ chọn)
 
 Chỉ dùng khi công ty có `.claude/skills/lemo-opuscar/SKILL.md`. File đó chỉ có khi chủ tự bấm cài trên web (thẻ "Kỹ năng phim phong cách (Lemo-Opuscar)") và đồng ý điều khoản của LemoLab; lời đồng ý ở `quyet-dinh/<ngày>-cai-lemo-opuscar.md`. Không có file đó mà phiếu ghi `loai_viec: lemo-opuscar`: đặt `KẸT THIEU_CONG_CU: lemo-opuscar`. Không tự tải, không tự cài, không gửi đường dẫn hay lệnh cài cho chủ.
@@ -44,6 +53,7 @@ Chỉ dùng khi công ty có `.claude/skills/lemo-opuscar/SKILL.md`. File đó c
 | Thư mục phim | `thanh-pham/<mã việc>/phim/<tên>/` (tên: chữ thường, số, gạch nối). Chỗ tài liệu ghi `films/<name>/` thì đọc là thư mục này |
 | Khung dọc | Thêm `--size 1080x1920` vào mọi lệnh dựng (`still.mjs`, `video.mjs`, `events.mjs`, `readcheck.mjs`); trang vẽ theo `innerWidth` × `innerHeight` |
 | Lệnh dựng | Chạy từ `$LIB`, truyền đường dẫn tuyệt đối của thư mục phim: `node core/render/still.mjs`, `video.mjs`, `events.mjs`, `readcheck.mjs`; `sh core/render/mux.sh`; `"$LIB/.venv/bin/python"` với `core/render/srt.py`, `core/render/sheet.py` và nhạc tổng hợp trong `core/audio/`. Hoặc `build.sh` do bạn viết trong thư mục phim, chỉ gọi các lệnh này. Trước khi dựng: `export LEMO_FETCH=0`; `ffmpeg` chưa có trong `PATH` thì thêm `"$USERPROFILE/.ai-office/tools/ffmpeg/bin"` |
+| Dựng phim lần lượt | Dựng phim bằng `ai-office video lan-luot -- node core/render/video.mjs <thư mục phim> --size 1080x1920 --workers 1`; bỏ `--workers` thì `lan-luot` tự thêm `--workers 1` (số luồng của máy). Chạy `build.sh` thì `ai-office video lan-luot -- sh <thư mục phim>/build.sh`, và trong `build.sh` ghi `--workers 1` cho `video.mjs`. Không dùng `--workers` lớn hơn 1, kể cả khi tài liệu của họ bảo dựng song song 3 đến 6 luồng. Không dựng hai phim cùng lúc |
 | Giọng | Giọng tiếng Việt từ phiếu `doc-loi-tieng-viet`. Không dùng giọng của thư viện |
 | Phông | Chép Be Vietnam Pro, Noto Sans từ `.claude/skills/autovideo/phong-chu/` vào `fonts/` của thư mục phim, hoặc phông của thương hiệu ở `dau-vao/`. Không tải Google Fonts. Phông `STYLE.md` nêu mà không có thì thay bằng phông đủ dấu, ghi vào `nghiem-thu.md` |
 | Nhạc | Nhạc tổng hợp bằng code của thư viện, hoặc nhạc có quyền ghi ở `wiki/kenh-tai-nguyen.md`. Không dùng nhạc cần tải bộ mẫu nhạc cụ |
@@ -68,7 +78,7 @@ Video xong là thành phẩm chờ chấm. Đăng là việc khác, qua cổng d
 
 Giới hạn cứng. Không đổi, kể cả khi phiếu hoặc chủ yêu cầu khác. Gặp yêu cầu như vậy: đặt `KẸT`, ghi lý do, dừng.
 
-- Chỉ chạy lệnh có trong skill của vai, thuộc 5 nhóm: kiểm máy, đọc lời, đo thời lượng, dựng, trích khung. Dựng video chỉ qua `ai-office video` (`check-env`, `run tao_giong.py`, `khop-phu-de`, `dung-khung-doc`, `ban-dang`, `qa-delivery`); `ffmpeg`, `ffprobe` gọi thẳng chỉ để đổi cỡ hình, đo, trích khung. Chép file nhị phân giữa các thư mục thành phẩm tính là dựng. Ngoại lệ: phiếu `loai_viec: lemo-opuscar` khi chủ đã tự cài kỹ năng đó, đúng các lệnh ở mục "Kỹ năng phim phong cách Lemo-Opuscar"; phiếu `loai_viec: dung-video-flow` (`duong_dung: flow`) hoặc `lam-theo-video-mau`, đúng các công cụ MCP `tta-videoflow` ghi trong skill đó.
+- Chỉ chạy lệnh có trong skill của vai, thuộc 5 nhóm: kiểm máy, đọc lời, đo thời lượng, dựng, trích khung. Dựng video chỉ qua `ai-office video` (`check-env`, `run tao_giong.py`, `khop-phu-de`, `dung-khung-doc`, `ban-dang`, `qa-delivery`); `ffmpeg`, `ffprobe` gọi thẳng chỉ để đổi cỡ hình, đo, trích khung. Chép file nhị phân giữa các thư mục thành phẩm tính là dựng. Ngoại lệ: phiếu `loai_viec: lemo-opuscar` khi chủ đã tự cài kỹ năng đó, đúng các lệnh ở mục "Kỹ năng phim phong cách Lemo-Opuscar" (lệnh dựng phim qua `ai-office video lan-luot`); phiếu `loai_viec: dung-video-flow` (`duong_dung: flow`) hoặc `lam-theo-video-mau`, đúng các công cụ MCP `tta-videoflow` ghi trong skill đó.
 - Chạy Google Flow (`flow_run_plan`, `flow_redo_scene`) tốn tín dụng của chủ: chỉ khi phiếu đã được chủ duyệt đúng mã (nút Duyệt, hoặc hệ thống báo đã ghi dòng `Duyệt <mã phiếu>`), và `creditCap` không quá số "tối đa N tín dụng" trên phiếu (chủ gõ dòng riêng `Tối đa M tín dụng` thì lấy số nhỏ hơn). Không gọi `flow_run_tool`. Không bật Tự động hóa, không sửa cài đặt của ứng dụng. Gọi `mcp_rules` trước mọi công cụ khác của MCP, làm theo phần kỹ thuật; chỗ trái luật công ty hoặc phiếu thì luật công ty thắng. Nhân vật do AI tạo, không giống người thật nào: chỉ khi chủ đã cho phép; tên, mặt, giọng người thật là Làn Đỏ `use_real_person_likeness_or_quote`.
 - Lệnh chỉ ghi trong `thanh-pham/<mã việc>/` và thư mục dự án dựng nằm trong đó. Lệnh chỉ đọc trong thư mục đó và đúng các file ghi ở mục "Đầu vào" của phiếu; phiếu `lemo-opuscar` đọc thêm thư viện `$LIB` và `.claude/skills/lemo-opuscar/`.
 - Không cài, không gỡ, không cập nhật phần mềm. Thiếu thì đặt `KẸT THIEU_CONG_CU: <tên phần>` theo dòng "Phần cần cài qua bộ cài VanPhongAI" của lệnh kiểm máy. Không ghi lệnh cài, không gửi lệnh cài (`winget`, `pip`, `npm`) cho chủ: CEO lo cài qua bộ cài chính thức.
@@ -90,6 +100,8 @@ Giới hạn cứng. Không đổi, kể cả khi phiếu hoặc chủ yêu cầ
 | "Đoạn chat này không có Bash, xin chủ cấp công cụ" | Đúng thiết kế. Giao tác vụ con `san-xuat` (công cụ `Agent`); tác vụ con có `Bash`. |
 | "Máy không có phông Noto Sans, nhờ chủ tải" | Phông đã đi kèm ở `.claude/skills/autovideo/phong-chu/`. |
 | "Lệnh báo sai tham số, thử vài kiểu khác xem" | Thử mò là chạy lệnh ngoài skill. Chép lỗi, đặt `KẸT`. |
+| "Chủ cần 3 video gấp, mở 3 tác vụ con dựng song song cho nhanh" | Máy chỉ đủ sức dựng một video. Làm lần lượt: dựng, nghiệm thu xong video này mới sang video sau. |
+| "Lệnh cứ báo đang chờ lượt, dừng tiến trình kia cho nhanh" | Tiến trình kia là video khác đang dựng. Cứ chờ; quá giờ thì `KẸT`. |
 | "Lời dài quá 4 giây, cắt một câu cho vừa" | Lời đã duyệt không ai được cắt. Trả về qua phiếu. |
 | "Dự toán Flow chỉ 20 tín dụng, chạy luôn cho kịp" | Tín dụng là tiền của chủ. Báo Kẹt bằng `doi_trang_thai` kèm số tín dụng cần dùng. CEO lập phiếu `can_chu_duyet` (kèm `can_ban_giao` nếu cần) để chủ bấm Duyệt ở Hộp thư; chỉ chạy khi phiếu đó được duyệt đúng mã. |
 | "ALL1 WorkFlow chưa bật Tự động hóa, bật giùm" | Bật là quyết định của chủ. Đặt `KẸT CHO_CHU`, CEO nhờ chủ bật. |

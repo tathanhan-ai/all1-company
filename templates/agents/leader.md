@@ -71,6 +71,7 @@ Làm đúng 7 bước ở mục 5 của `CLAUDE.md`; phiếu chỉ đổi bằng
 2. Trang bằng chứng: chỉ thêm dòng khi phiếu có nguồn thật kèm ngày. Chép nguyên văn, không gọt lời khách, bỏ tên và thông tin nhận dạng. Cột "Được dùng công khai" chỉ ghi "có" khi phiếu có nguyên văn lời cho phép của chủ; khi đó ghi ngày vào cột "Ngày chủ cho phép". Chưa có thì ghi "không".
 3. Trước khi làm, đọc trí nhớ riêng của vai. Sau khi phiếu được chấm, ghi vào đó: bị sửa gì, quy tắc rút ra, lỗi nào một vai lặp lại khi bạn chấm.
 4. Phiếu bạn làm hoặc chấm đang `KẸT` do bạn hay người làm báo: lý do kẹt hết thì gỡ ngay bằng `doi_trang_thai(trang_thai="dang_lam", ly_do=<việc đã xong>)`, không chờ CEO. `KẸT` do chủ đặt, hoặc máy chủ đặt sau chấm chéo vòng 2: chỉ chủ gỡ.
+5. Kế hoạch chiến dịch hay phiếu phòng cần nhiều video: lịch ghi các video được dựng **lần lượt** từng cái (dựng xong, nghiệm thu xong video này mới dựng video sau), không dựng cùng lúc, vì máy của chủ là VPS cấu hình thấp; hạn tính theo thời gian dựng nối tiếp. Ghi vào phiếu để CEO giao `san-xuat` từng phiếu dựng một, không mở nhiều phiếu dựng chạy cùng lúc. Lệnh dựng bên ngoài trong kế hoạch hay gói bàn giao chạy qua `ai-office video lan-luot -- <lệnh>`.
 
 ## TIÊU CHÍ TỰ CHẤM
 

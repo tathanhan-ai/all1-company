@@ -22,7 +22,8 @@ Subcommands:
   - `coach`         : Run `N >= 2` Diff-Coaching trainer from AI draft vs CEO final
   - `repurpose`     : Scaffold synchronized `1 -> 10` omnichannel campaign + Provenance DAG
   - `render-assets` : Render locked `Be Vietnam Pro` 1080x1350 brand PNGs via Playwright
-  - `video`         : Autovideo bridge (`check-env`, `lint-prompt`, `qa-delivery`, `init-remotion`, `run`)
+  - `video`         : Autovideo bridge (`check-env`, `lint-prompt`, `qa-delivery`, `init-remotion`, `run`,
+                      `lan-luot -- <lệnh>`: one render at a time per machine)
   - `run-task`      : Execute an active-company `office_tasks` ticket via headless `claude -p`
   - `run-scheduled-agent`: Execute a scheduled `Lv.5` headless agent strictly bound to `active_company`
   - `benchmark`     : Run 30-doc, 20-query Vietnamese Retrieval, Copy QA & Security Benchmark
@@ -445,7 +446,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_vid = sub.add_parser(
         "video",
-        help="Cầu nối dây chuyền Autovideo (check-env, lint-prompt, qa-delivery, dung-khung-doc, ban-dang, khop-phu-de, init-remotion, run)",
+        help="Cầu nối dây chuyền Autovideo (check-env, lint-prompt, qa-delivery, dung-khung-doc, ban-dang, khop-phu-de, init-remotion, run, lan-luot)",
     )
     p_vid.add_argument("--workspace", dest="video_group_workspace", type=Path, default=None)
     vid_sub = p_vid.add_subparsers(dest="video_cmd", required=True)
@@ -522,6 +523,20 @@ def main(argv: list[str] | None = None) -> int:
     p_vid_run = vid_sub.add_parser("run", help="Chạy script công khai trong templates/skills/autovideo/scripts/")
     p_vid_run.add_argument("script_name")
     p_vid_run.add_argument("extra_args", nargs=argparse.REMAINDER)
+
+    p_vid_ll = vid_sub.add_parser(
+        "lan-luot",
+        help="Chờ tới lượt dựng video của cả máy rồi mới chạy lệnh dựng bên ngoài (Lemo-Opuscar video.mjs, "
+        "remotion, ffmpeg dài): ai-office video lan-luot -- <lệnh> [tham số…]",
+    )
+    p_vid_ll.add_argument(
+        "--cho-toi-da", dest="ll_cho_toi_da", type=int, default=7200, help="Số giây chờ lượt tối đa (mặc định 7200)"
+    )
+    p_vid_ll.add_argument(
+        "--nhip-bao", dest="ll_nhip_bao", type=int, default=60, help="Mỗi bao nhiêu giây báo đang chờ (mặc định 60)"
+    )
+    p_vid_ll.add_argument("--phieu", dest="ll_phieu", default=None, help="Mã phiếu việc, ghi vào tệp khoá")
+    p_vid_ll.add_argument("ll_lenh", nargs=argparse.REMAINDER)
 
     p_qc = sub.add_parser(
         "quang-cao",
@@ -1029,6 +1044,26 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         _emit_json(res)
         return 0 if res.get("ok") else 1
+
+    if args.cmd == "video" and args.video_cmd == "lan-luot":
+        from . import khoa_video
+
+        lenh = list(args.ll_lenh or [])
+        if lenh and lenh[0] == "--":
+            lenh = lenh[1:]
+        if not lenh:
+            print("Thiếu lệnh: ai-office video lan-luot -- <lệnh> [tham số…]", file=sys.stderr)
+            return 2
+        try:
+            return khoa_video.chay_lan_luot(
+                lenh,
+                cho_toi_da_s=max(0, int(args.ll_cho_toi_da)),
+                nhip_bao_s=max(1, int(args.ll_nhip_bao)),
+                ma_phieu=args.ll_phieu,
+            )
+        except khoa_video.HetGioChoLuot as exc:
+            print(str(exc), file=sys.stderr, flush=True)
+            return khoa_video.MA_THOAT_HET_GIO_CHO
 
     if args.cmd == "video":
         explicit_ws = (
