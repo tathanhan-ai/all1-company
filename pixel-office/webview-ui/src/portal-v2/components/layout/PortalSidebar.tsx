@@ -34,10 +34,10 @@ import {
   KanbanSquare,
   Layers,
   LayoutDashboard,
+  MessageSquare,
   Network,
   PauseCircle,
   Plus,
-  Search,
   Settings,
   SquarePen,
   Target,
@@ -150,7 +150,6 @@ export function PortalSidebar({
   activeView,
   onNavigate,
   onNewIssue,
-  onOpenCommand,
   viewLayout,
   onViewLayoutChange,
   onOpenOnboarding,
@@ -271,14 +270,16 @@ export function PortalSidebar({
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
+                {/* Chủ điều hành bằng cách nhắn CEO: mở thẳng thẻ Trò chuyện của CEO (tìm kiếm vẫn ở thanh đầu trang) */}
                 <SidebarMenuButton
-                  tooltip="Tìm kiếm"
-                  data-testid="sidebar-search-btn"
+                  isActive={isActive({ kind: 'agent', roleSlug: 'ceo', the: 'tro_chuyen' })}
+                  tooltip="Nhắn CEO"
+                  data-testid="sidebar-nav-ceo-chat"
                   className={`${LOP_DONG} max-md:min-h-10 max-md:py-2`}
-                  onClick={run(onOpenCommand)}
+                  onClick={() => go({ kind: 'agent', roleSlug: 'ceo', the: 'tro_chuyen' })}
                 >
-                  <Search className="size-4" />
-                  <span>Tìm kiếm</span>
+                  <MessageSquare className="size-4" />
+                  <span>Nhắn CEO</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               {/* Ghim đầu: nơi dễ quan sát nhân sự AI làm việc nhất (sơ đồ cây có luồng giao việc) */}

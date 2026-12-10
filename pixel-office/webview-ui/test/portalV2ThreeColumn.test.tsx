@@ -158,7 +158,7 @@ describe('PortalSidebar (Paperclip 5 blocks)', () => {
     for (const id of [
       'v2-portal-sidebar',
       'mobile-sidebar-close-btn',
-      'sidebar-search-btn',
+      'sidebar-nav-ceo-chat',
       'sidebar-new-issue',
       'sidebar-nav-inbox',
       'sidebar-group-work',

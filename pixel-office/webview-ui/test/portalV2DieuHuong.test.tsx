@@ -65,7 +65,7 @@ function renderSidebar(over: Partial<PortalSidebarProps> = {}): string {
 describe('thanh bên kiểu Paperclip', () => {
   it('thu_tu_thanh_ben', () => {
     const html = renderSidebar();
-    const ds = ['Giao việc mới', 'Tìm kiếm', 'Tổng quan', 'Hộp thư', 'DỰ ÁN', 'CÔNG VIỆC', 'NHÂN SỰ AI', 'CÔNG TY'];
+    const ds = ['Giao việc mới', 'Nhắn CEO', 'Đội AI làm việc', 'Tổng quan', 'Hộp thư', 'DỰ ÁN', 'CÔNG VIỆC', 'NHÂN SỰ AI', 'CÔNG TY'];
     const vt = ds.map((t) => html.indexOf(t));
     for (const i of vt) expect(i).toBeGreaterThan(-1);
     for (let i = 1; i < vt.length; i++) expect(vt[i], ds[i]).toBeGreaterThan(vt[i - 1]);
@@ -106,7 +106,7 @@ describe('thanh bên kiểu Paperclip', () => {
     expect(html).toContain('PiP 2D/3D');
     expect(html).toContain('sidebar-spatial-btn');
     expect(html).toContain('Văn phòng 2D / 3D');
-    expect(html).toContain('sidebar-search-btn');
+    expect(html).toContain('sidebar-nav-ceo-chat');
   });
 });
 
