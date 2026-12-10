@@ -105,7 +105,7 @@ export function ProjectsPage({
         <div className='overflow-hidden rounded-lg border border-border'>
           <DongThucThe
             testId='project-row-khoi-tao'
-            leading={<span className='size-2.5 rounded-full bg-violet-500' aria-hidden='true' />}
+            leading={<span className='size-2.5 rounded-full bg-primary' aria-hidden='true' />}
             title={khoiTao?.ten ?? 'Khởi tạo công ty'}
             onClick={onOpenOnboarding}
             trailing={

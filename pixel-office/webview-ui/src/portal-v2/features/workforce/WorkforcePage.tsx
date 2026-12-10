@@ -347,25 +347,22 @@ export function WorkforcePage({
           <TabsList>
             <TabsTrigger value="org_chart" className="gap-1.5 text-xs">
               <Network className="size-3.5" />
-              Sơ đồ Cây Tổ chức AI
+              Luồng giao việc
             </TabsTrigger>
             <TabsTrigger value="desktop_sessions" className="gap-1.5 text-xs">
               <MessagesSquare className="size-3.5" />
-              Đoạn chat Claude Desktop
+              Đoạn chat
             </TabsTrigger>
             <TabsTrigger value="roster_table" className="gap-1.5 text-xs">
               <Users className="size-3.5" />
-              Danh bạ & Thang Tin cậy ({tableRows.length})
+              Danh bạ và mức tin cậy ({tableRows.length})
             </TabsTrigger>
             <TabsTrigger value="modules_skills" className="gap-1.5 text-xs">
               <Puzzle className="size-3.5" />
-              Kho Vai Mở Rộng & Kỹ Năng ({ctx.skillsCatalog.length})
+              Vai mở rộng và kỹ năng ({ctx.skillsCatalog.length})
             </TabsTrigger>
           </TabsList>
 
-          <Badge variant="outline" className="hidden text-xs 2xl:inline-flex">
-            Chế độ Quản trị Nhân sự AI · Không chấm công người thật
-          </Badge>
         </div>
 
         <TabsContent value="org_chart">

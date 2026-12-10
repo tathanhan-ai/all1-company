@@ -391,7 +391,7 @@ export function PortalSidebar({
                       className={`${LOP_DONG} max-md:min-h-10 max-md:py-2`}
                       onClick={run(onOpenOnboarding)}
                     >
-                      <span className="size-2 shrink-0 rounded-full bg-violet-500" />
+                      <span className="size-2 shrink-0 rounded-full bg-primary" />
                       <span className="flex-1 truncate">Khởi tạo công ty</span>
                       <span className="ms-auto text-[11px] text-muted-foreground">
                         {doneSteps}/10

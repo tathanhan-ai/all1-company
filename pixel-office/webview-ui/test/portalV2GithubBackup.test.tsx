@@ -44,7 +44,7 @@ describe('Portal v2 — Per-Company GitHub Cloud Backup & Token Expiry Alert', (
       <KnowledgeBackupPage ctx={ctx} defaultTab="backup_hub" />,
     );
 
-    expect(html).toContain('Kho GitHub Riêng Của Doanh Nghiệp');
+    expect(html).toContain('Kho GitHub riêng');
     expect(html).toContain('Kiểm tra kết nối');
     expect(html).toContain('Sao lưu lên GitHub ngay');
     expect(html).toContain('khach-hang/bo-nho-cty');

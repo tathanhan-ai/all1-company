@@ -31,7 +31,7 @@ export const PAGE_TITLES: Record<PortalPageId, string> = {
   goals: 'Mục tiêu',
   projects: 'Dự án',
   agents: 'Nhân sự AI',
-  org: 'Sơ đồ tổ chức',
+  org: 'Đội AI làm việc',
   skills: 'Kỹ năng',
   costs: 'Chi phí',
   activity: 'Nhật ký',

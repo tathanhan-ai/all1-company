@@ -619,15 +619,15 @@ export function KnowledgeBackupPage({
           <TabsList>
             <TabsTrigger value="wiki_tree" className="gap-1.5 text-xs">
               <FolderTree className="size-3.5" aria-hidden="true" />
-              Sổ Tay &amp; Tài Liệu Chuẩn ({wikiPages.length})
+              Sổ tay doanh nghiệp ({wikiPages.length})
             </TabsTrigger>
             <TabsTrigger value="backup_hub" className="gap-1.5 text-xs">
               <Archive className="size-3.5" aria-hidden="true" />
-              Sao Lưu Dữ Liệu ({snapshots.length})
+              Sao lưu ({snapshots.length})
             </TabsTrigger>
             <TabsTrigger value="memory_sales" className="gap-1.5 text-xs">
               <MessageSquareQuote className="size-3.5" aria-hidden="true" />
-              Tra Cứu Nhanh &amp; Chấm Điểm Khách
+              Tra cứu và chấm điểm khách
             </TabsTrigger>
           </TabsList>
 
@@ -674,7 +674,7 @@ export function KnowledgeBackupPage({
                   <div>
                     <CardTitle className="flex items-center gap-1.5 text-sm font-semibold">
                       <BookOpenCheck className="size-4 text-primary" aria-hidden="true" />
-                      Tủ Tài Liệu Doanh Nghiệp
+                      Tài liệu doanh nghiệp
                     </CardTitle>
                     <CardDescription className="mt-0.5 text-xs">
                       Chọn một tài liệu bên dưới để đọc nội dung và xác nhận thông tin chuẩn cho đội AI.
@@ -1173,7 +1173,7 @@ export function KnowledgeBackupPage({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-1.5 text-sm font-semibold">
                   <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
-                  Kho GitHub Riêng Của Doanh Nghiệp
+                  Kho GitHub riêng
                 </CardTitle>
                 <Badge
                   variant={ctx.backupStatus?.github?.configured ? 'default' : 'secondary'}
@@ -1383,7 +1383,7 @@ export function KnowledgeBackupPage({
           <Card className="py-4 @3xl/main:col-span-6">
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-semibold">
-                Các Bản Sao Lưu Đã Tạo ({snapshots.length})
+                Bản sao lưu đã tạo ({snapshots.length})
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2.5">
@@ -1448,7 +1448,7 @@ export function KnowledgeBackupPage({
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-1.5 text-sm font-semibold">
                 <FileSearch className="size-4 text-primary" aria-hidden="true" />
-                Tìm Nhanh Bảng Giá, Chính Sách &amp; Quy Định
+                Tìm nhanh bảng giá, chính sách và quy định
               </CardTitle>
               <CardDescription className="text-xs">
                 Hỗ trợ tìm chính xác cả tiếng Việt có dấu và không dấu
@@ -1516,7 +1516,7 @@ export function KnowledgeBackupPage({
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-1.5 text-sm font-semibold">
                 <Sparkles className="size-4 text-primary" aria-hidden="true" />
-                Đánh Giá Độ Tiềm Năng Của Khách &amp; Mẫu Câu Trả Lời
+                Chấm tiềm năng khách và mẫu câu trả lời
               </CardTitle>
               <CardDescription className="text-xs">
                 Chạm chọn tình trạng khách hàng bên dưới để hệ thống gợi ý cách tư vấn chốt đơn phù

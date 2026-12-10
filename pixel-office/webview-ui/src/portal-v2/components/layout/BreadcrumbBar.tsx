@@ -1,5 +1,4 @@
 // typescript ~5.9 / src/portal-v2/components/layout/BreadcrumbBar.tsx / Thanh breadcrumb mảnh kiểu Paperclip (nền shadcn-admin Header & CommandMenu, MIT)
-import { extractSeatUid } from '@v2/api/portalApi.js';
 import { Button } from '@v2/components/ui/button.js';
 import {
   CommandDialog,
@@ -69,7 +68,8 @@ export interface BreadcrumbBarProps {
   tasks: readonly OfficeTaskItem[];
   wikiPages: readonly WikiPageStatusItem[];
   onNavigateSection: (section: CrmSectionId) => void;
-  onJumpToAgentDesk: (roleSlug: string, seatUid?: string) => void;
+  /** Không còn dùng (bảng tìm nhanh mở trang nhân sự); giữ để chỗ gọi cũ vẫn hợp lệ. */
+  onJumpToAgentDesk?: (roleSlug: string, seatUid?: string) => void;
 }
 
 function CrumbTrail({
@@ -146,7 +146,6 @@ export function BreadcrumbBar({
   tasks,
   wikiPages,
   onNavigateSection,
-  onJumpToAgentDesk,
 }: BreadcrumbBarProps) {
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -337,20 +336,20 @@ export function BreadcrumbBar({
       <CommandDialog
         open={commandOpen}
         onOpenChange={onCommandOpenChange}
-        title="Bảng điều khiển nhanh VanPhongAI"
-        description="Tìm nhân sự AI, phiếu việc, trang Wiki hoặc chuyển phân hệ"
+        title="Tìm nhanh"
+        description="Tìm nhân sự AI, phiếu việc, trang sổ tay hoặc mở một trang"
       >
-        <CommandInput placeholder="Gõ tên nhân sự AI, mã phiếu việc, trang Wiki..." />
+        <CommandInput placeholder="Gõ tên nhân sự AI, mã phiếu việc, trang sổ tay..." />
         <CommandList>
           <CommandEmpty>Không tìm thấy kết quả phù hợp.</CommandEmpty>
-          <CommandGroup heading="Phân hệ Quản trị">
+          <CommandGroup heading="Trang">
             <CommandItem
               onSelect={() => {
                 onNavigateSection('overview');
                 onCommandOpenChange(false);
               }}
             >
-              <span>01. Tổng quan Điều hành</span>
+              <span>Tổng quan</span>
             </CommandItem>
             <CommandItem
               onSelect={() => {
@@ -358,7 +357,7 @@ export function BreadcrumbBar({
                 onCommandOpenChange(false);
               }}
             >
-              <span>02. Phòng ban, Cây OrgChart & Kho Module/Skill</span>
+              <span>Đội AI làm việc</span>
             </CommandItem>
             <CommandItem
               onSelect={() => {
@@ -366,7 +365,7 @@ export function BreadcrumbBar({
                 onCommandOpenChange(false);
               }}
             >
-              <span>03. Giao Mục tiêu 6 dòng & Kanban</span>
+              <span>Phiếu việc</span>
             </CommandItem>
             <CommandItem
               onSelect={() => {
@@ -374,7 +373,7 @@ export function BreadcrumbBar({
                 onCommandOpenChange(false);
               }}
             >
-              <span>04. Quyết định Claude Cowork & Phê duyệt Làn Đỏ</span>
+              <span>Hộp thư</span>
             </CommandItem>
             <CommandItem
               onSelect={() => {
@@ -382,7 +381,7 @@ export function BreadcrumbBar({
                 onCommandOpenChange(false);
               }}
             >
-              <span>05. Báo cáo 21:00, Đối soát SePay & ROI</span>
+              <span>Chi phí</span>
             </CommandItem>
             <CommandItem
               onSelect={() => {
@@ -390,18 +389,19 @@ export function BreadcrumbBar({
                 onCommandOpenChange(false);
               }}
             >
-              <span>06. Kho 13 Wiki, Sao lưu Backup Hub & Sale</span>
+              <span>Cài đặt</span>
             </CommandItem>
           </CommandGroup>
 
           <CommandSeparator />
 
-          <CommandGroup heading="Nhân sự AI (Nhảy tới bàn 2D/3D)">
+          <CommandGroup heading="Nhân sự AI">
             {roster.slice(0, 16).map((role) => (
               <CommandItem
                 key={role.slug}
                 onSelect={() => {
-                  onJumpToAgentDesk(role.slug, extractSeatUid(role.visual_profile));
+                  // Mở trang của nhân sự (việc, lượt chạy, trò chuyện), như bấm tên ở thanh bên.
+                  onNavigate({ kind: 'agent', roleSlug: role.slug });
                   onCommandOpenChange(false);
                 }}
               >
@@ -421,7 +421,7 @@ export function BreadcrumbBar({
                   <CommandItem
                     key={task.task_code}
                     onSelect={() => {
-                      onNavigateSection('tasks');
+                      onNavigate({ kind: 'issue', taskCode: task.task_code });
                       onCommandOpenChange(false);
                     }}
                   >

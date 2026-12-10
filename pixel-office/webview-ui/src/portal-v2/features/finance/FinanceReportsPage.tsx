@@ -550,7 +550,7 @@ export function FinanceReportsPage({ ctx }: { ctx: PortalV2Context }) {
         <Card className="py-3.5 @xl/main:py-4">
           <CardHeader className="flex flex-row items-center justify-between px-3.5 pb-1 @xl/main:px-6">
             <CardTitle className="text-xs font-medium text-muted-foreground">
-              Thực Thu Đã Xác Nhận (SePay / Sao Kê)
+              Tiền đã thu (SePay, sao kê)
             </CardTitle>
             <Wallet className="size-4 shrink-0 text-emerald-600" aria-hidden="true" />
           </CardHeader>
@@ -569,7 +569,7 @@ export function FinanceReportsPage({ ctx }: { ctx: PortalV2Context }) {
         <Card className="py-3.5 @xl/main:py-4">
           <CardHeader className="flex flex-row items-center justify-between px-3.5 pb-1 @xl/main:px-6">
             <CardTitle className="text-xs font-medium text-muted-foreground">
-              Tổng Chi Phí Hiệu Lực (AI + Quảng Cáo)
+              Tổng chi (AI và quảng cáo)
             </CardTitle>
             <Receipt className="size-4 shrink-0 text-amber-500" aria-hidden="true" />
           </CardHeader>
@@ -593,7 +593,7 @@ export function FinanceReportsPage({ ctx }: { ctx: PortalV2Context }) {
         >
           <CardHeader className="flex flex-row items-center justify-between px-3.5 pb-1 @xl/main:px-6">
             <CardTitle className="text-xs font-medium text-muted-foreground">
-              Sao Kê Chờ Khớp &amp; Đơn Chờ Thu
+              Sao kê chờ khớp và đơn chờ thu
             </CardTitle>
             <AlertCircle
               className={cn(
@@ -618,7 +618,7 @@ export function FinanceReportsPage({ ctx }: { ctx: PortalV2Context }) {
         <Card className="py-3.5 @xl/main:py-4">
           <CardHeader className="flex flex-row items-center justify-between px-3.5 pb-1 @xl/main:px-6">
             <CardTitle className="text-xs font-medium text-muted-foreground">
-              Lợi Nhuận Ròng &amp; Hiệu Quả ROI
+              Lợi nhuận ròng và tỉ suất sinh lời
             </CardTitle>
             <Cpu className="size-4 shrink-0 text-primary" aria-hidden="true" />
           </CardHeader>
@@ -647,7 +647,7 @@ export function FinanceReportsPage({ ctx }: { ctx: PortalV2Context }) {
             <div>
               <CardTitle className="flex items-center gap-1.5 text-sm font-semibold">
                 <FileSpreadsheet className="size-4 text-primary" aria-hidden="true" />
-                Sổ Sao Kê Ngân Hàng &amp; Đối Soát Dòng Tiền 2 Chiều
+                Sổ sao kê và đối soát dòng tiền
               </CardTitle>
               <CardDescription className="mt-0.5 text-xs">
                 Minh bạch từng khoản thu, chi, tiền cọc và giao dịch thiếu mã đơn. Bấm vào dòng bất
@@ -1342,7 +1342,7 @@ export function FinanceReportsPage({ ctx }: { ctx: PortalV2Context }) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-1.5 text-sm font-semibold">
                 <Bot className="size-4 text-primary" aria-hidden="true" />
-                Trao Đổi &amp; Điều Chỉnh Cùng Kế Toán
+                Trao đổi với kế toán
               </CardTitle>
 
               {/* Role Switcher: Owner <-> Human Accountant */}
@@ -1564,7 +1564,7 @@ export function FinanceReportsPage({ ctx }: { ctx: PortalV2Context }) {
         <Card className="py-4">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-semibold">
-              Tạo Mã Thanh Toán VietQR Cho Khách
+              Tạo mã VietQR cho khách
             </CardTitle>
             <CardDescription className="text-xs">
               Sinh mã QR kèm nội dung chuyển khoản định danh để SePay tự động khớp đơn 24/7
@@ -1652,7 +1652,7 @@ export function FinanceReportsPage({ ctx }: { ctx: PortalV2Context }) {
 
         <Card className="py-4">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-semibold">Ghi Nhận Khoản Chi Thực Tế</CardTitle>
+            <CardTitle className="text-sm font-semibold">Ghi một khoản chi</CardTitle>
             <CardDescription className="text-xs">
               Chọn hạng mục và nhập số tiền để tính chính xác lợi nhuận ròng cuối ngày
             </CardDescription>
@@ -1743,7 +1743,7 @@ export function FinanceReportsPage({ ctx }: { ctx: PortalV2Context }) {
         <Card className="py-4">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-semibold">
-              Gợi Ý Tiết Kiệm Chi Phí Bộ Não AI
+              Gợi ý tiết kiệm chi phí AI
             </CardTitle>
             <CardDescription className="text-xs">
               Hệ thống tự theo dõi điểm chất lượng để gợi ý chọn gói AI vừa giỏi vừa tiết kiệm
@@ -1779,7 +1779,7 @@ export function FinanceReportsPage({ ctx }: { ctx: PortalV2Context }) {
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <div>
               <CardTitle className="text-sm font-semibold">
-                Kiểm Tra Bảo Mật Dữ Liệu Công Ty
+                Kiểm tra bảo mật dữ liệu
               </CardTitle>
               <CardDescription className="text-xs">
                 Mật khẩu và khóa kết nối luôn được cất riêng an toàn, không bao giờ lọt vào bản sao

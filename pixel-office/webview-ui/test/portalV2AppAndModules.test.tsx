@@ -298,7 +298,7 @@ describe('PortalV2App & 6 Enterprise AI-Workforce Modules', () => {
     const kbHtml = renderToStaticMarkup(<KnowledgeBackupPage ctx={ctx} />);
     expect(kbHtml).toContain('Hồ sơ Doanh nghiệp');
     expect(kbHtml).toContain('Bản dễ đọc');
-    expect(kbHtml).toContain('Sao Lưu Dữ Liệu (1)');
+    expect(kbHtml).toContain('Sao lưu (1)');
   });
 
   it('renders PortalV2App shell with spatial switchers and suppresses WS-resolved questions', () => {

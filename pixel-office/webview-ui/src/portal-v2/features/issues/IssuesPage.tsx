@@ -30,6 +30,7 @@ import {
   type UuTien,
 } from '../../api/phieuApi.js';
 import { lamMoiV6, useV6 } from '../../api/useV6.js';
+import { KhungTrang } from '../../components/layout/KhungTrang.js';
 import { BangKeoTha } from '../../components/phieu/BangKeoTha.js';
 import { IssueRow } from '../../components/phieu/IssueRow.js';
 import { KhoiBaiChoDuyet } from '../chu/KhoiBaiChoDuyet.js';
@@ -296,7 +297,7 @@ export function IssuesPage({
   }
 
   return (
-    <div className='space-y-3' data-testid='v2-issues-page'>
+    <KhungTrang tieuDe='Phiếu việc' moTa='Mọi việc đã giao cho đội AI, theo trạng thái' testId='v2-issues-page'>
       {soBaiChoDuyet > 0 ? <KhoiBaiChoDuyet soBai={soBaiChoDuyet} onMo={onMoTuanNay} /> : null}
 
       <div className='flex flex-wrap items-center gap-2'>
@@ -472,7 +473,7 @@ export function IssuesPage({
       ) : null}
 
       <div className='space-y-2'>{noiDung}</div>
-    </div>
+    </KhungTrang>
   );
 }
 
