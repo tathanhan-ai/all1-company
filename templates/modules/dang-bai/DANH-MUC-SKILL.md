@@ -9,6 +9,7 @@ Mỗi skill dưới đây có thân skill đầy đủ tại `.claude/skills/<t�
 - Claude in Chrome đã cài trên máy chạy văn phòng, trình duyệt đã đăng nhập sẵn vào Business Suite bằng tài khoản của chủ (vai không nhận mật khẩu).
 - Hook công cụ Chrome của bộ cài đã bật (vai chỉ ghi được khi có lượt hẹn giờ đã duyệt).
 - Lô bài tuần `campaigns/tuan-<ngày>/lo-bai.json` đã có và chủ đã bấm đồng ý trên trang tuần.
+- Bài lẻ ngoài lô tuần (ví dụ bài của một gói đăng): CEO hoặc trưởng phòng đưa vào Tuần này bằng công cụ `them_bai_le`, rồi chủ bấm Đồng ý trên thẻ Tuần này. Vai Đăng bài không thêm bài, không dùng `them_bai_le` (hook chặn), chỉ hẹn bài có trong lượt.
 - Người cài đặt đã nối Telegram để nhận tin khi có lỗi hoặc cảnh báo Facebook.
 
 ## hen-gio-business-suite

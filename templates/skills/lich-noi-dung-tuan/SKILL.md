@@ -91,6 +91,7 @@ Khi phiếu hoặc lệnh của bước `lap-ke-hoach` (thứ Sáu 07:00) yêu c
 - Không sửa `chu_thich` hay `tep` của bài chủ đã duyệt: sửa là mất lời duyệt.
 - Phiếu việc làm ra bài (mã ghi ở `ma_phieu`) CEO mở KHÔNG bật `requires_ceo_approval`, và không viết đề xuất vào `ops/DECISIONS.md` cho bài: chủ đồng ý từng bài ở trang Tuần này, đó là lời duyệt đăng. Khi chủ đã quyết mọi bài của phiếu, phiếu tự sang `done`; đề xuất gắn với phiếu (nếu có) không được tính là đã duyệt.
 - `ma_phieu` chỉ ghi mã phiếu thật đã làm ra bài đó, không ghi mã phiếu của việc khác.
+- Lô có thể đã có bài lẻ (khoá `"bai_le": true`, do CEO hoặc trưởng phòng thêm bằng công cụ `them_bai_le`): giữ nguyên từng chữ, không sửa, không xoá; 6 bài kế hoạch ghi nối vào sau với mã kế tiếp. Bài lẻ không tính vào 6 bài.
 
 ## Danh sách kiểm
 
@@ -104,7 +105,7 @@ Khi phiếu hoặc lệnh của bước `lap-ke-hoach` (thứ Sáu 07:00) yêu c
 | Ngày lễ, sự kiện, khuyến mãi trong lịch đều có trong mục tiêu hoặc kế hoạch chiến dịch | Đúng dữ kiện |
 | Giờ không lấy từ cột "Giờ đăng tốt" đều mang nhãn `[GIẢ ĐỊNH]` | Đúng dữ kiện |
 | Dòng nào cũng đủ ngày, giờ, kênh, dạng; không có hai dòng cùng kênh, cùng ngày, cùng giờ | Dùng được ngay |
-| Dạng tệp `lo-bai.json` có đủ 6 bài, mỗi bài đủ 10 khoá, `vi_sao` và `mau` có giá trị; bài `co_ai` có dòng "Video có sử dụng AI" | Dùng được ngay |
+| Dạng tệp `lo-bai.json` có đủ 6 bài kế hoạch (không tính bài lẻ, bài lẻ còn nguyên), mỗi bài đủ 10 khoá, `vi_sao` và `mau` có giá trị; bài `co_ai` có dòng "Video có sử dụng AI" | Dùng được ngay |
 | Không dòng nào ghi "đã duyệt" khi phiếu của nó chưa có lời duyệt; bảng tuần cũ còn nguyên | Đúng quyền hạn |
 
 ## Ví dụ đạt

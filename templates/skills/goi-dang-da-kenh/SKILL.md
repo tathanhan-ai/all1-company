@@ -119,6 +119,7 @@ Không đạt vì: mở bằng lời chào; "24 giờ" đổi dữ kiện của 
 - Không đổi dữ kiện, lời hứa hay lời mời của bài đã duyệt. Thấy cần đổi thì ghi vào phiếu.
 - Không đăng, không hẹn giờ trên nền tảng, không báo "đã đăng".
 - Gói đăng dừng ở `CHỜ CHẤM`. Chỉ dùng skill `ban-giao-all1` sau khi `leader` chấm đạt và chủ đã duyệt.
+- Bài cho Fanpage Facebook khi công ty đăng qua thẻ Tuần này (vai Đăng bài đang bật) là bài lẻ ngoài lô tuần: phiếu gói đăng không bật `can_chu_duyet`, không ai ghi đề xuất vào `ops/DECISIONS.md` cho bài. Chấm đạt xong, CEO hoặc trưởng phòng đưa bài vào Tuần này bằng công cụ `them_bai_le` (đúng khối chú thích Fanpage, tệp, ngày giờ ở bảng tổng); chủ duyệt bằng nút Đồng ý trên thẻ Tuần này. Social không tự gọi `them_bai_le`.
 
 | Lý do nghe hợp lý | Thực tế |
 |---|---|
