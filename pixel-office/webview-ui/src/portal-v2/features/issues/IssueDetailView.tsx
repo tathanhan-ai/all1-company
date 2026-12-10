@@ -22,6 +22,7 @@ import {
 import { lamMoiV6, useV6 } from '../../api/useV6.js';
 import { IssueRow } from '../../components/phieu/IssueRow.js';
 import { StatusIcon } from '../../components/phieu/StatusIcon.js';
+import { guiChoChayLai } from '../canChu/canChuLogic.js';
 import { type IssueMeta, issueThreadKey } from '../chat/chatApi.js';
 import { ChatThreadView } from '../chat/ChatThreadView.js';
 import { nutMoDoanChat } from '../giao-viec/giaoViec.js';
@@ -51,6 +52,8 @@ export interface IssueDetailViewProps {
   onOpenIssue: (ma: string) => void;
   onThemViecCon: (ma: string) => void;
   onGuiBinhLuan: (noiDung: string, moLai: boolean) => Promise<{ ok: boolean; cau: string }>;
+  /** Phiếu đang Kẹt: nút "Cho chạy lại" (bình luận "Cho chạy lại" của chủ kèm mở lại). */
+  onChoChayLai?: () => Promise<{ ok: boolean; cau: string }>;
 }
 
 export function IssueDetailView({
@@ -68,7 +71,9 @@ export function IssueDetailView({
   onOpenIssue,
   onThemViecCon,
   onGuiBinhLuan,
+  onChoChayLai,
 }: IssueDetailViewProps) {
+  const [chayLai, setChayLai] = useState<{ dangGui: boolean; cau: string }>({ dangGui: false, cau: '' });
   const tieuDe = phieu?.tieu_de ?? issue?.title ?? '';
   const trangThai = phieu?.trang_thai ?? 'in_progress';
   const moTa = (phieu?.mo_ta ?? '').trim();
@@ -122,6 +127,29 @@ export function IssueDetailView({
             </>
           ) : null}
         </p>
+      ) : null}
+
+      {phieu?.trang_thai === 'blocked' && onChoChayLai ? (
+        <section
+          data-testid='issue-cho-chay-lai'
+          className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm'
+        >
+          <p>{chayLai.cau || 'Phiếu đang Kẹt. Xong việc cần anh/chị thì bấm Cho chạy lại để nhân sự làm tiếp.'}</p>
+          <Button
+            type='button'
+            size='sm'
+            disabled={chayLai.dangGui}
+            data-testid='issue-nut-cho-chay-lai'
+            onClick={() => {
+              setChayLai({ dangGui: true, cau: '' });
+              void onChoChayLai()
+                .then((kq) => setChayLai({ dangGui: false, cau: kq.cau }))
+                .catch(() => setChayLai({ dangGui: false, cau: 'Chưa gửi được, thử lại.' }));
+            }}
+          >
+            Cho chạy lại
+          </Button>
+        </section>
       ) : null}
 
       {dangChay ? (
@@ -270,6 +298,7 @@ export function IssueDetailLive({ ma, ctx, phieu, viecCon, issueMeta }: IssueDet
 
   return (
     <IssueDetailView
+      key={ma}
       ma={ma}
       phieu={phieu}
       viecCon={viecCon}
@@ -283,6 +312,14 @@ export function IssueDetailLive({ ma, ctx, phieu, viecCon, issueMeta }: IssueDet
       onOpenIssue={(m) => ctx.onOpenIssue?.(m)}
       onThemViecCon={(m) => ctx.onNewIssue?.({ phieuCha: m })}
       onGuiBinhLuan={gui}
+      onChoChayLai={async () => {
+        const kq = await guiChoChayLai(ma);
+        if (kq.ok) {
+          lamMoiV6();
+          void ctx.onRefresh?.();
+        }
+        return kq;
+      }}
     />
   );
 }

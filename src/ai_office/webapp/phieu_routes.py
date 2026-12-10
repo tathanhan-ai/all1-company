@@ -13,6 +13,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
+from ..can_chu import phieu_can_chu
 from ..du_an_muc_tieu import (
     lay_du_an,
     liet_ke_du_an,
@@ -308,6 +309,13 @@ def lay_hoat_dong(request: Request, ma: str) -> dict[str, Any]:
     with _anh_xa_loi():
         _co_phieu(ops, ma)
         return {"hoat_dong": liet_ke_hoat_dong(ops.conn, ma)}
+
+
+@router.get("/can-chu")
+def liet_ke_can_chu(request: Request) -> dict[str, Any]:
+    """Phiếu đang Kẹt cần chủ (thẻ "Cần anh/chị" ở Hộp thư và cửa sổ bật lên). Nút "Cho chạy lại" của web gọi
+    `POST /phieu/{ma}/binh-luan` (chỉ chủ), nên chốt "Kẹt của chủ chỉ chủ gỡ" giữ nguyên."""
+    return {"phieu": phieu_can_chu(_ops(request))}
 
 
 @router.get("/du-an")

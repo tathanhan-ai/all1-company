@@ -136,15 +136,35 @@ def _coerce_text(data: str | bytes | None) -> str:
     return nfc(data)
 
 
+TRAN_MAC_DINH_GIAY = 120
+# Script gọi mạng hay chạy lâu cần trần dài hơn 120 giây: `tao_giong.py` tự thử lại lỗi mạng của edge-tts (chờ 5, 15,
+# 45 giây, cả lượt trong 840 giây); `moc_tu.py` lần đầu tải mô hình whisper (~1,6 GB); `xem_video_gemini.py` tải video
+# lên Gemini và chờ khi quá tải. `khop_phu_de.py` chỉ tính trên tệp, giữ trần mặc định.
+TRAN_THEO_SCRIPT: dict[str, int] = {
+    "tao_giong.py": 900,
+    "moc_tu.py": 900,
+    "xem_video_gemini.py": 900,
+}
+
+
+def tran_cua_script(script_name: str) -> int:
+    """Trần thời gian (giây) mặc định cho `video run` một script."""
+    return TRAN_THEO_SCRIPT.get(str(script_name or "").strip(), TRAN_MAC_DINH_GIAY)
+
+
 def run_autovideo_script(
     script_name: str,
     extra_args: list[str] | None = None,
     *,
     cwd: Path | str | None = None,
     engine_root: Path | str | None = None,
-    timeout_sec: int = 120,
+    timeout_sec: int | None = None,
 ) -> dict[str, Any]:
-    """Run an allowlisted public script directly inside `templates/skills/autovideo/scripts/`."""
+    """Run an allowlisted public script directly inside `templates/skills/autovideo/scripts/`.
+
+    `timeout_sec` None: trần theo script (`tran_cua_script`)."""
+    if timeout_sec is None:
+        timeout_sec = tran_cua_script(script_name)
     eng = Path(engine_root).expanduser().resolve() if engine_root is not None else ENGINE_ROOT
     script_path = _validate_script_path(script_name, eng)
     py = resolve_video_python(eng)

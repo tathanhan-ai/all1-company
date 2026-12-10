@@ -30,7 +30,9 @@ import asyncio
 import json
 import os
 import re
+import socket
 import sys
+import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True      # không để __pycache__ cạnh script
@@ -42,6 +44,38 @@ edge_tts = C.nhap_tuy_chon("edge_tts")
 np = C.nhap_tuy_chon("numpy")
 
 GIONG_MAC_DINH = "vi-VN-HoaiMyNeural"   # nữ; nam: vi-VN-NamMinhNeural
+
+# Lỗi mạng / WebSocket của edge-tts (1006, hết giờ, mất kết nối) thường chỉ tạm thời: thử lại 3 lần, chờ 5, 15, 45 giây.
+CHO_THU_LAI = (5, 15, 45)
+# Cả lượt chạy (mọi đoạn, kể cả thời gian chờ) phải xong trong trần 900 giây của `ai-office video run tao_giong.py`;
+# chừa 60 giây cho đo độ dài và ghép. Hết giờ thì dừng thử lại và báo lỗi tạm thời.
+GIOI_HAN_GIAY = 840
+MOI_LAN_TOI_DA = 120  # một lần gọi edge-tts cho một đoạn quá chừng này coi như treo mạng (lỗi tạm thời)
+_ngu = asyncio.sleep
+_dong_ho = time.monotonic
+_DAU_HIEU_MANG = ("1006", "timed out", "timeout", "connection reset", "connection aborted", "connection closed",
+                  "connection refused", "cannot connect", "websocket", "network", "temporarily", "server disconnected",
+                  "getaddrinfo", "name resolution")
+
+
+class TepRaRong(RuntimeError):
+    """edge-tts chạy xong mà tệp ra rỗng: dịch vụ ngắt giữa chừng, coi là lỗi tạm thời."""
+
+
+def la_loi_tam_thoi(e):
+    """Lỗi mạng hay lỗi tạm thời của dịch vụ giọng (đáng thử lại). Lỗi tham số, lỗi tệp trên máy thì không."""
+    if isinstance(e, (TepRaRong, TimeoutError, asyncio.TimeoutError, ConnectionError, socket.gaierror, socket.timeout)):
+        return True
+    if isinstance(e, (ValueError, TypeError, KeyError, AttributeError, PermissionError, FileNotFoundError,
+                      IsADirectoryError, NotADirectoryError)):
+        return False
+    for lop in type(e).__mro__:
+        if str(getattr(lop, "__module__", "")).split(".")[0] in ("aiohttp", "edge_tts"):
+            ma = getattr(e, "status", None)
+            # 4xx (trừ 408 hết giờ, 429 quá tải) là yêu cầu sai, thử lại cũng vậy
+            return not (isinstance(ma, int) and 400 <= ma < 500 and ma not in (408, 429))
+    chu = str(e).lower()
+    return any(k in chu for k in _DAU_HIEU_MANG)
 
 
 def doc_loi(a):
@@ -90,26 +124,44 @@ async def tao_mot(d, giong, rate, pitch, ra):
     await comm.save(str(ra))
 
 
+def _bao_loi_tam_thoi(d, e, so_lan, het_gio=False):
+    nang = (C.cach_cai_van_phong("giong-doc") if C.trong_van_phong_ai()
+            else "nâng cấp:  pip install -U edge-tts")
+    C.loi("edge-tts không tạo được đoạn '%s' sau %d lần%s (%s).\n"
+          "  Đây là lỗi mạng hoặc lỗi tạm thời của dịch vụ giọng: chạy lại lệnh sau ít phút thường được. Nếu phải báo Kẹt,"
+          " ghi ly_do bắt đầu bằng TAM_THOI: để hệ thống tự thử lại sau 30 phút (không phải CHO_CHU).\n"
+          "  Nếu lỗi là 403: kiểm giờ của máy (mã xác thực tính theo giờ) rồi thử lại; vẫn lỗi là dịch vụ đổi cách xác thực,"
+          " bản edge-tts cũ không còn chạy -> %s"
+          % (d["id"], so_lan, " (hết trần thời gian %d giây)" % GIOI_HAN_GIAY if het_gio else "", str(e)[:160], nang))
+
+
 async def tao_tat_ca(ds, giong, rate, pitch, thu_muc):
+    bat_dau = _dong_ho()
     for d in ds:
         ra = thu_muc / (d["id"] + ".mp3")
-        for lan in (1, 2, 3):
+        lan = 0
+        while True:
+            lan += 1
             try:
-                await tao_mot(d, giong, rate, pitch, ra)
+                con = GIOI_HAN_GIAY - (_dong_ho() - bat_dau)
+                if con <= 0:
+                    _bao_loi_tam_thoi(d, TimeoutError("hết thời gian"), lan - 1, het_gio=True)
+                await asyncio.wait_for(tao_mot(d, giong, rate, pitch, ra), timeout=min(MOI_LAN_TOI_DA, con))
                 if ra.exists() and ra.stat().st_size > 0:
                     break
-                raise RuntimeError("tệp ra rỗng")
-            except Exception as e:  # lỗi mạng/dịch vụ: thử lại
-                if lan == 3:
-                    nang = (C.cach_cai_van_phong("giong-doc") if C.trong_van_phong_ai()
-                            else "nâng cấp:  pip install -U edge-tts")
-                    C.loi("edge-tts không tạo được đoạn '%s' sau 3 lần (%s).\n"
-                          "  Nếu lỗi là 403: kiểm giờ của máy (mã xác thực tính theo giờ) rồi thử lại; vẫn lỗi là dịch vụ đổi cách xác thực,"
-                          " bản edge-tts cũ không còn chạy -> %s\n"
-                          "  Nếu không phải 403: kiểm mạng; hoặc dùng giọng/dịch vụ khác (người thật thu, dịch vụ giọng trả phí)."
-                          % (d["id"], str(e)[:120], nang))
-                C.canh_bao("Đoạn '%s' lỗi lần %d (%s), thử lại." % (d["id"], lan, str(e)[:80]))
-                await asyncio.sleep(1.5 * lan)
+                raise TepRaRong("tệp ra rỗng")
+            except Exception as e:
+                if not la_loi_tam_thoi(e):
+                    C.loi("edge-tts lỗi ở đoạn '%s', không phải lỗi mạng nên không thử lại: %s: %s\n"
+                          "  Kiểm tên giọng (--giong), tốc độ (--toc-do), cao độ (--cao-do) và lời đọc của đoạn này."
+                          % (d["id"], type(e).__name__, str(e)[:160]))
+                if lan > len(CHO_THU_LAI):
+                    _bao_loi_tam_thoi(d, e, lan)
+                cho = CHO_THU_LAI[lan - 1]
+                if _dong_ho() - bat_dau + cho > GIOI_HAN_GIAY:
+                    _bao_loi_tam_thoi(d, e, lan, het_gio=True)
+                C.canh_bao("Đoạn '%s' lỗi mạng lần %d (%s), chờ %d giây rồi thử lại." % (d["id"], lan, str(e)[:80], cho))
+                await _ngu(cho)
         d["tep"] = ra.name
 
 

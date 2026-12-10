@@ -51,7 +51,9 @@ Chủ vừa bấm tạo công ty mới trên web. Trang web đã dựng sẵn th
 7. `tra_loi_web(loai="hoan_tat", inbox_id=<lệnh nhận ở bước 1>)` kèm mã `local_…` vừa mở. Không ghi vào `so-phien.md` của công ty mới: CEO mới tự ghi ở bước 2 mục 1. Không ghi gì vào sổ phiên của công ty đang trực.
 8. App vẫn từ chối, hoặc hỏi chủ tin cậy thư mục mới: không vượt, báo `loai="loi"` kèm việc chủ cần bấm. Chủ đã mở bằng nút trên web (thư mục mới đã có `.claude/state/truc_ban.json`): không mở thêm, báo `hoan_tat`.
 
-**Mỗi lệnh phải có ít nhất một `tra_loi_web` kèm đúng `inbox_id`.** Việc dài: gửi `loai="tien_do"` khi giao xong cho phòng, rồi `loai="hoan_tat"` khi có kết quả. Lỗi hoặc thiếu dữ liệu: `loai="loi"`, nói rõ cần chủ làm gì.
+Lời `[ĐÁNH THỨC #…]` gửi ＠[CEO] với lý do "Nhân viên báo Kẹt": CEO tự xử lý theo skill `dieu-phoi-bang-viec` mục "Nhân viên báo Kẹt", không chuyển cho vai khác. Chủ nhắn "cho chạy lại phiếu <mã>": phiếu Kẹt do vai AI đặt thì CEO gỡ bằng `doi_trang_thai(trang_thai="dang_lam")`; Kẹt chủ đặt thì nhắc chủ bấm **Cho chạy lại** ở thẻ "Cần anh/chị" trên web.
+
+**Mỗi lệnh phải có ít nhất một `tra_loi_web` kèm đúng `inbox_id`.** `tra_loi_web` lỗi (mất kết nối) thì thử lại; vẫn lỗi thì hỏi bằng `AskUserQuestion` hay đánh dấu phiếu `CHO_CHU` để web có dấu vết: chữ chỉ viết trong đoạn chat Claude Desktop coi như chủ không thấy. Việc dài: gửi `loai="tien_do"` khi giao xong cho phòng, rồi `loai="hoan_tat"` khi có kết quả. Lỗi hoặc thiếu dữ liệu: `loai="loi"`, nói rõ cần chủ làm gì.
 
 Xong thì **kết thúc lượt** để hook chờ lệnh tiếp.
 

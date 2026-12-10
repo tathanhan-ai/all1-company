@@ -25,6 +25,7 @@ LY_DO_LUOT_CHAY = (
     "bi_tra_ve",
     "viec_con_xong",
     "het_bi_chan",
+    "co_viec_ket",
     "chay_ngay",
     "chu_go",
     "khac",

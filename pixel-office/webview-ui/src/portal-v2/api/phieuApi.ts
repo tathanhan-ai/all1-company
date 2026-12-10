@@ -120,6 +120,7 @@ export interface LuotChay {
     | 'bi_tra_ve'
     | 'viec_con_xong'
     | 'het_bi_chan'
+    | 'co_viec_ket'
     | 'chay_ngay'
     | 'chu_go'
     | 'khac';
@@ -162,6 +163,21 @@ export interface TongQuan {
   chi_tieu_thang_vnd: number;
   cho_duyet: number;
   dang_chay: number;
+}
+
+/** Phiếu đang Kẹt cần chủ (`GET /api/v6/can-chu`): thẻ "Cần anh/chị" ở Hộp thư và cửa sổ bật lên. */
+export interface PhieuCanChu {
+  ma: string;
+  tieu_de: string;
+  trang_thai: TrangThai;
+  nguoi_nhan: string;
+  ten_nguoi_nhan: string;
+  ly_do_ket: string;
+  /** `chu`, slug vai AI, hoặc `he_thong`. */
+  nguoi_dat_ket: string;
+  ket_luc: string;
+  /** `chu_dat`: chủ đặt Kẹt; `cho_chu`: lý do CHO_CHU (cần chủ quyết); `chi_chu_go`: máy chủ đặt, chỉ chủ gỡ. */
+  loai: 'chu_dat' | 'cho_chu' | 'chi_chu_go';
 }
 
 export type KetQuaDoc<T> = { trang: 'co'; data: T } | { trang: 'chua_co' } | { trang: 'loi'; status: number };
@@ -356,6 +372,29 @@ export function guiBinhLuan(
     { noi_dung: normalizeNfc(noiDung), mo_lai: moLai },
     fetchImpl,
   ) as unknown as Promise<KetQuaGhi<{ ok: boolean; id: number; mo_lai: boolean; trang_thai: TrangThai }>>;
+}
+
+/** Lời bình luận của nút "Cho chạy lại": đi đúng đường bình luận của chủ, nên chốt "Kẹt của chủ chỉ chủ gỡ" giữ nguyên. */
+export const LOI_CHO_CHAY_LAI = 'Cho chạy lại';
+
+export function layCanChu(fetchImpl: typeof fetch = fetch): Promise<KetQuaDoc<PhieuCanChu[]>> {
+  return doc(`${GOC}/can-chu`, fetchImpl, khoa<PhieuCanChu[]>('phieu'));
+}
+
+/** Nút "Cho chạy lại": bình luận "Cho chạy lại" của chủ kèm mở lại (`POST /phieu/{ma}/binh-luan`). */
+export function choChayLai(
+  ma: string,
+  fetchImpl: typeof fetch = fetch,
+): ReturnType<typeof guiBinhLuan> {
+  return guiBinhLuan(ma, LOI_CHO_CHAY_LAI, true, fetchImpl);
+}
+
+/** Nút "Huỷ việc": đường huỷ của chủ (`PATCH /phieu/{ma}` với `trang_thai: cancelled`). */
+export function huyViecCuaChu(
+  ma: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<KetQuaGhi<{ ok: boolean; phieu: PhieuDto }>> {
+  return suaPhieu(ma, { trang_thai: 'cancelled' }, fetchImpl);
 }
 
 export function taoDuAn(

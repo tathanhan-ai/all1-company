@@ -7,6 +7,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 
 import type { ChatLane, ChatMessage, ChatPage, ChatRunStatus } from './chatApi.js';
 import { composerKeyAction, type LaneChoice, laneForSend, nextLaneChoice } from './chatComposer.js';
+import { boDienSan, layDienSan, ngheDienSan, xemDienSan } from './dienSanChat.js';
 import { type ConnectionState, useChatThread } from './useChatThread.js';
 
 const LANE_CHROME_LABEL = 'Làn 2 · Chrome';
@@ -124,7 +125,16 @@ export function ChatThreadView({
   className,
 }: ChatThreadViewProps) {
   const chat = useChatThread(threadKey, initialPage);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(() => xemDienSan(threadKey) ?? '');
+  // Nút "Nhắn CEO" của thẻ "Cần anh/chị" điền sẵn "Về phiếu <mã>: ": nhận lúc mở ô nhắn, hay khi ô nhắn đã đang mở.
+  useEffect(() => {
+    boDienSan(threadKey);
+    return ngheDienSan((k) => {
+      if (k !== threadKey) return;
+      const chu = layDienSan(k);
+      if (chu !== null) setDraft(chu);
+    });
+  }, [threadKey]);
   const [lane, setLane] = useState<LaneChoice>('auto');
   const endRef = useRef<HTMLDivElement | null>(null);
   const lastId = chat.messages.length ? chat.messages[chat.messages.length - 1].id : 0;

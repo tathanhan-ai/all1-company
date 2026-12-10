@@ -626,6 +626,7 @@ Dặn chủ shop tắt tiếng bot vào ban đêm trong Telegram: tin có thể 
 Ở cổng quản trị (điện thoại: **Xem văn phòng AI** → **Hộp thư**). Có:
 
 - **Phiếu chờ anh/chị duyệt**: phiếu `awaiting_ceo`, nút **Duyệt** / **Yêu cầu sửa** / **Bác bỏ**.
+- **Cần anh/chị**: phiếu Kẹt chỉ chủ gỡ được, nút **Cho chạy lại** / **Huỷ việc** / **Nhắn CEO** (mục 8.7).
 - **Lượt chạy lỗi gần đây**: vai nào chạy lỗi (bạn xem, không phải chủ shop).
 - Thẻ **Cần Bạn Quyết Định**: lối tắt **Mở Tuần này** khi có bài chờ; đề nghị quảng cáo; nút dừng hoặc tắt quảng cáo ("Quảng cáo: dừng hoặc tắt"); **Tạo mã ghép**; câu hỏi của AI; "2. Đề Xuất Chi Tiêu & Đăng Bài Cần Chủ Duyệt"; "4. Sổ tay Doanh nghiệp chờ bạn xác nhận chuẩn".
 - Thẻ **Kiểm Tra Bài Viết & Dạy AI Sửa Bài**, **Lịch sử Đã Duyệt**, **Video**.
@@ -678,6 +679,16 @@ Tám nhóm luôn dừng ở `CHỜ DUYỆT`, khoá cứng không quá Lv.3: chi 
   2. Trong đoạn chat CEO, nhờ lập lại phiếu cần chủ duyệt cho đúng các việc đó.
   3. Chủ shop bấm **Duyệt ngay** (mục "2. Đề Xuất Chi Tiêu & Đăng Bài Cần Chủ Duyệt") hoặc **Duyệt** (Phiếu chờ anh/chị duyệt).
 - Đạt khi: mỗi việc có dòng mới do hệ thống ghi nhãn DUYỆT. **Không** sửa tay `ops/DECISIONS.md`. **[CHƯA CÓ / cần kiểm]** công cụ liệt kê sẵn dòng cũ không còn được tính.
+
+### 8.7 Điều hành bằng cách nhắn CEO trên web
+
+Chủ shop chỉ nhìn và bấm trên web; Claude Desktop chạy ngầm, không cần đọc đoạn chat trong đó.
+
+- **Nhắn ở đâu:** trang **Nhân sự AI** → CEO → thẻ **Trò chuyện** (để làn Tự chọn: máy chưa có Claude Code thì tin đi Làn 2 qua Trực ban). Giao việc, hỏi tiến độ, nói "phiếu 261210-09b chạy lại đi" đều nhắn ở đây. CEO trả lời lên web bằng `tra_loi_web`; chữ CEO chỉ viết trong Claude Desktop coi như chủ không thấy.
+- **Nhân viên vướng thì CEO xử lý:** vai nào báo Kẹt thì CEO được đánh thức ngay (lời "Nhân viên báo Kẹt"). CEO tự gỡ, giao lại, đổi cách làm hay nhờ vai khác. CEO gỡ được mọi Kẹt do vai AI đặt; Kẹt do chủ đặt vẫn chỉ chủ gỡ.
+- **Thẻ "Cần anh/chị":** phiếu Kẹt cần chủ (chủ đặt Kẹt, lý do bắt đầu bằng `CHO_CHU`, hoặc Kẹt máy chủ đặt mà CEO không được gỡ) hiện ở **Hộp thư** và bật lên giữa màn hình như Làn Đỏ (thứ tự: câu hỏi của AI, Làn Đỏ, bài chờ duyệt, rồi việc cần chủ). **Để sau** thì cất tới lần mở lại tab.
+- **Nút trên thẻ:** **Cho chạy lại** gửi bình luận "Cho chạy lại" của chủ vào phiếu (đúng đường bình luận của chủ, phiếu mở lại và người làm được đánh thức); **Huỷ việc** huỷ phiếu; **Nhắn CEO** mở thẻ Trò chuyện của CEO, điền sẵn "Về phiếu <mã>: ". Trang phiếu đang Kẹt cũng có nút **Cho chạy lại**.
+- **Lỗi tạm thời tự thử lại:** `tao_giong.py` gặp lỗi mạng (WebSocket 1006, hết giờ, mất kết nối) tự thử lại 3 lần, chờ 5, 15, 45 giây; `ai-office video run tao_giong.py` có trần 900 giây (mặc định 120). Vẫn lỗi thì vai báo Kẹt với lý do `TAM_THOI: …`; người gác (30 phút một lần) tự mở lại phiếu Kẹt `TAM_THOI` quá 30 phút, tối đa 3 lần, quá 3 lần thì chuyển CEO. Chủ shop không phải bấm gì.
 
 ---
 
