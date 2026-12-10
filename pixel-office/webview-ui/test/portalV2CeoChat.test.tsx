@@ -104,9 +104,11 @@ describe('Owner ↔ CEO conversation (docs/24)', () => {
 
   it('sends directives to the Trực ban queue, never to the old 6-pattern quick command', () => {
     expect(CEO_SEND_API).toBe('/api/v5/truc-ban/lenh');
-    const overview = fs.readFileSync(path.join(SRC, 'features/overview/OverviewPage.tsx'), 'utf8');
-    expect(overview).not.toContain('/api/v4/commands/quick');
-    expect(overview).toContain("<CeoChatPanel onOpenApprovals={() => ctx.onNavigateSection('approvals')} />");
+    // 10/12/2026: khung trò chuyện CEO nằm ở thẻ Trò chuyện của CEO (Nhắn CEO), không còn ở Tổng quan.
+    const agent = fs.readFileSync(path.join(SRC, 'features/agents/AgentPage.tsx'), 'utf8');
+    expect(agent).not.toContain('/api/v4/commands/quick');
+    expect(agent).toContain('<CeoChatPanel onOpenApprovals=');
+    expect(fs.existsSync(path.join(SRC, 'features/overview/OverviewPage.tsx'))).toBe(false);
     const api = fs.readFileSync(path.join(SRC, 'components/ceo-chat/ceoChatApi.ts'), 'utf8');
     expect(api).toContain("loai: 'chi_dao'");
   });

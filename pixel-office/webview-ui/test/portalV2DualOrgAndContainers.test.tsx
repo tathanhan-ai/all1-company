@@ -11,7 +11,6 @@ import {
   resolveDefaultOrgDisplayMode,
 } from '@v2/components/org-chart/OrgOutlineTree.js';
 import { KnowledgeBackupPage } from '@v2/features/knowledge-backup/KnowledgeBackupPage.js';
-import { OverviewPage } from '@v2/features/overview/OverviewPage.js';
 import type { PortalV2Context } from '@v2/PortalV2App.js';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -150,11 +149,8 @@ describe('Stage 4 — Dual-Mode OrgChart (Outline <-> 2D Canvas + MiniMap + Pinc
     expect(canvasHtml).toContain('data-testid="org-chart-minimap"');
   });
 
-  it('renders @container grids on OverviewPage and compact Wiki file-picker trigger', () => {
+  it('renders the compact Wiki file-picker trigger', () => {
     const ctx = createStubContext();
-    const overviewHtml = renderToStaticMarkup(<OverviewPage ctx={ctx} />);
-    expect(overviewHtml).toContain('@3xl/main:grid-cols-4');
-
     const wikiHtml = renderToStaticMarkup(<KnowledgeBackupPage ctx={ctx} />);
     expect(wikiHtml).toContain('data-testid="wiki-mobile-picker-btn"');
     expect(wikiHtml).toContain('@3xl/main:grid-cols-12');

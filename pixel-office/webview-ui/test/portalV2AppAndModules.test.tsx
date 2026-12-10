@@ -6,7 +6,6 @@ import { ApprovalsPage } from '@v2/features/approvals/ApprovalsPage.js';
 import { FinanceReportsPage } from '@v2/features/finance/FinanceReportsPage.js';
 import { IssuesPage } from '@v2/features/issues/IssuesPage.js';
 import { KnowledgeBackupPage } from '@v2/features/knowledge-backup/KnowledgeBackupPage.js';
-import { OverviewPage } from '@v2/features/overview/OverviewPage.js';
 import { WorkforcePage } from '@v2/features/workforce/WorkforcePage.js';
 import {
   PortalV2App,
@@ -248,10 +247,6 @@ describe('PortalV2App & 6 Enterprise AI-Workforce Modules', () => {
 
   it('renders all 6 enterprise modules cleanly with zero human timekeeping/payroll', () => {
     const ctx = createMockPortalContext();
-
-    const overviewHtml = renderToStaticMarkup(<OverviewPage ctx={ctx} />);
-    expect(overviewHtml).toContain('Biên tập 5 kịch bản Reels Tết');
-    expect(overviewHtml).toContain('24.500.000');
 
     const workforceHtml = renderToStaticMarkup(<WorkforcePage ctx={ctx} />);
     expect(workforceHtml).toContain('01. CEO / Điều Hành');
