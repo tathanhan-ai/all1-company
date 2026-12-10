@@ -9,6 +9,10 @@ Runs every 2 minutes in the owner's Windows session (task `AI-Office-Desktop`, s
   re-opening the chat already on screen does not start its process). At most `MAX_TRIES` times, `COOLDOWN_S` apart;
   after that the web asks the owner to open the chat.
 
+Each round also keeps the office web up (`gac_web`): `:8080` and `:3100` silent on two checks in a row → the
+`AI-Office-Startup` task is started again (never `start-office.ps1` directly), with a growing gap between restarts and
+one Telegram note to the installer.
+
 Tested on Claude Desktop (2026-12-05): a chat whose process was ended comes back when its `claude://…/epitaxy/<local>`
 link is opened, and a `SessionStart` hook with `asyncRewake` wakes it without anyone typing.
 
@@ -262,6 +266,14 @@ def run_once(
     root = Path(root)
     db_path = root / ".memory" / "office_brain.db"
     current = time.time() if now is None else now
+    # Web :8080/:3100 first, so a failure below (database, Desktop) never skips it. Restarts go through the
+    # AI-Office-Startup task only (gac_web, VPS-07).
+    try:
+        from ai_office import gac_web
+
+        web = gac_web.vong(root, current, dry_run=dry_run)
+    except Exception as exc:  # noqa: BLE001 - the web guard never breaks the Claude Desktop round
+        web = {"viec": "loi", "ghi_chu": type(exc).__name__}
     conn = sqlite3.connect(str(db_path), timeout=15.0)
     conn.row_factory = sqlite3.Row
     try:
@@ -278,6 +290,7 @@ def run_once(
         now=current,
     )
     viec = plan["viec"]
+    plan["web"] = web
     if dry_run:
         return plan
     if viec == "on":

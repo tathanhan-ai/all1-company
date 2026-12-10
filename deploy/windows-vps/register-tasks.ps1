@@ -13,7 +13,8 @@
     7. AI-Office-Backup-03h   (Sao lưu nguyên tử SQLite & WAL checkpoint 03:00)
     (Thêm: AI-Office-Ads — máy quảng cáo Meta chạy mãi, cùng kiểu logon-watch, cài đặt riêng không giới hạn thời gian.)
     8. AI-Office-Desktop      (Watchdog mỗi 2 phút trong phiên Windows của chủ: mở lại Claude Desktop, gọi Trực ban
-                               vào ca sau khi app/máy khởi động lại. Luôn kiểu Interactive vì phải mở được ứng dụng.)
+                               vào ca sau khi app/máy khởi động lại; giữ web :8080/:3100 chạy, chết thì bật lại qua
+                               AI-Office-Startup. Luôn kiểu Interactive vì phải mở được ứng dụng.)
 
     9-15. Vòng tuần fanpage (chạy `ai-office vong-tuan <bước>` khi người dùng đã đăng nhập, docs/27):
        AI-Office-Tuan-KeHoach (thứ Sáu 07:00), AI-Office-Tuan-SanXuat (thứ Sáu, Bảy, Chủ nhật 07:00),
@@ -64,7 +65,7 @@ $desktopSpec = [pscustomobject]@{
     At          = ''
     Execute     = $pythonw
     Arguments   = '-m ai_office.cli desktop-watch'
-    Description = 'Watchdog Claude Desktop: mở lại app và gọi Trực ban vào ca sau khi app hoặc máy khởi động lại (docs/21).'
+    Description = 'Watchdog Claude Desktop: mở lại app và gọi Trực ban vào ca sau khi app hoặc máy khởi động lại (docs/21); giữ web :8080/:3100 chạy, chết thì bật lại qua AI-Office-Startup.'
 }
 
 # Máy quảng cáo (Meta): một tiến trình chạy mãi, không phụ thuộc :8080. Task bắn lại mỗi 2 phút chỉ để dựng lại nếu

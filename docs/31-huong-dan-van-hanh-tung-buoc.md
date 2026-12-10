@@ -210,6 +210,7 @@ Sang bước 1.11.
   Start-ScheduledTask -TaskName 'AI-Office-Startup'
   ```
   Đợi 1–2 phút. Tác vụ chạy ngoài Claude Desktop; nếu dịch vụ đang chạy, nó dừng sạch rồi bật lại.
+- Sau bước này, người gác web trong tác vụ `AI-Office-Desktop` giữ `:8080` và `:3100` chạy: chết giữa chừng thì nó tự bật lại qua chính tác vụ này (mục 9). Muốn tắt web để bảo trì thì luôn dùng `stop-office.ps1`. Lệnh này dọn `pids.json`, nên người gác hiểu là bạn tắt có chủ ý và không bật lại. Đừng tắt bằng `Stop-Process`.
 - Đạt khi: bước 1.13 đạt.
 
 **1.13 Kiểm sức khoẻ**
@@ -655,7 +656,7 @@ Dải đỏ "Claude Desktop đang chờ bạn ở máy": có hộp chỉ app tr�
 
 ### 8.4 Trực ban, Lịch tự chạy, Chi phí, Kết quả
 
-- **Trực ban:** đoạn chat CEO nhận lệnh từ web. Tác vụ `AI-Office-Desktop` mỗi 2 phút mở lại Claude Desktop và gọi Trực ban vào ca sau khi app hay máy khởi động lại. Web báo "Đang chờ Trực ban vào ca…" thì vào đoạn chat CEO gõ `/truc-ban`. Thôi trực: `/truc-ban nghỉ`.
+- **Trực ban:** đoạn chat CEO nhận lệnh từ web. Tác vụ `AI-Office-Desktop` mỗi 2 phút mở lại Claude Desktop và gọi Trực ban vào ca sau khi app hay máy khởi động lại. Mỗi vòng nó cũng kiểm web `:8080` và `:3100`: hỏng hai lần liền thì bật lại qua `AI-Office-Startup` và nhắn bạn một tin (mục 9). Web báo "Đang chờ Trực ban vào ca…" thì vào đoạn chat CEO gõ `/truc-ban`. Thôi trực: `/truc-ban nghỉ`.
 - **Lịch tự chạy:** bảng Giờ, Vai, Kỹ năng, Mô tả, và mục **Vòng tuần Fanpage**.
 - **Nhân sự AI:** trang từng vai có **Tạm dừng** / **Bỏ tạm dừng** và **Chạy ngay**.
 - **Chi phí:** chi tiêu, doanh thu và đối soát SePay. Tiền quảng cáo xem ở thẻ **Quảng cáo hôm nay** và `trang-thai`.
@@ -686,6 +687,11 @@ Tám nhóm luôn dừng ở `CHỜ DUYỆT`, khoá cứng không quá Lv.3: chi 
 |---|---|---|
 | Web báo "Đang chờ Trực ban vào ca…" | Đoạn chat CEO chưa nhận ca | Vào đoạn chat CEO: bấm **Tin cậy** nếu app hỏi, gõ `/truc-ban`, Enter (docs/23) |
 | Cài từ đoạn chat Claude, dịch vụ chạy sai chỗ, uv báo "Missing expected target directory…" | Lệnh chạy trong vùng chứa MSIX của Claude Desktop (VPS-07) | Chạy bộ cài bằng nhấp đúp hoặc PowerShell thường; bật dịch vụ bằng `Start-ScheduledTask -TaskName 'AI-Office-Startup'` |
+| Bạn nhận tin "Web văn phòng không trả lời <số> lần kiểm liền… Người gác đã bật lại qua tác vụ AI-Office-Startup" | `:8080` hoặc `:3100` chết giữa chừng. Ví dụ dịch vụ được bật từ trong Claude Desktop rồi app khởi động lại (VPS-07, sự cố 10/12/2026) | Thường không phải làm gì. Người gác trong `AI-Office-Desktop` (mỗi 2 phút) thấy hỏng 2 lần liền thì chạy `AI-Office-Startup`; web lên lại sau 2–5 phút. Kiểm `http://127.0.0.1:8080/api/overview`. Mỗi đợt hỏng chỉ một tin. Trạng thái ở `.claude\state\gac-web.json` trong thư mục công ty (`hong`, `lan_bat_lien`, `tong_lan_bat`, `ket_qua_bat`). Nhận tin này nhiều lần trong tuần: tìm nguyên nhân trong `nhat-ky\runtime\core-8080.err.log` |
+| Tin "đã được bật lại 3 lần liền… mà vẫn không lên" | `start-office.ps1` không dựng được dịch vụ (Python, thư viện, cổng bị giữ) | Xem `nhat-ky\runtime\core-8080.err.log`, `pixel-3100.err.log`; sửa, rồi `Start-ScheduledTask -TaskName 'AI-Office-Startup'` trong PowerShell thường. Trong lúc đó người gác vẫn thử lại, cách nhau 10, 30, rồi 60 phút |
+| Tin "người gác không bật lại được: máy không có tác vụ…" hoặc "…đang bị tắt (Disabled)" | Tác vụ `AI-Office-Startup` chưa đăng ký, hoặc bị tắt (ví dụ `cap-nhat.ps1` dừng giữa chừng) | Chạy lại `register-tasks.ps1` (bước 1.6) hoặc `Enable-ScheduledTask -TaskName 'AI-Office-Startup'`, rồi bước 1.12 |
+| Tắt web để bảo trì mà vài phút sau nó tự bật lại | Tắt bằng `Stop-Process` hay đóng cửa sổ, nên `pids.json` còn và người gác coi là web chết | Tắt bằng `stop-office.ps1` (dọn `pids.json`). Cần tắt hẳn người gác: đặt biến người dùng `AI_OFFICE_GAC_WEB=0` (`[Environment]::SetEnvironmentVariable('AI_OFFICE_GAC_WEB','0','User')`), xoá biến khi xong |
+| `:3100` chết mà người gác không bật lại | Lần bật trước `start-office.ps1` không chạy được `:3100` (`pids.json` ghi `"pixel": null`), nên người gác chỉ gác `:8080` | Xem dòng `:3100 ... MODULE_NOT_FOUND` bên dưới; sửa xong thì bước 1.12 |
 | `:8080` lên mà `:3100` không lên, `MODULE_NOT_FOUND` | Thiếu thư viện Pixel Office (VPS-02) | `start-office.ps1` tự cài khi thiếu: chạy lại tác vụ `AI-Office-Startup`; xem `nhat-ky\runtime\pixel-3100.err.log` |
 | Tải lên Plugin không nhận | Chọn nhầm thư mục hoặc gói `VanPhongAI-v*.zip` (VPS-04) | Chọn đúng `C:\VanPhongAI\vanphong-ai-plugin.zip` |
 | Đội đã duyệt mà chưa có đoạn chat phòng | Chưa bấm **Mở đội ngay** (app chỉ mở đoạn chat khi người ngồi máy bấm) | Vào đoạn chat CEO bấm **Mở đội ngay** |
@@ -763,6 +769,7 @@ Tám nhóm luôn dừng ở `CHỜ DUYỆT`, khoá cứng không quá Lv.3: chi 
 
 **Khởi động lại và bàn giao**
 - [ ] Khởi động lại máy: trong 10 phút Claude Desktop, Chrome, dịch vụ tự lên, đèn **xanh**
+- [ ] Thử người gác web: tắt `:8080` bằng `Stop-Process`, web tự lên lại trong 5 phút, kênh bạn nhận đúng một tin (docs/28 mục 1 dòng 10a)
 - [ ] Dạy chủ shop 15 phút, chủ shop tự làm, bạn chỉ nhìn: bấm **Đồng ý** một thẻ; **Sửa** một thẻ bằng lời; mở **Kết quả**; **Nhắn AI** một câu kèm một ảnh; **Tạm dừng đăng bài** rồi **Chạy lại đăng bài**; xem ba màu đèn; (nếu có quảng cáo) bấm thử **Dừng AI quảng cáo** rồi **Cho chạy lại**
 - [ ] Đưa thẻ nhớ ba dòng; mọi loại bài ở Mức 1
 - [ ] Đèn xanh lúc ra về; Telegram của bạn nhận tin thử
@@ -794,6 +801,7 @@ Mọi mục ghi [CHƯA CÓ / cần kiểm] trong tài liệu, theo thứ tự qu
 13. **Bot Telegram đứng tên ai** (người cài đặt hay chủ shop) (0.2).
 14. **Mẫu in giấy rủi ro và giấy bàn giao**: repo chỉ có nội dung trong docs/28, **[CHƯA CÓ]** mẫu (0.2, 7.1.5).
 15. **Giao diện cho chủ shop chỉnh trần quảng cáo và cho lên Lv.4–5**, trang web cài đặt cho người cài đặt: **[CHƯA CÓ]** (7.2, 7.6).
+16. **Người gác web gọi `Start-ScheduledTask AI-Office-Startup` từ tác vụ `AI-Office-Desktop`** (tài khoản thường, RunLevel Limited): test tự động chỉ hỏi một tác vụ không tồn tại. Chưa thử bật tác vụ thật trên VPS. Làm docs/28 mục 1 dòng 10a trong ngày cài (1.12, mục 9).
 
 Ghi chú thêm, không gắn nhãn trong bài nhưng nên kiểm khi có dịp:
 
