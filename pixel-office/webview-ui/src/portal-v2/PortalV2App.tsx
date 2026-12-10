@@ -67,9 +67,13 @@ import {
   fetchChatThreads,
   type IssueMeta,
 } from '@v2/features/chat/chatApi.js';
+import { moBaiTuDauTrang } from '@v2/features/chu/baiBatLenLogic.js';
 import { cauHoiBatLen, hienKhoiTao } from '@v2/features/chu/cauHoiChu.js';
 import { ChuHomePage } from '@v2/features/chu/ChuHomePage.js';
-import { TuanNayAdminPage } from '@v2/features/chu/TuanNayAdminPage.js';
+import { CuaSoDuyetBai } from '@v2/features/chu/CuaSoDuyetBai.js';
+import { type LichTuanCtx, TuanNayAdminPage } from '@v2/features/chu/TuanNayAdminPage.js';
+import { useBaiBatLen } from '@v2/features/chu/useBaiBatLen.js';
+import { NHIP_TUAN_MS, useDuyetBai } from '@v2/features/chu/useDuyetBai.js';
 import { moTuanNayTheoManHinh } from '@v2/features/chu/useMotChoDuyet.js';
 import { FinanceReportsPage } from '@v2/features/finance/FinanceReportsPage.js';
 import type { MauGiaoViec } from '@v2/features/giao-viec/giaoViec.js';
@@ -185,6 +189,8 @@ export interface PortalV2Context {
   onOpenIssue?: (taskCode: string) => void;
   /** Mở trang Tuần này trong khung quản trị (máy tính); không có thì sang trang chủ shop. */
   onOpenTuanNay?: () => void;
+  /** Lô bài của tuần và cửa sổ duyệt bài, cho trang Tuần này (máy tính). */
+  lichTuan?: LichTuanCtx;
   /** Mở đoạn chat 1-1 với một nhân sự AI ở cột giữa (có khi vỏ cung cấp). */
   onOpenAgentChat?: (roleSlug: string) => void;
   /** Mở hộp Giao việc mới (có khi vỏ cung cấp). */
@@ -219,6 +225,8 @@ export interface PortalV2AppProps {
 }
 
 const SIDEBAR_STYLE = { '--sidebar-width': '14.5rem' } as CSSProperties;
+/** Ngoài trang Tuần này, lô tuần hỏi thưa hơn: máy chủ phải đọc cả video để tính mã bản. */
+const NHIP_LO_TUAN_NEN_MS = 60_000;
 
 function browserStorage(): Storage | null {
   try {
@@ -762,6 +770,42 @@ export function PortalV2App({
   const moGiaoViec = (mau?: MauGiaoViec): void => setGiaoViec(mau ?? {});
   usePhimTat({ bat: phimTatBat(activeSection, viewLayout), onGiaoViec: () => moGiaoViec() });
 
+  const activeHeadQuestion = cauHoiBatLen(
+    activeSection,
+    showOnboarding,
+    questionModalMinimized,
+    mergedPendingQuestions,
+  );
+
+  const deXuatLanDo = useMemo(
+    () => deXuatChoDuyet(v4State?.decisions ?? [], skillProposals),
+    [v4State?.decisions, skillProposals],
+  );
+  const deXuatBatLen = chonDeXuatBatLen(
+    activeSection,
+    showOnboarding,
+    Boolean(activeHeadQuestion),
+    lanDoThuGon,
+    deXuatLanDo,
+  );
+
+  // Bài Fanpage chờ duyệt: một lô tuần cho cửa sổ bật lên, nút trên thanh đầu trang và trang Tuần này (máy tính).
+  // Trang chủ shop có thẻ Tuần này riêng nên không hỏi ở đây.
+  const dangXemTuanNay = view.kind === 'page' && view.page === 'tuan-nay';
+  const boDuyetBai = useDuyetBai({
+    bat: activeSection !== 'chu',
+    nhip: dangXemTuanNay ? NHIP_TUAN_MS : NHIP_LO_TUAN_NEN_MS,
+    onThayDoi: () => void refreshSauGhi(),
+  });
+  const cuaSoBai = useBaiBatLen({
+    bo: boDuyetBai,
+    section: activeSection,
+    dangKhoiTao: showOnboarding,
+    coCauHoiDangBat: Boolean(activeHeadQuestion),
+    coLanDoDangBat: Boolean(deXuatBatLen),
+  });
+  const [dienSanTuanNay, setDienSanTuanNay] = useState('');
+
   const ctx: PortalV2Context = {
     v4State,
     overview,
@@ -784,6 +828,20 @@ export function PortalV2App({
     onJumpToAgentDesk,
     onOpenIssue: (code) => navigate({ kind: 'issue', taskCode: code }),
     onOpenTuanNay: () => navigate({ kind: 'page', page: 'tuan-nay' }),
+    lichTuan: {
+      duLieu: boDuyetBai.duLieu,
+      loiTai: boDuyetBai.loiTai,
+      now: cuaSoBai.now,
+      soCho: cuaSoBai.soCho,
+      onXemBai: cuaSoBai.moBai,
+      onDuyetLanLuot: cuaSoBai.moLaiTuDau,
+      onDaDoiTamDung: async () => {
+        await boDuyetBai.taiLai();
+        await refreshSauGhi();
+      },
+      dienSan: dienSanTuanNay,
+      onDongNhanAi: () => setDienSanTuanNay(''),
+    },
     onOpenAgentChat: (slug) => navigate({ kind: 'agent', roleSlug: slug }),
     onAnswerQuestion: handleAnswerQuestion,
     onNewIssue: moGiaoViec,
@@ -843,24 +901,6 @@ export function PortalV2App({
       />
     ) : null;
 
-  const activeHeadQuestion = cauHoiBatLen(
-    activeSection,
-    showOnboarding,
-    questionModalMinimized,
-    mergedPendingQuestions,
-  );
-
-  const deXuatLanDo = useMemo(
-    () => deXuatChoDuyet(v4State?.decisions ?? [], skillProposals),
-    [v4State?.decisions, skillProposals],
-  );
-  const deXuatBatLen = chonDeXuatBatLen(
-    activeSection,
-    showOnboarding,
-    Boolean(activeHeadQuestion),
-    lanDoThuGon,
-    deXuatLanDo,
-  );
   const thuGonLanDo = (id: string): void => {
     const next = new Set(lanDoThuGon);
     next.add(id.trim().toUpperCase());
@@ -952,6 +992,14 @@ export function PortalV2App({
                 const conLai = new Set<string>();
                 setLanDoThuGon(conLai);
                 ghiLanDoThuGon(conLai);
+              }}
+              pendingPostsCount={cuaSoBai.soCho}
+              onOpenPosts={() => {
+                if (moBaiTuDauTrang(cuaSoBai.soCho) === 'trang-tuan-nay') {
+                  navigate({ kind: 'page', page: 'tuan-nay' });
+                  return;
+                }
+                cuaSoBai.moLaiTuDau();
               }}
               commandOpen={commandOpen}
               onCommandOpenChange={setCommandOpen}
@@ -1178,6 +1226,16 @@ export function PortalV2App({
           ) : null}
         </CredenzaContent>
       </Credenza>
+
+      {/* Bài Fanpage chờ duyệt: sau câu hỏi của AI và Làn Đỏ, mỗi lúc một bài; Để sau thì bài vẫn chờ ở trang Tuần này. */}
+      <CuaSoDuyetBai
+        bo={boDuyetBai}
+        cuaSo={cuaSoBai}
+        onNhanAiSua={(prefill) => {
+          setDienSanTuanNay(prefill);
+          navigate({ kind: 'page', page: 'tuan-nay' });
+        }}
+      />
 
       <TaoNhanhDialog
         loai={taoNhanh}

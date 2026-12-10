@@ -1,5 +1,5 @@
 // typescript ~5.9 / src/portal-v2/features/chu/baiLogic.ts / Luật hiển thị một bài trong thẻ Tuần này (hàm thuần)
-import type { BaiTuan } from './chuApi.js';
+import type { BaiTuan, TuanNay } from './chuApi.js';
 
 export const HOAN_TAC_MS = 10_000;
 export const SO_DONG_XEM_TRUOC = 3;
@@ -70,6 +70,50 @@ export function gioPhut(luc: string): string {
   }
   const khop = /(?:^|[T ])(\d{1,2}):(\d{2})/.exec(luc);
   return khop ? `${khop[1].padStart(2, '0')}:${khop[2]}` : '';
+}
+
+/** Ngày/tháng đăng theo giờ Việt Nam ("12/12"); chuỗi không kèm múi giờ thì coi là giờ Việt Nam. */
+export function ngayThang(luc: string): string {
+  const d = ngayGioVn(luc);
+  return d ? `${d.ngay}/${d.thang}` : '';
+}
+
+const TEN_THU = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+
+/** Đầu nhóm của lịch tuần: "Thứ Bảy, 12/12". */
+export function thuNgay(luc: string): string {
+  const d = ngayGioVn(luc);
+  return d ? `${TEN_THU[d.thu]}, ${d.ngay}/${d.thang}` : '';
+}
+
+function ngayGioVn(luc: string): { ngay: number; thang: number; thu: number } | null {
+  let nam: number;
+  let thang: number;
+  let ngay: number;
+  if (/(Z|[+-]\d{2}:?\d{2})$/.test(luc)) {
+    const ms = Date.parse(luc);
+    if (Number.isNaN(ms)) return null;
+    const vn = new Date(ms + 7 * 3_600_000);
+    nam = vn.getUTCFullYear();
+    thang = vn.getUTCMonth() + 1;
+    ngay = vn.getUTCDate();
+  } else {
+    const khop = /^(\d{4})-(\d{2})-(\d{2})/.exec(luc);
+    if (!khop) return null;
+    nam = Number(khop[1]);
+    thang = Number(khop[2]);
+    ngay = Number(khop[3]);
+  }
+  const thu = new Date(Date.UTC(nam, thang - 1, ngay)).getUTCDay();
+  return { ngay, thang, thu };
+}
+
+/** Loại bài theo tệp đính kèm (mã loại của AI như "video-lai" không dành cho chủ đọc). */
+export function nhanLoaiBai(bai: Pick<BaiTuan, 'tep'>): string {
+  if (bai.tep.some(laVideo)) return 'Video';
+  const anh = bai.tep.filter(xemDuocTep).length;
+  if (anh > 1) return `${anh} ảnh`;
+  return anh === 1 ? 'Ảnh' : 'Chỉ chữ';
 }
 
 export function loiGuiDuyet(status: number, detail: unknown): string {
@@ -163,4 +207,51 @@ export function linkAnToan(link: string | null | undefined): string | null {
 
 export function laVideo(duong: string): boolean {
   return /\.(mp4|mov|m4v|webm)$/i.test(duong);
+}
+
+export type KieuTrangThai = 'cho' | 'xong' | 'dang' | 'tat' | 'loi';
+
+/** Huy hiệu một dòng của lịch tuần: một nhãn ngắn, cùng nghĩa với các dòng tình trạng trong thẻ bài. */
+export function trangThaiBai(
+  bai: BaiTuan,
+  now: number,
+): { nhan: string; kieu: KieuTrangThai; link: string | null } {
+  const dang = bai.trang_thai_dang;
+  const banCu = daVaoLich(bai) && bai.trang_thai !== 'dong_y';
+  const ra = (nhan: string, kieu: KieuTrangThai, link: string | null = null) => ({ nhan, kieu, link });
+  if (dang === 'da_len') return ra(banCu ? 'Đã đăng (bản cũ)' : 'Đã đăng', 'xong', linkAnToan(bai.link_dang));
+  if (dang === 'da_hen') return banCu ? ra('Facebook giữ bản cũ', 'loi') : ra('Đã hẹn trên Facebook', 'xong');
+  if (dang === 'dang_hen') return banCu ? ra('Facebook giữ bản cũ', 'loi') : ra('Đang hẹn giờ', 'dang');
+  if (dang === 'gui_chu_tu_dang') return banCu ? ra('Bài đã đổi, đừng đăng', 'loi') : ra('Chờ anh/chị tự đăng', 'dang');
+  if (dang === 'loi') return ra('Chưa lên được', 'loi');
+  if (bai.trang_thai === 'dong_y') return ra('Đã đồng ý', 'xong');
+  if (quaGio(bai, now)) return ra('Quá giờ đăng', 'tat');
+  if (bai.trang_thai === 'bo') return ra('Đã bỏ', 'tat');
+  if (bai.trang_thai === 'sua') return ra('Đang sửa', 'dang');
+  return ra('Chờ duyệt', 'cho');
+}
+
+/** Bài còn bấm Đồng ý được (nút "Xem & duyệt"); còn lại chỉ "Xem". Cùng điều kiện với nút Đồng ý của thẻ bài. */
+export function conDuyetDuoc(bai: BaiTuan, now: number): boolean {
+  return !daVaoLich(bai) && !quaGio(bai, now) && bai.trang_thai !== 'dong_y';
+}
+
+/** "Tuần 7–13/12 · 3 bài · 1 chờ duyệt": lấy khoảng tuần từ tiêu đề máy chủ, đếm lại bài chờ theo đúng các dòng đang hiện. */
+export function tomTatTuan(duLieu: TuanNay, soCho: number): string {
+  const khoang = duLieu.tieu_de.split(' · ')[0]?.trim() || 'Tuần này';
+  const cho = soCho > 0 ? `${soCho} chờ duyệt` : 'không còn bài chờ duyệt';
+  return `${khoang} · ${duLieu.bai.length} bài · ${cho}`;
+}
+
+/** Nhóm theo ngày (theo giờ Việt Nam), trong ngày theo giờ đăng. */
+export function nhomTheoNgay(ds: readonly BaiTuan[]): { ngay: string; bai: BaiTuan[] }[] {
+  const xep = [...ds].sort((a, b) => Date.parse(a.gio_dang) - Date.parse(b.gio_dang));
+  const nhom: { ngay: string; bai: BaiTuan[] }[] = [];
+  for (const b of xep) {
+    const ngay = thuNgay(b.gio_dang) || 'Chưa có ngày';
+    const cuoi = nhom[nhom.length - 1];
+    if (cuoi && cuoi.ngay === ngay) cuoi.bai.push(b);
+    else nhom.push({ ngay, bai: [b] });
+  }
+  return nhom;
 }

@@ -22,6 +22,7 @@ import {
   BellRing,
   Bot,
   Boxes,
+  CalendarCheck2,
   ChevronRight,
   FileText,
   KanbanSquare,
@@ -59,6 +60,9 @@ export interface BreadcrumbBarProps {
   onOpenQuestionModal: () => void;
   pendingDecisionsCount: number;
   onOpenApprovals: () => void;
+  /** Bài Fanpage còn chờ chủ đồng ý: nút mở cửa sổ duyệt bài. */
+  pendingPostsCount?: number;
+  onOpenPosts?: () => void;
   commandOpen: boolean;
   onCommandOpenChange: (open: boolean) => void;
   roster: readonly RosterRoleItem[];
@@ -134,6 +138,8 @@ export function BreadcrumbBar({
   onOpenQuestionModal,
   pendingDecisionsCount,
   onOpenApprovals,
+  pendingPostsCount = 0,
+  onOpenPosts,
   commandOpen,
   onCommandOpenChange,
   roster,
@@ -204,6 +210,23 @@ export function BreadcrumbBar({
               <ShieldAlert className="size-3.5 shrink-0" />
               <span className="hidden @3xl/header:inline">Làn Đỏ</span>
               <span>{pendingDecisionsCount}</span>
+            </Button>
+          ) : null}
+
+          {pendingPostsCount > 0 && onOpenPosts ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1 px-2 text-[11px] sm:text-xs"
+              data-testid="crm-bai-cho-duyet-btn"
+              title="Mở cửa sổ duyệt bài Fanpage"
+              aria-label={`Bài chờ duyệt: ${pendingPostsCount}`}
+              onClick={onOpenPosts}
+            >
+              <CalendarCheck2 className="size-3.5 shrink-0 text-primary" />
+              <span className="hidden @3xl/header:inline">Bài chờ duyệt</span>
+              <span className="tabular-nums">{pendingPostsCount}</span>
             </Button>
           ) : null}
 

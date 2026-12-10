@@ -53,6 +53,8 @@ export interface BaiTuan {
   tep: string[];
   tep_url: string[];
   co_ai: boolean;
+  /** Có người do AI tạo (bài luôn đỏ); máy chủ đã gửi sẵn trường này. */
+  co_nguoi_ai?: boolean;
   /** Phiếu việc đã làm ra bài này (nếu có). */
   ma_phieu?: string;
   ma_bam: string;
