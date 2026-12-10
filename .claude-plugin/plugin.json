@@ -1,7 +1,7 @@
 {
   "name": "vanphong-ai",
   "displayName": "VanPhongAI OS v5.0",
-  "version": "5.3.17",
+  "version": "5.3.18",
   "description": "Plugin nội bộ VanPhongAI OS v5.0 cho Claude Desktop và Claude Code: cung cấp đúng 9 lệnh vòng đời & dây chuyền video toàn cục (khởi tạo, cài đặt, nâng cấp, thêm nhân sự, kiểm tra, văn phòng 2D/3D, đăng đa kênh, xuất tài liệu, autovideo) trong khi giữ toàn bộ 40+45 skill nghiệp vụ cô lập trong từng workspace công ty.",
   "author": {
     "name": "VanPhongAI"

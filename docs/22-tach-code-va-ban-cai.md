@@ -184,4 +184,5 @@ Luật:
 | Bản 5.3.15 (2026-12-10) | Như 5.3.14, cộng: trực tin nhắn khách qua ALL1 Chat MCP: vai Sale & CSKH tự trả lời câu thường, việc vượt quyền hỏi chủ trên web (skill `tra-loi-khach-all1`); tác vụ AI-Office-TinKhach 3 phút một lần 07:00–22:30; hook chỉ cho vai Sale nhắn khách, chặn gửi VietQR và đăng bài qua CRM. |
 | Bản 5.3.16 (2026-12-10) | Như 5.3.15, cộng: luật chung ghi ngoại lệ đã duyệt cho vai Sale tự trả lời câu thường trên ALL1 Chat; mô tả vai Sale bỏ câu cấm tự nhắn khách. |
 | Bản 5.3.17 (2026-12-10) | Như 5.3.16, cộng: lệnh web gửi CEO kèm dòng "Mã phiên này" để CEO dùng đúng mã phiên sau khi Claude Desktop mở lại. |
+| Bản 5.3.18 (2026-12-10) | Như 5.3.17, cộng: trực tin nhắn ALL1 Chat 24/24, nhịp thích ứng (1 phút khi đang có khách, 5 phút ban ngày, 15 phút ban đêm), tác vụ TinKhach chạy mỗi phút. |
 | Nút cập nhật trên web | Chưa làm; sẽ gọi `cap-nhat.ps1` |
