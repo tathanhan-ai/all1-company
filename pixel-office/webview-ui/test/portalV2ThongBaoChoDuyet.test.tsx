@@ -49,3 +49,26 @@ describe('gỡ khỏi lịch', () => {
     expect(trangThaiBai(bai({}), NOW).nhan).toBe('Đã hẹn trên Facebook');
   });
 });
+
+describe('lịch tuần có nút Gỡ khỏi lịch', () => {
+  it('chỉ dòng bài đang hẹn có nút, và chỉ khi trang truyền hàm gỡ', async () => {
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { LichTuanGon } = await import('@v2/features/chu/LichTuanGon.js');
+    const now = Date.parse('2026-12-10T19:00:00+07:00');
+    const mot = (ma: string, dang: string | null) =>
+      ({
+        ma_bai: ma, loai: 'video', mau: 'xanh', vi_sao: '', chu_thich: 'Bài thử', tep: [], tep_url: [], co_ai: false,
+        ma_bam: 'h', trang_thai: 'dong_y', trang_thai_dang: dang, tu_rui_ro: [], gio_chu: 'Thứ Bảy, 8 giờ tối',
+        gio_dang: '2026-12-12T20:00:00+07:00', luc_dang: null, link_dang: null, can_xac_nhan_gia: false,
+      }) as unknown as BaiTuan;
+    const duLieu = { tuan: '2026-12-07', tieu_de: '', bai: [mot('T1', 'da_hen'), mot('T2', null)], tam_dung: false, ly_do_tam_dung: '' };
+    const co = renderToStaticMarkup(
+      <LichTuanGon duLieu={duLieu} now={now} onXemBai={() => {}} onGoKhoiLich={async () => ''} />,
+    );
+    expect(co).toContain('data-testid="lich-go-T1"');
+    expect(co).not.toContain('data-testid="lich-go-T2"');
+    expect(co).toContain('Gỡ khỏi lịch');
+    const khong = renderToStaticMarkup(<LichTuanGon duLieu={duLieu} now={now} onXemBai={() => {}} />);
+    expect(khong).not.toContain('lich-go-');
+  });
+});
