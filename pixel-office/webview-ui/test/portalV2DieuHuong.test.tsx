@@ -105,6 +105,8 @@ describe('thanh bên kiểu Paperclip', () => {
     expect(html).not.toContain('sidebar-pip-btn');
     expect(html).not.toContain('sidebar-spatial-btn');
     expect(html).toContain('sidebar-nav-ceo-chat');
+    // Video đã dựng là một trang riêng trong nhóm Công việc, không còn là thẻ trong Hộp thư (10/12/2026).
+    expect(html).toContain('sidebar-nav-videos');
   });
 });
 

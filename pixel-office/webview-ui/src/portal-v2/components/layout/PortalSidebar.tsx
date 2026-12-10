@@ -28,6 +28,7 @@ import {
   CalendarDays,
   ChevronRight,
   CircleDollarSign,
+  Film,
   Inbox,
   KanbanSquare,
   LayoutDashboard,
@@ -88,6 +89,7 @@ interface PageItem {
 const WORK_ITEMS: readonly PageItem[] = [
   { page: 'issues', testId: 'sidebar-nav-issues', title: 'Phiếu việc', icon: KanbanSquare, badge: 'openTasksCount' },
   { page: 'routines', testId: 'sidebar-nav-routines', title: 'Lịch tự chạy', icon: CalendarClock, badge: '24/7' },
+  { page: 'videos', testId: 'sidebar-nav-videos', title: 'Video đã dựng', icon: Film },
   { page: 'goals', testId: 'sidebar-nav-goals', title: 'Mục tiêu', icon: Target },
 ];
 

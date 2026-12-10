@@ -175,7 +175,7 @@ export function IssueDetailView({
       ) : null}
 
       <section className='space-y-1.5'>
-        <h3 className='text-xs font-semibold tracking-wide text-muted-foreground uppercase'>Mô tả</h3>
+        <h3 className='text-sm font-semibold'>Mô tả</h3>
         {moTa ? (
           <ExecutiveMarkdownReader markdown={moTa} />
         ) : (
@@ -184,7 +184,7 @@ export function IssueDetailView({
       </section>
 
       <section data-testid='issue-doc' className='space-y-2'>
-        <h3 className='text-xs font-semibold tracking-wide text-muted-foreground uppercase'>Kết quả</h3>
+        <h3 className='text-sm font-semibold'>Kết quả</h3>
         {nhap ? (
           <ExecutiveMarkdownReader markdown={nhap} />
         ) : (

@@ -6,6 +6,7 @@ export type PortalPageId =
   | 'tuan-nay'
   | 'issues'
   | 'routines'
+  | 'videos'
   | 'goals'
   | 'projects'
   | 'agents'
@@ -28,6 +29,7 @@ export const PAGE_TITLES: Record<PortalPageId, string> = {
   'tuan-nay': 'Tuần này',
   issues: 'Phiếu việc',
   routines: 'Lịch tự chạy',
+  videos: 'Video đã dựng',
   goals: 'Mục tiêu',
   projects: 'Dự án',
   agents: 'Nhân sự AI',
@@ -77,6 +79,7 @@ export function sectionForView(view: PortalView): CrmSectionId {
           return 'departments';
         case 'issues':
         case 'routines':
+        case 'videos':
         case 'goals':
         case 'projects':
           return 'tasks';

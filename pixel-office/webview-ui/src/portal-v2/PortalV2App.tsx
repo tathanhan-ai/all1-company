@@ -64,6 +64,7 @@ import {
   moLanDoTuDauTrang,
 } from '@v2/features/approvals/phanQuyet.js';
 import { TelegramPairCard } from '@v2/features/approvals/TelegramPairCard.js';
+import { VideoGallery } from '@v2/features/approvals/VideoGallery.js';
 import {
   chonCanChuBatLen,
   docCanChuDeSau,
@@ -322,6 +323,12 @@ function renderPortalView(
         return <TuanNayAdminPage ctx={ctx} />;
       case 'routines':
         return <RoutinesPage ctx={ctx} />;
+      case 'videos':
+        return (
+          <KhungTrang tieuDe="Video đã dựng" moTa="Video đội đã dựng xong, xem ngay không cần mở máy chủ">
+            <VideoGallery />
+          </KhungTrang>
+        );
       case 'goals':
         return (
           <GoalsPage

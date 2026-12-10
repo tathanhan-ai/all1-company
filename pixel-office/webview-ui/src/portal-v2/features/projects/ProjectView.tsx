@@ -38,7 +38,7 @@ export function ProjectView({ duAn, phieu, onOpenIssue, onNewIssue, theMacDinh =
       <header className='space-y-3'>
         <div className='flex items-center gap-2'>
           <span className='size-3 shrink-0 rounded-full' style={{ backgroundColor: duAn.mau }} aria-hidden='true' />
-          <h1 className='min-w-0 flex-1 truncate text-xl font-bold'>{duAn.ten}</h1>
+          <h1 className='min-w-0 flex-1 truncate text-lg font-semibold'>{duAn.ten}</h1>
           <NhanTrangThai trangThai={duAn.trang_thai} nhan={NHAN_TRANG_THAI_DU_AN[duAn.trang_thai] ?? duAn.trang_thai} />
         </div>
         <div className='flex items-center gap-2'>

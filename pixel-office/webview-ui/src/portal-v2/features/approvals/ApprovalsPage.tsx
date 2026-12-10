@@ -41,7 +41,6 @@ import {
   ArrowRight,
   BookOpenCheck,
   CheckCircle2,
-  Film,
   GraduationCap,
   Search,
   ShieldCheck,
@@ -60,7 +59,6 @@ import {
   usePhieuCoBai,
 } from '../chu/useMotChoDuyet.js';
 import { deXuatChoDuyet, ghiPhanQuyet, type HanhDongPhanQuyet } from './phanQuyet.js';
-import { VideoGallery } from './VideoGallery.js';
 
 const COACHING_DEPARTMENTS = [
   { slug: 'content', label: 'Đội Nội dung' },
@@ -308,15 +306,8 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
             <CheckCircle2 className="size-3.5" aria-hidden="true" />
             Đã duyệt ({historyDecisions.length})
           </TabsTrigger>
-          <TabsTrigger value="videos" className="gap-1.5 text-xs" data-testid="v2-approvals-videos-tab">
-            <Film className="size-3.5" aria-hidden="true" />
-            Video
-          </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="videos">
-          <VideoGallery />
-        </TabsContent>
 
         <TabsContent value="needs_you" className="space-y-3.5">
           <KhoiQuangCao />

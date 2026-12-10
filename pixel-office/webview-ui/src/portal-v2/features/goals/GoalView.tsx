@@ -45,7 +45,7 @@ export function GoalView({ mucTieu, phieu, duAn, onOpenIssue, onOpenProject, the
             {xong}/{phieu.length}
           </span>
         </div>
-        <h1 className='text-xl font-bold'>{mucTieu.ten}</h1>
+        <h1 className='text-lg font-semibold'>{mucTieu.ten}</h1>
         {mucTieu.mo_ta ? <p className='text-sm text-muted-foreground'>{mucTieu.mo_ta}</p> : null}
         <div className='w-40'>
           <ThanhTienDo phanTram={tienDo(xong, phieu.length)} />

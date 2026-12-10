@@ -167,7 +167,7 @@ export function AgentPage({
         </TabsList>
         <TabsContent value='tong_quan' className='space-y-4'>
           <section data-testid='agent-luot-chay-cuoi' className='space-y-1.5 rounded-lg border border-border p-3'>
-            <h3 className='text-xs font-semibold tracking-wide text-muted-foreground uppercase'>
+            <h3 className='text-sm font-semibold'>
               Lượt chạy cuối
             </h3>
             {cuoi ? (
