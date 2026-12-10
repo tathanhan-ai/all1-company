@@ -561,7 +561,8 @@ def test_relay_instruction_names_the_chat_and_its_address() -> None:
     assert "Chủ giao CEO xử lý" in decided and "Làn Đỏ" in decided and "local_sx-000002" in decided
 
 
-def test_api_relays_a_member_answer_through_the_ceo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_api_sends_a_member_answer_straight_to_that_role(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """10/12/2026: câu trả lời cho câu hỏi của một vai đi thẳng vào hàng đánh thức của vai đó, không vào đoạn chat CEO."""
     app = _app(tmp_path, monkeypatch)
     root = Path(app.state.office_root)
     _register(root)
@@ -576,8 +577,15 @@ def test_api_relays_a_member_answer_through_the_ceo(tmp_path: Path, monkeypatch:
         assert client.get("/api/v4/questions/pending").json()["questions"][0]["cach_nhan"] == "truc_ban"
         res = client.post(f"/api/v4/questions/{qid}/answer", json={"action": "answer", "answers": {"Ai mở lại đoạn chat này?": "CEO xử lý"}}).json()
         assert res["inbox_id"]
-        last = client.get("/api/v5/truc-ban/hoi-thoai").json()["tin"][-1]["noi_dung"]
-        assert last.startswith("Đoạn chat Sản xuất video hỏi chủ") and "SendMessage (to: local_sx-000002)" in last
+        conn = app.state.store.conn
+        row = conn.execute("SELECT vai, ly_do, noi_dung FROM danh_thuc ORDER BY id DESC LIMIT 1").fetchone()
+        assert row["vai"] == "san-xuat" and row["ly_do"] == "binh_luan_chu"
+        assert "CEO xử lý" in row["noi_dung"] and f"inbox_id={res['inbox_id']}" in row["noi_dung"]
+        assert "SendMessage" not in row["noi_dung"]
+        hang = conn.execute(
+            "SELECT target_role, delivered_at FROM channel_outbox WHERE id = ?", (res["inbox_id"],)
+        ).fetchone()
+        assert hang["target_role"] == "san-xuat" and hang["delivered_at"]  # Trực ban không nhận lệnh này
 
 
 def test_settings_copy_the_end_of_turn_box_and_upgrade_adds_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

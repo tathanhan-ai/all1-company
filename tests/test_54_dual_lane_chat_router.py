@@ -978,9 +978,18 @@ def test_router_desktop_lane_sets_awaiting_and_reply_syncs_back(tmp_path):
     assert [m["content"] for m in agent] == ["Tiến độ 50%", "Xong rồi", "Trang báo lỗi"]
     assert [m["kind"] for m in agent] == ["text", "text", "error"]
     for m in agent:
-        assert m["lane"] == "desktop_chrome" and m["sender_slug"] == "ceo"
+        assert m["lane"] == "desktop_chrome" and m["sender_slug"] == "social"  # trả lời mang tên vai nhận lệnh
         assert m["meta"]["inbox_id"] == inbox_id
     assert [m["meta"]["reply_kind"] for m in agent] == ["tien_do", "hoan_tat", "loi"]
+    # 10/12/2026: lệnh từ luồng của vai vào hàng đánh thức của chính vai đó, Trực ban (CEO) không nhận.
+    c = _db(tmp_path)
+    try:
+        dt_row = c.execute("SELECT vai, noi_dung FROM danh_thuc").fetchone()
+        assert dt_row["vai"] == "social" and f"inbox_id={inbox_id}" in dt_row["noi_dung"]
+        assert desktop_bridge.pending_count(c) == 0
+        assert desktop_bridge.claim_next_instruction(tmp_path / "b.db", session_id="s") is None
+    finally:
+        c.close()
     assert _thread(tmp_path, "agent:social")["run_status"] == "idle"
 
 

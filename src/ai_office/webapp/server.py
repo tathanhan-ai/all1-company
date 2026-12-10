@@ -2057,19 +2057,26 @@ def create_app(
             # The asker stopped waiting in the hook: the answer travels as a web instruction to the Trực ban, who
             # relays it when another chat of the team asked. (`het_han` here means the owner answered in Claude
             # Desktop itself: nothing to deliver.)
-            relay = None
-            if str(before.get("role_slug") or "ceo") != "ceo":
-                from ai_office.work_flow import chat_of_session
-
-                chat = chat_of_session(app.state.office_root, str(before.get("session_id") or ""))
-                if chat.get("local_id"):
-                    relay = {"ten": chat.get("ten") or str(before.get("role_title") or ""), "local_id": chat["local_id"]}
+            # Câu hỏi của một vai khác CEO: trả lời đi thẳng vào hàng đánh thức của vai đó (10/12/2026: câu trả lời
+            # cho Đăng bài từng vào đoạn chat CEO và Đăng bài không nhận). Vai chưa chờ thì định tuyến chuyển qua
+            # Trực ban như mọi lời đánh thức.
+            vai_hoi = str(before.get("role_slug") or "ceo")
             delivered = enqueue_web_instruction(
                 app.state.store.conn,
-                deferred_answer_instruction(before, req.action, req.answers, relay=relay),
+                deferred_answer_instruction(before, req.action, req.answers),
                 kind="chi_dao",
                 meta={"question_id": q["question_id"]},
+                target_role=vai_hoi,
             )
+            if vai_hoi != "ceo":
+                from ai_office.desktop_bridge import gui_rieng_vai
+
+                gui_rieng_vai(
+                    app.state.store.conn,
+                    vai_hoi,
+                    delivered,
+                    deferred_answer_instruction(before, req.action, req.answers),
+                )
         # A question that moved to `cho_web` stays open on the web: push it as pending, not resolved.
         _push_question_sync("pending" if q["status"] == QUESTION_DEFERRED else "resolved", q)
         return {"ok": True, "question": q, "inbox_id": delivered}

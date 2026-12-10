@@ -1435,6 +1435,7 @@ def _enqueue_desktop(
 ) -> dict[str, Any]:
     body = nfc(str(content or "")).strip()[:DESKTOP_CONTENT_CHARS]
     text = f"[Làn 2 · Chrome] Từ luồng {thread_key}:\n{body}\n{note}"
+    vai = _vai_cua_luong(thread_key)
     inbox_id = desktop_bridge.enqueue_web_instruction(
         conn,
         text,
@@ -1445,12 +1446,24 @@ def _enqueue_desktop(
             "lane": "desktop_chrome",
             "decision_id": decision_id or "",
         },
+        target_role=vai,
     )
+    if vai != desktop_bridge.TRUC_BAN_ROLE:
+        desktop_bridge.gui_rieng_vai(conn, vai, inbox_id, text)
     template = MSG_L2_QUEUED_READ_ONLY if path == "read_only" else MSG_L2_QUEUED
     message = template.format(inbox_id=inbox_id)
     if not desktop_bridge.bridge_status(conn).get("online"):
         message += MSG_L2_OFFLINE
     return _desktop_plan("queued", path, message, inbox_id)
+
+
+def _vai_cua_luong(thread_key: str) -> str:
+    """Luồng `agent:<vai>` của một nhân sự (không phải CEO): lệnh tới đúng đoạn chat vai đó. Còn lại: Trực ban."""
+    try:
+        kind, value = parse_thread_key(thread_key)
+    except ValueError:
+        return desktop_bridge.TRUC_BAN_ROLE
+    return value if kind == "agent" and value else desktop_bridge.TRUC_BAN_ROLE
 
 
 def plan_desktop_lane(
@@ -1527,8 +1540,13 @@ def on_desktop_reply(
     thread_key = thread_for_inbox(conn, inbox)
     if thread_key is None:
         return None
+    try:
+        nguoi = conn.execute("SELECT target_role FROM channel_outbox WHERE id = ?", (inbox,)).fetchone()
+    except sqlite3.Error:
+        nguoi = None
     add_message(
-        conn, thread_key, sender_type="agent", sender_slug=desktop_bridge.TRUC_BAN_ROLE,
+        conn, thread_key, sender_type="agent",
+        sender_slug=str(nguoi[0]) if nguoi and nguoi[0] else desktop_bridge.TRUC_BAN_ROLE,
         lane="desktop_chrome", kind="error" if kind == "loi" else "text", content=content,
         meta={"inbox_id": inbox, "reply_kind": kind},
     )
