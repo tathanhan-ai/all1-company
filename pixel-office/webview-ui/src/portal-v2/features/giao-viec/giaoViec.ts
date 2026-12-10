@@ -117,6 +117,21 @@ export function thanGiao(f: FormGiaoViec): TaoPhieuBody {
   return than;
 }
 
+const LINK_DOAN_CHAT = /^claude:\/\/claude\.ai\/epitaxy\/local_[A-Za-z0-9_-]+$/;
+
+export interface NutMoDoanChat {
+  nhan: string;
+  href: string;
+}
+
+/** Nút "Mở đoạn chat <tên>" khi việc chưa ai nhận vì đoạn chat của người nhận đang tắt; link do máy chủ trả. */
+export function nutMoDoanChat(nhanSu?: NhanSu | null): NutMoDoanChat | null {
+  if (nhanSu?.trang_thai !== 'chua_co_doan_chat') return null;
+  const href = nhanSu.link_doan_chat ?? '';
+  if (!LINK_DOAN_CHAT.test(href)) return null;
+  return { nhan: `Mở đoạn chat ${nhanSu.ten}`, href };
+}
+
 export function cauSauKhiGiao(kq: KetQuaGiao, f: FormGiaoViec, nhanSu?: NhanSu | null): string[] {
   const ma = kq.loai === 'phieu' ? [kq.phieu.ma] : kq.ma_phieu;
   const dong = [ma.length > 0 ? `Đã giao ${ma.join(', ')}` : 'Đã giao mục tiêu cho CEO'];

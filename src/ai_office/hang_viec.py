@@ -140,6 +140,8 @@ END;
 def ensure_hang_viec_schema(conn: sqlite3.Connection) -> None:
     """Bảng `danh_thuc`, `vai_trang_thai`, `vai_phien_cho` và trigger đánh thức; chạy lại nhiều lần vẫn an toàn."""
     conn.executescript(_SCHEMA)
+    if not _co_cot(conn, "danh_thuc", "bao_chu_luc"):
+        conn.execute("ALTER TABLE danh_thuc ADD COLUMN bao_chu_luc TEXT")  # người gác đã báo chủ lời này lúc nào
     conn.commit()
 
 
@@ -492,6 +494,120 @@ def _dinh_tuyen_mot(
         return "truc_ban"
     _bao_chua_ai_nhan(ops, id_=id_, ma=ma, vai_row=vai_row, now=now)
     return "chua_ai_nhan"
+
+
+# --- Báo chủ việc không ai nhận (người gác) ------------------------------------------------------------------
+
+BAO_CHUA_AI_NHAN_SAU_S = 300
+SESSION_LINK_PREFIX = "claude://claude.ai/epitaxy/"
+
+
+def link_doan_chat(local_id: str | None) -> str | None:
+    """Đường mở đoạn chat trong Claude Desktop trên máy (`claude://claude.ai/epitaxy/<local_…>`); không phải bí mật."""
+    lid = str(local_id or "").strip()
+    if not lid.startswith("local_") or any(not (c.isascii() and (c.isalnum() or c in "_-")) for c in lid):
+        return None
+    return SESSION_LINK_PREFIX + lid
+
+
+def _co_cot(conn: sqlite3.Connection, bang: str, cot: str) -> bool:
+    return any(str(r[1]) == cot for r in conn.execute(f"PRAGMA table_info({bang})").fetchall())
+
+
+def cau_bao_khong_ai_nhan(ma: str | None, ten: str, link: str | None) -> str:
+    viec = f"Việc {ma}" if ma else "Việc chủ giao"
+    cau = (
+        f"{viec} giao cho {ten} chưa có ai nhận vì đoạn chat {ten} đang tắt. "
+        "Anh/chị mở lại đoạn chat đó trong Claude Desktop."
+    )
+    return nfc(f"{cau}\n{link}" if link else cau)
+
+
+def bao_viec_khong_ai_nhan(
+    conn: sqlite3.Connection,
+    project_root: Path,
+    *,
+    now: dt.datetime | None = None,
+    gui: Callable[[str], bool] | None = None,
+) -> list[dict[str, Any]]:
+    """Người gác: lời đánh thức `chua_ai_nhan` quá `BAO_CHUA_AI_NHAN_SAU_S` mà vai không có waiter sống thì báo chủ
+    MỘT lần cho mỗi lời (cột `bao_chu_luc`), kèm link mở đoạn chat lấy từ cột địa chỉ nhắn của sổ phiên.
+
+    `gui` mặc định là `thong_bao.gui_chu` (Telegram của chủ; chưa ghép thì trả False). Chỉ đánh dấu đã báo khi tin đã
+    đi, nên chưa ghép Telegram thì lần gác sau thử lại. Trả các lời vừa báo: `{"id", "vai", "ma_phieu", "link"}`.
+    """
+    try:
+        if not _co_cot(conn, "danh_thuc", "id"):
+            return []
+        ensure_desktop_bridge_schema(conn)
+        if not _co_cot(conn, "danh_thuc", "bao_chu_luc"):
+            conn.execute("ALTER TABLE danh_thuc ADD COLUMN bao_chu_luc TEXT")
+            conn.commit()
+        hien_tai = _gio(now)
+        moc = (hien_tai - dt.timedelta(seconds=BAO_CHUA_AI_NHAN_SAU_S)).astimezone(dt.timezone.utc)
+        rows = conn.execute(
+            """
+            SELECT d.id, d.vai, d.ma_phieu, d.ly_do, d.tao_luc FROM danh_thuc d
+             WHERE d.trang_thai = 'chua_ai_nhan' AND d.bao_chu_luc IS NULL
+               AND (d.outbox_id IS NULL OR EXISTS (SELECT 1 FROM channel_outbox o
+                                                    WHERE o.id = d.outbox_id AND o.delivered_at IS NULL))
+             ORDER BY d.id
+            """
+        ).fetchall()
+    except sqlite3.Error:
+        return []
+    if not rows:
+        return []
+    root = Path(project_root)
+    so = parse_session_register(root)["rows"]
+    nhip = _nhip_tim(conn)
+    truc_ban_song = bool(bridge_status(conn, now=hien_tai)["online"])
+    ket: list[dict[str, Any]] = []
+    for r in rows:
+        id_, vai = int(r[0]), _slug(r[1])
+        ma = str(r[2]) if r[2] else None
+        tao = _parse_ts(str(r[4] or ""))
+        if tao is None:
+            continue
+        tao = tao if tao.tzinfo is not None else tao.replace(tzinfo=dt.timezone.utc)
+        if tao > moc or _da_cu(conn, ma, str(r[3] or "")):
+            continue
+        if vai == TRUC_BAN_ROLE:
+            if truc_ban_song:
+                continue
+        elif _doan_chat(so, nhip, vai, hien_tai) is not None:
+            continue
+        dong = next((x for x in so if _slug(x.get("vai")) == vai and not _luu_tru(x) and x.get("local_id")), None)
+        if dong is None:
+            dong = next((x for x in so if _slug(x.get("vai")) == vai and not _luu_tru(x)), None)
+        ten = nfc(str(dong["ten"])) if dong is not None and dong.get("ten") else ""
+        if not ten:
+            vr = conn.execute("SELECT display_name FROM office_roster WHERE slug = ?", (vai,)).fetchone()
+            ten = nfc(str(vr[0])) if vr is not None and vr[0] else vai
+        link = link_doan_chat(dong.get("local_id") if dong is not None else None)
+        # Giữ chỗ trước (hai người gác chạy chồng không báo hai lần), tin không đi thì trả chỗ để lần sau thử lại.
+        cur = conn.execute(
+            "UPDATE danh_thuc SET bao_chu_luc = ? WHERE id = ? AND bao_chu_luc IS NULL", (_iso(now), id_)
+        )
+        conn.commit()
+        if cur.rowcount != 1:
+            continue
+        try:
+            if gui is None:
+                from . import thong_bao
+
+                da_di = bool(thong_bao.gui_chu(cau_bao_khong_ai_nhan(ma, ten, link)))
+            else:
+                da_di = bool(gui(cau_bao_khong_ai_nhan(ma, ten, link)))
+        except Exception:  # noqa: BLE001 - Telegram lỗi hay lời lẽ bị chặn: lần sau thử lại
+            log.warning("Không báo được chủ việc chưa ai nhận #%s", id_, exc_info=True)
+            da_di = False
+        if not da_di:
+            conn.execute("UPDATE danh_thuc SET bao_chu_luc = NULL WHERE id = ?", (id_,))
+            conn.commit()
+            continue
+        ket.append({"id": id_, "vai": vai, "ma_phieu": ma, "link": link})
+    return ket
 
 
 # --- Nhận lời (phía hook) ---------------------------------------------------------------------------------

@@ -1,16 +1,18 @@
 // typescript ~5.9 / pixel-office/webview-ui/test/portalV2GiaoViec.test.tsx / vitest
 import type { DuAn, KetQuaGiao, NhanSu } from '@v2/api/phieuApi.js';
-import { GiaoViecDialog, GiaoViecForm } from '@v2/features/giao-viec/GiaoViecDialog.js';
 import {
   cauSauKhiGiao,
   duAnMacDinh,
-  type FormGiaoViec,
   formBanDau,
+  type FormGiaoViec,
   loiForm,
   nguoiNhanMacDinh,
+  nutMoDoanChat,
   thanGiao,
 } from '@v2/features/giao-viec/giaoViec.js';
+import { GiaoViecDialog, GiaoViecForm } from '@v2/features/giao-viec/GiaoViecDialog.js';
 import { GOAL_TEMPLATES, SAU_DONG_BAN_DAU } from '@v2/features/giao-viec/mauMucTieu.js';
+import { ThongBaoDaGiao } from '@v2/features/giao-viec/ThongBaoDaGiao.js';
 import { coHopThoaiMo, dangGoChu, lamPhimGiaoViec, phimTatBat } from '@v2/lib/phimTat.js';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -119,6 +121,40 @@ describe('giao việc: luật thuần', () => {
     expect(cauSauKhiGiao(mt, form())[0]).toBe('Đã giao a, b');
     const rong = { ok: true, loai: 'muc_tieu', ma_phieu: [], muc_tieu_id: null } as KetQuaGiao;
     expect(cauSauKhiGiao(rong, form())[0]).toBe('Đã giao mục tiêu cho CEO');
+  });
+
+  it('nut_mo_doan_chat_khi_chua_ai_nhan', () => {
+    const link = 'claude://claude.ai/epitaxy/local_c-1';
+    const ns = (trang_thai: NhanSu['trang_thai'], link_doan_chat: string | null) =>
+      ({ ten: 'Content', trang_thai, link_doan_chat }) as NhanSu;
+    expect(nutMoDoanChat(ns('chua_co_doan_chat', link))).toEqual({ nhan: 'Mở đoạn chat Content', href: link });
+    expect(nutMoDoanChat(ns('ranh', link))).toBeNull();
+    expect(nutMoDoanChat(ns('chua_co_doan_chat', null))).toBeNull();
+    expect(nutMoDoanChat(ns('chua_co_doan_chat', 'https://evil.example/x'))).toBeNull();
+    expect(nutMoDoanChat(ns('chua_co_doan_chat', 'claude://claude.ai/epitaxy/local_x"><script>'))).toBeNull();
+    expect(nutMoDoanChat(null)).toBeNull();
+  });
+
+  it('thong_bao_da_giao_co_nut_mo_doan_chat', () => {
+    const link = 'claude://claude.ai/epitaxy/local_c-1';
+    const html = renderToStaticMarkup(
+      <ThongBaoDaGiao
+        dong={['Đã giao 261210-01', 'Chưa ai nhận: Content chưa có đoạn chat đang mở.']}
+        ma="261210-01"
+        moDoanChat={{ nhan: 'Mở đoạn chat Content', href: link }}
+        onMoPhieu={() => {}}
+        onDong={() => {}}
+      />,
+    );
+    expect(html).toContain('giao-viec-thong-bao');
+    expect(html).toContain('Chưa ai nhận: Content chưa có đoạn chat đang mở.');
+    expect(html).toMatch(/data-testid="giao-viec-mo-doan-chat"[^>]*href="claude:\/\/claude.ai\/epitaxy\/local_c-1"|href="claude:\/\/claude.ai\/epitaxy\/local_c-1"[^>]*data-testid="giao-viec-mo-doan-chat"/);
+    expect(html).toContain('Mở đoạn chat Content');
+    expect(html).toContain('Mở phiếu 261210-01');
+    const khong = renderToStaticMarkup(
+      <ThongBaoDaGiao dong={['Đã giao 261210-01']} ma="261210-01" moDoanChat={null} onMoPhieu={() => {}} onDong={() => {}} />,
+    );
+    expect(khong).not.toContain('giao-viec-mo-doan-chat');
   });
 });
 

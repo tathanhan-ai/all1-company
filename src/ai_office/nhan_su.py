@@ -6,7 +6,13 @@ from collections.abc import Callable
 from typing import Any
 
 from .bai_tuan import VN_TZ
-from .hang_viec import dang_tam_dung, dinh_tuyen_danh_thuc, doan_chat_cua_vai, doc_so_phien_va_nhip_tim
+from .hang_viec import (
+    dang_tam_dung,
+    dinh_tuyen_danh_thuc,
+    doan_chat_cua_vai,
+    doc_so_phien_va_nhip_tim,
+    link_doan_chat,
+)
 from .luot_chay import don_luot_bi_ngat, liet_ke_luot, vai_dang_chay
 from .phieu_kho import trang_thai_hien_thi
 from .text_vn import nfc
@@ -103,6 +109,7 @@ def _dung_nhan_su(
                 "so_phieu_dang_lam": dang_lam.get(s, 0),
                 "so_phieu_cho_cham": cho_cham.get(s, 0),
                 "local_id": local_id,
+                "link_doan_chat": link_doan_chat(local_id),
             }
         )
     return ra

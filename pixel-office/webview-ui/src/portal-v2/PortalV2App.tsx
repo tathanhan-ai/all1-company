@@ -76,8 +76,9 @@ import { useBaiBatLen } from '@v2/features/chu/useBaiBatLen.js';
 import { NHIP_TUAN_MS, useDuyetBai } from '@v2/features/chu/useDuyetBai.js';
 import { moTuanNayTheoManHinh } from '@v2/features/chu/useMotChoDuyet.js';
 import { FinanceReportsPage } from '@v2/features/finance/FinanceReportsPage.js';
-import type { MauGiaoViec } from '@v2/features/giao-viec/giaoViec.js';
+import type { MauGiaoViec, NutMoDoanChat } from '@v2/features/giao-viec/giaoViec.js';
 import { GiaoViecDialog } from '@v2/features/giao-viec/GiaoViecDialog.js';
+import { ThongBaoDaGiao } from '@v2/features/giao-viec/ThongBaoDaGiao.js';
 import { GoalsPage } from '@v2/features/goals/GoalsPage.js';
 import { GoalViewLive } from '@v2/features/goals/GoalView.js';
 import { inboxCountOf,InboxPage } from '@v2/features/inbox/InboxPage.js';
@@ -757,7 +758,11 @@ export function PortalV2App({
 
   // Hộp Giao việc mới: mở từ thanh bên, phím C, trang Phiếu việc và Mục tiêu.
   const [giaoViec, setGiaoViec] = useState<MauGiaoViec | null>(null);
-  const [thongBaoGiao, setThongBaoGiao] = useState<{ dong: string[]; ma: string | null } | null>(null);
+  const [thongBaoGiao, setThongBaoGiao] = useState<{
+    dong: string[];
+    ma: string | null;
+    moDoanChat: NutMoDoanChat | null;
+  } | null>(null);
   const refreshSauGhi = useCallback(async () => {
     lamMoiV6();
     await refreshAll();
@@ -1018,46 +1023,16 @@ export function PortalV2App({
                 <TeamOpenBanner />
                 <DesktopWaitBanner />
                 {thongBaoGiao ? (
-                  <div
-                    className="mb-3.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/8 px-4 py-2.5 text-sm"
-                    data-testid="giao-viec-thong-bao"
-                  >
-                    <div className="min-w-0 flex-1">
-                      {thongBaoGiao.dong.map((d, i) => (
-                        <div key={d} className={i === 0 ? 'font-semibold text-foreground' : 'text-xs text-muted-foreground'}>
-                          {d}
-                        </div>
-                      ))}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {thongBaoGiao.ma ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-8 text-xs"
-                          data-testid="giao-viec-mo-phieu"
-                          onClick={() => {
-                            const ma = thongBaoGiao.ma;
-                            setThongBaoGiao(null);
-                            if (ma) navigate({ kind: 'issue', taskCode: ma });
-                          }}
-                        >
-                          Mở phiếu {thongBaoGiao.ma}
-                        </Button>
-                      ) : null}
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="size-8"
-                        aria-label="Đóng thông báo"
-                        onClick={() => setThongBaoGiao(null)}
-                      >
-                        <X className="size-3.5" />
-                      </Button>
-                    </div>
-                  </div>
+                  <ThongBaoDaGiao
+                    dong={thongBaoGiao.dong}
+                    ma={thongBaoGiao.ma}
+                    moDoanChat={thongBaoGiao.moDoanChat}
+                    onMoPhieu={(ma) => {
+                      setThongBaoGiao(null);
+                      navigate({ kind: 'issue', taskCode: ma });
+                    }}
+                    onDong={() => setThongBaoGiao(null)}
+                  />
                 ) : null}
                 {ceoCommandNotice ? (
                   <div
@@ -1154,8 +1129,8 @@ export function PortalV2App({
             duAn={duAnV6}
             nhanSu={nhanSuV6}
             onClose={() => setGiaoViec(null)}
-            onDaGiao={(dong, ma) => {
-              setThongBaoGiao({ dong, ma });
+            onDaGiao={(dong, ma, moDoanChat) => {
+              setThongBaoGiao({ dong, ma, moDoanChat });
               void refreshSauGhi();
             }}
           />

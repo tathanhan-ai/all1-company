@@ -309,6 +309,14 @@ describe('trang phieu', () => {
     const todo = trang({ phieu: phieu({ trang_thai: 'todo' }), nhanSuNhan: ns });
     expect(todo).toContain('issue-chua-ai-nhan');
     expect(todo).toContain('Chưa ai nhận: Biên tập chưa có đoạn chat đang mở');
+    expect(todo).not.toContain('issue-mo-doan-chat');
+    const coLink = trang({
+      phieu: phieu({ trang_thai: 'todo' }),
+      nhanSuNhan: { ...ns, link_doan_chat: 'claude://claude.ai/epitaxy/local_bt' } as NhanSu,
+    });
+    expect(coLink).toContain('issue-mo-doan-chat');
+    expect(coLink).toContain('href="claude://claude.ai/epitaxy/local_bt"');
+    expect(coLink).toContain('Mở đoạn chat Biên tập');
     expect(trang({ phieu: phieu({ trang_thai: 'in_progress' }), nhanSuNhan: ns })).not.toContain(
       'issue-chua-ai-nhan',
     );

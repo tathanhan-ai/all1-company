@@ -31,6 +31,8 @@ import {
   KHOA_NGUOI_NHAN,
   loiForm,
   type MauGiaoViec,
+  type NutMoDoanChat,
+  nutMoDoanChat,
   thanGiao,
 } from './giaoViec.js';
 import { BUDGET_CHIPS, DEADLINE_CHIPS, GOAL_TEMPLATES } from './mauMucTieu.js';
@@ -315,7 +317,7 @@ function NoiDung({
   duAn: readonly DuAn[];
   nhanSu: readonly NhanSu[];
   onClose: () => void;
-  onDaGiao: (dong: string[], ma: string | null) => void;
+  onDaGiao: (dong: string[], ma: string | null, moDoanChat: NutMoDoanChat | null) => void;
 }) {
   const [form, datForm] = useState<FormGiaoViec>(() => formBanDau(roster, duAn, kho(), mau));
   const [dangGui, datDangGui] = useState(false);
@@ -345,9 +347,10 @@ function NoiDung({
       }
       lamMoiV6();
       const kq = res.data;
-      const dong = cauSauKhiGiao(kq, form, nhanSu.find((n) => n.slug === form.nguoiNhan) ?? null);
+      const nguoiNhan = nhanSu.find((n) => n.slug === form.nguoiNhan) ?? null;
+      const dong = cauSauKhiGiao(kq, form, nguoiNhan);
       const ma = kq.loai === 'phieu' ? kq.phieu.ma : (kq.ma_phieu[0] ?? null);
-      onDaGiao(dong, ma);
+      onDaGiao(dong, ma, nutMoDoanChat(nguoiNhan));
       onClose();
     } finally {
       datDangGui(false);
@@ -375,7 +378,7 @@ export interface GiaoViecDialogProps {
   nhanSu: readonly NhanSu[];
   renderInlineForSsr?: boolean;
   onClose: () => void;
-  onDaGiao: (dong: string[], ma: string | null) => void;
+  onDaGiao: (dong: string[], ma: string | null, moDoanChat: NutMoDoanChat | null) => void;
 }
 
 export function GiaoViecDialog({

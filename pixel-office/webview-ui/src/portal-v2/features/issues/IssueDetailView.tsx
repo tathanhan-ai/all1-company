@@ -24,6 +24,7 @@ import { IssueRow } from '../../components/phieu/IssueRow.js';
 import { StatusIcon } from '../../components/phieu/StatusIcon.js';
 import { type IssueMeta, issueThreadKey } from '../chat/chatApi.js';
 import { ChatThreadView } from '../chat/ChatThreadView.js';
+import { nutMoDoanChat } from '../giao-viec/giaoViec.js';
 import { ngayGioVn } from '../phieu/locPhieu.js';
 import { fetchTaskFiles, type TaskFiles } from '../tasks/taskFilesApi.js';
 import { TaskFilesPanel } from '../tasks/TaskFilesPanel.js';
@@ -74,6 +75,7 @@ export function IssueDetailView({
   const nhap = (issue?.draft_output ?? '').trim();
   const dangChay = (luotChay ?? []).find((l) => l.ket_qua === 'dang_chay') ?? null;
   const chuaAiNhan = phieu?.trang_thai === 'todo' && nhanSuNhan?.trang_thai === 'chua_co_doan_chat';
+  const moDoanChat = chuaAiNhan ? nutMoDoanChat(nhanSuNhan) : null;
   const dong = dongHoatDong(hoatDong ?? [], issue, luotChay ?? [], tenVai);
 
   return (
@@ -107,6 +109,18 @@ export function IssueDetailView({
           className='rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300'
         >
           Chưa ai nhận: {nhanSuNhan?.ten ?? tenVai(phieu?.nguoi_nhan ?? '')} chưa có đoạn chat đang mở
+          {moDoanChat ? (
+            <>
+              {' · '}
+              <a
+                data-testid='issue-mo-doan-chat'
+                className='font-medium underline underline-offset-2'
+                href={moDoanChat.href}
+              >
+                {moDoanChat.nhan}
+              </a>
+            </>
+          ) : null}
         </p>
       ) : null}
 

@@ -146,6 +146,8 @@ export interface NhanSu {
   so_phieu_dang_lam: number;
   so_phieu_cho_cham: number;
   local_id: string | null;
+  /** Đường mở đoạn chat trong Claude Desktop trên máy (`claude://claude.ai/epitaxy/<local_…>`), máy chủ trả. */
+  link_doan_chat?: string | null;
 }
 
 export interface NhanSuChiTiet {

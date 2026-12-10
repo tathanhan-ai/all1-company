@@ -19,7 +19,7 @@ DAU_SO = "| Đoạn chat | Nằm dưới | Vai | Địa chỉ nhắn | Mã phiê
 DONG_CONTENT = "| Content | Phòng Chiến lược và Nội dung | content | local_c | S2 | sonnet | 2026-12-09 | ĐANG DÙNG |"
 KHOA_NHAN_SU = {
     "slug", "ten", "chuc_danh", "phong", "la_truong_phong", "bao_cao_cho", "trang_thai",
-    "nhan_trang_thai", "luot_chay_cuoi", "so_phieu_dang_lam", "so_phieu_cho_cham", "local_id",
+    "nhan_trang_thai", "luot_chay_cuoi", "so_phieu_dang_lam", "so_phieu_cho_cham", "local_id", "link_doan_chat",
 }  # fmt: skip
 KHOA_LUOT = {
     "id", "vai", "ten_vai", "ma_phieu", "ly_do", "nhan_ly_do", "bat_dau_luc", "ket_thuc_luc",
@@ -137,7 +137,7 @@ def test_chay_ngay(env):
     r = tc.post("/api/v6/nhan-su/content/chay-ngay", headers=HDR)
     assert r.status_code == 200
     j = r.json()
-    assert set(j) == {"ok", "da_gui", "ly_do_khong_gui"}
+    assert set(j) == {"ok", "da_gui", "ly_do_khong_gui", "link_mo_doan_chat"}
     assert j["da_gui"] is False and "Chưa ai nhận" in j["ly_do_khong_gui"]
     assert tc.post("/api/v6/nhan-su/khong-co/chay-ngay", headers=HDR).status_code == 404
     _content_song(app, ws)

@@ -316,6 +316,18 @@ def run_once(
             },
         )
     touch_heartbeat(db_path, session_id=WATCHDOG_SESSION_ID, role=WATCHDOG_ROLE, state=viec, detail=plan["ghi_chu"])
+    # Việc chủ giao nằm ở "chưa ai nhận" quá 5 phút mà vai không có đoạn chat sống: báo chủ một lần mỗi lời, kèm link
+    # mở đoạn chat (sự cố 10/12/2026: không ai biết suốt hơn một giờ).
+    try:
+        from ai_office.hang_viec import bao_viec_khong_ai_nhan
+
+        conn = sqlite3.connect(str(db_path), timeout=15.0)
+        try:
+            plan["chua_ai_nhan"] = bao_viec_khong_ai_nhan(conn, root)
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001 - never breaks the Claude Desktop round
+        plan["chua_ai_nhan"] = {"loi": type(exc).__name__}
     try:
         from ai_office import all1_workflow
         from ai_office.bai_tuan import VN_TZ

@@ -74,6 +74,8 @@ def chay_ngay(request: Request, slug: str) -> dict[str, Any]:
         "ly_do_khong_gui": (
             f"Chưa ai nhận: {nfc(str(ns['ten']))} chưa có đoạn chat đang mở." if duong == "chua_ai_nhan" else None
         ),
+        # Nút "Mở đoạn chat" trên web: đường mở app trên máy (claude://…/epitaxy/<local_…>), không phải bí mật.
+        "link_mo_doan_chat": ns.get("link_doan_chat") if duong == "chua_ai_nhan" else None,
     }
 
 
