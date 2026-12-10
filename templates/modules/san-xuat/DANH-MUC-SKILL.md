@@ -1,6 +1,6 @@
 # Danh mục skill của vai Sản xuất video
 
-Vai này biến bộ file dựng của Media thành file thật trên máy của chủ: giọng đọc, phụ đề khớp giọng, hình đúng cỡ, video dọc 1080 × 1920 và bản đăng dưới 9,5 MB. Bật khi công ty có kênh video (Reels, TikTok, Shorts) để tự dựng video khung cố định thay vì nhờ người thao tác dựng tay. Đây là vai duy nhất có công cụ chạy lệnh, và chỉ chạy lệnh dựng video qua cầu nối `ai-office video` (docs/26).
+Vai này biến bộ file dựng của Media thành file thật trên máy của chủ: giọng đọc, phụ đề khớp giọng, hình đúng cỡ, video dọc 1080 × 1920 bản gốc để đăng (không nén, tối đa 300 MB). Bật khi công ty có kênh video (Reels, TikTok, Shorts) để tự dựng video khung cố định thay vì nhờ người thao tác dựng tay. Đây là vai duy nhất có công cụ chạy lệnh, và chỉ chạy lệnh dựng video qua cầu nối `ai-office video` (docs/26).
 
 ## Cần chuẩn bị trước khi bật
 
@@ -103,17 +103,17 @@ Việc khác phải xong trước:
 
 - **Dùng khi:** đã có giọng, phụ đề khớp, hình và hướng dẫn dựng; cần file MP4.
 - **Đầu vào:** `huong-dan-dung.md` và `huong-dan-dung.json` của Media (chưa có bản JSON thì vai chép từ bản md); thành phẩm của hai phiếu `doc-loi-tieng-viet` và `chuan-bi-hinh`; logo, phông ở mục "File nguồn" của `wiki/bo-nhan-dien.md`.
-- **Đầu ra:** trong `thanh-pham/<mã việc>/`: `nhap.mp4`, `final.mp4`, `ban-dang.mp4` (dưới 9,5 MB), `khung/`, `lenh-dung.txt`, `nghiem-thu.md`, `lenh-da-chay.md`.
+- **Đầu ra:** trong `thanh-pham/<mã việc>/`: `nhap.mp4`, `final.mp4` (bản gốc đưa vào lô bài), `khung/`, `lenh-dung.txt`, `nghiem-thu.md`, `lenh-da-chay.md`; `ban-dang.mp4` chỉ khi phiếu cần (bản nén tuỳ chọn).
 - **Các bước chính:**
   - Kiểm máy; lần đầu trên máy thì dựng thử (`--thu`).
   - Kiểm tệp JSON (`dung-khung-doc --kiem`), đối chiếu vùng an toàn chữ.
-  - Dựng nháp (`--nhap`), rồi bản cuối kèm bản đăng (`--ban-dang --trich-khung 6`), bằng một lệnh FFmpeg của `dung_khung_doc.py`.
+  - Dựng nháp (`--nhap`), rồi bản cuối (`--trich-khung 6`; `--ban-dang` tuỳ chọn), bằng một lệnh FFmpeg của `dung_khung_doc.py`.
   - Nghiệm thu bằng `qa-delivery`, nhìn từng khung trích để kiểm dấu tiếng Việt.
 - **Danh sách kiểm:**
 
   | Kiểm | Trục |
   |---|---|
-  | Có `nhap.mp4`, `final.mp4`, `ban-dang.mp4`, `nghiem-thu.md` | Đúng đề |
+  | Có `nhap.mp4`, `final.mp4`, `nghiem-thu.md` | Đúng đề |
   | 1080 × 1920, có tiếng, dài bằng giọng cộng tối đa 1 giây | Dùng được ngay |
   | Chữ ở các khung đã trích trùng phụ đề, đủ dấu | Đúng dữ kiện |
   | Vùng, màu, phông trùng `huong-dan-dung.md`; không tự dời vùng | Đúng thương hiệu |
@@ -129,17 +129,17 @@ Việc khác phải xong trước:
 
 - **Dùng khi:** phiếu ghi `duong_dung: flow`; bảng cảnh `bang-canh-flow` của Media đã chấm đạt, cần tạo video bằng Google Flow trong ALL1 WorkFlow.
 - **Đầu vào:** `bang-canh-flow.md`, `bang-canh-flow.json`; ảnh chân dung, ảnh sản phẩm mà JSON trỏ tới; lời duyệt tín dụng của chủ ở mục "Chủ duyệt" khi chạy.
-- **Đầu ra:** trong `thanh-pham/<mã việc>/`: `final.mp4`, `ban-dang.mp4` (dưới 9,5 MB), `khung/`, `nghiem-thu.md` (có bảng tín dụng), `lenh-da-chay.md`.
+- **Đầu ra:** trong `thanh-pham/<mã việc>/`: `final.mp4` (bản gốc đưa vào lô bài), `khung/`, `nghiem-thu.md` (có bảng tín dụng), `lenh-da-chay.md`.
 - **Các bước chính:**
   - Kiểm máy (`check-env --muc flow`), gọi `mcp_rules`, `videoflow_version` (chế độ `window`), `flow_status` (đã đăng nhập).
   - Nạp cảnh C01 bằng `flow_set_plan` (không tốn tín dụng), đối chiếu bằng `flow_get_plan`, ghi dự toán, đặt `CHỜ DUYỆT`.
   - Chủ duyệt đúng mã phiếu (trần là số "tối đa N tín dụng" trên phiếu): `flow_run_plan` với `creditCap` không quá trần đó, `flow_wait_plan`. Chủ xem C01 đạt thì nạp đủ cảnh, xin duyệt lần hai, chạy.
-  - Xuất bằng `flow_export_project` vào thư mục phiếu, làm bản đăng bằng `ai-office video ban-dang`, nghiệm thu bằng `qa-delivery`.
+  - Xuất bằng `flow_export_project` vào thư mục phiếu, trích khung bằng `ai-office video ban-dang` (bản nén `ban-dang.mp4` của lệnh này chỉ là tuỳ chọn), nghiệm thu bằng `qa-delivery`.
 - **Danh sách kiểm:**
 
   | Kiểm | Trục |
   |---|---|
-  | Có `final.mp4`, `ban-dang.mp4`, `nghiem-thu.md`; số cảnh bằng bảng cảnh | Đúng đề |
+  | Có `final.mp4`, `nghiem-thu.md`; số cảnh bằng bảng cảnh | Đúng đề |
   | Bảng cảnh trong ứng dụng khớp file của Media: lời, nhãn nhân vật, ảnh | Đúng dữ kiện |
   | Đúng khung, có tiếng, mặt nhân vật giống ảnh chân dung | Dùng được ngay |
   | Mỗi lượt chạy có lời duyệt đúng mã phiếu ghi sẵn trần tín dụng; tín dụng đã dùng ghi đủ | Đúng quyền hạn |
@@ -157,13 +157,13 @@ Bộ 100 phong cách phim làm bằng code của LemoLab (bản đã ghim) (sơn
 
 - **Dùng khi:** chủ muốn phim theo một phong cách có tên, hoặc phim giải thích làm bằng hình vẽ code, thay cho video khung cố định. Phiếu ghi `loai_viec: lemo-opuscar`.
 - **Đầu vào:** lời đã duyệt và giọng của phiếu `doc-loi-tieng-viet`; tên phong cách hoặc "giúp chọn"; độ dài, kênh; `wiki/bo-nhan-dien.md`.
-- **Đầu ra:** trong `thanh-pham/<mã việc>/`: `phim/<tên>/` (trang dựng, `TREATMENT.md`, bản dựng), `final.mp4`, `ban-dang.mp4` (dưới 9,5 MB), `khung/`, `nghiem-thu.md`, `lenh-da-chay.md`.
-- **Các bước chính:** theo mục "Kỹ năng phim phong cách Lemo-Opuscar" của hồ sơ vai: kiểm máy, chọn phong cách, viết `TREATMENT.md`, dựng khung dọc `--size 1080x1920` bằng lệnh của thư viện, rồi `ai-office video ban-dang` và `qa-delivery`.
+- **Đầu ra:** trong `thanh-pham/<mã việc>/`: `phim/<tên>/` (trang dựng, `TREATMENT.md`, bản dựng), `final.mp4` (bản gốc đưa vào lô bài), `khung/`, `nghiem-thu.md`, `lenh-da-chay.md`.
+- **Các bước chính:** theo mục "Kỹ năng phim phong cách Lemo-Opuscar" của hồ sơ vai: kiểm máy, chọn phong cách, viết `TREATMENT.md`, dựng khung dọc `--size 1080x1920` bằng lệnh của thư viện, rồi `ai-office video ban-dang` (trích khung; bản nén tuỳ chọn) và `qa-delivery`.
 - **Danh sách kiểm:**
 
   | Kiểm | Trục |
   |---|---|
-  | Có `final.mp4`, `ban-dang.mp4`, `nghiem-thu.md`, `TREATMENT.md` | Đúng đề |
+  | Có `final.mp4`, `nghiem-thu.md`, `TREATMENT.md` | Đúng đề |
   | 1080 × 1920, có tiếng, chữ đủ dấu ở mọi khung đã trích | Dùng được ngay |
   | Lời và phụ đề trùng từng chữ với lời đã duyệt | Đúng dữ kiện |
   | Màu, logo của thương hiệu đặt trong phong cách; `nghiem-thu.md` có dòng nguồn LemoLab | Đúng thương hiệu |

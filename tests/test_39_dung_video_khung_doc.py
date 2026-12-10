@@ -402,7 +402,8 @@ def test_flow_chi_ghi_mo_hinh_dang_co_va_video_lo_tuan_dang_duoc_len_facebook() 
     for cu in ("Veo 3.1 Fast", "Lite/Fast", "Quality"):
         assert cu not in flow, cu
     dung = (tpl / "modules" / "san-xuat" / "skills" / "dung-video-khung-doc" / "SKILL.md").read_text(encoding="utf-8")
-    assert "ban-dang.mp4" in dung and "≤ 9,5 MB" in dung
+    # Bỏ trần 9,5 MB (10/12/2026): lô bài dùng bản gốc final.mp4, bản nén chỉ là tuỳ chọn.
+    assert "final.mp4" in dung and "300 MB" in dung and "≤ 9,5 MB" not in dung
     assert "20% đáy khung" in dung and "1536" in dung
     # Thiết kế 27: thước phim che 35% phía dưới, nên riêng phụ đề phải cao hơn mức đó.
     lo_tuan = dung.split("## Video cho lô bài tuần")[1].split("\n## ")[0]

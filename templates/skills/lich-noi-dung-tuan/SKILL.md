@@ -87,7 +87,7 @@ Khi phiếu hoặc lệnh của bước `lap-ke-hoach` (thứ Sáu 07:00) yêu c
 - `vi_sao` bằng tiếng Việt thường ngày, nêu căn cứ có thật; chưa có số liệu thì viết "chưa có số liệu".
 - `mau` do bạn đề xuất nhưng máy tự ép lại: bài có giá, ưu đãi hay người do AI tạo luôn đỏ. Đừng hạ màu.
 - `co_ai` là true khi bài có ảnh hoặc clip do AI tạo. Chú thích của bài `co_ai` bắt buộc có dòng "Video có sử dụng AI"; thiếu thì cổng đăng từ chối.
-- `tep` là đường dẫn từ thư mục công ty. Video thì `ban-dang.mp4`, tối đa 9,5 MB. Lúc lập kế hoạch có thể chưa có tệp; bước `san-xuat` làm.
+- `tep` là đường dẫn từ thư mục công ty. Video thì bản gốc `final.mp4` (không nén), tối đa 300 MB mỗi tệp. Lúc lập kế hoạch có thể chưa có tệp; bước `san-xuat` làm.
 - Không sửa `chu_thich` hay `tep` của bài chủ đã duyệt: sửa là mất lời duyệt.
 - Phiếu việc làm ra bài (mã ghi ở `ma_phieu`) CEO mở KHÔNG bật `requires_ceo_approval`, và không viết đề xuất vào `ops/DECISIONS.md` cho bài: chủ đồng ý từng bài ở trang Tuần này, đó là lời duyệt đăng. Khi chủ đã quyết mọi bài của phiếu, phiếu tự sang `done`; đề xuất gắn với phiếu (nếu có) không được tính là đã duyệt.
 - `ma_phieu` chỉ ghi mã phiếu thật đã làm ra bài đó, không ghi mã phiếu của việc khác.

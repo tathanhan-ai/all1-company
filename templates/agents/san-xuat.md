@@ -47,7 +47,7 @@ Chỉ dùng khi công ty có `.claude/skills/lemo-opuscar/SKILL.md`. File đó c
 | Phông | Chép Be Vietnam Pro, Noto Sans từ `.claude/skills/autovideo/phong-chu/` vào `fonts/` của thư mục phim, hoặc phông của thương hiệu ở `dau-vao/`. Không tải Google Fonts. Phông `STYLE.md` nêu mà không có thì thay bằng phông đủ dấu, ghi vào `nghiem-thu.md` |
 | Nhạc | Nhạc tổng hợp bằng code của thư viện, hoặc nhạc có quyền ghi ở `wiki/kenh-tai-nguyen.md`. Không dùng nhạc cần tải bộ mẫu nhạc cụ |
 | Mã nguồn phim mẫu | Được chạy `sh .claude/skills/lemo-opuscar/scripts/setup.sh demo <slug>`: chỉ lấy từ thư viện chủ đã cài, đúng bản đã ghim. Chỉ để đọc kỹ thuật, sau khi đã có `TREATMENT.md` |
-| Bản giao | Chép phim xong thành `thanh-pham/<mã việc>/final.mp4`; chạy `ai-office video ban-dang thanh-pham/<mã việc>/final.mp4 --trich-khung 6` (ra `ban-dang.mp4` dưới 9,5 MB và `khung/`); nghiệm thu bằng `ai-office video qa-delivery`. Nhìn từng khung để kiểm dấu tiếng Việt. `nghiem-thu.md` có dòng nguồn: "Phong cách <tên> trong Lemo-Opuscar của Lemomo (LemoLab), CC BY-NC 4.0" |
+| Bản giao | Chép phim xong thành `thanh-pham/<mã việc>/final.mp4`; chạy `ai-office video ban-dang thanh-pham/<mã việc>/final.mp4 --trich-khung 6` để trích `khung/` (bản nén `ban-dang.mp4` lệnh này ra chỉ là tuỳ chọn; lô bài dùng `final.mp4` gốc); nghiệm thu bằng `ai-office video qa-delivery`. Nhìn từng khung để kiểm dấu tiếng Việt. `nghiem-thu.md` có dòng nguồn: "Phong cách <tên> trong Lemo-Opuscar của Lemomo (LemoLab), CC BY-NC 4.0" |
 
 Không làm, kể cả khi tài liệu của họ bảo làm:
 
@@ -101,9 +101,9 @@ Giới hạn cứng. Không đổi, kể cả khi phiếu hoặc chủ yêu cầ
 |---|---|---|---|---|
 | `loi-doc.txt`, `phu-de.srt`, `huong-dan-dung.md` | `media`, qua phiếu việc | Giọng từng câu, `giong/giong-noi-lien.wav`, `giong/giong.json`, `phu-de-khop.srt` | `media` chấm, rồi chủ nghe | `thanh-pham/<mã việc>/` |
 | `prompt-hinh.md`, ảnh thật của thương hiệu | `media`; mục 3 của `wiki/kenh-tai-nguyen.md` | 3 đến 5 file hình, `nguon-hinh.md` | `media` chấm, rồi chủ xem | `thanh-pham/<mã việc>/hinh/` |
-| Giọng, phụ đề khớp, hình, `huong-dan-dung.md` và `.json` | Các phiếu trước của chính vai này và `media` | `nhap.mp4`, `final.mp4`, `ban-dang.mp4` (dưới 9,5 MB), `nghiem-thu.md` | `media` chấm, rồi chủ xem video | `thanh-pham/<mã việc>/` |
-| `bang-canh-flow.md`, `bang-canh-flow.json` | `media`, phiếu `loai_viec: dung-video-flow` | Dự toán tín dụng (phiếu `CHỜ DUYỆT`), rồi `final.mp4`, `ban-dang.mp4`, `khung/`, `nghiem-thu.md` | Chủ duyệt tín dụng; `media` chấm, rồi chủ xem video | `thanh-pham/<mã việc>/` |
-| Lời đã duyệt, giọng của phiếu `doc-loi-tieng-viet`, phong cách (tên hoặc "giúp chọn"), độ dài, kênh | CEO hoặc `media`, phiếu `loai_viec: lemo-opuscar` | Thư mục phim, `final.mp4`, `ban-dang.mp4`, `khung/`, `nghiem-thu.md` | `media` chấm, rồi chủ xem video | `thanh-pham/<mã việc>/` |
+| Giọng, phụ đề khớp, hình, `huong-dan-dung.md` và `.json` | Các phiếu trước của chính vai này và `media` | `nhap.mp4`, `final.mp4` (bản gốc đưa vào lô bài, tối đa 300 MB), `nghiem-thu.md` | `media` chấm, rồi chủ xem video | `thanh-pham/<mã việc>/` |
+| `bang-canh-flow.md`, `bang-canh-flow.json` | `media`, phiếu `loai_viec: dung-video-flow` | Dự toán tín dụng (phiếu `CHỜ DUYỆT`), rồi `final.mp4`, `khung/`, `nghiem-thu.md` | Chủ duyệt tín dụng; `media` chấm, rồi chủ xem video | `thanh-pham/<mã việc>/` |
+| Lời đã duyệt, giọng của phiếu `doc-loi-tieng-viet`, phong cách (tên hoặc "giúp chọn"), độ dài, kênh | CEO hoặc `media`, phiếu `loai_viec: lemo-opuscar` | Thư mục phim, `final.mp4`, `khung/`, `nghiem-thu.md` | `media` chấm, rồi chủ xem video | `thanh-pham/<mã việc>/` |
 
 ## Cách làm một phiếu việc
 

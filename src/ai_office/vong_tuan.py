@@ -256,7 +256,7 @@ def _text_lap_ke_hoach(monday: date) -> str:
         + "\n".join(dong)
         + "\nMỗi bài có đủ các khoá: ma_bai, gio_dang (ISO có +07:00), loai, mau, vi_sao (một câu \"Vì sao có bài này\" bằng tiếng Việt "
         "thường ngày, nêu căn cứ), chu_thich, tep (danh sách đường dẫn tính từ thư mục công ty, ví dụ "
-        f"campaigns/tuan-{monday.isoformat()}/{ma}-01/anh-1.jpg; video thì ban-dang.mp4), co_ai, co_nguoi_ai, ma_phieu.\n"
+        f"campaigns/tuan-{monday.isoformat()}/{ma}-01/anh-1.jpg; video thì final.mp4, bản gốc không nén), co_ai, co_nguoi_ai, ma_phieu.\n"
         "Bài có dùng AI (co_ai true) thì chu_thich phải có dòng \"Video có sử dụng AI\". Bài có người do AI tạo (co_nguoi_ai true) "
         "luôn xếp màu đỏ. Mỗi tuần đúng 1 bài đỏ là bài hàng về/ưu đãi. Chỉ dùng số liệu và giá có nguồn trong sổ sự thật; "
         "chưa có thì không ghi. Chưa cần làm tệp ảnh/video ở bước này (bước san-xuat làm). "
@@ -282,8 +282,8 @@ def _text_san_xuat(monday: date, thieu: dict[str, list[str]]) -> str:
         f"({_lo_bai_rel(monday)}). Tệp thiếu theo từng bài:\n"
         + "\n".join(dong)
         + "\nCách làm: ảnh thật của shop dùng trước (kho ảnh shop), chỉ tạo ảnh/clip bằng AI khi thật sự thiếu và trong trần tín dụng tuần; "
-        "video làm bằng FFmpeg từ ảnh/clip thật, giọng đọc và phụ đề, lưu thành ban-dang.mp4 dung lượng tối đa 9,5 MB "
-        "(9.961.472 byte, quá thì nén lại); mỗi bài chạy cổng kiểm tự động trước khi coi là xong. "
+        "video làm bằng FFmpeg từ ảnh/clip thật, giọng đọc và phụ đề, lưu bản gốc final.mp4, không nén (nén làm vỡ nét), "
+        "tối đa 300 MB mỗi tệp (vai Đăng bài tự chia tệp lớn khi gắn); mỗi bài chạy cổng kiểm tự động trước khi coi là xong. "
         "Ghi tệp đúng đường dẫn nêu trong lô bài. Không sửa chu_thich hay danh sách tệp của bài đã được chủ duyệt "
         "(sửa là mất lời duyệt). Không hẹn giờ, không đăng, không gửi tin cho chủ shop."
     )
