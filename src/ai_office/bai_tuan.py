@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 import unicodedata
+from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -186,22 +189,87 @@ def _resolve_inside(root: Path, rel: str) -> Path | None:
     return full
 
 
-def content_hash(root: Path, bai: BaiDang) -> str:
-    """sha256 của (sha256 chú thích NFC + giờ đăng ISO theo giờ VN +07:00 + sha256 từng tệp theo thứ tự).
-
-    Tệp thiếu -> "THIEU:<path>". Đổi giờ đăng sau khi chủ đồng ý cũng là bản mới (chủ đồng ý cả giờ lên bài).
-    Giờ không kèm múi coi là giờ VN, nên cùng một thời điểm viết bằng múi khác vẫn ra cùng mã.
-    """
+def _content_hash(root: Path, bai: BaiDang, sha_tep: Callable[[Path], str | None]) -> str:
     h = hashlib.sha256()
     h.update(_sha(_nfc(bai.chu_thich).encode("utf-8")).encode("ascii"))
     h.update(b"\ngio_dang:" + _gio_vn(bai.gio_dang).isoformat().encode("ascii"))
     for rel in bai.tep:
         full = _resolve_inside(root, rel)
-        part = _sha_tep(full) if full is not None and full.is_file() else None
+        part = sha_tep(full) if full is not None and full.is_file() else None
         if part is None:
             part = f"THIEU:{rel}"
         h.update(b"\n" + part.encode("utf-8"))
     return h.hexdigest()
+
+
+def content_hash(root: Path, bai: BaiDang) -> str:
+    """sha256 của (sha256 chú thích NFC + giờ đăng ISO theo giờ VN +07:00 + sha256 từng tệp theo thứ tự).
+
+    Tệp thiếu -> "THIEU:<path>". Đổi giờ đăng sau khi chủ đồng ý cũng là bản mới (chủ đồng ý cả giờ lên bài).
+    Giờ không kèm múi coi là giờ VN, nên cùng một thời điểm viết bằng múi khác vẫn ra cùng mã.
+
+    Luôn đọc lại từng tệp (băm thật). Mọi chốt an toàn dùng hàm này: lời Đồng ý của chủ (`duyet_bai`), `bai_khop_duyet`,
+    hook Chrome, lượt hẹn giờ (`vong_tuan._bai_hen_gio`), sổ duyệt, ghi `owner_approvals`. Đường chỉ để vẽ web dùng
+    `content_hash_hien_thi`.
+    """
+    return _content_hash(root, bai, _sha_tep)
+
+
+# --- Bộ nhớ đệm mã băm tệp, CHỈ cho đường hiển thị web ------------------------------------------------------
+# Web hỏi /api/v5/chu/tuan-nay mỗi 15–60 giây; băm lại cả video 30+ MB mỗi lần là phí. Bộ nhớ này nhớ sha256 tệp theo
+# (đường dẫn tuyệt đối, cỡ, mtime_ns) trong tiến trình máy chủ. Tệp bị đổi mà giữ nguyên cỡ và mtime_ns sẽ lừa được nó,
+# nên KHÔNG BAO GIỜ dùng nó trong chốt an toàn (xem `content_hash`): ở đó luôn băm thật.
+
+BO_NHO_BAM_TOI_DA = 256
+_bo_nho_bam: OrderedDict[tuple[str, int, int], str] = OrderedDict()
+_khoa_bo_nho_bam = threading.Lock()
+
+
+def _khoa_tep(full: Path) -> tuple[str, int, int] | None:
+    try:
+        st = full.stat()
+    except OSError:
+        return None
+    return (str(full), int(st.st_size), int(st.st_mtime_ns))
+
+
+def _sha_tep_nho(full: Path) -> str | None:
+    """sha256 của tệp qua bộ nhớ đệm (chỉ đường hiển thị). Tệp đổi trong lúc băm thì không nhớ."""
+    khoa = _khoa_tep(full)
+    if khoa is None:
+        return _sha_tep(full)
+    with _khoa_bo_nho_bam:
+        co = _bo_nho_bam.get(khoa)
+        if co is not None:
+            _bo_nho_bam.move_to_end(khoa)
+            return co
+    sha = _sha_tep(full)
+    if sha is not None and _khoa_tep(full) == khoa:
+        with _khoa_bo_nho_bam:
+            _bo_nho_bam[khoa] = sha
+            _bo_nho_bam.move_to_end(khoa)
+            while len(_bo_nho_bam) > BO_NHO_BAM_TOI_DA:
+                _bo_nho_bam.popitem(last=False)
+    return sha
+
+
+def content_hash_hien_thi(root: Path, bai: BaiDang) -> str:
+    """Như `content_hash` nhưng sha256 tệp lấy qua bộ nhớ đệm. CHỈ để vẽ web (Tuần này, đếm chờ duyệt, đèn); không
+    dùng để quyết bài nào được duyệt, hẹn giờ hay gắn tệp."""
+    return _content_hash(root, bai, _sha_tep_nho)
+
+
+def quen_bam_hien_thi(root: Path, bai: BaiDang) -> None:
+    """Bỏ mục bộ nhớ của các tệp của bài (lời Đồng ý lệch mã băm thật): lần vẽ sau băm lại."""
+    duong = {str(full) for rel in bai.tep if (full := _resolve_inside(root, rel)) is not None}
+    with _khoa_bo_nho_bam:
+        for k in [k for k in _bo_nho_bam if k[0] in duong]:
+            del _bo_nho_bam[k]
+
+
+def xoa_bo_nho_bam() -> None:
+    with _khoa_bo_nho_bam:
+        _bo_nho_bam.clear()
 
 
 def kiem_tinh(root: Path, bai: BaiDang, *, bao_tep_khong_doc_duoc: bool = True) -> list[str]:

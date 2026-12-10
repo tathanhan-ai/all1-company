@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from . import all1_workflow, so_duyet
-from .bai_tuan import _gio_vn, content_hash, gio_bang_chu
+from .bai_tuan import _gio_vn, content_hash, content_hash_hien_thi, gio_bang_chu
 from .desktop_bridge import bridge_status
 
 MAY_HONG_SAU_GIAY = 1800
@@ -61,11 +61,12 @@ def _may_hong(conn: sqlite3.Connection) -> bool:
     return giay is None or giay > MAY_HONG_SAU_GIAY
 
 
-def _bai_tiep_theo(conn: sqlite3.Connection, root: Path, now: datetime):
+def _bai_tiep_theo(conn: sqlite3.Connection, root: Path, now: datetime, *, hien_thi: bool = False):
+    bam = content_hash_hien_thi if hien_thi else content_hash
     ung_vien = [
         b
         for b in so_duyet.bai_dang_hien(root, now)
-        if _gio_vn(b.gio_dang) > now and so_duyet.trang_thai_bai(conn, b.ma_bai, content_hash(root, b)) != "bo"
+        if _gio_vn(b.gio_dang) > now and so_duyet.trang_thai_bai(conn, b.ma_bai, bam(root, b)) != "bo"
     ]
     return min(ung_vien, key=lambda b: _gio_vn(b.gio_dang)) if ung_vien else None
 
@@ -105,7 +106,8 @@ def _den_workflow(root: Path, goi: dict[str, str] | None, xung_ho: str, now: dat
     }
 
 
-def tinh_den(conn: sqlite3.Connection, root: Path, now: datetime) -> dict[str, Any]:
+def tinh_den(conn: sqlite3.Connection, root: Path, now: datetime, *, hien_thi: bool = False) -> dict[str, Any]:
+    """Đèn trạng thái. `hien_thi=True` (API web) băm tệp qua bộ nhớ đệm: đèn chỉ để xem, không quyết gì."""
     root = Path(root)
     now = _gio_vn(now)
     goi, xung_ho = _nguoi_cai_dat(root)
@@ -127,7 +129,7 @@ def tinh_den(conn: sqlite3.Connection, root: Path, now: datetime) -> dict[str, A
     if wf is not None and wf["mau"] == "do":
         return wf
 
-    cho = so_duyet.bai_cho(conn, root, now)
+    cho = so_duyet.bai_cho(conn, root, now, hien_thi=hien_thi)
     if cho:
         n = len(cho)
         cau = f"Cần anh/chị: {n} bài chờ đồng ý trước {gio_bang_chu(cho[0].gio_dang)}"
@@ -141,6 +143,6 @@ def tinh_den(conn: sqlite3.Connection, root: Path, now: datetime) -> dict[str, A
         cau = f"Bài {gio_bang_chu(ket.gio_dang)} chưa chắc đã hẹn giờ, em đã báo người cài đặt"
         return {"mau": "vang", "cau": cau, "viec": None, "goi": goi}
 
-    tiep = _bai_tiep_theo(conn, root, now)
+    tiep = _bai_tiep_theo(conn, root, now, hien_thi=hien_thi)
     cau = "Mọi thứ ổn." + (f" Bài tiếp theo: {gio_bang_chu(tiep.gio_dang)}" if tiep else "")
     return {"mau": "xanh", "cau": cau, "viec": None, "goi": None}

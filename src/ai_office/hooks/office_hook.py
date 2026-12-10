@@ -2584,6 +2584,8 @@ def _chrome_ly_do_cam_tep(
             return "Tệp này không có trong lượt hẹn giờ đã duyệt (tệp không còn trên đĩa)."
         if dich.stat().st_size > _CHROME_TEP_TOI_DA:
             return "Tệp lớn hơn 9,5 MB: gắn bằng các phần mà dang_bai_luot trả về (mục phan)."
+        # Chốt an toàn: luôn băm thật tệp trên đĩa, không bao giờ qua bộ nhớ đệm của đường hiển thị web
+        # (`bai_tuan.content_hash_hien_thi`).
         h = hashlib.sha256()
         with dich.open("rb") as f:
             for chunk in iter(lambda: f.read(1024 * 1024), b""):

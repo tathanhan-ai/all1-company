@@ -102,6 +102,8 @@ def bai_khop_duyet(
 
     Cần đủ: chủ đồng ý đúng (ma_bai, ma_bam); tệp của lượt trùng tệp trong lô bài (cùng thứ tự); sha256 từng tệp
     trong lượt bằng sha256 tệp trên đĩa lúc này; mã băm tính lại từ lô bài bằng ma_bam. Trả (bài, "") hoặc (None, lý do).
+
+    Chốt an toàn: `_sha_tep` và `content_hash` đều băm thật, không dùng bộ nhớ đệm của đường hiển thị web.
     """
     ma_bai, ma_bam = str(muc["ma_bai"]), str(muc["ma_bam"])
     if so_duyet.trang_thai_bai(conn, ma_bai, ma_bam) != "dong_y":

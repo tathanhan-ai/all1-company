@@ -18,7 +18,17 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from .. import luot_hen_gio, rui_ro, so_duyet, thong_bao
-from ..bai_tuan import BaiDang, _gio_vn, cac_tuan_hien, content_hash, gio_bang_chu, load_week, monday_of
+from ..bai_tuan import (
+    BaiDang,
+    _gio_vn,
+    cac_tuan_hien,
+    content_hash,
+    content_hash_hien_thi,
+    gio_bang_chu,
+    load_week,
+    monday_of,
+    quen_bam_hien_thi,
+)
 from ..den_trang_thai import tinh_den
 from ..bridges.decision_writer import list_decisions
 from ..desktop_bridge import enqueue_web_instruction
@@ -159,7 +169,8 @@ def _tep_url(rel: str) -> str:
 
 
 def _bai_json(root, conn, b: BaiDang, tuan: date) -> dict[str, Any]:
-    ma_bam = content_hash(root, b)
+    # Chỉ để vẽ: băm qua bộ nhớ đệm (web hỏi mỗi 15–60 giây). Lời Đồng ý được so với mã băm thật ở `duyet_bai`.
+    ma_bam = content_hash_hien_thi(root, b)
     lan = so_duyet.lan_len_gan_nhat(conn, b.ma_bai)
     return {
         "ma_bai": b.ma_bai,
@@ -269,7 +280,9 @@ def duyet_bai(ma_bai: str, req: DuyetBaiRequest, request: Request) -> dict[str, 
     bai = _tim_bai(root, ma_bai, req.tuan)
     if bai is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài này trong lô bài")
+    # Chốt an toàn: băm thật lúc ghi, không qua bộ nhớ đệm của đường hiển thị.
     if req.ma_bam != content_hash(root, bai):
+        quen_bam_hien_thi(root, bai)  # trang tải lại thấy bản mới
         raise HTTPException(status_code=409, detail="Bài vừa được sửa, anh/chị tải lại trang để xem bản mới")
     if req.hanh_dong == "dong_y" and can_xac_nhan_gia(bai) and not req.da_xac_nhan_gia:
         raise HTTPException(status_code=400, detail="Anh/chị đánh dấu đúng giá và ngày trước khi đồng ý")
@@ -404,7 +417,7 @@ def _so_quang_cao_cho(conn: Any) -> int:
 def cho_duyet(request: Request) -> dict[str, Any]:
     root = request.app.state.office_root
     conn = request.app.state.store.conn
-    bai = len(so_duyet.bai_cho(conn, root, so_duyet.bay_gio()))
+    bai = len(so_duyet.bai_cho(conn, root, so_duyet.bay_gio(), hien_thi=True))
     de_xuat = sum(1 for d in list_decisions(request.app.state.decisions_file) if d.get("state") == "pending")
     return {
         "bai": bai,
@@ -419,7 +432,7 @@ def cho_duyet(request: Request) -> dict[str, Any]:
 
 @router.get("/den")
 def den(request: Request) -> dict[str, Any]:
-    return tinh_den(request.app.state.store.conn, request.app.state.office_root, so_duyet.bay_gio())
+    return tinh_den(request.app.state.store.conn, request.app.state.office_root, so_duyet.bay_gio(), hien_thi=True)
 
 
 @router.post("/khoi-dong-lai-workflow", dependencies=[Depends(chi_chu)])

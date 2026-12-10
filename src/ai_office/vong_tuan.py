@@ -460,7 +460,7 @@ def _bai_hen_gio(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[s
         gio = _gio_vn(b.gio_dang)
         if gio < now + timedelta(minutes=CACH_GIO_DANG_PHUT):
             continue
-        ma_bam = content_hash(root, b)
+        ma_bam = content_hash(root, b)  # băm thật: lượt hẹn giờ là chốt an toàn, không dùng bộ nhớ đệm hiển thị
         duyet = so_duyet.trang_thai_bai(conn, b.ma_bai, ma_bam) == "dong_y"
         tinh = kiem_tinh(root, b, bao_tep_khong_doc_duoc=False)
         if tinh:

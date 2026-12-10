@@ -10,7 +10,16 @@ import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from .bai_tuan import VN_TZ, BaiDang, _gio_vn, cac_tuan_hien, content_hash, load_week, monday_of
+from .bai_tuan import (
+    VN_TZ,
+    BaiDang,
+    _gio_vn,
+    cac_tuan_hien,
+    content_hash,
+    content_hash_hien_thi,
+    load_week,
+    monday_of,
+)
 from .text_vn import nfc
 
 HANH_DONG = ("dong_y", "bo", "sua", "hoan_tac")
@@ -204,17 +213,18 @@ def bai_dang_hien(root: Path, now: datetime) -> list[BaiDang]:
     return out
 
 
-def bai_cho(conn: sqlite3.Connection, root: Path, now: datetime) -> list[BaiDang]:
+def bai_cho(conn: sqlite3.Connection, root: Path, now: datetime, *, hien_thi: bool = False) -> list[BaiDang]:
     """Bài đang chờ chủ đồng ý và chưa đến giờ đăng, xếp theo giờ đăng.
 
     Tính các tuần trang đang hiện: tuần này; Chủ nhật từ 17:00 có lô tuần sau thì thêm cả tuần sau
     (bài Chủ nhật tối của tuần này vẫn được đếm).
     """
     now = _gio(now)
+    bam = content_hash_hien_thi if hien_thi else content_hash  # hien_thi: chỉ để đếm, vẽ web
     out = [
         b
         for b in bai_dang_hien(root, now)
-        if _gio_vn(b.gio_dang) > now and trang_thai_bai(conn, b.ma_bai, content_hash(root, b)) == "cho"
+        if _gio_vn(b.gio_dang) > now and trang_thai_bai(conn, b.ma_bai, bam(root, b)) == "cho"
     ]
     out.sort(key=lambda b: _gio_vn(b.gio_dang))
     return out
