@@ -24,7 +24,6 @@ import {
 } from '@v2/components/ui/sidebar.js';
 import { type PortalPageId, type PortalView, sameView } from '@v2/lib/portalNav.js';
 import {
-  Activity,
   Bot,
   Boxes,
   CalendarClock,
@@ -43,7 +42,6 @@ import {
   SquarePen,
   Target,
   Users,
-  Wand2,
   X,
 } from 'lucide-react';
 import type { ElementType } from 'react';
@@ -98,9 +96,7 @@ const WORK_ITEMS: readonly PageItem[] = [
 
 const COMPANY_ITEMS: readonly PageItem[] = [
   { page: 'org', testId: 'sidebar-nav-org', title: 'Sơ đồ tổ chức', icon: Network },
-  { page: 'skills', testId: 'sidebar-nav-skills', title: 'Kỹ năng', icon: Wand2 },
   { page: 'costs', testId: 'sidebar-nav-costs', title: 'Chi phí', icon: CircleDollarSign },
-  { page: 'activity', testId: 'sidebar-nav-activity', title: 'Nhật ký', icon: Activity },
   { page: 'settings', testId: 'sidebar-nav-settings', title: 'Cài đặt', icon: Settings },
 ];
 
