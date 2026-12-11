@@ -92,3 +92,41 @@ def test_skill_va_ho_so_vai_dan_goi_tta_flow() -> None:
         "agents/san-xuat.md",
     ):
         assert 'skill tta-flow' in (t / rel).read_text(encoding="utf-8").replace('`skill: "tta-flow"`', "skill tta-flow"), rel
+
+
+def test_ghi_bang_canh_khi_chua_goi_tta_flow_thi_bao_chan(nha: Path) -> None:
+    from ai_office.hooks.office_hook import CAU_BANG_CANH_CAN_TTA_FLOW, nhac_bang_canh_can_tta_flow
+
+    tep = nha / "thanh-pham" / "261211-08" / "bang-canh-c01.json"
+    kq = nhac_bang_canh_can_tta_flow({"session_id": "M1"}, nha, tep, NOW)
+    assert kq is not None and kq["decision"] == "block" and kq["reason"] == CAU_BANG_CANH_CAN_TTA_FLOW
+    # Tệp khác, hay ngoài thanh-pham/, thì không báo.
+    assert nhac_bang_canh_can_tta_flow({"session_id": "M1"}, nha, nha / "thanh-pham" / "x" / "kich-ban.md", NOW) is None
+    assert nhac_bang_canh_can_tta_flow({"session_id": "M1"}, nha, nha / "wiki" / "bang-canh.md", NOW) is None
+    # Gọi tta-flow rồi thì không báo.
+    ghi_da_goi_tta_flow({"tool_name": "Skill", "session_id": "M1", "tool_input": {"skill": "tta-flow"}}, nha, NOW)
+    assert nhac_bang_canh_can_tta_flow({"session_id": "M1"}, nha, tep, NOW + timedelta(minutes=5)) is None
+
+
+def test_hook_sau_khi_ghi_bang_canh_tra_loi_chan(nha: Path, tmp_path: Path) -> None:
+    from ai_office.hooks.office_hook import handle_post_tool_use
+
+    tep = nha / "thanh-pham" / "261211-08" / "bang-canh.md"
+    tep.parent.mkdir(parents=True)
+    tep.write_text("# Bảng cảnh\n", encoding="utf-8")
+    d = {"hook_event_name": "PostToolUse", "tool_name": "Write", "session_id": "M2", "tool_input": {"file_path": str(tep)}}
+    kq = handle_post_tool_use(d, tmp_path / "state", project_root=nha)
+    assert kq is not None and kq["decision"] == "block"
+
+
+def test_buoc_0_goi_tta_flow_dung_dau_ba_skill() -> None:
+    t = REPO_ROOT / "templates"
+    for rel in (
+        "modules/san-xuat/skills/dung-video-flow/SKILL.md",
+        "modules/san-xuat/skills/lam-theo-video-mau/SKILL.md",
+        "skills/bang-canh-flow/SKILL.md",
+    ):
+        text = (t / rel).read_text(encoding="utf-8")
+        cac_buoc = text[text.index("## Các bước"):]
+        dong_so = [d for d in cac_buoc.splitlines() if d[:2] in ("0.", "1.")]
+        assert dong_so[0].startswith('0. **Gọi công cụ `Skill` với `skill: "tta-flow"`**'), rel

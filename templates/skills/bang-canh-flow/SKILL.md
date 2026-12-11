@@ -47,6 +47,7 @@ Theo rules của MCP `tta-videoflow` và skill `tta-flow` đi kèm ứng dụng.
 
 ## Các bước
 
+0. **Gọi công cụ `Skill` với `skill: "tta-flow"`** trước khi viết dòng nào (mục "Giới hạn của ứng dụng" ở trên nói phần nào dùng, phần nào bỏ). Phiếu không nhắc thì vẫn gọi. Ghi tệp `bang-canh*` khi phiên chưa gọi thì hook báo chặn: gọi skill, soát lại tệp theo luật đó rồi mới nộp.
 1. Chia kịch bản thành cảnh. Mỗi cảnh một ý và một vai trò trong mạch: móc ở C01; kết và lời kêu gọi ở cảnh cuối. Cảnh sau nối ý cảnh trước bằng câu nối của kịch bản. C01 là cảnh thử: Sản xuất video chạy C01 trước để chủ xem.
 2. Ghép lời thoại vào cảnh. Chép nguyên văn kịch bản, mỗi câu một dòng, gắn nhãn nhân vật, kể cả cảnh chỉ lộ tay hay lời ngoài khung. Không dùng `narrator:`, `presenter:`, trừ khi kịch bản có người dẫn riêng có ảnh và giọng riêng.
 3. Đếm âm tiết từng cảnh theo khoảng trong `mcp_rules` của ALL1 WorkFlow (luật hiện hành của TTA: cảnh 8 giây 32 đến 35 âm tiết). Sản xuất video đọc `mcp_rules` mỗi lần nạp; luật đổi số thì Sản xuất báo lại và bảng cảnh theo số mới. Luật không ghi khoảng cho cảnh 10 giây thì dùng cảnh 8 giây. Ít hơn khoảng, nhân vật nói chậm và lặp câu; nhiều hơn, câu dễ bị ngắt giữa chừng. Cảnh lệch khoảng: không tự thêm, bớt chữ. Ghi đề xuất cho Content vào mục "Kết quả" của phiếu, đặt `KẸT`, chờ Content sửa qua `bien-tap-giong-that`.

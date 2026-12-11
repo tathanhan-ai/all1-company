@@ -623,6 +623,10 @@ def handle_post_tool_use(
     with (state_dir / f"wal_{safe_sid}.jsonl").open("a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
+    nhac_bang_canh = nhac_bang_canh_can_tta_flow(data, root, p)
+    if nhac_bang_canh is not None:
+        return nhac_bang_canh
+
     # `tasks/<mã>.md` là bản sao chỉ đọc: sửa từ ngoài thì máy chủ khôi phục từ bảng, không bao giờ đọc vào bảng.
     try:
         tasks_dir_resolved = (root / "tasks").resolve()
@@ -2896,6 +2900,46 @@ def _luc_iso(v: Any) -> datetime | None:
     return t if t.tzinfo is not None else t.replace(tzinfo=timezone.utc)
 
 
+def _da_goi_tta_flow(project_root: Path, sid: str, now: datetime | None = None) -> bool:
+    try:
+        da = json.loads((Path(project_root) / TEP_DA_GOI_TTA_FLOW).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    luc = _luc_iso(da.get(sid)) if isinstance(da, dict) and sid else None
+    gio = now or datetime.now(timezone.utc)
+    return luc is not None and gio - luc <= timedelta(hours=GIO_NHO_TTA_FLOW)
+
+
+_TEP_BANG_CANH_RE = re.compile(r"^bang-canh.*\.(json|md)$", re.IGNORECASE)
+CAU_BANG_CANH_CAN_TTA_FLOW = (
+    "Bảng cảnh vừa ghi chưa theo luật tta-flow: phiên này chưa gọi skill tta-flow. Gọi công cụ Skill với skill "
+    "\"tta-flow\" (video Tạo reel: theo mục 0b và skill kallaway-reels-flow), soát lại tệp bảng cảnh theo luật đó (câu "
+    "khoá giọng có miền giống hệt mọi cảnh, giọng gắn cho nhân vật, luật lời thoại; lời đã duyệt thì ghi đề xuất, không tự "
+    "sửa) rồi mới nộp. Chỉ đọc luật: bỏ chào hỏi, biểu mẫu, kiểm kết nối của skill."
+)
+
+
+def nhac_bang_canh_can_tta_flow(
+    data: dict[str, Any], project_root: Path, tep: Path, now: datetime | None = None
+) -> dict[str, Any] | None:
+    """PostToolUse của Write/Edit: ghi tệp `bang-canh*.json|md` trong `thanh-pham/` khi phiên chưa gọi tta-flow thì báo
+    chặn (tệp đã ghi; AI nhận lời và phải soát lại). Máy chưa cài tta-flow hay lỗi: không báo."""
+    try:
+        if not _TEP_BANG_CANH_RE.match(tep.name) or "thanh-pham" not in tep.parts:
+            return None
+        if not _may_co_skill_tta_flow(Path(project_root)):
+            return None
+        if _da_goi_tta_flow(Path(project_root), str(data.get("session_id") or "").strip(), now):
+            return None
+        return {
+            "decision": "block",
+            "reason": CAU_BANG_CANH_CAN_TTA_FLOW,
+            "hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": CAU_BANG_CANH_CAN_TTA_FLOW},
+        }
+    except Exception:  # noqa: BLE001 - chốt hướng dẫn: lỗi thì để đi tiếp
+        return None
+
+
 def handle_flow_can_skill(data: dict[str, Any], project_root: Path, now: datetime | None = None) -> dict[str, Any] | None:
     """PreToolUse của công cụ ghi của ALL1 WorkFlow: phiên chưa gọi skill tta-flow trong 24 giờ qua thì chặn, lời chặn chỉ cách gọi.
 
@@ -2905,14 +2949,7 @@ def handle_flow_can_skill(data: dict[str, Any], project_root: Path, now: datetim
     try:
         if not _may_co_skill_tta_flow(Path(project_root)):
             return None
-        sid = str(data.get("session_id") or "").strip()
-        try:
-            da = json.loads((Path(project_root) / TEP_DA_GOI_TTA_FLOW).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            da = {}
-        luc = _luc_iso(da.get(sid)) if isinstance(da, dict) and sid else None
-        gio = now or datetime.now(timezone.utc)
-        if luc is not None and gio - luc <= timedelta(hours=GIO_NHO_TTA_FLOW):
+        if _da_goi_tta_flow(Path(project_root), str(data.get("session_id") or "").strip(), now):
             return None
         return _chrome_quyet_dinh("deny", CAU_CAN_TTA_FLOW)
     except Exception:  # noqa: BLE001
