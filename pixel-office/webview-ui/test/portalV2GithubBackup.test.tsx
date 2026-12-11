@@ -49,7 +49,8 @@ describe('Portal v2 — Per-Company GitHub Cloud Backup & Token Expiry Alert', (
     expect(html).toContain('Sao lưu lên GitHub ngay');
     expect(html).toContain('khach-hang/bo-nho-cty');
     expect(html).toContain('còn 6 ngày');
-    expect(html).toContain('ai-learning/');
+    expect(html).toContain('Collaborators');
+    expect(html).toContain('03:00 mỗi đêm');
     expect(html).toContain('https://github.com/khach-hang/bo-nho-cty/releases/tag/latest-backup');
   });
 

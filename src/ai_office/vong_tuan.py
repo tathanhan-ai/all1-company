@@ -842,6 +842,63 @@ def _bao_loi_gac(root: Path, st: dict[str, Any], now: datetime, ten: str, exc: B
         pass
 
 
+GIO_SAO_LUU_CU = 36  # sao lưu đêm chạy 03:00: quá 36 giờ không có bản mới là đã lỡ ít nhất một đêm
+
+
+def tin_sao_luu_hong(root: Path, conn: sqlite3.Connection, now: datetime) -> str | None:
+    """Câu báo người cài đặt khi sao lưu GitHub đã gắn mà lỗi hoặc quá lâu chưa có bản mới; None khi ổn.
+
+    Chưa gắn kho thì không báo (danh sách thiết lập lúc cài lo việc đó). Lỗi một phần (`partial_warning`) cũng báo:
+    phần hỏng thường là gói đầy đủ có `office_brain.db`, thứ cứu hộ cần nhất.
+    """
+    from .company_backup import resolve_company_identity
+    from .workspace_manager import load_company_secrets
+
+    ident = resolve_company_identity(root)
+    sec = load_company_secrets(ident["company_slug"])
+    if not sec.get("AI_OFFICE_GITHUB_REPO", "").strip() or not sec.get("AI_OFFICE_GITHUB_TOKEN", "").strip():
+        return None
+    try:
+        row = conn.execute(
+            "SELECT last_status, last_synced_at, last_error FROM github_sync_state WHERE company_slug = ?",
+            (ident["company_slug"],),
+        ).fetchone()
+    except sqlite3.OperationalError:  # chưa đẩy lần nào: bảng chưa có
+        return None
+    if row is None:
+        return None
+    trang_thai, luc, loi = str(row[0] or ""), str(row[1] or ""), str(row[2] or "")
+    ten = ident.get("display_name") or ident["company_slug"]
+    huong = "Vào Cài đặt, thẻ Sao lưu, kiểm mã kết nối GitHub rồi bấm Sao lưu lên GitHub ngay."
+    if trang_thai in ("failed", "partial_warning"):
+        chi_tiet = f": {loi}" if loi else ""
+        moc = f" Bản đầy đủ gần nhất: {luc[:16].replace('T', ' ')} (UTC)." if luc else ""
+        return f"Sao lưu GitHub của {ten} lỗi{chi_tiet}.{moc} {huong}"
+    if luc:
+        try:
+            cuoi = datetime.fromisoformat(luc.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        if cuoi.tzinfo is None:
+            cuoi = cuoi.replace(tzinfo=timezone.utc)
+        if now - cuoi > timedelta(hours=GIO_SAO_LUU_CU):
+            return f"Sao lưu GitHub của {ten} đã hơn {GIO_SAO_LUU_CU} giờ không có bản mới (lần cuối {luc[:16].replace('T', ' ')} UTC). {huong}"
+    return None
+
+
+def _gac_sao_luu(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any], viec: list[str]) -> None:
+    """Sao lưu GitHub hỏng: báo người cài đặt một lần mỗi ngày."""
+    text = tin_sao_luu_hong(root, conn, now)
+    if text is None:
+        return
+    khoa = _gio_vn(now).date().isoformat()
+    if khoa in _ds(st, "bao_sao_luu"):
+        return
+    _bao_mot_lan(root, st, "bao_sao_luu", khoa, text)
+    if khoa in _ds(st, "bao_sao_luu"):
+        viec.append("báo người cài đặt sao lưu GitHub hỏng")
+
+
 def _gac(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> dict[str, Any]:
     viec: list[str] = []
     loi: list[str] = []
@@ -853,6 +910,7 @@ def _gac(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]
         ("hen-gio-sang", _gac_hen_gio_sang),
         ("bai-ket", _gac_bai_ket),
         ("ket-tam-thoi", _gac_ket_tam_thoi),
+        ("sao-luu", _gac_sao_luu),
     ):
         try:
             ham(root, conn, now, st, viec)

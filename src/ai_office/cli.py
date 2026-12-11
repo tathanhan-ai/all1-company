@@ -1521,7 +1521,8 @@ def main(argv: list[str] | None = None) -> int:
             if args.create or pending_cnt == 0:
                 created_snap = create_company_backup_snapshot(store, ops)
             sync_res = sync_pending_backups_to_hub(store, company_slug=slug)
-            gh_res = sync_company_to_github(store, ops, company_slug=slug, include_release_zip=True)
+            # force: gói đầy đủ (có office_brain.db) làm mới mỗi lần, kể cả khi các tệp chữ không đổi.
+            gh_res = sync_company_to_github(store, ops, company_slug=slug, include_release_zip=True, force=True)
         except (ValueError, OSError) as exc:
             _emit_json({"ok": False, "error": str(exc)})
             return 1

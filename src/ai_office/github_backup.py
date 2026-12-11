@@ -35,6 +35,26 @@ _TEXT_WORKSPACE_SUFFIXES: frozenset[str] = frozenset({".md", ".mdx", ".txt", ".j
 _MAX_TREE_TEXT_FILE_BYTES = 512 * 1024
 _LOG_RETENTION_DAYS = 30
 
+# Đủ để dựng lại công ty khi VPS hỏng hay chuyển máy (chỉ tệp chữ; ảnh, video, nhạc không lên git).
+_TEP_GOC_CUU_HO: tuple[str, ...] = ("company.json", "CURRENT_RULES.md", "CLAUDE.md", "HUONG-DAN-NGUOI-VAN-HANH.md")
+_THU_MUC_CUU_HO: tuple[str, ...] = (
+    "wiki",
+    "ops",
+    "nhat-ky",
+    ".claude/skills",
+    ".claude/agents",
+    "tasks",
+    "quyet-dinh",
+    "de-xuat",
+    "ban-giao",
+    "dang-bai",
+    "forms",
+    "cau-hinh",
+    "dau-vao",
+    "campaigns",
+    "thanh-pham",
+)
+
 
 def parse_github_repo_slug(raw: str) -> str:
     """
@@ -165,13 +185,13 @@ def _collect_safe_tree_workspace_files(office_root: Path) -> dict[str, bytes]:
     files: dict[str, bytes] = {}
     cutoff_ts = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=_LOG_RETENTION_DAYS)).timestamp()
 
-    for single_name in ("company.json", "CURRENT_RULES.md", "CLAUDE.md"):
+    for single_name in _TEP_GOC_CUU_HO:
         fp = root / single_name
         if fp.is_file():
             cleaned = redact_secrets(nfc(fp.read_text(encoding="utf-8-sig"))).replace("\r\n", "\n")
             files[single_name] = cleaned.encode("utf-8")
 
-    for folder_rel in ("wiki", "ops", "nhat-ky", ".claude/skills", ".claude/agents"):
+    for folder_rel in _THU_MUC_CUU_HO:
         folder = root / folder_rel
         if not folder.is_dir():
             continue

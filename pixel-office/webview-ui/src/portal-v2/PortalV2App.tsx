@@ -197,6 +197,10 @@ export interface PortalV2Context {
   onRefresh: () => Promise<void>;
   onNotifyCeoCommand: (cmd: string, message?: string) => void;
   onNavigateSection: (section: CrmSectionId) => void;
+  /** Mở Cài đặt ngay ở thẻ Sao lưu (dải nhắc gắn kho GitHub trên Tổng quan). */
+  onOpenBackupSettings?: () => void;
+  /** Thẻ mở sẵn của trang Cài đặt. */
+  theCaiDat?: 'wiki_tree' | 'backup_hub' | 'memory_sales';
   onOpenSkillDoc?: (skillSlug: string) => void;
   onOpenWikiDoc?: (pageName: string) => void;
   onJumpToAgentDesk: (roleSlug: string, seatUid?: string) => void;
@@ -363,7 +367,11 @@ function renderPortalView(
           <KhungTrang tieuDe="Cài đặt" moTa="Bộ não công ty, sao lưu và kết nối">
             {/* Ghép Telegram là cài đặt kết nối, không phải việc chờ duyệt: chuyển từ Hộp thư sang đây (10/12/2026). */}
             <TelegramPairCard />
-            <KnowledgeBackupPage ctx={ctx} />
+            <KnowledgeBackupPage
+              key={ctx.theCaiDat ?? 'wiki_tree'}
+              ctx={ctx}
+              defaultTab={ctx.theCaiDat ?? 'wiki_tree'}
+            />
           </KhungTrang>
         );
       default:
@@ -484,6 +492,8 @@ export function PortalV2App({
   const [workspaces, setWorkspaces] = useState<WorkspaceSummaryItem[]>([]);
   const [activeCompanySlug, setActiveCompanySlug] = useState('vanphong-ai');
   const [backupStatus, setBackupStatus] = useState<BackupHubStatusPayload | null>(null);
+  // Thẻ mở sẵn của Cài đặt; dải nhắc sao lưu đổi sang 'backup_hub'.
+  const [theCaiDat, setTheCaiDat] = useState<'wiki_tree' | 'backup_hub' | 'memory_sales'>('wiki_tree');
   const [retrospective, setRetrospective] = useState<WorkflowRetrospectivePayload | null>(null);
   const [chat, setChat] = useState<ChatSnapshot>(EMPTY_CHAT);
   const issueCode = view.kind === 'issue' ? view.taskCode : null;
@@ -892,6 +902,11 @@ export function PortalV2App({
     onRefresh: refreshSauGhi,
     onNotifyCeoCommand: notifyCeoCommand,
     onNavigateSection: navigateSection,
+    theCaiDat,
+    onOpenBackupSettings: () => {
+      setTheCaiDat('backup_hub');
+      navigateSection('knowledge_sales');
+    },
     onOpenSkillDoc: handleOpenSkillDoc,
     onOpenWikiDoc: handleOpenWikiDoc,
     onJumpToAgentDesk,

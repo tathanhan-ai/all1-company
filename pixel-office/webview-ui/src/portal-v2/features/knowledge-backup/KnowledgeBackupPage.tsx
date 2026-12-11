@@ -1183,10 +1183,9 @@ export function KnowledgeBackupPage({
                 </Badge>
               </div>
               <CardDescription className="text-xs leading-relaxed">
-                Lưu trữ Sổ tay doanh nghiệp, quy trình riêng, ngăn dữ liệu bài học ẩn danh{' '}
-                <code>ai-learning/</code> và gói chuyển đổi nhanh sang VPS mới (
-                <code>latest-backup</code>) trên kho Private đứng tên doanh nghiệp bạn. Tự động chốt
-                sổ lúc 03:00 sáng và khi bạn xác nhận tài liệu chuẩn.
+                Lưu toàn bộ bộ nhớ AI, sổ tay, phiếu việc và gói dựng lại công ty lên kho GitHub
+                riêng tư đứng tên doanh nghiệp, để dựng lại được khi máy hỏng hoặc chuyển máy. Tự
+                sao lưu lúc 03:00 mỗi đêm; ảnh, video và nhạc không lên kho.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -1231,7 +1230,7 @@ export function KnowledgeBackupPage({
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
                       >
-                        <span>Xem lịch sử thay đổi &amp; ai-learning/</span>
+                        <span>Xem lịch sử thay đổi</span>
                         <ExternalLink className="size-3" aria-hidden="true" />
                       </a>
                     ) : null}
@@ -1242,7 +1241,7 @@ export function KnowledgeBackupPage({
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
                       >
-                        <span>Gói chuyển đổi nhanh VPS (latest-backup)</span>
+                        <span>Gói dựng lại công ty (latest-backup)</span>
                         <ExternalLink className="size-3" aria-hidden="true" />
                       </a>
                     ) : null}
@@ -1289,7 +1288,7 @@ export function KnowledgeBackupPage({
 
               <details className="rounded-lg border bg-muted/15 px-3 py-2 text-xs text-muted-foreground">
                 <summary className="cursor-pointer font-medium text-foreground">
-                  Hướng dẫn 3 bước tạo kho Private &amp; lấy mã kết nối GitHub
+                  Hướng dẫn 4 bước tạo kho và lấy mã kết nối GitHub
                 </summary>
                 <ol className="mt-2 list-decimal space-y-1 pl-4 leading-relaxed">
                   <li>
@@ -1302,8 +1301,14 @@ export function KnowledgeBackupPage({
                     <strong>Contents: Read and write</strong>.
                   </li>
                   <li>
-                    Dán địa chỉ kho và mã <code>github_pat_...</code> vào ô trên → bấm{' '}
-                    <strong>Kiểm tra kết nối</strong> → <strong>Lưu cài đặt</strong>.
+                    Trong kho vừa tạo, vào <strong>Settings → Collaborators</strong>, mời tài khoản
+                    GitHub của bên cài đặt với quyền <strong>Read</strong> để bên cài đặt cứu hộ được
+                    khi máy hỏng.
+                  </li>
+                  <li>
+                    Dán địa chỉ kho và mã <code>github_pat_...</code> vào ô trên, bấm{' '}
+                    <strong>Kiểm tra kết nối</strong>, <strong>Lưu cài đặt</strong> rồi{' '}
+                    <strong>Sao lưu lên GitHub ngay</strong> để có bản đầu tiên.
                   </li>
                 </ol>
               </details>

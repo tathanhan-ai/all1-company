@@ -2981,6 +2981,7 @@ def create_app(
                 ops_engine,
                 company_slug=snap["company_slug"],
                 include_release_zip=True,
+                force=True,  # chủ bấm "Sao lưu ngay": luôn làm mới gói đầy đủ
             )
         return {
             "ok": True,
