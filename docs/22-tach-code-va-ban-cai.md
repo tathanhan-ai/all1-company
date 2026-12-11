@@ -188,4 +188,5 @@ Luật:
 | Bản 5.3.19 (2026-12-11) | Như 5.3.18, cộng: trang web không còn trắng sau khi cập nhật (`index.html` không giữ đệm); bước khởi tạo mở sẵn đúng ngành của công ty; ô chọn công ty bỏ chữ kỹ thuật. |
 | Bản 5.3.20 (2026-12-11) | Như 5.3.19, cộng: sao lưu GitHub đủ để cứu hộ (thêm phiếu việc, quyết định, chiến dịch, thành phẩm dạng chữ; gói đầy đủ có bộ nhớ làm mới mỗi đêm); Tổng quan nhắc gắn kho sao lưu; người gác báo người cài đặt khi sao lưu hỏng; hướng dẫn `docs/31`. |
 | Bản 5.3.21 (2026-12-11) | Như 5.3.20, cộng: skill `xay-kenh-tu-so-0` cho vai Leader (kế hoạch 30 ngày xây kênh mới theo quy trình chủ dự án gửi). |
+| Bản 5.3.22 (2026-12-11) | Như 5.3.21, cộng: vai Social tự thu số liệu Fanpage (ALL1 Chat MCP, dự phòng Claude in Chrome chỉ đọc) mỗi tối và đọc bình luận thứ Năm (skill `thu-so-lieu-fanpage`); vai Leader rút phễu khách và từ khoá chiều thứ Năm (skill `pheu-va-tu-khoa`); kế hoạch 6 bài thứ Sáu dựa trên bản đó; tác vụ AI-Office-SoLieuKenh, AI-Office-PheuTuKhoa. |
 | Nút cập nhật trên web | Chưa làm; sẽ gọi `cap-nhat.ps1` |
