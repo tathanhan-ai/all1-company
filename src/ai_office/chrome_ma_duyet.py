@@ -2,7 +2,7 @@
 
 Hook Chrome (`office_hook.handle_chrome_tool`) chỉ cho vai Đăng bài chạy:
 
-* ba đoạn cố định `DOAN_CHAN`, `DOAN_DOC`, `DOAN_NAP_PHAN`, so bằng mã băm của văn bản đã chuẩn hoá (`ma_bam_doan_ma`);
+* bốn đoạn cố định `DOAN_CHAN`, `DOAN_DOC`, `DOAN_NAP_PHAN`, `DOAN_AN_O`, so bằng mã băm của văn bản đã chuẩn hoá (`ma_bam_doan_ma`);
 * đoạn ghép `khuon_doan_ghep(sha256, duoi)` mà `doc_doan_ghep` nhận ra (dựng lại từ hai tham số rồi so mã băm), và chỉ
   khi `sha256` là mã băm của một tệp trong lượt hẹn giờ đã duyệt.
 
@@ -70,6 +70,15 @@ DOAN_NAP_PHAN = r"""(() => {
   return 'ready';
 })()"""
 
+# Giấu hai ô tệp tạm sau khi tệp đã lên trình soạn, và ngay trước khi bấm Schedule. Hai ô nằm cố định ở đáy trái màn hình
+# (z-index cao nhất): cửa sổ Chrome hẹp (VPS all1 rộng 543 px) thì chúng đè lên nút Schedule ở đáy trình soạn, cú bấm
+# rơi vào ô tệp và bị đoạn chặn nuốt (11/12/2026, T1207-06: bấm Schedule, trang đứng ở bước Share). Chạy lại vô hại.
+DOAN_AN_O = r"""(() => {
+  const ds = document.querySelectorAll('input[data-vpai], input[data-vpai-phan]');
+  ds.forEach((el) => { el.style.display = 'none'; el.style.pointerEvents = 'none'; });
+  return 'hidden:' + ds.length;
+})()"""
+
 # Đuôi tệp (chữ thường, không dấu chấm) mà đoạn ghép biết loại MIME; tệp lớn hơn 9,5 MB phải thuộc danh sách này.
 LOAI_THEO_DUOI: dict[str, str] = {
     "mp4": "video/mp4",
@@ -124,7 +133,9 @@ def ma_bam_doan_ma(text: str) -> str:
     return hashlib.sha256(chuan.encode("utf-8")).hexdigest()
 
 
-MA_DA_DUYET: frozenset[str] = frozenset({ma_bam_doan_ma(DOAN_CHAN), ma_bam_doan_ma(DOAN_DOC), ma_bam_doan_ma(DOAN_NAP_PHAN)})
+MA_DA_DUYET: frozenset[str] = frozenset(
+    {ma_bam_doan_ma(DOAN_CHAN), ma_bam_doan_ma(DOAN_DOC), ma_bam_doan_ma(DOAN_NAP_PHAN), ma_bam_doan_ma(DOAN_AN_O)}
+)
 
 
 def khuon_doan_ghep(sha256: str, duoi: str) -> str:

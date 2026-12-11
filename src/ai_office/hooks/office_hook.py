@@ -2665,7 +2665,7 @@ def handle_chrome_tool(data: dict[str, Any], project_root: Path, now: datetime |
                     if not isinstance(text, str):
                         return _chrome_quyet_dinh("deny", _CHROME_KHONG_DUYET)
                     if ma_bam_doan_ma(text) not in MA_DA_DUYET:
-                        # Ngoài ba đoạn cố định chỉ còn đoạn ghép đúng khuôn, mang mã băm một tệp của lượt đã duyệt.
+                        # Ngoài bốn đoạn cố định chỉ còn đoạn ghép đúng khuôn, mang mã băm một tệp của lượt đã duyệt.
                         ghep = doc_doan_ghep(text)
                         if ghep is None:
                             return _chrome_quyet_dinh("deny", _CHROME_KHONG_DUYET)

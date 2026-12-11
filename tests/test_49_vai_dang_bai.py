@@ -14,7 +14,7 @@ import pytest
 from ai_office import dang_bai_cong_cu as dbc
 from ai_office import luot_hen_gio, so_duyet
 from ai_office.bai_tuan import VN_TZ, content_hash, load_week
-from ai_office.chrome_ma_duyet import DOAN_CHAN, DOAN_DOC, DOAN_NAP_PHAN, MA_DA_DUYET, ma_bam_doan_ma
+from ai_office.chrome_ma_duyet import DOAN_AN_O, DOAN_CHAN, DOAN_DOC, DOAN_NAP_PHAN, MA_DA_DUYET, ma_bam_doan_ma
 from ai_office.memory_store import OfficeMemoryStore
 from ai_office.office_ops import OfficeOperationsEngine
 from ai_office.workspace_manager import init_company_workspace
@@ -639,7 +639,7 @@ def test_mcp_khai_bao_va_dispatch(cong_ty) -> None:
 # ---------------------------------------------------------------- skill
 
 def _khoi_ma(text: str) -> list[str]:
-    return [m.group(1) for m in re.finditer(r"```[a-z]*\n(.*?)\n```", text, re.S) if "window.__vpai" in m.group(1)]
+    return [m.group(1) for m in re.finditer(r"```[a-z]*\n(.*?)\n```", text, re.S) if "vpai" in m.group(1)]
 
 
 def test_skill_co_cac_cum_bat_buoc() -> None:
@@ -656,14 +656,17 @@ def test_skill_co_cac_cum_bat_buoc() -> None:
     assert t.startswith("---\nname: hen-gio-business-suite\n")
 
 
-def test_skill_nhung_ba_doan_ma_da_duyet() -> None:
+def test_skill_nhung_bon_doan_ma_da_duyet() -> None:
     khoi = _khoi_ma(SKILL.read_text(encoding="utf-8"))
-    assert len(khoi) == 3
+    assert len(khoi) == 4
     for k in khoi:
         assert ma_bam_doan_ma(k) in MA_DA_DUYET
     assert {ma_bam_doan_ma(k) for k in khoi} == set(MA_DA_DUYET)
     assert any(k.strip() == DOAN_CHAN.strip() for k in khoi) and any(k.strip() == DOAN_DOC for k in khoi)
     assert any(k.strip() == DOAN_NAP_PHAN.strip() for k in khoi)
+    assert any(k.strip() == DOAN_AN_O.strip() for k in khoi)
+    t = SKILL.read_text(encoding="utf-8")
+    assert "g1. **Giấu ô tệp tạm.**" in t and "chạy lại đoạn giấu ô" in t
 
 
 def test_truc_ban_dinh_tuyen_lenh_vong_tuan() -> None:

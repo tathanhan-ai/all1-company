@@ -586,7 +586,7 @@ def test_only_exact_lowercase_back_forward_are_history(company, url):
 
 import hashlib  # noqa: E402
 
-from ai_office.chrome_ma_duyet import DOAN_CHAN, DOAN_DOC, DOAN_NAP_PHAN, MA_DA_DUYET, ma_bam_doan_ma  # noqa: E402
+from ai_office.chrome_ma_duyet import DOAN_AN_O, DOAN_CHAN, DOAN_DOC, DOAN_NAP_PHAN, MA_DA_DUYET, ma_bam_doan_ma  # noqa: E402
 
 
 def _tep(root: Path, rel: str = "media/a.png", data: bytes = b"anh-that-da-duyet") -> dict:
@@ -633,7 +633,7 @@ def test_hash_normalises_line_endings_and_trailing_space():
     assert ma_bam_doan_ma(a) == ma_bam_doan_ma("x = 1;\r\n  y = 2;\t\r\n\n") == ma_bam_doan_ma("\n" + a.replace("\n", "\r"))
     assert ma_bam_doan_ma(a) != ma_bam_doan_ma("x = 1;\n y = 2;\n")
     assert len(ma_bam_doan_ma(a)) == 64
-    assert MA_DA_DUYET == frozenset({ma_bam_doan_ma(DOAN_CHAN), ma_bam_doan_ma(DOAN_DOC), ma_bam_doan_ma(DOAN_NAP_PHAN)})
+    assert MA_DA_DUYET == frozenset({ma_bam_doan_ma(x) for x in (DOAN_CHAN, DOAN_DOC, DOAN_NAP_PHAN, DOAN_AN_O)})
     assert DOAN_DOC == "({events: window.__vpai.events, n: window.__vpai.captured.length})"
     assert "removeAttribute('aria-label')" in DOAN_CHAN and "removeAttribute('data-vpai')" in DOAN_CHAN
 
@@ -643,6 +643,14 @@ def test_approved_snippet_allowed_inside_round(company):
     _luot(company)
     assert _quyet_dinh(_js(company, "s-dang", DOAN_CHAN)) == "allow"
     assert _quyet_dinh(_js(company, "s-dang", DOAN_DOC)) == "allow"
+    assert _quyet_dinh(_js(company, "s-dang", DOAN_AN_O)) == "allow"
+
+
+def test_doan_an_o_chi_giau_hai_o_tam():
+    assert "input[data-vpai], input[data-vpai-phan]" in DOAN_AN_O
+    assert "display = 'none'" in DOAN_AN_O and "pointerEvents = 'none'" in DOAN_AN_O
+    for cam in ("click", "fetch", "value", "files", "remove"):
+        assert cam not in DOAN_AN_O, cam
 
 
 def test_approved_snippet_with_crlf_and_trailing_spaces_allowed(company):

@@ -459,9 +459,9 @@ def test_file_upload_phan_van_can_vai_dang_bai_va_luot(cong_ty) -> None:
 
 
 def test_doan_nap_phan_va_ma_da_duyet() -> None:
-    from ai_office.chrome_ma_duyet import DOAN_CHAN, DOAN_DOC, DOAN_NAP_PHAN, MA_DA_DUYET, ma_bam_doan_ma
+    from ai_office.chrome_ma_duyet import DOAN_AN_O, DOAN_CHAN, DOAN_DOC, DOAN_NAP_PHAN, MA_DA_DUYET, ma_bam_doan_ma
 
-    assert MA_DA_DUYET == frozenset({ma_bam_doan_ma(x) for x in (DOAN_CHAN, DOAN_DOC, DOAN_NAP_PHAN)})
+    assert MA_DA_DUYET == frozenset({ma_bam_doan_ma(x) for x in (DOAN_CHAN, DOAN_DOC, DOAN_NAP_PHAN, DOAN_AN_O)})
     for cum in ("vpai-phan-input", "window.__vpaiPhan = []", "'change'", "return 'ready'", "type = 'file'"):
         assert cum in DOAN_NAP_PHAN, cum
 

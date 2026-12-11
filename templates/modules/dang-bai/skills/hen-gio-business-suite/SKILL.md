@@ -26,7 +26,7 @@ Chủ shop đã duyệt từng bài. Skill này đặt đúng bài đã duyệt 
 
 ## Các đoạn mã đã duyệt
 
-Chỉ được chạy bằng `javascript_tool` đúng ba đoạn dưới đây (chép nguyên văn từng ký tự) và đoạn ghép `doan_ghep` mà `dang_bai_luot` trả cho từng tệp lớn. Đoạn nào khác đều bị hook chặn. Không chạy đoạn nào để đọc hay sửa ngày giờ, chú thích hay nút.
+Chỉ được chạy bằng `javascript_tool` đúng bốn đoạn dưới đây (chép nguyên văn từng ký tự) và đoạn ghép `doan_ghep` mà `dang_bai_luot` trả cho từng tệp lớn. Đoạn nào khác đều bị hook chặn. Không chạy đoạn nào để đọc hay sửa ngày giờ, chú thích hay nút.
 
 Đoạn chặn (chạy trước khi bấm "Add photo/video"):
 
@@ -93,6 +93,17 @@ Chỉ được chạy bằng `javascript_tool` đúng ba đoạn dưới đây (
 })()
 ```
 
+Đoạn giấu ô (chạy ở bước g1 và ngay trước khi bấm Schedule ở bước k): giấu hai ô tệp tạm ở đáy trái màn hình. Cửa sổ
+hẹp thì hai ô này đè lên nút Schedule, cú bấm rơi vào ô tệp và không có tác dụng.
+
+```js
+(() => {
+  const ds = document.querySelectorAll('input[data-vpai], input[data-vpai-phan]');
+  ds.forEach((el) => { el.style.display = 'none'; el.style.pointerEvents = 'none'; });
+  return 'hidden:' + ds.length;
+})()
+```
+
 Đoạn ghép: dùng đúng chuỗi `doan_ghep` của tệp đó trong `tep_chi_tiet`, không tự gõ, không sửa ký tự nào. Đoạn này ghép các phần đã nạp, tính SHA-256 trong trang, khớp mã băm của tệp gốc mới gắn vào ô tệp đã bắt. Hook chỉ cho chạy khi mã băm trong đoạn là của một tệp trong lượt đã duyệt.
 
 ## Các bước
@@ -137,6 +148,9 @@ g. **Chờ và kiểm đã lên.** Chờ vài giây rồi đọc trang (`read_pa
    - Thước phim: trình soạn chuyển sang "Create reel", thanh tải đạt 100% và có dòng "Your video is safe to publish!".
    - Không đạt sau khi chờ thêm: coi là tải hỏng (về bước f).
 
+g1. **Giấu ô tệp tạm.** Tệp đã lên rồi thì chạy đoạn giấu ô bằng `javascript_tool`. Kết quả dạng `hidden:<số ô>`. Phải
+   gắn lại tệp (về bước b) thì đoạn chặn tự hiện lại ô mới.
+
 h0. **Nhãn AI (kiểm phase 0, bước tuỳ chọn).** Bài có `co_ai` là True: nếu trình soạn có công tắc tên "AI info", "Thông tin về AI" hoặc "Made with AI" thì bật nó (`find`, rồi bấm theo ref). Không thấy công tắc thì bỏ qua; dòng "Video có sử dụng AI" trong chú thích vẫn bắt buộc. Chưa kiểm trên Trang thật, đọc lại công tắc sau khi bật và ghi điều thấy vào báo cáo.
 
 h. **Gõ chú thích nguyên văn.**
@@ -157,7 +171,7 @@ k. **Kiểm lần nữa, giữ chỗ rồi chốt.** Ngay trước khi bấm, g�
    - `duoc_dang` là True;
    - ngày, giờ, phút đọc lại bằng đúng `ngay`, `gio`, `phut` của bài.
    Một trong hai sai: không bấm. Sửa ô sai một lần; vẫn sai thì dừng bài, ghi sổ `loi` (chưa giữ chỗ nên không sao).
-   Cả hai đúng: gọi `dang_bai_ghi_so(ma_bai, ma_bam, "dang_hen", gio_dang=<gio_dang>)` để giữ chỗ. Ghi sổ lỗi thì không bấm. Giữ chỗ xong mới bấm nút "Schedule" cuối cùng, đúng một lần.
+   Cả hai đúng: gọi `dang_bai_ghi_so(ma_bai, ma_bam, "dang_hen", gio_dang=<gio_dang>)` để giữ chỗ. Ghi sổ lỗi thì không bấm. Giữ chỗ xong, chạy lại đoạn giấu ô (cửa sổ đổi cỡ có thể làm lộ ô), rồi mới bấm nút "Schedule" cuối cùng, đúng một lần.
    Bấm xong mà `dang_bai_ghi_so` báo lỗi hay mất kết nối ở bước l: chỉ thử lại việc ghi sổ, không bao giờ bấm lần nữa, rồi dừng cả lượt và báo. Bài để ở trạng thái `dang_hen` do người cài đặt giải quyết (thông báo `loi` của bài nói rõ điều này). Múi giờ của Business Suite là UTC+7 (có thể hiện "Asia/Jakarta" hoặc "Asia/Bangkok", cùng giờ với Việt Nam).
 
 l. **Đọc lại.** Mở Content (Nội dung) rồi mục "Đã lên lịch" (tên tiếng Anh: "Scheduled"). Tìm bài vừa hẹn, đọc ngày giờ và đoạn đầu chú thích. Khớp thì gọi `dang_bai_ghi_so(ma_bai, ma_bam, "da_hen", gio_dang=<gio_dang của bài>)`. Không thấy hay không khớp: ghi sổ `loi` kèm điều đã thấy (bài đã ở `dang_hen` nên người cài đặt sẽ kiểm tay), không hẹn lại.
