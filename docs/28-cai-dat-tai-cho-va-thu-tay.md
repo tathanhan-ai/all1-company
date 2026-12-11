@@ -178,3 +178,26 @@ VPS ít chỗ nên máy tự dọn lúc 03:30 mỗi đêm (tác vụ `AI-Office-
 Máy cài mới: `khoi-dong-nhanh.ps1` đăng ký đủ tác vụ, có `AI-Office-DonDep`. Máy cập nhật từ bản cũ: `cap-nhat.ps1` tự thêm tác vụ này (`register-tasks.ps1 -ChiThieu`).
 
 Ổ còn dưới 10 GB trống sau lượt dọn thì người gác báo người cài đặt qua Telegram, mỗi ngày một lần. Xem trước sẽ xoá gì: `ai-office don-dep --thu`; dọn ngay: `ai-office don-dep`.
+
+## Truy cập từ xa qua Cloudflare Tunnel (từ 5.3.31)
+
+Web chỉ nghe trong máy (127.0.0.1). Muốn mở trên điện thoại hay máy khác thì bật Cloudflare Tunnel, không mở cổng nào trên VPS. Đi qua tunnel thì web **luôn đòi mật khẩu** (cách làm lấy từ 9router, giấy phép MIT): mật khẩu lưu dạng băm, phiên đăng nhập 30 ngày trong cookie HttpOnly, sai 5 lần thì khoá 30 giây rồi 2, 10, 30 phút. Link có `?token=` không dùng được qua tunnel. Cửa sổ dòng lệnh, hook và các nút đổi cấu hình tunnel chỉ dùng được ngay trên máy chủ.
+
+Làm trên trình duyệt **ngay trên VPS** (Remote Desktop, mở web `127.0.0.1:3100` như thường): Cài đặt, thẻ **Truy cập từ xa**.
+
+1. **Đặt mật khẩu** (ít nhất 8 ký tự). Bạn đặt, rồi đưa cho chủ shop. Đổi mật khẩu sau này: trang `/tai-khoan` (có nút Đăng xuất mọi máy). Lệnh tương đương: `ai-office web-tu-xa mat-khau` (gõ ẩn).
+2. **Cài cloudflared**: bấm Cài cloudflared. Máy tải bản Windows chính thức của Cloudflare và chỉ giữ khi chữ ký số Cloudflare hợp lệ (`<AI_OFFICE_HOME>\tools\cloudflared\`).
+3. **Chọn kiểu tunnel:**
+   - **Địa chỉ nhanh**: không cần tài khoản Cloudflare, địa chỉ `*.trycloudflare.com` đổi mỗi lần tunnel chạy lại; địa chỉ mới gửi qua bot Telegram đã ghép (chỉ địa chỉ, không kèm mã).
+   - **Tên miền riêng**: trên Cloudflare Zero Trust tạo tunnel, thêm Public Hostname trỏ tới `http://127.0.0.1:3100`, chép mã tunnel. Dán tên miền và mã vào thẻ, bấm Lưu cấu hình. Mã lưu ở `<AI_OFFICE_HOME>\secrets\cloudflare-tunnel.env`, không bao giờ hiện lại trên web.
+4. Bấm **Bật truy cập từ xa**. Tác vụ `AI-Office-TuXa` (`ai-office tunnel giu`, chạy mãi) đọc công tắc vài giây một lần và chạy cloudflared; khoảng 10 giây sau thẻ hiện địa chỉ. Bấm **Tắt** là cloudflared dừng hẳn.
+
+| Kiểm | Đạt khi |
+|---|---|
+| Mở địa chỉ tunnel trên điện thoại | Hiện trang Đăng nhập; mật khẩu đúng thì vào văn phòng |
+| Mở địa chỉ tunnel kèm `?token=` | Bị từ chối (403) |
+| Gõ sai mật khẩu 5 lần | Báo khoá tạm, thử lại sau 30 giây |
+| Từ điện thoại vào Cài đặt, thẻ Truy cập từ xa | Chỉ xem được, nút đổi bị khoá |
+
+Máy cài từ bản cũ: `cap-nhat.ps1` tự thêm tác vụ `AI-Office-TuXa`. Task `AI-Office-Tunnel` kiểu cũ (gửi link kèm mã) bị gỡ khi chạy `tu-xa.ps1 -Bat` hoặc `-Tat`.
+

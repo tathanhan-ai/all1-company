@@ -22,6 +22,7 @@ import {
   WS_CLOSE_UNAUTHORIZED,
 } from './constants.js';
 import { applyReportedContext } from './contextUsage.js';
+import { dangKyDangNhapTuXa, docTenMienTunnel, thuMucAiOffice } from './dangNhapTuXa.js';
 import { hookProviderById } from './providers/index.js';
 import { registerTerminalRoutes } from './terminal/terminalRoutes.js';
 import type { TerminalSessions } from './terminal/terminalSessions.js';
@@ -85,6 +86,11 @@ export interface HttpServerOptions {
    *  privileged standalone handshake may arrive under -- e.g. a reverse proxy's
    *  public name. See wsAuth.privilegedHostnames. */
   allowedHosts?: readonly string[];
+  /** Thư mục `<AI_OFFICE_HOME>` chứa mật khẩu và khoá phiên của truy cập từ xa (dangNhapTuXa). Mặc định theo môi trường. */
+  thuMucDangNhap?: string;
+  /** Khoá đăng nhập cho yêu cầu từ xa. Mặc định bật ở standalone. Chỉ tắt trong bài kiểm của các lớp bên dưới
+   *  (Host cho phép, mã trên WebSocket), vốn được viết cho kiểu chạy sau proxy bằng mã. */
+  khoaTuXa?: boolean;
 }
 
 /** Result of createHttpServer(). */
@@ -112,7 +118,16 @@ export async function createHttpServer(options: HttpServerOptions): Promise<Http
   });
 
   const host = options.host ?? '127.0.0.1';
-  const allowedHostnames = privilegedHostnames(host, options.allowedHosts ?? []);
+  const gocDangNhap = options.thuMucDangNhap ?? thuMucAiOffice();
+  const allowedHostnames = privilegedHostnames(host, [
+    ...(options.allowedHosts ?? []),
+    ...(options.embedded ? [] : docTenMienTunnel(gocDangNhap)),
+  ]);
+
+  // Truy cập từ xa (Cloudflare Tunnel...): đăng nhập bằng mật khẩu trước mọi đường khác. Trên máy giữ nguyên như cũ.
+  if (!options.embedded && options.khoaTuXa !== false) {
+    dangKyDangNhapTuXa(app, { goc: gocDangNhap, maMayChu: options.token });
+  }
 
   await app.register(
     fastifyCors,

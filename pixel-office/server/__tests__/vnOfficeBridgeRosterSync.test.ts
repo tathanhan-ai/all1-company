@@ -1268,6 +1268,9 @@ describe('vnOfficeBridge: dynamic active roster sync & visualProfile plumbing', 
         staticDir: tmpDir,
         packageRoot: path.join(tmpDir, 'pixel-office'),
         allowedHosts: ['.trycloudflare.com', 'office.congty.vn'],
+        // Lớp cầu nối bên dưới. Từ 5.3.31 đi qua tunnel còn phải qua cửa đăng nhập bằng mật khẩu trước, cửa đó
+        // từ chối cả cookie mã lẫn Bearer từ xa (dangNhapTuXa.test.ts).
+        khoaTuXa: false,
       });
 
       fs.writeFileSync(path.join(tmpDir, 'index.html'), '<!doctype html><title>VN AI Office</title>');

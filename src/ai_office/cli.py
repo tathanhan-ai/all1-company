@@ -597,6 +597,16 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_vt.add_argument("--root", type=Path, default=None, help="Thư mục công ty (mặc định: công ty đang hoạt động)")
 
+    p_tx = sub.add_parser(
+        "web-tu-xa",
+        help="Truy cập web từ xa qua Cloudflare Tunnel: đặt mật khẩu, mã tunnel, tên miền, bật tắt, xem trạng thái",
+    )
+    p_tx.add_argument(
+        "viec", choices=["trang-thai", "mat-khau", "ma-tunnel", "ten-mien", "bat", "tat", "cai-cloudflared"],
+        help="mat-khau và ma-tunnel hỏi bằng ô nhập ẩn (không đưa vào lệnh)",
+    )
+    p_tx.add_argument("gia_tri", nargs="?", default="", help="Tên miền (cho ten-mien) hoặc quick|named (cho bat)")
+
     p_dd = sub.add_parser(
         "don-dep",
         help="Dọn ổ đĩa ngay (video cũ, bản chép hội thoại, bản lưu nâng cấp, nhật ký cũ); --thu chỉ liệt kê",
@@ -690,8 +700,9 @@ def main(argv: list[str] | None = None) -> int:
         "action",
         nargs="?",
         default="url",
-        choices=["url", "status", "notify", "run"],
-        help="Hành động: url (in link kèm ?token=), status, notify (bắn lại về Telegram/Lark), run (chạy daemon)",
+        choices=["url", "status", "notify", "run", "giu"],
+        help="Hành động: url (in link kèm ?token=, chỉ dùng trên máy), status, notify (bắn lại về Telegram/Lark), "
+        "run (chạy daemon), giu (tác vụ AI-Office-TuXa: bật tắt tunnel theo công tắc trong trang Cài đặt)",
     )
     p_tunnel.add_argument(
         "--mode",
@@ -1394,6 +1405,44 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(kq, ensure_ascii=False))
         return 0
 
+    if args.cmd == "web-tu-xa":
+        import getpass
+
+        from . import tu_xa
+
+        try:
+            if args.viec == "mat-khau":
+                mk = getpass.getpass("Mật khẩu truy cập từ xa (ít nhất 8 ký tự): ")
+                if mk != getpass.getpass("Gõ lại mật khẩu: "):
+                    print("Hai lần gõ không khớp, chưa đổi gì.")
+                    return 1
+                tu_xa.ghi_mat_khau(None, mk)
+                print("Đã đặt mật khẩu. Mọi máy đang đăng nhập từ xa phải đăng nhập lại.")
+            elif args.viec == "ma-tunnel":
+                tu_xa.ghi_ma_tunnel(None, getpass.getpass("Dán mã tunnel Cloudflare: "))
+                tu_xa.ghi_cau_hinh(None, che_do="named")
+                print("Đã lưu mã tunnel (kiểu tên miền riêng).")
+            elif args.viec == "ten-mien":
+                ten = tu_xa.chuan_ten_mien(args.gia_tri)
+                tu_xa.ghi_cau_hinh(None, ten_mien=[ten])
+                print(f"Đã lưu tên miền {ten}.")
+            elif args.viec in ("bat", "tat"):
+                doi: dict[str, Any] = {"tunnel_bat": args.viec == "bat"}
+                if args.gia_tri in tu_xa.CHE_DO:
+                    doi["che_do"] = args.gia_tri
+                tu_xa.ghi_cau_hinh(None, **doi)
+                print("Đã bật truy cập từ xa." if args.viec == "bat" else "Đã tắt truy cập từ xa.")
+                if args.viec == "bat" and not tu_xa.da_dat_mat_khau():
+                    print("Chú ý: chưa đặt mật khẩu, từ xa chưa ai vào được. Chạy: ai-office web-tu-xa mat-khau")
+            elif args.viec == "cai-cloudflared":
+                print(f"cloudflared: {tu_xa.cai_cloudflared()}")
+            else:
+                print(json.dumps(tu_xa.trang_thai(), ensure_ascii=False, indent=2))
+        except (ValueError, RuntimeError, OSError) as exc:
+            print(f"Chưa làm được: {exc}")
+            return 1
+        return 0
+
     if args.cmd == "don-dep":
         import sqlite3 as _sqlite3
 
@@ -1576,6 +1625,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd in ("tunnel", "tunnel-url"):
         action = "url" if args.cmd == "tunnel-url" else args.action
+        if action == "giu":
+            from . import tu_xa
+
+            return tu_xa.giu_tunnel()
         if action == "run":
             if sys.stdout is None or sys.stderr is None:
                 # pythonw (task AI-Office-Tunnel) has no console: keep cloudflared's lines in a log.

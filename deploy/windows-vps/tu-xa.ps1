@@ -7,18 +7,18 @@
     * Quick Tunnel (mặc định): địa chỉ ngẫu nhiên *.trycloudflare.com, đổi mỗi lần tunnel chạy lại.
     * Named Tunnel: tên miền riêng. Đặt biến môi trường người dùng CLOUDFLARE_TUNNEL_TOKEN và
       CLOUDFLARE_TUNNEL_HOSTNAME (setx), thêm tên miền vào AI_OFFICE_ALLOWED_HOSTS trong secrets\<slug>.env, rồi -Bat.
-  Ai có địa chỉ vẫn phải có token điều hành mới vào được (web chạy chế độ xác thực chặt). Link kèm token được gửi
-  riêng qua bot Telegram đã ghép (telegram.ps1), không in ra log.
+  Đi qua tunnel thì web đòi đăng nhập bằng mật khẩu (ai-office web-tu-xa mat-khau, hoặc trang Cài đặt trên máy chủ).
+  Bot Telegram đã ghép chỉ nhận địa chỉ, không kèm mã.
 
 .PARAMETER CaiDat
   Cài cloudflared: dùng bản đã có trên PATH, nếu không thì tải bản Windows chính thức từ GitHub của Cloudflare về
   <AI_OFFICE_HOME>\tools\cloudflared\cloudflared.exe và chỉ giữ lại khi chữ ký số hợp lệ của Cloudflare.
 
 .PARAMETER Bat
-  Đăng ký và chạy ngay task AI-Office-Tunnel (tự chạy lại khi lỗi hoặc máy khởi động lại).
+  Bật công tắc truy cập từ xa (cũng bật được trong trang Cài đặt web, thẻ Truy cập từ xa).
 
 .PARAMETER Tat
-  Dừng và gỡ task AI-Office-Tunnel (web không còn truy cập được từ ngoài).
+  Tắt công tắc truy cập từ xa (web không còn truy cập được từ ngoài).
 
 .PARAMETER TrangThai
   Xem trạng thái (mặc định). Không in token.
@@ -138,67 +138,51 @@ if ($CaiDat) {
     }
 }
 
+function Invoke-WebTuXa([string[]]$ThamSo) {
+    if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
+        Write-Host ("LỖI: không thấy {0}. Cài môi trường Python trước (cai-dat.ps1 -Muc 1)." -f $python)
+        exit 1
+    }
+    $prev = $env:PYTHONIOENCODING
+    $env:PYTHONIOENCODING = 'utf-8'
+    try { & $python -m ai_office.cli web-tu-xa @ThamSo; return $LASTEXITCODE }
+    finally { if ($null -ne $prev) { $env:PYTHONIOENCODING = $prev } else { Remove-Item Env:PYTHONIOENCODING -ErrorAction SilentlyContinue } }
+}
+
+# Từ 5.3.31: bật tắt bằng công tắc (trang Cài đặt web, thẻ Truy cập từ xa); tác vụ AI-Office-TuXa làm theo trong vài
+# giây. Task AI-Office-Tunnel kiểu cũ (luôn chạy, gửi link kèm mã) bị gỡ khi gặp.
+function Remove-TaskTunnelCu {
+    $cu = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    if ($null -ne $cu) {
+        try { Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue } catch {}
+        Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
+        Write-Host ("Đã gỡ task kiểu cũ {0}." -f $TaskName)
+    }
+}
+
 if ($Tat) {
     if ($DryRun) {
-        Write-Host ("[DRY-RUN] Sẽ dừng và gỡ task {0}." -f $TaskName)
+        Write-Host '[DRY-RUN] Sẽ tắt công tắc truy cập từ xa (ai-office web-tu-xa tat).'
         exit 0
     }
-    $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-    if ($null -eq $task) {
-        Write-Host ("Task {0} chưa đăng ký, không có gì để tắt." -f $TaskName)
-        exit 0
-    }
-    try { Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue } catch {}
-    Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" -ErrorAction SilentlyContinue |
-        Where-Object { $_.ExecutablePath -eq $localBin } |
-        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-    Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
-    Write-Host ("Đã tắt truy cập từ xa (gỡ task {0})." -f $TaskName)
-    exit 0
+    Remove-TaskTunnelCu
+    exit (Invoke-WebTuXa @('tat'))
 }
 
 if ($Bat) {
-    $bin = Find-Cloudflared
-    $admin = Test-LaQuanTri
-    $userId = if ($env:USERDOMAIN) { "$env:USERDOMAIN\$env:USERNAME" } else { $env:USERNAME }
-    $kieu = if ($admin) { 'S4U (chạy cả khi chưa ai đăng nhập, bật khi máy khởi động)' } else { 'Interactive (chạy khi chủ đăng nhập Windows)' }
-    $binShown = if ($bin) { $bin } else { $localBin }
-    $args2 = ('-m ai_office.cli tunnel run --mode {0} --cloudflared-bin "{1}"' -f $Mode, $binShown)
+    $cheDo = if ($Mode -eq 'auto') { '' } else { $Mode }
     if ($DryRun) {
-        Write-Host ("[DRY-RUN] Sẽ đăng ký task {0}: {1} {2}" -f $TaskName, $pythonw, $args2)
-        Write-Host ("[DRY-RUN] Tài khoản {0}, kiểu {1}; tự chạy lại mỗi 1 phút khi lỗi; chạy ngay sau khi đăng ký." -f $userId, $kieu)
+        Write-Host ("[DRY-RUN] Sẽ bật công tắc truy cập từ xa (ai-office web-tu-xa bat {0}); tác vụ AI-Office-TuXa chạy cloudflared." -f $cheDo)
         exit 0
     }
-    if (-not $bin) {
+    if (-not (Find-Cloudflared)) {
         Write-Host 'Chưa có cloudflared. Chạy trước: tu-xa.ps1 -CaiDat'
         exit 1
     }
-    if (-not (Test-Path -LiteralPath $pythonw -PathType Leaf)) {
-        Write-Host ("LỖI: không thấy {0}. Cài môi trường Python trước (cai-dat.ps1 -Muc 1)." -f $pythonw)
-        exit 1
-    }
-    $action = New-ScheduledTaskAction -Execute $pythonw -Argument $args2 -WorkingDirectory $aiHome
-    $settings = New-ScheduledTaskSettingsSet `
-        -AllowStartIfOnBatteries `
-        -DontStopIfGoingOnBatteries `
-        -StartWhenAvailable `
-        -ExecutionTimeLimit ([TimeSpan]::Zero) `
-        -RestartCount 999 `
-        -RestartInterval (New-TimeSpan -Minutes 1) `
-        -MultipleInstances IgnoreNew
-    if ($admin) {
-        $principal = New-ScheduledTaskPrincipal -UserId $userId -LogonType S4U -RunLevel Limited
-        $trigger = New-ScheduledTaskTrigger -AtStartup
-    } else {
-        $principal = New-ScheduledTaskPrincipal -UserId $userId -LogonType Interactive -RunLevel Limited
-        $trigger = New-ScheduledTaskTrigger -AtLogOn -User $userId
-    }
-    Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Principal $principal `
-        -Description 'Cloudflare Tunnel cho web Văn Phòng AI: truy cập từ điện thoại, gửi link qua Telegram (docs/21).' -Force | Out-Null
-    Start-ScheduledTask -TaskName $TaskName
-    Write-Host ("Đã bật truy cập từ xa (task {0}, kiểu {1})." -f $TaskName, $kieu)
-    Write-Host 'Khoảng 10 giây nữa link kèm token sẽ được gửi qua bot Telegram đã ghép. Xem địa chỉ: tu-xa.ps1 -TrangThai'
-    exit 0
+    Remove-TaskTunnelCu
+    $thamSo = @('bat')
+    if ($cheDo) { $thamSo += $cheDo }
+    exit (Invoke-WebTuXa $thamSo)
 }
 
 Show-TrangThaiTuXa

@@ -88,6 +88,19 @@ $adsSpec = [pscustomobject]@{
     Description = 'Máy quảng cáo Meta: quyết, thực hiện đề nghị đã duyệt, thu số và cầu chì tiền. Chạy mãi, không giới hạn thời gian.'
 }
 
+# Truy cập từ xa: giữ Cloudflare Tunnel chạy hay tắt theo công tắc trong trang Cài đặt (thẻ Truy cập từ xa).
+# Tắt công tắc thì tiến trình này vẫn sống nhưng không chạy cloudflared; không có gì mở ra ngoài.
+$tuXaSpec = [pscustomobject]@{
+    Name        = "$TaskPrefix-TuXa"
+    Schedule    = 'AtLogOn + every 2 min'
+    TriggerKind = 'logon-watch'
+    At          = ''
+    Execute     = $pythonw
+    Arguments   = '-m ai_office.cli tunnel giu'
+    SettingsKind = 'ads'
+    Description = 'Truy cập từ xa: bật hoặc tắt Cloudflare Tunnel theo công tắc trong trang Cài đặt web (đăng nhập bằng mật khẩu).'
+}
+
 function New-VongTuanSpec {
     param([string]$Name, [string]$Buoc, [string]$Schedule, [string]$TriggerKind, $At, [string[]]$DaysOfWeek = @(), [int]$DurationMinutes = 0, [string]$Description)
     [pscustomobject]@{
@@ -176,11 +189,12 @@ $taskSpecs = @(
         Description = 'Sao lưu nguyên tử SQLite office_brain.db + checkpoint WAL & kiểm toán an toàn 03:00.'
     },
     $desktopSpec,
-    $adsSpec
+    $adsSpec,
+    $tuXaSpec
 ) + $vongTuanSpecs
 if ($ChiDesktop) { $taskSpecs = @($desktopSpec) }
 if ($ChiThieu) {
-    $taskSpecs = @($vongTuanSpecs | Where-Object { $null -eq (Get-ScheduledTask -TaskName $_.Name -ErrorAction SilentlyContinue) })
+    $taskSpecs = @(@($vongTuanSpecs) + @($tuXaSpec) | Where-Object { $null -eq (Get-ScheduledTask -TaskName $_.Name -ErrorAction SilentlyContinue) })
     if ($taskSpecs.Count -eq 0) {
         Write-Host '[chi-thieu] Máy đã có đủ tác vụ vòng tuần, không thêm gì.'
         exit 0

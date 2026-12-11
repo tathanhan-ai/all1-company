@@ -240,3 +240,16 @@ export const NEW_CONVERSATION_TITLE = 'New conversation';
 /** Most agent ids a saved card order keeps. The order is pruned to live agents
  *  on every save, so this only bounds a hand-edited or hostile payload. */
 export const MAX_CARD_ORDER_LENGTH = 1_000;
+
+/** Kiểu chữ và màu của trang đăng nhập từ xa và trang tài khoản (dangNhapTuXa.ts), không tải tệp ngoài. */
+export const DANG_NHAP_TRANG_KIEU = `
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#f6f5f2;color:#1f1f1f;margin:0;
+display:flex;min-height:100vh;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
+main{background:#fff;border-radius:14px;box-shadow:0 2px 12px rgba(0,0,0,.08);padding:28px 22px;width:100%;max-width:360px}
+h1{font-size:20px;margin:0 0 6px}p{font-size:15px;line-height:1.5;margin:0 0 14px;color:#444}
+label{display:block;font-size:15px;margin:12px 0 6px}
+input{width:100%;box-sizing:border-box;font-size:17px;padding:12px;border:1px solid #ccc;border-radius:10px}
+button{width:100%;margin-top:16px;font-size:17px;padding:13px;border:0;border-radius:10px;background:#1f5f3f;color:#fff}
+button.phu{background:#e9e7e1;color:#1f1f1f}
+#loi{color:#b3261e;font-size:15px;min-height:20px;margin-top:12px}#ok{color:#1f5f3f;font-size:15px;margin-top:12px}
+a{color:#1f5f3f}hr{border:0;border-top:1px solid #eee;margin:22px 0}`;

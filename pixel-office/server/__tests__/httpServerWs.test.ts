@@ -279,6 +279,8 @@ describe('/ws privileged-message gate', () => {
     const config = await server.start({
       embedded: false,
       allowedHosts,
+      // Lớp Host + mã bên dưới cửa đăng nhập từ xa (khoá đó có bài kiểm riêng: dangNhapTuXa.test.ts).
+      khoaTuXa: false,
       store: new AgentStateStore(),
       // The real cli.ts side effect, minus the actual install: an enable
       // toggle over this socket IS the consent grant (server/src/cli.ts).

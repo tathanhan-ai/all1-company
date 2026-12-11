@@ -138,6 +138,8 @@ describe('terminal WebSocket auth', () => {
       store: new AgentStateStore(),
       embedded: false,
       ptyManager,
+      // Lớp Host + mã bên dưới cửa đăng nhập từ xa; cửa đó chặn hẳn /terminal từ xa (dangNhapTuXa.test.ts).
+      khoaTuXa: false,
     });
     port = config.port;
     token = config.token;
@@ -213,6 +215,8 @@ describe('terminal WebSocket auth', () => {
       embedded: false,
       ptyManager,
       allowedHosts: [proxy],
+      // Lớp Host + mã bên dưới cửa đăng nhập từ xa (khoá đó có bài kiểm riêng: dangNhapTuXa.test.ts).
+      khoaTuXa: false,
     });
     const ws = new WebSocket(terminalUrl(config.port, 1, config.token), {
       headers: { origin: `https://${proxy}`, host: proxy },

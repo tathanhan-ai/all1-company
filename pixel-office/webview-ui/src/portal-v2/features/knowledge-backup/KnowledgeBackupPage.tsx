@@ -19,6 +19,7 @@ import {
   WorkspaceFileTree,
 } from '@v2/components/file-tree/WorkspaceFileTree.js';
 import { ExecutiveMarkdownReader } from '@v2/components/markdown/ExecutiveMarkdownReader.js';
+import { TuXaCard } from '@v2/components/tu-xa/TuXaCard.js';
 import { Badge } from '@v2/components/ui/badge.js';
 import { Button } from '@v2/components/ui/button.js';
 import {
@@ -61,6 +62,7 @@ import {
   ExternalLink,
   FileSearch,
   FolderTree,
+  Globe,
   MessageSquareQuote,
   Pencil,
   RotateCcw,
@@ -89,7 +91,7 @@ export function KnowledgeBackupPage({
   initialSkillDetail = null,
 }: {
   ctx: PortalV2Context;
-  defaultTab?: 'wiki_tree' | 'backup_hub' | 'memory_sales';
+  defaultTab?: 'wiki_tree' | 'backup_hub' | 'memory_sales' | 'tu_xa';
   initialSkillDetail?: SkillDetailPayload | null;
 }) {
   const wikiPages = useMemo(
@@ -628,6 +630,10 @@ export function KnowledgeBackupPage({
             <TabsTrigger value="memory_sales" className="gap-1.5 text-xs">
               <MessageSquareQuote className="size-3.5" aria-hidden="true" />
               Tra cứu và chấm điểm khách
+            </TabsTrigger>
+            <TabsTrigger value="tu_xa" className="gap-1.5 text-xs">
+              <Globe className="size-3.5" aria-hidden="true" />
+              Truy cập từ xa
             </TabsTrigger>
           </TabsList>
 
@@ -1655,6 +1661,10 @@ export function KnowledgeBackupPage({
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+        {/* Tab 4: Truy cập từ xa qua Cloudflare Tunnel (bật tắt + mật khẩu đăng nhập) */}
+        <TabsContent value="tu_xa" className="max-w-3xl">
+          <TuXaCard />
         </TabsContent>
       </Tabs>
     </div>

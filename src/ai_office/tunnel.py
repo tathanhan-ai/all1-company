@@ -336,10 +336,12 @@ def notify_ceo_tunnel_url(
     owner_fallback: bool | None = None,
 ) -> dict[str, Any]:
     """
-    Push the active Cloudflare Tunnel link (with `?token=`) to CEO's Telegram & Lark.
-    Sets `disable_web_page_preview=True` on Telegram so link-preview bots never prefetch
-    the privileged URL.
+    Push the active Cloudflare Tunnel address to CEO's Telegram & Lark.
+
+    Từ 11/12/2026 chỉ gửi địa chỉ, không kèm `?token=`: đi qua tunnel thì cổng 3100 đòi đăng nhập bằng mật khẩu và từ
+    chối mọi link có mã (`dangNhapTuXa.ts`). `privileged_url` giữ trong chữ ký cho bên gọi cũ, không còn đưa vào tin.
     """
+    del privileged_url  # không bao giờ gửi mã máy chủ ra ngoài
     e = env if env is not None else os.environ
     poster = http_post or _default_json_post
     mode_label = (
@@ -356,10 +358,9 @@ def notify_ceo_tunnel_url(
         f"🌐 VN AI OFFICE v{ENGINE_VERSION} — CỔNG CLOUDFLARE TUNNEL ĐÃ SẴN SÀNG\n"
         f"• Chế độ: {mode_label}\n"
         f"• Thời điểm: {now_str}\n\n"
-        "👉 Link vào Văn Phòng 2D/3D (đã kèm khóa điều hành CEO):\n"
-        f"{privileged_url}\n\n"
-        f"💳 Endpoint SePay Webhook:\n{webhook_url}\n\n"
-        "⚠️ Lưu ý bảo mật: Tuyệt đối không chuyển tiếp link chứa ?token= cho người lạ."
+        "👉 Địa chỉ vào Văn Phòng AI (đăng nhập bằng mật khẩu truy cập từ xa):\n"
+        f"{public_url}\n\n"
+        f"💳 Endpoint SePay Webhook:\n{webhook_url}"
     )
 
     sent_telegram = 0
@@ -415,14 +416,14 @@ def notify_ceo_tunnel_url(
                                 f"**Hostname:** `{hostname}`\n"
                                 f"**Thời điểm:** {now_str}\n"
                                 f"**SePay Webhook:** `{webhook_url}`\n"
-                                "*Lưu ý: Link nút bấm bên dưới chứa `?token=` quyền CEO — không chia sẻ công khai.*"
+                                "*Vào bằng mật khẩu truy cập từ xa.*"
                             ),
                         },
                         {
                             "tag": "button",
                             "text": {"tag": "plain_text", "content": nfc("🚀 Mở Văn Phòng AI 2D/3D")},
                             "type": "primary",
-                            "url": privileged_url,
+                            "url": public_url,
                         },
                     ]
                 },

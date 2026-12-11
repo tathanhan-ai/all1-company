@@ -81,6 +81,8 @@ export class PixelAgentsServer {
      *  the old one. Refused while another standalone server is running: it
      *  would keep honouring the old token until it restarts. */
     rotateToken?: boolean;
+    /** Khoá đăng nhập cho yêu cầu từ xa (dangNhapTuXa). Mặc định bật ở standalone; chỉ bài kiểm của lớp bên dưới tắt. */
+    khoaTuXa?: boolean;
   }): Promise<ServerConfig> {
     const embedded = options?.embedded ?? true;
     const wantsSpa = !embedded;
@@ -147,6 +149,7 @@ export class PixelAgentsServer {
       ptyManager: options?.ptyManager,
       packageRoot: options?.packageRoot,
       allowedHosts: standalone?.allowedHosts,
+      khoaTuXa: options?.khoaTuXa,
     });
 
     this.app = app;

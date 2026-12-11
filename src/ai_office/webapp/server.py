@@ -120,6 +120,7 @@ from .giao_muc_tieu import SixLineGoalRequest, giao_muc_tieu_6_dong
 from .nhan_su_routes import router as nhan_su_router
 from .phieu_routes import router as phieu_router
 from .lemo_opuscar_routes import router as lemo_opuscar_router
+from .tu_xa_routes import router as tu_xa_router
 from ..question_watch import (
     QUESTION_GET_PATH_RE,
     QuestionWatch,
@@ -1081,6 +1082,7 @@ def create_app(
     app.state.question_watch = question_watch
     # Nút cài kỹ năng phim phong cách Lemo-Opuscar theo từng công ty (docs/26 mục 12): chỉ cài khi chủ bấm Đồng ý.
     app.include_router(lemo_opuscar_router)
+    app.include_router(tu_xa_router)
     app.include_router(chu_router)
     app.include_router(quang_cao_router)
     # Khoá ký của chủ phải có trước khi cổng :3100 đọc nó (AI_OFFICE_KY_CHU_PATH) để ký lời duyệt quảng cáo.

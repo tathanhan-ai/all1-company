@@ -182,19 +182,21 @@ def test_quick_tunnel_supervisor_persists_0600_state_and_notifies_telegram_and_l
     assert live_status["running"] is True
     assert live_status["privileged_url"] == expected_priv_url
 
-    # Verify both Telegram and signed Lark notifications fired with exact tokenized URL
+    # Both Telegram and signed Lark notifications fired with the plain address: from 5.3.31 the tunnel asks for the
+    # remote-access password and refuses tokened links, so the server token never leaves the machine.
+    public_url = "https://lotus-breeze-saigon-2026.trycloudflare.com"
     assert len(captured_posts) == 2
     tg_url, tg_body = captured_posts[0]
     assert tg_url == "https://api.telegram.org/bot123456789:TEST_BOT_TOKEN/sendMessage"
     assert tg_body["chat_id"] == "99887766"
     assert tg_body["disable_web_page_preview"] is True
-    assert expected_priv_url in tg_body["text"]
+    assert public_url in tg_body["text"] and "token=" not in tg_body["text"] and tok not in tg_body["text"]
 
     lark_url, lark_body = captured_posts[1]
     assert lark_url == "https://open.larksuite.com/open-apis/bot/v2/hook/mock-hook"
     assert lark_body["sign"] == build_lark_webhook_sign(lark_body["timestamp"], "lark-test-secret")
     btn = lark_body["card"]["body"]["elements"][1]
-    assert btn["url"] == expected_priv_url
+    assert btn["url"] == public_url and tok not in json.dumps(lark_body)
 
 
 def test_cli_init_tunnel_url_and_vps_scripts_syntax(tmp_path: Path) -> None:
