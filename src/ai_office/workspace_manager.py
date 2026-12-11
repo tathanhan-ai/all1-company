@@ -946,9 +946,9 @@ QC_DE_NGHI_MATCHER = "mcp__ai-office-memory__qc_de_nghi"
 # ALL1 Chat (connector, tên máy chủ khác nhau mỗi nơi cài): chỉ vai Sale nhắn khách, chặn VietQR và đăng bài qua CRM
 # (office_hook.handle_all1_chat).
 ALL1_CHAT_MATCHER = "mcp__.*__crm_(inbox_reply|draft_order|social_post_create)"
-# Làm video qua ALL1 WorkFlow phải gọi skill tta-flow trước (11/12/2026): hook ghi lần gọi Skill và chặn nạp/chạy Flow
-# khi phiên chưa gọi (office_hook.handle_flow_can_skill).
-TTA_FLOW_SKILL_MATCHER = "Skill|mcp__tta-videoflow__flow_(set_plan|run_plan|redo_scene|decompose_video)"
+# Làm video qua ALL1 WorkFlow phải gọi skill tta-flow trước (11/12/2026): hook ghi lần gọi Skill và chặn mọi công cụ ghi
+# của MCP tta-videoflow khi phiên chưa gọi (office_hook.handle_flow_can_skill).
+TTA_FLOW_SKILL_MATCHER = "Skill|mcp__tta-videoflow__.*"
 # Bài lẻ vào Tuần này: cho phép sẵn (không phải lời duyệt, chủ vẫn bấm Đồng ý trên thẻ Tuần này) nhưng hook chặn vai
 # Đăng bài (office_hook._DANG_BAI_CAM).
 # Trần chờ của các hook chặn trước khi dùng công cụ (PreToolUse). Quá trần thì Claude Code cho thao tác đi qua mà

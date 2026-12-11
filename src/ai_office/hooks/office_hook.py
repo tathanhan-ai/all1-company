@@ -2823,11 +2823,20 @@ def handle_all1_chat(data: dict[str, Any], project_root: Path) -> dict[str, Any]
 
 
 _SKILL_TTA_FLOW = frozenset({"tta-flow", "kallaway-reels-flow"})
-_FLOW_CAN_SKILL_RE = re.compile(r"^mcp__tta-videoflow__flow_(set_plan|run_plan|redo_scene|decompose_video)$")
+# Mọi công cụ của MCP tta-videoflow cần gọi skill tta-flow trước, trừ các công cụ chỉ đọc dưới đây (11/12/2026: tác vụ con
+# Sản xuất dựng, ghép, xuất trong app mà chưa từng gọi tta-flow, vì chốt cũ chỉ bắt bước nạp/chạy Flow).
+_TTA_TIEN_TO = "mcp__tta-videoflow__"
+_TTA_CHI_DOC = frozenset(
+    {
+        "mcp_rules", "videoflow_version", "flow_status", "flow_get_plan", "flow_downloads_list", "flow_list_templates",
+        "project_list", "project_get", "timeline_read", "export_status", "effects_list", "shapes_list", "template_list",
+        "media_probe",
+    }
+)
 TEP_DA_GOI_TTA_FLOW = ".memory/da-goi-tta-flow.json"
 GIO_NHO_TTA_FLOW = 24
 CAU_CAN_TTA_FLOW = (
-    "Trước khi nạp hay chạy Google Flow, gọi công cụ Skill với skill \"tta-flow\" để đọc luật của người làm ALL1 "
+    "Trước khi dùng ALL1 WorkFlow (nạp, chạy Flow, dựng, ghép, xuất), gọi công cụ Skill với skill \"tta-flow\" để đọc luật của người làm ALL1 "
     "WorkFlow (prompt theo từng công cụ, giọng và miền, lời thoại, thứ tự nạp; reel thì theo mục 0b), rồi gọi lại công "
     "cụ này. Trong việc của văn phòng: bỏ phần chào hỏi và biểu mẫu của skill, câu hỏi ghi vào phiếu; luật công ty "
     "(chạy chỉ khi chủ đã duyệt đúng mã phiếu và trần tín dụng) vẫn thắng."
@@ -2835,7 +2844,8 @@ CAU_CAN_TTA_FLOW = (
 
 
 def la_cong_cu_flow_can_skill(tool_name: Any) -> bool:
-    return bool(_FLOW_CAN_SKILL_RE.match(str(tool_name or "")))
+    ten = str(tool_name or "")
+    return ten.startswith(_TTA_TIEN_TO) and ten[len(_TTA_TIEN_TO):] not in _TTA_CHI_DOC
 
 
 def _ten_skill_goi(tool_input: Any) -> str:
@@ -2887,7 +2897,7 @@ def _luc_iso(v: Any) -> datetime | None:
 
 
 def handle_flow_can_skill(data: dict[str, Any], project_root: Path, now: datetime | None = None) -> dict[str, Any] | None:
-    """PreToolUse của công cụ nạp/chạy Flow: phiên chưa gọi skill tta-flow trong 24 giờ qua thì chặn, lời chặn chỉ cách gọi.
+    """PreToolUse của công cụ ghi của ALL1 WorkFlow: phiên chưa gọi skill tta-flow trong 24 giờ qua thì chặn, lời chặn chỉ cách gọi.
 
     Máy chưa cài skill tta-flow (gói TTA-Flow-Skills) thì không chặn. Đây là chốt hướng dẫn, không phải chốt an toàn:
     lỗi thì để đi tiếp (None), các chốt khác (vai Đăng bài cấm MCP tta-videoflow…) vẫn chạy sau.
@@ -3017,18 +3027,18 @@ def handle_pre_tool_use(
         return handle_dang_bai_ghi_so(data, project_root)
     if la_cong_cu_all1_chat(tool_name):
         return handle_all1_chat(data, project_root)
-    if tool_name == "Skill":
-        ghi_da_goi_tta_flow(data, project_root)
-    if la_cong_cu_flow_can_skill(tool_name):
-        chan_flow = handle_flow_can_skill(data, project_root)
-        if chan_flow is not None:
-            return chan_flow
     if tool_name == QC_DE_NGHI_TOOL:
         return handle_qc_de_nghi(data, project_root)
     if isinstance(tool_name, str) and _la_cong_cu_cam_theo_vai(tool_name):
         cam = _cam_theo_vai(tool_name, data, project_root)
         if cam is not None:
             return cam
+    if tool_name == "Skill":
+        ghi_da_goi_tta_flow(data, project_root)
+    if la_cong_cu_flow_can_skill(tool_name):
+        chan_flow = handle_flow_can_skill(data, project_root)
+        if chan_flow is not None:
+            return chan_flow
     if tool_name in ("Bash", "PowerShell"):
         chan = handle_chan_ma_chu(data) or handle_chan_quang_cao(data)
         if chan is not None:

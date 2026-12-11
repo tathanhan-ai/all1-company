@@ -35,9 +35,14 @@ def _quyet(kq: dict | None) -> str | None:
 
 
 def test_nhan_dung_cong_cu_flow_can_skill() -> None:
-    for ten in ("flow_set_plan", "flow_run_plan", "flow_redo_scene", "flow_decompose_video"):
+    for ten in (
+        "flow_set_plan", "flow_run_plan", "flow_redo_scene", "flow_decompose_video",
+        "project_open", "media_import", "clip_add", "edit_apply", "export_start",
+    ):
         assert la_cong_cu_flow_can_skill(f"mcp__tta-videoflow__{ten}")
-    for ten in ("mcp__tta-videoflow__flow_status", "mcp__tta-videoflow__mcp_rules", "Skill", "Bash"):
+    for ten in ("flow_status", "mcp_rules", "videoflow_version", "timeline_read", "flow_get_plan", "project_list"):
+        assert not la_cong_cu_flow_can_skill(f"mcp__tta-videoflow__{ten}")
+    for ten in ("Skill", "Bash", "mcp__terminal__run"):
         assert not la_cong_cu_flow_can_skill(ten)
 
 
@@ -73,9 +78,9 @@ def test_settings_co_nhom_hook_tta_flow(tmp_path: Path) -> None:
     st = _build_claude_settings(REPO_ROOT, tmp_path)
     nhom = [g for g in st["hooks"]["PreToolUse"] if g["matcher"] == TTA_FLOW_SKILL_MATCHER]
     assert len(nhom) == 1
-    for ten in ("Skill", SET_PLAN, "mcp__tta-videoflow__flow_run_plan"):
+    for ten in ("Skill", SET_PLAN, "mcp__tta-videoflow__flow_run_plan", "mcp__tta-videoflow__clip_add"):
         assert re.fullmatch(TTA_FLOW_SKILL_MATCHER, ten)
-    assert not re.fullmatch(TTA_FLOW_SKILL_MATCHER, "mcp__tta-videoflow__flow_status")
+    assert not re.fullmatch(TTA_FLOW_SKILL_MATCHER, "Bash")
 
 
 def test_skill_va_ho_so_vai_dan_goi_tta_flow() -> None:

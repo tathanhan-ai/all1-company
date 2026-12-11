@@ -31,7 +31,7 @@ Thiếu thì đặt phiếu `KẸT`, ghi thiếu gì, dừng.
 
 ## Skill tta-flow (gọi trước khi đụng MCP)
 
-Skill `tta-flow` là luật của người làm ALL1 WorkFlow, cài ở mức máy từ gói TTA-Flow-Skills (`~/.claude/skills/tta-flow`). Trong tác vụ con, **gọi công cụ `Skill` với `skill: "tta-flow"` trước bước 2**, mỗi phiếu một lần. Video thể loại "Tạo reel" (kiểu Kallaway, phông xanh): làm theo mục 0b của `tta-flow`, gọi thêm skill `kallaway-reels-flow` khi mục đó bảo. Hook chặn `flow_set_plan`, `flow_run_plan`, `flow_redo_scene`, `flow_decompose_video` khi phiên chưa gọi `tta-flow` trong 24 giờ qua; lời chặn chỉ đúng cách gọi.
+Skill `tta-flow` là luật của người làm ALL1 WorkFlow, cài ở mức máy từ gói TTA-Flow-Skills (`~/.claude/skills/tta-flow`). Trong tác vụ con, **gọi công cụ `Skill` với `skill: "tta-flow"` trước bước 2**, mỗi phiếu một lần. Video thể loại "Tạo reel" (kiểu Kallaway, phông xanh): làm theo mục 0b của `tta-flow`, gọi thêm skill `kallaway-reels-flow` khi mục đó bảo. Hook chặn mọi công cụ ghi của MCP `tta-videoflow` (nạp, chạy Flow, mở dự án, nhập tệp, dựng, ghép, xuất) khi phiên chưa gọi `tta-flow` trong 24 giờ qua; công cụ chỉ đọc (`mcp_rules`, `videoflow_version`, `flow_status`, `flow_get_plan`, `timeline_read`…) vẫn dùng được. Lời chặn chỉ đúng cách gọi. Việc chỉ dựng, ghép, xuất trong app (không tạo cảnh Flow) cũng gọi `tta-flow` trước.
 
 | Theo `tta-flow` | Không theo (luật văn phòng thắng) |
 |---|---|

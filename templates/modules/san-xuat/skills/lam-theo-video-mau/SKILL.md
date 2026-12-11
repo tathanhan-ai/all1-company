@@ -46,7 +46,7 @@ Thiếu thì đặt phiếu `KẸT`, ghi thiếu gì, dừng.
 
 Các công cụ `mcp__tta-videoflow__*` chạy trong tác vụ con `san-xuat` (mục "Chạy lệnh ở đâu" của hồ sơ vai). Gọi `thanh-pham/<mã việc>/` là `T`.
 
-1. Gọi công cụ `Skill` với `skill: "tta-flow"` (luật "Làm video theo video tham chiếu" của người làm ứng dụng; dùng phần kỹ thuật, bỏ phần chào hỏi và biểu mẫu như mục "Skill tta-flow" của `dung-video-flow`). Hook chặn `flow_decompose_video` khi phiên chưa gọi. Rồi kiểm máy và ứng dụng như bước 1 đến 3 của `dung-video-flow`: `ai-office video check-env --muc flow`, `mcp_rules`, `videoflow_version` (chế độ `window`), `flow_status`. Phân tích không gửi gì lên Google Flow, nên chưa đăng nhập Flow không cản bước này. Công cụ báo cần đăng nhập thì `KẸT CHO_CHU: đăng nhập Google Flow trong ALL1 WorkFlow`.
+1. Gọi công cụ `Skill` với `skill: "tta-flow"` (luật "Làm video theo video tham chiếu" của người làm ứng dụng; dùng phần kỹ thuật, bỏ phần chào hỏi và biểu mẫu như mục "Skill tta-flow" của `dung-video-flow`). Hook chặn công cụ ghi của MCP `tta-videoflow` (kể cả `flow_decompose_video`, `project_open`) khi phiên chưa gọi. Rồi kiểm máy và ứng dụng như bước 1 đến 3 của `dung-video-flow`: `ai-office video check-env --muc flow`, `mcp_rules`, `videoflow_version` (chế độ `window`), `flow_status`. Phân tích không gửi gì lên Google Flow, nên chưa đăng nhập Flow không cản bước này. Công cụ báo cần đăng nhập thì `KẸT CHO_CHU: đăng nhập Google Flow trong ALL1 WorkFlow`.
 2. Kiểm quyền và chọn chế độ theo bảng trên. Thiếu văn bản: `KẸT CHO_CHU`, dừng.
 3. Mở đúng dự án của phiếu như bước 4 của `dung-video-flow`: `T/flow-<mã việc>`, chưa có thì `project_create`. Không mở hay sửa dự án của phiếu khác.
 4. Gọi `flow_decompose_video` một lần. Mọi đường dẫn là đường dẫn tuyệt đối:
