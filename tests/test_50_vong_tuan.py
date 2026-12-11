@@ -370,7 +370,7 @@ def test_gac_lap_ke_hoach_lo_thieu_bai_thi_goi_bu(tmp_path, gui):
     _ws(tmp_path, [_bai("T1221-01", "2026-12-21T11:30:00+07:00", tuan="2026-12-21")], tuan="2026-12-21")
     _chay(ws, "gac", _vn(2026, 12, 18, 12, 30))
     hd = _hang_doi(ws)
-    assert len(hd) == 1 and "1/6 bài kế hoạch" in hd[0][1]
+    assert len(hd) == 1 and "1/6 bài" in hd[0][1]
 
 
 def test_gac_kiem_da_len_sang_thieu_ket_qua(tmp_path, gui, monkeypatch):

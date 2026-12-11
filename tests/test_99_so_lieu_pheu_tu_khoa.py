@@ -136,7 +136,7 @@ def test_ke_hoach_chua_du_6_bai_thi_goi_bu(root: Path) -> None:
         text = conn.execute("SELECT content_text FROM channel_outbox ORDER BY id DESC LIMIT 1").fetchone()[0]
     finally:
         conn.close()
-    assert "3/6 bài kế hoạch" in text and "phiếu tín dụng Flow" in text and "tối đa 5 hashtag" in text
+    assert "3/6 bài" in text and "phiếu tín dụng Flow" in text and "tối đa 5 hashtag" in text
 
 
 def test_vai_tat_thi_khong_xep(root: Path) -> None:
@@ -222,4 +222,4 @@ def test_gac_doi_du_so_bai_theo_cau_hinh(root: Path, monkeypatch) -> None:
         text = conn.execute("SELECT content_text FROM channel_outbox ORDER BY id DESC LIMIT 1").fetchone()[0]
     finally:
         conn.close()
-    assert "6/14 bài kế hoạch" in text
+    assert "6/14 bài" in text

@@ -457,13 +457,11 @@ def _co_ke_hoach(root: Path, monday: date) -> bool:
 
 
 def so_bai_ke_hoach(root: Path, monday: date) -> int:
-    """Số bài kế hoạch (không tính bài lẻ) trong lô tuần `monday`; lô vắng hay hỏng là 0."""
+    """Số bài trong lô tuần `monday`, tính cả bài lẻ (chủ đặt tần suất theo tổng số bài lên Trang); lô vắng hay hỏng là 0."""
     try:
-        bai = load_week(root, monday)
+        return len(load_week(root, monday))
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return 0
-    ma_le = bai_le.ma_bai_le(root, monday)
-    return sum(1 for b in bai if b.ma_bai not in ma_le)
 
 
 def _lap_ke_hoach(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> dict[str, Any]:
@@ -479,7 +477,7 @@ def _lap_ke_hoach(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[
         co = so_bai_ke_hoach(root, monday)
         text = _text_lap_ke_hoach(monday, _bai_le_cua(root, monday), mau)
         if 0 < co < can:
-            text += f"\nLô hiện mới có {co}/{can} bài kế hoạch: giữ nguyên các bài đã có, thêm cho đủ {can} bài."
+            text += f"\nLô hiện mới có {co}/{can} bài: giữ nguyên các bài đã có, thêm cho đủ {can} bài."
         return _xep(conn, text, "ceo", "lap-ke-hoach"), ""
 
     return _theo_ngay(
@@ -816,13 +814,13 @@ def _gac_buoc_tuan(root: Path, conn: sqlite3.Connection, now: datetime, st: dict
         def gui_lai_ke_hoach() -> None:
             text = _text_lap_ke_hoach(sau, _bai_le_cua(root, sau), mau)
             if co_bai:
-                text += f"\nLô hiện mới có {co_bai}/{can} bài kế hoạch: giữ nguyên các bài đã có, thêm cho đủ {can} bài."
+                text += f"\nLô hiện mới có {co_bai}/{can} bài: giữ nguyên các bài đã có, thêm cho đủ {can} bài."
             _xep(conn, text, "ceo", "lap-ke-hoach")
 
         _gui_lai_roi_bao(
             root, st, f"lap-ke-hoach:{sau.isoformat()}",
             gui_lai_ke_hoach,
-            f"Bước lập kế hoạch tuần {sau.isoformat()} quá hạn 12:00 thứ Sáu mà lô mới có {co_bai}/{can} bài kế "
+            f"Bước lập kế hoạch tuần {sau.isoformat()} quá hạn 12:00 thứ Sáu mà lô mới có {co_bai}/{can} bài "
             f"hoạch trong {_lo_bai_rel(sau)}; đã gửi lại lệnh một lần.",
             viec,
         )

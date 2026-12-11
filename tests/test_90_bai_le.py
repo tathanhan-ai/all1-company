@@ -387,11 +387,15 @@ def test_gui_lo_khong_tu_nen_khong_doi_lo(cong_ty, gui):
     assert sorted(x.name for x in lo.parent.rglob("*")) == tep_truoc
 
 
-def test_lo_co_bai_ke_hoach_thi_gac_im(cong_ty, gui):
+def test_lo_du_bai_tinh_ca_bai_le_thi_gac_im(cong_ty, gui):
     root, home = cong_ty
-    _viet_lo(root, [_bai_ke_hoach(root, "T1221-01", "2026-12-21T11:30:00+07:00", tuan="2026-12-21")], tuan="2026-12-21")
+    ke_hoach = [
+        _bai_ke_hoach(root, f"T1221-0{i}", f"2026-12-2{i}T11:30:00+07:00", tuan="2026-12-21") for i in range(1, 6)
+    ]
+    _viet_lo(root, ke_hoach, tuan="2026-12-21")
     kq = _goi(root, [str(_tep(home / "Desktop" / "nd04.mp4"))], gio_dang="2026-12-22 20:00", now=THU_SAU)
-    assert kq["ma_bai"] == "T1221-02"
+    assert kq["ma_bai"] == "T1221-06"
+    # 5 bài kế hoạch + 1 bài lẻ = 6 bài, đủ tuần mẫu: người gác không đòi thêm.
     vong_tuan.chay(root, "gac", datetime(2026, 12, 18, 12, 30, tzinfo=VN_TZ))
     assert [h for h in _hang_doi(root) if h[2].get("buoc") == "lap-ke-hoach"] == []
 
