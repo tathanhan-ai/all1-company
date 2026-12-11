@@ -555,6 +555,7 @@ def test_buoc_la_bi_tu_choi(tmp_path):
         vong_tuan.chay(tmp_path, "khong-co", NOW)
     assert vong_tuan.BUOC == (
         "lap-ke-hoach", "san-xuat", "gui-lo", "hen-gio", "kiem-da-len", "nhac", "gac", "tin-khach", "so-lieu-kenh", "pheu-tu-khoa",
+        "don-dep",
     )
 
 

@@ -591,11 +591,18 @@ def main(argv: list[str] | None = None) -> int:
         "buoc",
         choices=[
             "lap-ke-hoach", "san-xuat", "gui-lo", "hen-gio", "kiem-da-len", "nhac", "gac", "tin-khach", "so-lieu-kenh",
-            "pheu-tu-khoa",
+            "pheu-tu-khoa", "don-dep",
         ],
         help="Bước cần chạy",
     )
     p_vt.add_argument("--root", type=Path, default=None, help="Thư mục công ty (mặc định: công ty đang hoạt động)")
+
+    p_dd = sub.add_parser(
+        "don-dep",
+        help="Dọn ổ đĩa ngay (video cũ, bản chép hội thoại, bản lưu nâng cấp, nhật ký cũ); --thu chỉ liệt kê",
+    )
+    p_dd.add_argument("--thu", action="store_true", help="Chỉ liệt kê thứ sẽ xoá, không xoá gì")
+    p_dd.add_argument("--root", type=Path, default=None, help="Thư mục công ty (mặc định: công ty đang hoạt động)")
 
     p_db_goc = sub.add_parser(
         "dang-bai",
@@ -1385,6 +1392,24 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps({"buoc": args.buoc, "da_gui": False, "inbox_id": None, "ly_do": f"lỗi: {exc.__class__.__name__}"}, ensure_ascii=False))
             return 1
         print(json.dumps(kq, ensure_ascii=False))
+        return 0
+
+    if args.cmd == "don-dep":
+        import sqlite3 as _sqlite3
+
+        from . import don_dep, so_duyet
+        from .desktop_watchdog import active_workspace
+
+        ws = Path(args.root).expanduser().resolve() if args.root else active_workspace()
+        if ws is None or not (ws / ".memory" / "office_brain.db").is_file():
+            print(json.dumps({"loi": "chưa có công ty đang hoạt động"}, ensure_ascii=False))
+            return 1
+        conn = _sqlite3.connect(str(ws / ".memory" / "office_brain.db"), timeout=15.0)
+        try:
+            kq = don_dep.don_dep(ws, conn, so_duyet.bay_gio(), thu=bool(args.thu))
+        finally:
+            conn.close()
+        print(json.dumps(kq, ensure_ascii=False, indent=2))
         return 0
 
     if args.cmd == "phieu":

@@ -35,6 +35,10 @@ Fanpage Facebook thì không cần làm tay: vai Social tự ghi `<ngày>-so-lie
 `<ngày>-binh-luan-fanpage.md` sáng thứ Năm (qua ALL1 Chat, không được thì đọc Business Suite bằng Claude in Chrome). Bạn
 chỉ cần giữ Chrome của Trang mở và đăng nhập. Các kênh khác vẫn để file vào như bảng trên.
 
+Máy tự dọn video lúc 03:30 mỗi đêm để VPS không đầy ổ: video cũ hơn 3 ngày bị xoá hẳn. Video của bài đã lên Fanpage được
+thay bằng tệp `<tên>.da-dang.md` ghi link bài, muốn xem lại thì mở link. Video cần giữ lâu thì chép ra máy khác trong 3
+ngày. Danh sách đã xoá nằm ở `nhat-ky/don-dep/`.
+
 Số liệu kênh cần ít nhất các cột: link bài, ngày đăng, lượt xem, lượt tương tác. Có thêm lượt nhắn tin hoặc lượt bấm link thì càng tốt.
 
 ## Trước khi để file vào, che thông tin của khách

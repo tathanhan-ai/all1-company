@@ -461,7 +461,9 @@ def _create_backup_dir(ws_root: Path, now: dt.datetime) -> Path:
     if claude_md.is_file():
         shutil.copy2(claude_md, backup_dir / "CLAUDE.md")
 
-    ignore_fn = shutil.ignore_patterns(".memory", "luu-tru", "__pycache__")
+    # transcript_archives: bản chép hội thoại vài trăm MB, không phải thứ nâng cấp đụng tới (mỗi lần nâng cấp chép lại
+    # cả kho làm đầy ổ VPS, all1 11/12/2026).
+    ignore_fn = shutil.ignore_patterns(".memory", "luu-tru", "__pycache__", "transcript_archives")
     for folder_name in (".claude", "ops"):
         src_dir = ws_root / folder_name
         if src_dir.is_dir():

@@ -28,6 +28,7 @@ from .luot_hen_gio import doc_luot, ghi_luot
 
 BUOC = (
     "lap-ke-hoach", "san-xuat", "gui-lo", "hen-gio", "kiem-da-len", "nhac", "gac", "tin-khach", "so-lieu-kenh", "pheu-tu-khoa",
+    "don-dep",
 )
 
 TEN_NHAT_KY = "vong-tuan.json"
@@ -999,6 +1000,29 @@ def _pheu_tu_khoa(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[
     return _theo_ngay(root, st, "pheu-tu-khoa", now, lambda: _xep_lich(root, conn, "leader", _text_pheu_tu_khoa(now)))
 
 
+def _don_dep(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> dict[str, Any]:
+    """Dọn ổ đĩa mỗi đêm (xem `don_dep`); ổ còn ít chỗ thì báo người cài đặt một lần mỗi ngày."""
+    from . import don_dep
+
+    ngay = _gio_vn(now).date().isoformat()
+    ghi = _muc(st, "ngay")
+    if ghi.get("don-dep") == ngay:
+        return _kq("don-dep", False, "đã dọn hôm nay")
+    kq = don_dep.don_dep(root, conn, now)
+    with _khoa(root):
+        st2 = _doc(root)
+        _muc(st2, "ngay")["don-dep"] = ngay
+        _ghi(root, st2)
+        if kq["o_day"]:
+            _bao_mot_lan(
+                root, st2, "bao_o_day", ngay,
+                f"Ổ đĩa VPS chỉ còn {kq['o_trong_gb']} GB trống (dưới {don_dep.O_TRONG_TOI_THIEU_GB} GB) sau lượt dọn đêm. "
+                "Cần xem lại thư mục video, Downloads và tệp tạm trên máy.",
+            )
+    ly_do = f"đã xoá {kq['so_xoa']} mục, giải phóng {kq['giai_phong_mb']} MB, ổ còn {kq['o_trong_gb']} GB"
+    return _kq("don-dep", kq["so_xoa"] > 0, ly_do, giai_phong_mb=kq["giai_phong_mb"], o_trong_gb=kq["o_trong_gb"], loi=kq["loi"])
+
+
 _HAM = {
     "lap-ke-hoach": _lap_ke_hoach,
     "san-xuat": _san_xuat,
@@ -1010,6 +1034,7 @@ _HAM = {
     "tin-khach": _tin_khach,
     "so-lieu-kenh": _so_lieu_kenh,
     "pheu-tu-khoa": _pheu_tu_khoa,
+    "don-dep": _don_dep,
 }
 
 
@@ -1028,6 +1053,9 @@ def chay(root: Path, buoc: str, now: datetime, *, conn: sqlite3.Connection | Non
         if buoc == "tin-khach":
             # 3 phút một lần: không giữ khoá vòng tuần (không đọc hay ghi vong-tuan.json).
             return _HAM[buoc](root, conn, now, {})
+        if buoc == "don-dep":
+            # Băm video có thể mất cả phút: không giữ khoá vòng tuần, chỉ khoá lúc ghi nhật ký.
+            return _HAM[buoc](root, conn, now, _doc(root))
         if buoc == "gac":
             # gac gửi Telegram chậm: không giữ khoá cả bước, chỉ khoá lúc ghi (`_ghi` gộp phần đã đổi).
             return _HAM[buoc](root, conn, now, _doc(root))

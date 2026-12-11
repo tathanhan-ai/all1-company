@@ -1,0 +1,370 @@
+"""Dọn ổ đĩa định kì cho VPS ít chỗ (chủ duyệt 11/12/2026, bước vòng tuần `don-dep`, 03:30 mỗi đêm).
+
+Chỉ xoá hẳn (không qua Thùng rác, vì Thùng rác không trả lại chỗ) trong đúng các chỗ sau, và ghi sổ từng thứ đã xoá vào
+`nhat-ky/don-dep/<ngày>.md`:
+
+1. Video (`.mp4 .mov .webm .mkv .m4v .avi`) cũ hơn `GIU_VIDEO_NGAY` ngày trong `thanh-pham/`, `campaigns/` và các thư mục
+   dự án video ngoài công ty (mặc định `~/Desktop/All1 VideoFlow`, nơi ALL1 WorkFlow xuất clip; đổi trong
+   `cau-hinh/don-dep.json`, khoá `thu_muc_video_ngoai`). Luôn giữ:
+   - tệp của bài thuộc tuần trang chủ shop đang hiện và tuần sau (`bai_hai_tuan`, `bai_dang_hien`), kể cả bản sao cùng nội dung;
+   - video trùng nội dung một bài đang hẹn trên Facebook mà chưa lên;
+   - video trong `thanh-pham/<mã phiếu>/` khi phiếu chưa xong (chưa `done` hay `cancelled`);
+   - mọi video của một dự án video ngoài công ty có video mới trong 24 giờ qua (`GIU_DU_AN_DANG_LAM_NGAY`, đang làm dở).
+   Video trùng nội dung một bài đã lên Fanpage: xoá tệp, để lại `<tên>.da-dang.md` ghi link bài đã đăng. Bài đã lên mà
+   chưa chép được link thì giữ tệp thêm, tới `CHO_LINK_NGAY` ngày mới xoá (vẫn để lại tệp ghi chú).
+2. Bản chép hội thoại cũ `.claude/state/transcript_archives/`: mỗi phiên chỉ giữ bản mới nhất (bản sau chứa cả bản trước).
+3. Bản lưu trước nâng cấp `luu-tru/truoc-nang-cap-*`: giữ `GIU_BAN_NANG_CAP` bản mới nhất.
+4. Nhật ký chạy đã xoay vòng `nhat-ky/runtime/*.bak` cũ hơn `GIU_NHAT_KY_NGAY` ngày.
+
+Ổ còn trống dưới `O_TRONG_TOI_THIEU_GB` GB thì kết quả có `o_day: true` để người gác báo người cài đặt.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import sqlite3
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from . import so_duyet
+from .bai_tuan import BaiDang, _gio_vn, _sha_tep, load_week
+
+GIU_VIDEO_NGAY = 3
+GIU_DU_AN_DANG_LAM_NGAY = 1  # dự án video ngoài công ty có video mới trong 24 giờ: đang làm, chưa dọn
+CHO_LINK_NGAY = 14
+GIU_BAN_NANG_CAP = 3
+GIU_NHAT_KY_NGAY = 14
+O_TRONG_TOI_THIEU_GB = 10
+DUOI_VIDEO = frozenset({".mp4", ".mov", ".webm", ".mkv", ".m4v", ".avi"})
+THU_MUC_VIDEO_NGOAI_MAC_DINH = ("Desktop/All1 VideoFlow",)
+TEP_CAU_HINH = "cau-hinh/don-dep.json"
+DUOI_GHI_CHU = ".da-dang.md"
+PHIEU_XONG = ("done", "cancelled")
+DANG_HEN = so_duyet.TRANG_THAI_DANG_HEN
+
+
+@dataclass
+class _DaDang:
+    ma_bai: str
+    gio_dang: str
+    trang_thai: str
+    link: str = ""
+
+
+@dataclass
+class KetQua:
+    thu: bool
+    xoa: list[dict[str, Any]] = field(default_factory=list)
+    giu: list[dict[str, Any]] = field(default_factory=list)
+    loi: list[str] = field(default_factory=list)
+    o_trong_gb: float | None = None
+
+    def them_xoa(self, duong: Path, co: int, ly_do: str) -> None:
+        self.xoa.append({"duong": str(duong), "mb": round(co / 1048576, 1), "ly_do": ly_do})
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "thu": self.thu,
+            "so_xoa": len(self.xoa),
+            "giai_phong_mb": round(sum(x["mb"] for x in self.xoa), 1),
+            "o_trong_gb": self.o_trong_gb,
+            "o_day": self.o_trong_gb is not None and self.o_trong_gb < O_TRONG_TOI_THIEU_GB,
+            "xoa": self.xoa,
+            "giu": self.giu,
+            "loi": self.loi,
+        }
+
+
+def _co(p: Path) -> int:
+    try:
+        if p.is_dir():
+            return sum(f.stat().st_size for f in p.rglob("*") if f.is_file() and not f.is_symlink())
+        return p.stat().st_size
+    except OSError:
+        return 0
+
+
+def _tuoi(p: Path, now: datetime) -> timedelta:
+    try:
+        return now - datetime.fromtimestamp(p.stat().st_mtime, tz=now.tzinfo)
+    except OSError:
+        return timedelta(0)
+
+
+def _trong(con: Path, cha: Path) -> bool:
+    try:
+        con.resolve().relative_to(cha.resolve())
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def _xoa(p: Path, cha: Path, kq: KetQua, ly_do: str) -> bool:
+    """Xoá hẳn `p` (tệp hoặc thư mục) nằm trong `cha`; không bao giờ đi theo liên kết."""
+    if p.is_symlink() or not _trong(p, cha):
+        kq.loi.append(f"bỏ qua (ngoài chỗ được dọn hoặc là liên kết): {p}")
+        return False
+    co = _co(p)
+    if not kq.thu:
+        try:
+            if p.is_dir():
+                shutil.rmtree(p)
+            else:
+                p.unlink()
+        except OSError as exc:
+            kq.loi.append(f"không xoá được {p}: {exc.__class__.__name__}")
+            return False
+    kq.them_xoa(p, co, ly_do)
+    return True
+
+
+# ---------- cấu hình ----------
+
+
+def doc_cau_hinh(root: Path) -> dict[str, Any]:
+    try:
+        data = json.loads((Path(root) / TEP_CAU_HINH).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def thu_muc_video_ngoai(root: Path, home: Path | None = None) -> list[Path]:
+    """Thư mục dự án video ngoài công ty (đường tương đối tính từ thư mục người dùng); chỉ những thư mục có thật."""
+    home = Path(home) if home is not None else Path.home()
+    ds = doc_cau_hinh(root).get("thu_muc_video_ngoai", list(THU_MUC_VIDEO_NGOAI_MAC_DINH))
+    out: list[Path] = []
+    for raw in ds if isinstance(ds, list) else []:
+        p = Path(str(raw)).expanduser()
+        p = p if p.is_absolute() else home / p
+        if p.is_dir() and not _trong(p, root):
+            out.append(p)
+    return out
+
+
+# ---------- bài đã đăng / đang chờ ----------
+
+
+def _cac_tuan(root: Path) -> list[date]:
+    out: list[date] = []
+    camp = Path(root) / "campaigns"
+    if not camp.is_dir():
+        return out
+    for d in camp.glob("tuan-*"):
+        try:
+            out.append(date.fromisoformat(d.name[len("tuan-"):]))
+        except ValueError:
+            continue
+    return sorted(out)
+
+
+def _bai_moi_tuan(root: Path) -> list[BaiDang]:
+    out: list[BaiDang] = []
+    for monday in _cac_tuan(root):
+        try:
+            out.extend(load_week(root, monday))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+    return out
+
+
+def _bai_dang_hien(root: Path, conn: sqlite3.Connection, now: datetime) -> list[BaiDang]:
+    ds = {b.ma_bai: b for b in so_duyet.bai_hai_tuan(root, now)}
+    for b in so_duyet.bai_dang_hien(root, now):
+        ds.setdefault(b.ma_bai, b)
+    return list(ds.values())
+
+
+def _ban_do_bai(root: Path, conn: sqlite3.Connection, now: datetime) -> tuple[dict[str, _DaDang], set[str], set[Path]]:
+    """(sha256 tệp -> bài đã đăng hoặc đang hẹn, sha256 phải giữ, đường tệp phải giữ)."""
+    root = Path(root).resolve()
+    dang: dict[str, _DaDang] = {}
+    giu_sha: set[str] = set()
+    giu_duong: set[Path] = set()
+    for b in _bai_dang_hien(root, conn, now):
+        for rel in b.tep:
+            full = (root / rel).resolve()
+            giu_duong.add(full)
+            sha = _sha_tep(full) if full.is_file() else None
+            if sha:
+                giu_sha.add(sha)
+    for b in _bai_moi_tuan(root):
+        tt = so_duyet.trang_thai_dang(conn, b.ma_bai) or ""
+        if tt not in ("da_len", *DANG_HEN):
+            continue
+        len_ = so_duyet.lan_len_gan_nhat(conn, b.ma_bai) if tt == "da_len" else None
+        info = _DaDang(b.ma_bai, (len_[0] if len_ else "") or str(b.gio_dang), tt, (len_[1] if len_ else "") or "")
+        for rel in b.tep:
+            full = (root / rel).resolve()
+            if not full.is_file() or full.suffix.lower() not in DUOI_VIDEO:
+                continue
+            sha = _sha_tep(full)
+            if not sha:
+                continue
+            if tt in DANG_HEN and _gio_vn(b.gio_dang) > now:
+                giu_sha.add(sha)
+            if tt == "da_len" or sha not in dang:
+                dang[sha] = info
+    return dang, giu_sha, giu_duong
+
+
+def _phieu_chua_xong(conn: sqlite3.Connection) -> set[str]:
+    try:
+        rows = conn.execute(
+            f"SELECT task_code FROM office_tasks WHERE status NOT IN ({','.join('?' * len(PHIEU_XONG))})", PHIEU_XONG
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return set()
+    return {str(r[0]).lower() for r in rows}
+
+
+def _ghi_chu_da_dang(tep: Path, sha: str, co: int, info: _DaDang, now: datetime) -> None:
+    link = info.link or "(chưa chép được link bài)"
+    noi_dung = (
+        f"# {tep.name} đã đăng lên Fanpage\n\n"
+        f"- Bài: {info.ma_bai}\n"
+        f"- Giờ lên: {info.gio_dang}\n"
+        f"- Link bài đã đăng: {link}\n"
+        f"- Tệp video đã xoá khỏi VPS ngày {now.date().isoformat()} để giữ chỗ trống ổ đĩa"
+        f" ({round(co / 1048576, 1)} MB, sha256 {sha}). Muốn xem lại thì mở link trên.\n"
+    )
+    (tep.parent / f"{tep.name}{DUOI_GHI_CHU}").write_text(noi_dung, encoding="utf-8", newline="\n")
+
+
+# ---------- từng phần dọn ----------
+
+
+def _don_video(root: Path, conn: sqlite3.Connection, now: datetime, kq: KetQua, home: Path | None) -> None:
+    root = Path(root).resolve()
+    han = timedelta(days=GIU_VIDEO_NGAY)
+    dang, giu_sha, giu_duong = _ban_do_bai(root, conn, now)
+    chua_xong = _phieu_chua_xong(conn)
+
+    ung: list[tuple[Path, Path]] = []  # (tệp, chỗ được dọn)
+    for ten in ("thanh-pham", "campaigns"):
+        goc = root / ten
+        if not goc.is_dir():
+            continue
+        for f in goc.rglob("*"):
+            if f.suffix.lower() not in DUOI_VIDEO or not f.is_file() or f.is_symlink():
+                continue
+            if ten == "thanh-pham":
+                ma = f.relative_to(goc).parts[0].lower() if len(f.relative_to(goc).parts) > 1 else ""
+                if ma and ma in chua_xong:
+                    continue
+            ung.append((f, goc))
+    for ngoai in thu_muc_video_ngoai(root, home):
+        for du_an in [ngoai, *[d for d in ngoai.iterdir() if d.is_dir() and not d.is_symlink()]]:
+            tep = [f for f in (du_an.glob("*") if du_an == ngoai else du_an.rglob("*")) if f.is_file()]
+            # Chỉ xét video: app tự ghi lại ảnh bìa (cache/poster.jpg) và workspace.json cả khi không ai làm dự án.
+            if du_an != ngoai and any(
+                f.suffix.lower() in DUOI_VIDEO and _tuoi(f, now) < timedelta(days=GIU_DU_AN_DANG_LAM_NGAY) for f in tep
+            ):
+                kq.giu.append({"duong": str(du_an), "ly_do": "dự án video đang làm (có video mới trong 24 giờ qua)"})
+                continue
+            ung.extend((f, ngoai) for f in tep if f.suffix.lower() in DUOI_VIDEO and not f.is_symlink())
+
+    for f, cha in ung:
+        if _tuoi(f, now) < han or f.resolve() in giu_duong:
+            continue
+        sha = _sha_tep(f)
+        if sha is None:
+            continue
+        if sha in giu_sha:
+            kq.giu.append({"duong": str(f), "ly_do": "bài đang chờ duyệt, đang hẹn hoặc thuộc tuần đang hiện"})
+            continue
+        info = dang.get(sha)
+        if info is None:
+            _xoa(f, cha, kq, f"video cũ hơn {GIU_VIDEO_NGAY} ngày")
+            continue
+        if info.trang_thai != "da_len":
+            continue  # đang hẹn, giờ đã qua nhưng chưa ghi lên: chờ bước kiểm đã lên
+        if not info.link and _tuoi(f, now) < timedelta(days=CHO_LINK_NGAY):
+            kq.giu.append({"duong": str(f), "ly_do": f"bài {info.ma_bai} đã lên nhưng chưa có link"})
+            continue
+        co = _co(f)
+        if _xoa(f, cha, kq, f"đã đăng ({info.ma_bai}), để lại link"):
+            if not kq.thu:
+                try:
+                    _ghi_chu_da_dang(f, sha, co, info, now)
+                except OSError as exc:
+                    kq.loi.append(f"không ghi được tệp link cho {f}: {exc.__class__.__name__}")
+
+
+def _don_ban_chep_hoi_thoai(root: Path, kq: KetQua) -> None:
+    kho = Path(root) / ".claude" / "state" / "transcript_archives"
+    if not kho.is_dir():
+        return
+    theo_phien: dict[str, list[Path]] = {}
+    for f in kho.glob("*.jsonl"):
+        phan = f.stem.rsplit("_", 3)
+        if len(phan) != 4 or not phan[0]:
+            continue
+        theo_phien.setdefault(phan[0], []).append(f)
+    for ds in theo_phien.values():
+        ds.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+        for f in ds[1:]:
+            _xoa(f, kho, kq, "bản chép hội thoại cũ (đã có bản mới hơn của cùng phiên)")
+
+
+def _don_ban_nang_cap(root: Path, kq: KetQua) -> None:
+    luu = Path(root) / "luu-tru"
+    if not luu.is_dir():
+        return
+    ds = [d for d in luu.glob("truoc-nang-cap-*") if d.is_dir() and not d.is_symlink()]
+    ds.sort(key=lambda d: d.stat().st_mtime, reverse=True)
+    for d in ds[GIU_BAN_NANG_CAP:]:
+        _xoa(d, luu, kq, f"bản lưu trước nâng cấp cũ (giữ {GIU_BAN_NANG_CAP} bản mới nhất)")
+
+
+def _don_nhat_ky(root: Path, now: datetime, kq: KetQua) -> None:
+    rt = Path(root) / "nhat-ky" / "runtime"
+    if not rt.is_dir():
+        return
+    for f in rt.glob("*.bak"):
+        if f.is_file() and _tuoi(f, now) > timedelta(days=GIU_NHAT_KY_NGAY):
+            _xoa(f, rt, kq, f"nhật ký chạy cũ hơn {GIU_NHAT_KY_NGAY} ngày")
+
+
+def _ghi_so(root: Path, now: datetime, kq: KetQua) -> None:
+    if kq.thu or not kq.xoa:
+        return
+    d = Path(root) / "nhat-ky" / "don-dep"
+    d.mkdir(parents=True, exist_ok=True)
+    tep = d / f"{now.date().isoformat()}.md"
+    tong = round(sum(x["mb"] for x in kq.xoa), 1)
+    dong = [f"\n## {now.strftime('%H:%M')} · đã xoá {len(kq.xoa)} mục, giải phóng {tong} MB, ổ còn trống {kq.o_trong_gb} GB\n"]
+    dong += [f"- {x['duong']} ({x['mb']} MB): {x['ly_do']}" for x in kq.xoa]
+    with tep.open("a", encoding="utf-8", newline="\n") as fh:
+        fh.write("\n".join(dong) + "\n")
+
+
+def don_dep(
+    root: Path, conn: sqlite3.Connection, now: datetime, *, thu: bool = False, home: Path | None = None
+) -> dict[str, Any]:
+    """Một lượt dọn. `thu=True`: chỉ liệt kê, không xoá gì."""
+    root = Path(root).resolve()
+    now = _gio_vn(now)
+    kq = KetQua(thu=thu)
+    for ten, ham in (
+        ("video", lambda: _don_video(root, conn, now, kq, home)),
+        ("ban-chep-hoi-thoai", lambda: _don_ban_chep_hoi_thoai(root, kq)),
+        ("ban-nang-cap", lambda: _don_ban_nang_cap(root, kq)),
+        ("nhat-ky", lambda: _don_nhat_ky(root, now, kq)),
+    ):
+        try:
+            ham()
+        except Exception as exc:  # noqa: BLE001 - một phần hỏng không được chặn các phần còn lại
+            kq.loi.append(f"{ten}: {exc.__class__.__name__}: {exc}")
+    try:
+        kq.o_trong_gb = round(shutil.disk_usage(root).free / 1073741824, 1)
+    except OSError:
+        kq.o_trong_gb = None
+    _ghi_so(root, now, kq)
+    return kq.to_dict()
+
+
+__all__ = ["don_dep", "thu_muc_video_ngoai", "GIU_VIDEO_NGAY", "O_TRONG_TOI_THIEU_GB"]
