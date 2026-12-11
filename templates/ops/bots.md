@@ -74,6 +74,7 @@ Mỗi loại việc trùng tên với một skill (đồng bộ với bảng `sk
 | `leader` | `tuyen-noi-dung` | 1 | 0 | |
 | `leader` | `xu-ly-khung-hoang` | 1 | 0 | |
 | `leader` | `xay-kenh-tu-so-0` | 1 | 0 | |
+| `leader` | `pheu-va-tu-khoa` | 1 | 0 | |
 | `nghien-cuu` | `quet-noi-dau` | 1 | 0 | |
 | `nghien-cuu` | `ho-so-doi-thu` | 1 | 0 | |
 | `nghien-cuu` | `chan-dung-khach-hang` | 1 | 0 | |
@@ -93,6 +94,7 @@ Mỗi loại việc trùng tên với một skill (đồng bộ với bảng `sk
 | `social` | `phan-loai-binh-luan` | 1 | 0 | |
 | `social` | `bao-cao-kenh` | 1 | 0 | |
 | `social` | `thiet-lap-kenh` | 1 | 0 | |
+| `social` | `thu-so-lieu-fanpage` | 1 | 0 | |
 | `social` | `ban-giao-all1` | 1 | 0 | |
 
 Mọi việc thuộc cổng duyệt Làn Đỏ ở mục 8 của `CLAUDE.md` không bao giờ lên nấc 5, dù bảng này ghi gì.

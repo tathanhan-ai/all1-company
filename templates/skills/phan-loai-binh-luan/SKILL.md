@@ -17,7 +17,7 @@ Xếp đúng nhóm, chuyển đúng người. Câu trả lời chỉ là nguyên
 
 | Cần có | Lấy ở đâu |
 |---|---|
-| Bình luận hoặc tin nhắn cần phân loại | File người vận hành để trong `dau-vao/`, hoặc đoạn dán trong phiếu |
+| Bình luận hoặc tin nhắn cần phân loại | File trong `dau-vao/` do người vận hành để hoặc skill `thu-so-lieu-fanpage` ghi (`<ngày>-binh-luan-fanpage.md`), hoặc đoạn dán trong phiếu |
 | Câu trả lời đã duyệt | `wiki/faq-da-duyet.md` |
 | Dữ kiện cho câu trả lời đề xuất | `wiki/san-pham.md` |
 | Cách xưng hô, từ cấm | `wiki/thuong-hieu.md` |

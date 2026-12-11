@@ -589,7 +589,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_vt.add_argument(
         "buoc",
-        choices=["lap-ke-hoach", "san-xuat", "gui-lo", "hen-gio", "kiem-da-len", "nhac", "gac", "tin-khach"],
+        choices=[
+            "lap-ke-hoach", "san-xuat", "gui-lo", "hen-gio", "kiem-da-len", "nhac", "gac", "tin-khach", "so-lieu-kenh",
+            "pheu-tu-khoa",
+        ],
         help="Bước cần chạy",
     )
     p_vt.add_argument("--root", type=Path, default=None, help="Thư mục công ty (mặc định: công ty đang hoạt động)")

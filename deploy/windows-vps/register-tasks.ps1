@@ -20,7 +20,9 @@
        AI-Office-Tuan-KeHoach (thứ Sáu 07:00), AI-Office-Tuan-SanXuat (thứ Sáu, Bảy, Chủ nhật 07:00),
        AI-Office-Tuan-GuiLo (Chủ nhật 17:00), AI-Office-HenGio (hằng ngày 06:30-22:00, mỗi 5 phút),
        AI-Office-KiemDaLen (08:30 và 21:00), AI-Office-Nhac (mỗi 30 phút), AI-Office-Gac (mỗi 30 phút),
-       AI-Office-TinKhach (mỗi phút, 24/24: đánh thức vai Sale kiểm tin khách ALL1 Chat theo nhịp 1/5/15 phút).
+       AI-Office-TinKhach (mỗi phút, 24/24: đánh thức vai Sale kiểm tin khách ALL1 Chat theo nhịp 1/5/15 phút),
+       AI-Office-SoLieuKenh (09:00 và 21:30; ngày thường chỉ tối, thứ Năm bản đầy đủ có đọc bình luận),
+       AI-Office-PheuTuKhoa (thứ Năm 15:00: vai Leader rút phễu và từ khoá).
 
   `-ChiDesktop` chỉ đăng ký/gỡ task số 8 (máy đã có 7 task cũ).
 
@@ -106,7 +108,9 @@ $vongTuanSpecs = @(
     (New-VongTuanSpec -Name 'KiemDaLen' -Buoc 'kiem-da-len' -Schedule 'Daily 08:30 and 21:00' -TriggerKind 'daily' -At @('08:30', '21:00') -Description 'Vòng tuần: vai Đăng bài đọc danh sách bài đã đăng và ghi sổ.'),
     (New-VongTuanSpec -Name 'Nhac' -Buoc 'nhac' -Schedule 'Every 30 min' -TriggerKind 'daily-repeat30' -At '00:00' -DurationMinutes 1440 -Description 'Vòng tuần: nhắc chủ shop bài chưa duyệt còn 4 giờ nữa tới giờ đăng.'),
     (New-VongTuanSpec -Name 'Gac' -Buoc 'gac' -Schedule 'Every 30 min' -TriggerKind 'daily-repeat30' -At '00:00' -DurationMinutes 1440 -Description 'Người gác: báo đổi màu đèn, bước quá hạn, bài hẹn giờ kẹt.'),
-    (New-VongTuanSpec -Name 'TinKhach' -Buoc 'tin-khach' -Schedule 'Every 1 min' -TriggerKind 'daily-repeat1' -At '00:00' -DurationMinutes 1440 -Description 'Trực tin nhắn 24/24: đánh thức vai Sale kiểm tin khách ALL1 Chat theo nhịp 1/5/15 phút.')
+    (New-VongTuanSpec -Name 'TinKhach' -Buoc 'tin-khach' -Schedule 'Every 1 min' -TriggerKind 'daily-repeat1' -At '00:00' -DurationMinutes 1440 -Description 'Trực tin nhắn 24/24: đánh thức vai Sale kiểm tin khách ALL1 Chat theo nhịp 1/5/15 phút.'),
+    (New-VongTuanSpec -Name 'SoLieuKenh' -Buoc 'so-lieu-kenh' -Schedule 'Daily 09:00 and 21:30' -TriggerKind 'daily' -At @('09:00', '21:30') -Description 'Vai Social thu số liệu Fanpage mỗi tối (ALL1 Chat MCP); thứ Năm 09:00 bản đầy đủ có đọc bình luận bằng Claude in Chrome.'),
+    (New-VongTuanSpec -Name 'PheuTuKhoa' -Buoc 'pheu-tu-khoa' -Schedule 'Weekly Thu 15:00' -TriggerKind 'weekly' -At '15:00' -DaysOfWeek @('Thursday') -Description 'Vai Leader rút phễu khách và từ khoá từ số liệu và bình luận, làm căn cứ cho kế hoạch 6 bài sáng thứ Sáu.')
 )
 
 $taskSpecs = @(

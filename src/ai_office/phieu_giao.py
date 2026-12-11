@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 LY_DO_DANH_THUC: tuple[str, ...] = (
     "giao_viec", "giao_lai", "mo_lai", "binh_luan_chu", "chay_ngay",
-    "bi_tra_ve", "can_cham", "het_bi_chan", "viec_con_xong", "co_viec_ket", "kiem_tin_khach",
+    "bi_tra_ve", "can_cham", "het_bi_chan", "viec_con_xong", "co_viec_ket", "kiem_tin_khach", "lich_tu_chay",
 )
 _LY_DO_CHI_DAO = frozenset({"giao_viec", "giao_lai", "mo_lai", "binh_luan_chu", "chay_ngay"})
 CAU_KHONG_KEO_TAY = "Bước này do nhân sự và người chấm làm, không kéo tay được."
@@ -170,6 +170,9 @@ def cau_ly_do(ly_do: str, ma: str | None, noi_dung: str = "") -> str:
         return "chủ bấm Chạy ngay: gọi phieu_cua_toi và làm việc theo thứ tự"
     if ly_do == "kiem_tin_khach":
         return "kiểm tin khách đang chờ trên ALL1 Chat (crm_pending_replies) và trả lời theo skill tra-loi-khach-all1"
+    if ly_do == "lich_tu_chay":
+        nd = " ".join(nfc(str(noi_dung or "")).split())
+        return nd[:1500] if nd else "làm việc theo lịch tự chạy của văn phòng"
     if ly_do == "co_viec_ket":
         nd = " ".join(nfc(str(noi_dung or "")).split())
         return nd[:600] if nd else f"nhân viên báo Kẹt phiếu {ma}: đọc tasks/{ma}.md rồi tự xử lý"

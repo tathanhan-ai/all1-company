@@ -6,7 +6,7 @@ user-invocable: false
 
 # Báo cáo kênh
 
-Chỉ báo số có trong file người vận hành xuất, kèm tên file. Số xấu báo đúng như số tốt.
+Chỉ báo số có trong file số liệu (người vận hành xuất hoặc skill `thu-so-lieu-fanpage` ghi), kèm tên file. Số xấu báo đúng như số tốt.
 
 ## Khi nào dùng
 
@@ -19,7 +19,7 @@ Chỉ báo số có trong file người vận hành xuất, kèm tên file. Số
 |---|---|
 | Kỳ báo cáo: từ ngày, đến ngày | Phiếu việc. Không ghi thì là 7 ngày liền trước ngày lập |
 | Danh sách kênh | `wiki/kenh-tai-nguyen.md`, mục 1 |
-| File số liệu của ít nhất một kênh trong kỳ | `dau-vao/<YYYY-MM-DD>-so-lieu-<kênh>.md` hoặc `.csv`, do người vận hành xuất |
+| File số liệu của ít nhất một kênh trong kỳ | `dau-vao/<YYYY-MM-DD>-so-lieu-<kênh>.md` hoặc `.csv`, do người vận hành xuất hoặc skill `thu-so-lieu-fanpage` ghi (Fanpage: `-so-lieu-fanpage.md`) |
 | Bài đã đăng trong kỳ, link, mã việc | Các dòng "đã đăng" trong `campaigns/lich-noi-dung.md` |
 | Mục tiêu liên quan và số đo mục tiêu nêu | `campaigns/muc-tieu-okr.md` |
 | Mã hook của từng bài | `wiki/ngan-hang-hook.md`, tra theo cột "Mã việc" |

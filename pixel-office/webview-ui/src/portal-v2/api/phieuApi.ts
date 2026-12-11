@@ -122,6 +122,7 @@ export interface LuotChay {
     | 'het_bi_chan'
     | 'co_viec_ket'
     | 'kiem_tin_khach'
+    | 'lich_tu_chay'
     | 'chay_ngay'
     | 'chu_go'
     | 'khac';

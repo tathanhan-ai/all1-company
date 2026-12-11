@@ -35,6 +35,7 @@ Cột "Thân skill" ghi "có" khi skill nằm trong `.claude/skills/`, hoặc "c
 | `doc-pheu-kpi` | `leader` | Quyết giữ, sửa hay dừng một hướng nội dung theo số liệu | `thanh-pham/<mã việc>/doc-kpi.md` | có | đang dùng |
 | `tuyen-noi-dung` | `leader` | Chốt các tuyến nội dung và tỉ lệ giữa các tuyến | `wiki/tuyen-noi-dung.md` | có | đang dùng |
 | `xay-kenh-tu-so-0` | `leader` | Kế hoạch 30 ngày xây một kênh mới: chân dung, 10 kênh cùng lĩnh vực, 2–3 chủ đề, kho bài 20–30 ngày, nhịp đăng, rà soát tuần | `campaigns/xay-kenh/` | có | đang dùng |
+| `pheu-va-tu-khoa` | `leader` | Rút bài thắng, bình luận theo giai đoạn phễu, từ khoá khách dùng, 6 hướng bài tuần sau (lịch tự chạy chiều thứ Năm) | `campaigns/pheu-tu-khoa/` | có | đang dùng |
 | `xu-ly-khung-hoang` | `leader` | Có phản ứng xấu lan rộng, lỗi đã tới tay khách, hoặc bị tố công khai | `thanh-pham/<mã việc>/` | có | đang dùng |
 | `quet-noi-dau` | `nghien-cuu` | Ba nỗi đau khách đang nói, có câu nguyên văn và link | `thanh-pham/<mã việc>/noi-dau.md`, `campaigns/y-tuong-inbox.md` | có | đang dùng |
 | `ho-so-doi-thu` | `nghien-cuu` | Hồ sơ một đối thủ | `wiki/doi-thu.md` | có | đang dùng |
@@ -52,6 +53,7 @@ Cột "Thân skill" ghi "có" khi skill nằm trong `.claude/skills/`, hoặc "c
 | `lich-noi-dung-tuan` | `social` | Lịch đăng của tuần tới | `campaigns/lich-noi-dung.md` | có | đang dùng |
 | `phan-loai-binh-luan` | `social` | Phân loại bình luận, tin nhắn do người vận hành đưa vào | `thanh-pham/<mã việc>/phan-loai.md` | có | đang dùng |
 | `bao-cao-kenh` | `social` | Số liệu kênh theo kỳ | `thanh-pham/<mã việc>/bao-cao-kenh.md` | có | đang dùng |
+| `thu-so-lieu-fanpage` | `social` | Tự thu số liệu từng bài (ALL1 Chat MCP, dự phòng Claude in Chrome) và bình luận Fanpage (lịch tự chạy mỗi tối, đầy đủ thứ Năm) | `dau-vao/<ngày>-so-lieu-fanpage.md`, `dau-vao/<ngày>-binh-luan-fanpage.md` | có | đang dùng |
 | `thiet-lap-kenh` | `social` | Ghi kênh và quy ước từng kênh (mục 1, 2). Mục 3, 4 do CEO điền từ lời chủ | `wiki/kenh-tai-nguyen.md` | có | đang dùng |
 | `ban-giao-all1` | `media`, `social`, `ceo`, vai module có nạp | Gói bàn giao cho người thao tác trên ALL1, sau khi chủ đã duyệt | `ban-giao/` | có | đang dùng |
 | `truong-phong` | Vai đang là trưởng phòng trong `ops/bots.md` | Phiếu phòng cần chia, chấm phiếu con, gộp kết quả | Phiếu con trong `tasks/`, `thanh-pham/<mã phiếu phòng>/ban-gop.md` | có | đang dùng |

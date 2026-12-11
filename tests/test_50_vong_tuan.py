@@ -553,7 +553,9 @@ def test_kiem_da_len_mot_lan_moi_khung_moi_ngay(tmp_path, gui):
 def test_buoc_la_bi_tu_choi(tmp_path):
     with pytest.raises(ValueError):
         vong_tuan.chay(tmp_path, "khong-co", NOW)
-    assert vong_tuan.BUOC == ("lap-ke-hoach", "san-xuat", "gui-lo", "hen-gio", "kiem-da-len", "nhac", "gac", "tin-khach")
+    assert vong_tuan.BUOC == (
+        "lap-ke-hoach", "san-xuat", "gui-lo", "hen-gio", "kiem-da-len", "nhac", "gac", "tin-khach", "so-lieu-kenh", "pheu-tu-khoa",
+    )
 
 
 # ---------- CLI, Windows, skill ----------

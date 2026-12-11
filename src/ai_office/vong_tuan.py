@@ -26,7 +26,9 @@ from .den_trang_thai import tinh_den
 from .desktop_bridge import enqueue_web_instruction
 from .luot_hen_gio import doc_luot, ghi_luot
 
-BUOC = ("lap-ke-hoach", "san-xuat", "gui-lo", "hen-gio", "kiem-da-len", "nhac", "gac", "tin-khach")
+BUOC = (
+    "lap-ke-hoach", "san-xuat", "gui-lo", "hen-gio", "kiem-da-len", "nhac", "gac", "tin-khach", "so-lieu-kenh", "pheu-tu-khoa",
+)
 
 TEN_NHAT_KY = "vong-tuan.json"
 TOI_DA_MOT_LUOT = 4
@@ -282,7 +284,11 @@ def _text_lap_ke_hoach(monday: date, cac_bai_le: list[BaiDang] | None = None) ->
         "chưa có thì không ghi. Chưa cần làm tệp ảnh/video ở bước này (bước san-xuat làm). "
         "Phiếu việc làm bài (mã ghi ở ma_phieu) mở KHÔNG có requires_ceo_approval và không viết đề xuất vào ops/DECISIONS.md: "
         "chủ đồng ý từng bài ở trang Tuần này; ma_phieu chỉ ghi mã phiếu thật đã làm ra bài đó. "
-        "Không hẹn giờ, không đăng, không gửi tin cho chủ shop: chủ sẽ duyệt từng bài sau khi lô được gửi chiều Chủ nhật."
+        "Không hẹn giờ, không đăng, không gửi tin cho chủ shop: chủ sẽ duyệt từng bài sau khi lô được gửi chiều Chủ nhật. "
+        "Chọn bài theo bản phễu và từ khoá mới nhất trong campaigns/pheu-tu-khoa/ (vai Leader làm chiều thứ Năm): ít nhất 3 "
+        "trong 6 bài có vi_sao trích căn cứ từ bản đó (bài thắng được nhân bản có biến tấu, từ khoá khách dùng, giai đoạn phễu "
+        "đang thiếu), và tuyến nội dung vẫn theo wiki/tuyen-noi-dung.md. Chưa có bản nào thì vi_sao ghi căn cứ khác và ghi rõ "
+        "\"chưa có bản phễu và từ khoá\"."
     )
 
 
@@ -938,6 +944,61 @@ def _tin_khach(root: Path, conn: sqlite3.Connection, now: datetime, _st: dict[st
     return chay_buoc(root, conn, now)
 
 
+THU_NAM = 3  # datetime.weekday(): thứ Năm, ngày đọc bình luận và rút phễu, trước khi CEO lập kế hoạch sáng thứ Sáu
+GIO_SO_LIEU_TOI = 20  # ngày thường chỉ xếp lời thu số liệu từ 20:00 (tác vụ chạy cả 09:00 cho thứ Năm)
+
+
+def _text_so_lieu_kenh(now: datetime) -> str:
+    ngay = now.date().isoformat()
+    if now.weekday() == THU_NAM:
+        return (
+            f"Vai Social, bước so-lieu-kenh (thứ Năm, bản đầy đủ): làm skill thu-so-lieu-fanpage đủ ba phần cho ngày {ngay}. "
+            "1) Số liệu từng bài qua ALL1 Chat MCP (đồng bộ rồi đọc); không gọi được MCP thì đọc Meta Business Suite bằng Claude "
+            "in Chrome, chỉ đọc. 2) Đọc hết bình luận các bài đăng trong 14 ngày qua bằng Claude in Chrome, chỉ đọc, che tên người "
+            f"bình luận. Ghi dau-vao/{ngay}-so-lieu-fanpage.md và dau-vao/{ngay}-binh-luan-fanpage.md. 3) Chạy tiếp skill "
+            "bao-cao-kenh và phan-loai-binh-luan cho 7 ngày qua. Phải xong trước 15:00, lúc vai Leader rút phễu và từ khoá."
+        )
+    return (
+        f"Vai Social, bước so-lieu-kenh (ngày thường, bản ngắn): làm phần số liệu của skill thu-so-lieu-fanpage cho ngày {ngay}, "
+        "chỉ qua ALL1 Chat MCP (đồng bộ rồi đọc). Không gọi được MCP thì ghi lỗi vào tệp rồi dừng, không mở Chrome: Chrome chỉ "
+        f"dùng ngày thứ Năm. Ghi dau-vao/{ngay}-so-lieu-fanpage.md."
+    )
+
+
+def _text_pheu_tu_khoa(now: datetime) -> str:
+    ngay = now.date().isoformat()
+    return (
+        f"Vai Leader, bước pheu-tu-khoa: làm skill pheu-va-tu-khoa cho 14 ngày tới ngày {ngay}. Đọc các tệp "
+        "dau-vao/*-so-lieu-fanpage.md và dau-vao/*-binh-luan-fanpage.md của 14 ngày qua, báo cáo kênh và bản phân loại bình "
+        f"luận mới nhất của Social. Ghi campaigns/pheu-tu-khoa/{ngay}.md trước 07:00 sáng mai, lúc CEO lập kế hoạch 6 bài tuần "
+        "sau. Tệp của Social hôm nay chưa có thì dùng tệp gần nhất và ghi rõ ngày."
+    )
+
+
+def _xep_lich(root: Path, conn: sqlite3.Connection, vai: str, text: str) -> tuple[int | None, str]:
+    """Đánh thức thẳng một vai (lý do `lich_tu_chay`), không qua CEO; vai tắt hay không có thì (None, lý do)."""
+    from . import hang_viec
+
+    with _mo_ops(root, conn) as ops:
+        hang_viec.ensure_hang_viec_schema(ops.conn)
+        kq = hang_viec.danh_thuc(ops, vai, ly_do="lich_tu_chay", noi_dung=text)
+    if kq.get("duong") == "bo":
+        return None, f"vai {vai} đang tắt hoặc chưa có"
+    return int(kq["id"]), ""
+
+
+def _so_lieu_kenh(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> dict[str, Any]:
+    """Social thu số liệu Fanpage mỗi tối; thứ Năm (từ 09:00) bản đầy đủ có đọc bình luận."""
+    if now.weekday() != THU_NAM and now.hour < GIO_SO_LIEU_TOI:
+        return _kq("so-lieu-kenh", False, f"ngày thường xếp từ {GIO_SO_LIEU_TOI}:00")
+    return _theo_ngay(root, st, "so-lieu-kenh", now, lambda: _xep_lich(root, conn, "social", _text_so_lieu_kenh(now)))
+
+
+def _pheu_tu_khoa(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> dict[str, Any]:
+    """Leader rút phễu khách và từ khoá (chiều thứ Năm), làm căn cứ cho kế hoạch 6 bài sáng thứ Sáu."""
+    return _theo_ngay(root, st, "pheu-tu-khoa", now, lambda: _xep_lich(root, conn, "leader", _text_pheu_tu_khoa(now)))
+
+
 _HAM = {
     "lap-ke-hoach": _lap_ke_hoach,
     "san-xuat": _san_xuat,
@@ -947,6 +1008,8 @@ _HAM = {
     "nhac": _nhac,
     "gac": _gac,
     "tin-khach": _tin_khach,
+    "so-lieu-kenh": _so_lieu_kenh,
+    "pheu-tu-khoa": _pheu_tu_khoa,
 }
 
 

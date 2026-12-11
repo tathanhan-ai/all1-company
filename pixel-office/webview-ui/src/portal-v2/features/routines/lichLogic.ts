@@ -52,6 +52,14 @@ export const BUOC_VONG_TUAN: Record<string, BuocVongTuan> = {
     ten: 'Nhắc vai Sale kiểm và trả lời tin khách trên ALL1 Chat',
     khi: '24/24: 1 phút một lần khi đang có khách, 5 phút ban ngày, 15 phút ban đêm',
   },
+  'so-lieu-kenh': {
+    ten: 'Vai Social thu số liệu Fanpage; thứ Năm đọc thêm bình luận',
+    khi: '9 giờ 30 tối mỗi ngày; thứ Năm 9 giờ sáng',
+  },
+  'pheu-tu-khoa': {
+    ten: 'Vai Leader rút phễu khách và từ khoá để chọn bài tuần sau',
+    khi: 'Thứ Năm, 3 giờ chiều',
+  },
 };
 
 export function buocVongTuan(ma: string): BuocVongTuan {

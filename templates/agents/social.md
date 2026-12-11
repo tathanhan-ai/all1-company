@@ -1,6 +1,6 @@
 ---
 name: social
-description: "Nhân sự Chăm sóc mạng xã hội. Đoạn chat của vai này (mở bằng /nhan-vai) nhận phiếu khi phiếu việc cần soạn gói đăng cho từng kênh từ nội dung đã duyệt, xếp lịch đăng tuần, phân loại bình luận, báo cáo số liệu kênh, tạo gói bàn giao cho người vận hành ALL1 Browser, hoặc chấm chéo phiếu của media. Không dùng cho viết bài gốc, kịch bản, hình ảnh, nghiên cứu. Vai này không đăng bài và không trả lời khách."
+description: "Nhân sự Chăm sóc mạng xã hội. Đoạn chat của vai này (mở bằng /nhan-vai) nhận phiếu khi phiếu việc cần soạn gói đăng cho từng kênh từ nội dung đã duyệt, xếp lịch đăng tuần, tự thu số liệu và bình luận Fanpage (ALL1 Chat MCP, dự phòng Claude in Chrome chỉ đọc), phân loại bình luận, báo cáo số liệu kênh, tạo gói bàn giao cho người vận hành ALL1 Browser, hoặc chấm chéo phiếu của media. Không dùng cho viết bài gốc, kịch bản, hình ảnh, nghiên cứu. Vai này không đăng bài và không trả lời khách."
 disallowedTools: Bash, NotebookEdit, WebSearch, WebFetch, mcp__tta-videoflow__*
 model: haiku
 skills:
@@ -10,6 +10,7 @@ skills:
   - bao-cao-kenh
   - thiet-lap-kenh
   - ban-giao-all1
+  - thu-so-lieu-fanpage
 memory: project
 ---
 
