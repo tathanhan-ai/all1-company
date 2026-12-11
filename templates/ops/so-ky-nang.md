@@ -34,6 +34,7 @@ Cột "Thân skill" ghi "có" khi skill nằm trong `.claude/skills/`, hoặc "c
 | `cong-kiem-duyet` | `leader` | Chấm chéo mọi nội dung sẽ đưa ra ngoài | `cham_cheo` trên phiếu được chấm | có | đang dùng |
 | `doc-pheu-kpi` | `leader` | Quyết giữ, sửa hay dừng một hướng nội dung theo số liệu | `thanh-pham/<mã việc>/doc-kpi.md` | có | đang dùng |
 | `tuyen-noi-dung` | `leader` | Chốt các tuyến nội dung và tỉ lệ giữa các tuyến | `wiki/tuyen-noi-dung.md` | có | đang dùng |
+| `xay-kenh-tu-so-0` | `leader` | Kế hoạch 30 ngày xây một kênh mới: chân dung, 10 kênh cùng lĩnh vực, 2–3 chủ đề, kho bài 20–30 ngày, nhịp đăng, rà soát tuần | `campaigns/xay-kenh/` | có | đang dùng |
 | `xu-ly-khung-hoang` | `leader` | Có phản ứng xấu lan rộng, lỗi đã tới tay khách, hoặc bị tố công khai | `thanh-pham/<mã việc>/` | có | đang dùng |
 | `quet-noi-dau` | `nghien-cuu` | Ba nỗi đau khách đang nói, có câu nguyên văn và link | `thanh-pham/<mã việc>/noi-dau.md`, `campaigns/y-tuong-inbox.md` | có | đang dùng |
 | `ho-so-doi-thu` | `nghien-cuu` | Hồ sơ một đối thủ | `wiki/doi-thu.md` | có | đang dùng |

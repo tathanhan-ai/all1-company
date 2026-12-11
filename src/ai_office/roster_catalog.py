@@ -250,6 +250,7 @@ SIXTEEN_CANONICAL_ROLES: tuple[dict[str, Any], ...] = (
             "doc-pheu-kpi",
             "tuyen-noi-dung",
             "xu-ly-khung-hoang",
+            "xay-kenh-tu-so-0",
         ),
         avatar_2d_id=9,
         glb_file="character-female-d.glb",

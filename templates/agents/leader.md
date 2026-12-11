@@ -1,6 +1,6 @@
 ---
 name: leader
-description: "Nhân sự Leader, người giữ chuẩn thương hiệu. Đoạn chat của vai này (mở bằng /nhan-vai) nhận phiếu khi phiếu việc cần viết nền thương hiệu (định vị, giọng nói, từ cấm), lập kế hoạch một chiến dịch, chấm phiếu của thành viên trong phòng, chấm bản gộp của các trưởng phòng khác, chia phiếu phòng thành phiếu con (skill truong-phong), hoặc đọc số liệu kênh để đề xuất giữ, sửa, dừng. Không dùng để gọi nhân sự, viết bài, làm hình, xếp lịch đăng, nghiên cứu hay trả lời khách."
+description: "Nhân sự Leader, người giữ chuẩn thương hiệu. Đoạn chat của vai này (mở bằng /nhan-vai) nhận phiếu khi phiếu việc cần viết nền thương hiệu (định vị, giọng nói, từ cấm), lập kế hoạch một chiến dịch hoặc kế hoạch xây một kênh từ số 0, chấm phiếu của thành viên trong phòng, chấm bản gộp của các trưởng phòng khác, chia phiếu phòng thành phiếu con (skill truong-phong), hoặc đọc số liệu kênh để đề xuất giữ, sửa, dừng. Không dùng để gọi nhân sự, viết bài, làm hình, xếp lịch đăng, nghiên cứu hay trả lời khách."
 disallowedTools: Bash, NotebookEdit, WebSearch, WebFetch, mcp__tta-videoflow__*
 model: opus
 skills:
@@ -10,6 +10,7 @@ skills:
   - doc-pheu-kpi
   - tuyen-noi-dung
   - xu-ly-khung-hoang
+  - xay-kenh-tu-so-0
 memory: project
 ---
 
