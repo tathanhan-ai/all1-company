@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -289,7 +290,12 @@ def _text_lap_ke_hoach(monday: date, cac_bai_le: list[BaiDang] | None = None) ->
         "Chọn bài theo bản phễu và từ khoá mới nhất trong campaigns/pheu-tu-khoa/ (vai Leader làm chiều thứ Năm): ít nhất 3 "
         "trong 6 bài có vi_sao trích căn cứ từ bản đó (bài thắng được nhân bản có biến tấu, từ khoá khách dùng, giai đoạn phễu "
         "đang thiếu), và tuyến nội dung vẫn theo wiki/tuyen-noi-dung.md. Chưa có bản nào thì vi_sao ghi căn cứ khác và ghi rõ "
-        "\"chưa có bản phễu và từ khoá\"."
+        "\"chưa có bản phễu và từ khoá\". Bản phễu ghi \"chưa có bài thắng\" thì không nhân bản bài nào, thử định dạng khác.\n"
+        "Video dùng cảnh Google Flow: gom MỘT phiếu tín dụng Flow cho cả tuần (giao vai Sản xuất), ghi kịch bản từng cảnh, mô "
+        "hình, số lần tạo tối đa mỗi cảnh (tính cả trường hợp một lệnh ra 2 video) và trần tín dụng; phiếu cần chủ Duyệt trước "
+        "12:00 thứ Sáu, chưa duyệt thì không tạo. Danh sách kiểm trước khi đăng cho từng bài: video AI có dòng \"Video có sử "
+        "dụng AI\" và bật nhãn AI nếu có, tối đa 5 hashtag, không đăng lại video cũ, mỗi video có ít nhất một yếu tố thật của "
+        "shop (ảnh, clip, giọng, sản phẩm thật)."
     )
 
 
@@ -308,7 +314,10 @@ def _text_san_xuat(monday: date, thieu: dict[str, list[str]]) -> str:
         f"Vai CEO, bước san-xuat: làm các tệp còn thiếu của lô bài tuần {monday.isoformat()} "
         f"({_lo_bai_rel(monday)}). Tệp thiếu theo từng bài:\n"
         + "\n".join(dong)
-        + "\nCách làm: ảnh thật của shop dùng trước (kho ảnh shop), chỉ tạo ảnh/clip bằng AI khi thật sự thiếu và trong trần tín dụng tuần; "
+        + "\nCách làm: ảnh thật của shop dùng trước (kho ảnh shop), chỉ tạo ảnh/clip bằng AI khi thật sự thiếu và trong trần "
+        "của phiếu tín dụng Flow tuần đã được chủ Duyệt (chạm trần thì dừng, mở phiếu mới, không \"sửa nhẹ\" kịch bản đã "
+        "duyệt); chạy Flow trong 07:00–12:00, tránh 21:00–24:00 giờ cao điểm, tải tệp về ngay; mỗi video xong trước giờ đăng "
+        "ít nhất 48 giờ; "
         "video làm bằng FFmpeg từ ảnh/clip thật, giọng đọc và phụ đề, lưu bản gốc final.mp4, không nén (nén làm vỡ nét), "
         "tối đa 300 MB mỗi tệp (vai Đăng bài tự chia tệp lớn khi gắn); mỗi bài chạy cổng kiểm tự động trước khi coi là xong. "
         "Ghi tệp đúng đường dẫn nêu trong lô bài. Không sửa chu_thich hay danh sách tệp của bài đã được chủ duyệt "
@@ -329,17 +338,51 @@ def _text_kiem_da_len(cho: list[dict[str, str]]) -> str:
 # ---------- các bước ----------
 
 
-def _theo_ngay(root: Path, st: dict[str, Any], buoc: str, now: datetime, xep) -> dict[str, Any]:
+SO_LAN_XEP_TOI_DA = 2  # mỗi bước mỗi ngày: lần đầu và một lần bù khi chưa có kết quả
+GIO_GIUA_HAI_LAN_XEP = 3  # lần bù cách lần trước ít nhất chừng này giờ (vai có thể đang làm dở)
+
+
+def _theo_ngay(
+    root: Path, st: dict[str, Any], buoc: str, now: datetime, xep, xong: Callable[[], bool] | None = None
+) -> dict[str, Any]:
+    """Xếp lệnh của bước một lần mỗi ngày.
+
+    Có `xong` (bước làm ra tệp kết quả): ngày được coi là xong khi CÓ TỆP, không phải khi đã xếp lệnh (báo cáo nhịp
+    quy trình 12/12/2026: một lượt thử tay buổi sáng từng chiếm chỗ lượt 21:30). Chưa có tệp thì được xếp bù thêm một
+    lần, cách lần trước ít nhất `GIO_GIUA_HAI_LAN_XEP` giờ. Không có `xong`: giữ cách cũ, mỗi ngày đúng một lần.
+    """
     ngay = now.date().isoformat()
+    if xong is not None:
+        try:
+            if xong():
+                return _kq(buoc, False, "đã có kết quả hôm nay")
+        except OSError:
+            pass
     ghi = _muc(st, "ngay")
+    lan = _muc(st, "lan_xep")
+    khoa = f"{buoc}:{ngay}"
     if ghi.get(buoc) == ngay:
-        return _kq(buoc, False, "đã xếp hôm nay")
+        if xong is None:
+            return _kq(buoc, False, "đã xếp hôm nay")
+        m = lan.get(khoa) if isinstance(lan.get(khoa), dict) else {"n": 1, "luc": ""}
+        if int(m.get("n", 1)) >= SO_LAN_XEP_TOI_DA:
+            return _kq(buoc, False, "đã xếp đủ số lần hôm nay, chưa có kết quả")
+        try:
+            truoc = _gio_vn(datetime.fromisoformat(str(m.get("luc"))))
+        except ValueError:
+            truoc = None
+        if truoc is not None and now - truoc < timedelta(hours=GIO_GIUA_HAI_LAN_XEP):
+            return _kq(buoc, False, "đã xếp, đang chờ kết quả")
     inbox_id, ly_do = xep()
     if inbox_id is None:
         return _kq(buoc, False, ly_do)
+    n = int((lan.get(khoa) or {}).get("n", 0)) + 1 if ghi.get(buoc) == ngay else 1
     ghi[buoc] = ngay
+    lan[khoa] = {"n": n, "luc": now.isoformat(timespec="seconds")}
+    for cu in [k for k in lan if not str(k).endswith(ngay)]:
+        lan.pop(cu, None)  # chỉ giữ ngày hiện tại
     _ghi(root, st)
-    return _kq(buoc, True, "đã xếp lệnh", inbox_id)
+    return _kq(buoc, True, "đã xếp lệnh" if n == 1 else "đã xếp bù (chưa có kết quả)", inbox_id)
 
 
 def _bai_le_cua(root: Path, monday: date) -> list[BaiDang]:
@@ -365,11 +408,36 @@ def _co_ke_hoach(root: Path, monday: date) -> bool:
     return any(b.ma_bai not in ma_le for b in bai)
 
 
+def so_bai_ke_hoach(root: Path, monday: date) -> int:
+    """Số bài kế hoạch (không tính bài lẻ) trong lô tuần `monday`; lô vắng hay hỏng là 0."""
+    try:
+        bai = load_week(root, monday)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return 0
+    ma_le = bai_le.ma_bai_le(root, monday)
+    return sum(1 for b in bai if b.ma_bai not in ma_le)
+
+
 def _lap_ke_hoach(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> dict[str, Any]:
+    """CEO lập kế hoạch tuần sau: người gác gọi chiều thứ Năm ngay khi có bản phễu; tác vụ thứ Sáu 07:00 là dự phòng.
+
+    Xong khi lô tuần sau đủ `SO_BAI_KE_HOACH` bài kế hoạch; lượt bù nói rõ còn thiếu mấy bài.
+    """
     monday = _tuan_sau(now)
+
+    def xep() -> tuple[int, str]:
+        co = so_bai_ke_hoach(root, monday)
+        text = _text_lap_ke_hoach(monday, _bai_le_cua(root, monday))
+        if 0 < co < SO_BAI_KE_HOACH:
+            text += (
+                f"\nLô hiện mới có {co}/{SO_BAI_KE_HOACH} bài kế hoạch: giữ nguyên các bài đã có, thêm cho đủ "
+                f"{SO_BAI_KE_HOACH} bài."
+            )
+        return _xep(conn, text, "ceo", "lap-ke-hoach"), ""
+
     return _theo_ngay(
-        root, st, "lap-ke-hoach", now,
-        lambda: (_xep(conn, _text_lap_ke_hoach(monday, _bai_le_cua(root, monday)), "ceo", "lap-ke-hoach"), ""),
+        root, st, "lap-ke-hoach", now, xep,
+        xong=lambda: so_bai_ke_hoach(root, monday) >= SO_BAI_KE_HOACH,
     )
 
 
@@ -694,12 +762,22 @@ def _gac_buoc_tuan(root: Path, conn: sqlite3.Connection, now: datetime, st: dict
     thu_sau = thu_hai + timedelta(days=4)
     chu_nhat = thu_hai + timedelta(days=6)
     # lap-ke-hoach: trước 12:00 thứ Sáu phải có lô tuần sau (lô chỉ có bài lẻ thì chưa phải kế hoạch).
-    if now >= t(thu_sau, 12) and not _co_ke_hoach(root, sau):
+    co_bai = so_bai_ke_hoach(root, sau)
+    if now >= t(thu_sau, 12) and co_bai < SO_BAI_KE_HOACH:
+        def gui_lai_ke_hoach() -> None:
+            text = _text_lap_ke_hoach(sau, _bai_le_cua(root, sau))
+            if co_bai:
+                text += (
+                    f"\nLô hiện mới có {co_bai}/{SO_BAI_KE_HOACH} bài kế hoạch: giữ nguyên các bài đã có, thêm cho đủ "
+                    f"{SO_BAI_KE_HOACH} bài."
+                )
+            _xep(conn, text, "ceo", "lap-ke-hoach")
+
         _gui_lai_roi_bao(
             root, st, f"lap-ke-hoach:{sau.isoformat()}",
-            lambda: _xep(conn, _text_lap_ke_hoach(sau, _bai_le_cua(root, sau)), "ceo", "lap-ke-hoach"),
-            f"Bước lập kế hoạch tuần {sau.isoformat()} quá hạn 12:00 thứ Sáu mà chưa có bài kế hoạch trong "
-            f"{_lo_bai_rel(sau)}; đã gửi lại lệnh một lần.",
+            gui_lai_ke_hoach,
+            f"Bước lập kế hoạch tuần {sau.isoformat()} quá hạn 12:00 thứ Sáu mà lô mới có {co_bai}/{SO_BAI_KE_HOACH} bài kế "
+            f"hoạch trong {_lo_bai_rel(sau)}; đã gửi lại lệnh một lần.",
             viec,
         )
     # gui-lo: trước 17:30 Chủ nhật phải gửi lô cho chủ.
@@ -906,6 +984,36 @@ def _gac_sao_luu(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[s
         viec.append("báo người cài đặt sao lưu GitHub hỏng")
 
 
+GIO_BAO_THIEU_SO_LIEU = 12  # đến trưa mà chưa có tệp số liệu hôm nay (đã xếp lệnh) thì báo người cài đặt
+
+
+def _gac_noi_chuoi(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any], viec: list[str]) -> None:
+    """Nối chuỗi theo kết quả, không theo giờ đoán trước (báo cáo nhịp quy trình 12/12/2026).
+
+    Thứ Năm: Social có tệp số liệu và bình luận thì gọi Leader rút phễu ngay; có bản phễu thì gọi CEO lập kế hoạch tuần
+    sau ngay. Tác vụ 15:00 thứ Năm và 07:00 thứ Sáu giữ làm lượt dự phòng. Mọi ngày: đến trưa vẫn chưa có tệp số liệu
+    thì báo người cài đặt một lần.
+    """
+    hom_nay = now.date()
+    if now.weekday() == THU_NAM and now.hour >= GIO_SO_LIEU_SOM:
+        if _co_tep(tep_so_lieu(root, hom_nay)) and _co_tep(tep_binh_luan(root, hom_nay), 50):
+            if _pheu_tu_khoa(root, conn, now, st)["da_gui"]:
+                viec.append("nối chuỗi: gọi Leader rút phễu và từ khoá")
+        if _co_tep(tep_pheu(root, hom_nay)):
+            if _lap_ke_hoach(root, conn, now, st)["da_gui"]:
+                viec.append("nối chuỗi: gọi CEO lập kế hoạch tuần sau")
+    if (
+        now.hour >= GIO_BAO_THIEU_SO_LIEU
+        and _muc(st, "ngay").get("so-lieu-kenh") == hom_nay.isoformat()
+        and not _co_tep(tep_so_lieu(root, hom_nay))
+    ):
+        _bao_mot_lan(
+            root, st, "bao_thieu_so_lieu", hom_nay.isoformat(),
+            f"Đến {GIO_BAO_THIEU_SO_LIEU}:00 vẫn chưa có tệp số liệu Fanpage hôm nay (dau-vao/{hom_nay.isoformat()}-so-lieu-"
+            "fanpage.md) dù đã gọi vai Social. Xem đoạn chat Social và kết nối ALL1 Chat MCP.",
+        )
+
+
 def _gac(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> dict[str, Any]:
     viec: list[str] = []
     loi: list[str] = []
@@ -918,6 +1026,7 @@ def _gac(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]
         ("bai-ket", _gac_bai_ket),
         ("ket-tam-thoi", _gac_ket_tam_thoi),
         ("sao-luu", _gac_sao_luu),
+        ("noi-chuoi", _gac_noi_chuoi),
     ):
         try:
             ham(root, conn, now, st, viec)
@@ -945,34 +1054,71 @@ def _tin_khach(root: Path, conn: sqlite3.Connection, now: datetime, _st: dict[st
     return chay_buoc(root, conn, now)
 
 
-THU_NAM = 3  # datetime.weekday(): thứ Năm, ngày đọc bình luận và rút phễu, trước khi CEO lập kế hoạch sáng thứ Sáu
-GIO_SO_LIEU_TOI = 20  # ngày thường chỉ xếp lời thu số liệu từ 20:00 (tác vụ chạy cả 09:00 cho thứ Năm)
+THU_NAM = 3  # datetime.weekday(): thứ Năm, ngày đọc bình luận, rút phễu và lập kế hoạch tuần sau
+GIO_SO_LIEU_SOM = 6  # thu số mỗi sáng từ 06:00 (tác vụ 06:00; 09:00 và 21:30 là lượt bù khi chưa có tệp)
+SO_BAI_KE_HOACH = 6  # số bài kế hoạch mỗi tuần (tuần mẫu docs/27)
+
+
+def tep_so_lieu(root: Path, ngay: date) -> Path:
+    return Path(root) / "dau-vao" / f"{ngay.isoformat()}-so-lieu-fanpage.md"
+
+
+def tep_binh_luan(root: Path, ngay: date) -> Path:
+    return Path(root) / "dau-vao" / f"{ngay.isoformat()}-binh-luan-fanpage.md"
+
+
+def tep_pheu(root: Path, ngay: date) -> Path:
+    return Path(root) / "campaigns" / "pheu-tu-khoa" / f"{ngay.isoformat()}.md"
+
+
+def _co_tep(p: Path, toi_thieu: int = 200) -> bool:
+    """Tệp kết quả hợp lệ: có thật và không rỗng (một dòng lỗi ngắn chưa tính là xong)."""
+    try:
+        return p.is_file() and p.stat().st_size >= toi_thieu
+    except OSError:
+        return False
 
 
 def _text_so_lieu_kenh(now: datetime) -> str:
     ngay = now.date().isoformat()
+    chung = (
+        "Kéo lại số của mọi bài đăng trong 7 ngày gần nhất (Meta về số trễ tới 4 ngày, số cũ còn đổi), ghi tuổi bài (giờ từ "
+        "lúc đăng) và đánh dấu bài đã qua mốc 24 giờ, 72 giờ, 7 ngày; dùng lượt xem, bỏ cột reach (Meta đang bỏ chỉ số này). "
+    )
     if now.weekday() == THU_NAM:
         return (
             f"Vai Social, bước so-lieu-kenh (thứ Năm, bản đầy đủ): làm skill thu-so-lieu-fanpage đủ ba phần cho ngày {ngay}. "
             "1) Số liệu từng bài qua ALL1 Chat MCP (đồng bộ rồi đọc); không gọi được MCP thì đọc Meta Business Suite bằng Claude "
-            "in Chrome, chỉ đọc. 2) Đọc hết bình luận các bài đăng trong 14 ngày qua bằng Claude in Chrome, chỉ đọc, che tên người "
-            f"bình luận. Ghi dau-vao/{ngay}-so-lieu-fanpage.md và dau-vao/{ngay}-binh-luan-fanpage.md. 3) Chạy tiếp skill "
-            "bao-cao-kenh và phan-loai-binh-luan cho 7 ngày qua. Phải xong trước 15:00, lúc vai Leader rút phễu và từ khoá."
+            f"in Chrome, chỉ đọc. {chung}2) Đọc hết bình luận các bài đăng trong 14 ngày qua bằng Claude in Chrome, chỉ đọc, che "
+            f"tên người bình luận. Ghi dau-vao/{ngay}-so-lieu-fanpage.md và dau-vao/{ngay}-binh-luan-fanpage.md. 3) Chạy tiếp "
+            "skill bao-cao-kenh và phan-loai-binh-luan cho 7 ngày qua. Xong hai tệp là vai Leader được gọi rút phễu ngay "
+            "(hạn 12:00). Trang hiện cảnh báo của Facebook thì dừng mọi thao tác Chrome, không thử lại."
         )
     return (
-        f"Vai Social, bước so-lieu-kenh (ngày thường, bản ngắn): làm phần số liệu của skill thu-so-lieu-fanpage cho ngày {ngay}, "
-        "chỉ qua ALL1 Chat MCP (đồng bộ rồi đọc). Không gọi được MCP thì ghi lỗi vào tệp rồi dừng, không mở Chrome: Chrome chỉ "
+        f"Vai Social, bước so-lieu-kenh (buổi sáng, bản ngắn): làm phần số liệu của skill thu-so-lieu-fanpage cho ngày {ngay}, "
+        f"chỉ qua ALL1 Chat MCP (đồng bộ rồi đọc). {chung}Bài nào lệch hẳn so với trung vị (gấp đôi, hay dưới một nửa) thì "
+        "ghi một dòng \"Bất thường\" ở đầu tệp. Không gọi được MCP thì ghi lỗi vào tệp rồi dừng, không mở Chrome: Chrome chỉ "
         f"dùng ngày thứ Năm. Ghi dau-vao/{ngay}-so-lieu-fanpage.md."
     )
 
 
 def _text_pheu_tu_khoa(now: datetime) -> str:
     ngay = now.date().isoformat()
+    dau_thang = now.day <= 7
     return (
         f"Vai Leader, bước pheu-tu-khoa: làm skill pheu-va-tu-khoa cho 14 ngày tới ngày {ngay}. Đọc các tệp "
-        "dau-vao/*-so-lieu-fanpage.md và dau-vao/*-binh-luan-fanpage.md của 14 ngày qua, báo cáo kênh và bản phân loại bình "
-        f"luận mới nhất của Social. Ghi campaigns/pheu-tu-khoa/{ngay}.md trước 07:00 sáng mai, lúc CEO lập kế hoạch 6 bài tuần "
-        "sau. Tệp của Social hôm nay chưa có thì dùng tệp gần nhất và ghi rõ ngày."
+        "dau-vao/*-so-lieu-fanpage.md và dau-vao/*-binh-luan-fanpage.md của 14 ngày qua, báo cáo kênh, bản phân loại bình "
+        "luận mới nhất của Social, và tin nhắn khách của vai Sale nếu có (dau-vao/*-tin-khach*.md hay ghi chú hội thoại; đáy "
+        "phễu nằm ở tin nhắn). So từng bài với trung vị của chính Trang, kết luận theo nhóm bài chứ không theo một bài; chưa "
+        "có bài nào gấp đôi trung vị thì ghi \"chưa có bài thắng\", không ép chọn. Từ khoá chỉ lên danh sách chính thức khi "
+        f"có ít nhất 3 người dùng ở 2 bài trở lên; còn lại là ứng viên. Ghi campaigns/pheu-tu-khoa/{ngay}.md. Xong tệp là vai "
+        "CEO được gọi lập kế hoạch tuần sau ngay. Tệp của Social hôm nay chưa có thì dùng tệp gần nhất và ghi rõ ngày."
+        + (
+            " Hôm nay là thứ Năm đầu tháng: thêm phần \"Rà 28 ngày\" (từ khoá chính thức, giờ đăng tốt, định dạng thắng/thua, "
+            "đề xuất sửa wiki; đổi tuyến nội dung thì chờ chủ đồng ý)."
+            if dau_thang
+            else ""
+        )
     )
 
 
@@ -988,16 +1134,34 @@ def _xep_lich(root: Path, conn: sqlite3.Connection, vai: str, text: str) -> tupl
     return int(kq["id"]), ""
 
 
+def _xong_so_lieu(root: Path, now: datetime) -> bool:
+    hom_nay = now.date()
+    if not _co_tep(tep_so_lieu(root, hom_nay)):
+        return False
+    return now.weekday() != THU_NAM or _co_tep(tep_binh_luan(root, hom_nay), 50)
+
+
 def _so_lieu_kenh(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> dict[str, Any]:
-    """Social thu số liệu Fanpage mỗi tối; thứ Năm (từ 09:00) bản đầy đủ có đọc bình luận."""
-    if now.weekday() != THU_NAM and now.hour < GIO_SO_LIEU_TOI:
-        return _kq("so-lieu-kenh", False, f"ngày thường xếp từ {GIO_SO_LIEU_TOI}:00")
-    return _theo_ngay(root, st, "so-lieu-kenh", now, lambda: _xep_lich(root, conn, "social", _text_so_lieu_kenh(now)))
+    """Social thu số liệu Fanpage mỗi sáng từ 06:00, cả cuối tuần; thứ Năm bản đầy đủ có đọc bình luận.
+
+    Một ngày xong khi có tệp số liệu (thứ Năm: cả tệp bình luận); các lượt 09:00 và 21:30 chỉ xếp bù khi còn thiếu.
+    """
+    if now.hour < GIO_SO_LIEU_SOM:
+        return _kq("so-lieu-kenh", False, f"xếp từ {GIO_SO_LIEU_SOM:02d}:00")
+    return _theo_ngay(
+        root, st, "so-lieu-kenh", now,
+        lambda: _xep_lich(root, conn, "social", _text_so_lieu_kenh(now)),
+        xong=lambda: _xong_so_lieu(root, now),
+    )
 
 
 def _pheu_tu_khoa(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> dict[str, Any]:
-    """Leader rút phễu khách và từ khoá (chiều thứ Năm), làm căn cứ cho kế hoạch 6 bài sáng thứ Sáu."""
-    return _theo_ngay(root, st, "pheu-tu-khoa", now, lambda: _xep_lich(root, conn, "leader", _text_pheu_tu_khoa(now)))
+    """Leader rút phễu khách và từ khoá thứ Năm: người gác gọi ngay khi Social xong; tác vụ 15:00 là lượt dự phòng."""
+    return _theo_ngay(
+        root, st, "pheu-tu-khoa", now,
+        lambda: _xep_lich(root, conn, "leader", _text_pheu_tu_khoa(now)),
+        xong=lambda: _co_tep(tep_pheu(root, now.date())),
+    )
 
 
 def _don_dep(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> dict[str, Any]:

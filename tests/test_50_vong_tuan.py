@@ -359,9 +359,18 @@ def test_gac_lap_ke_hoach_thieu_gui_lai_mot_lan_roi_bao_nguoi_cai_dat(tmp_path, 
 
 def test_gac_lap_ke_hoach_co_lo_roi_thi_im(tmp_path, gui):
     ws = _ws(tmp_path, [_bai("T1214-01", "2026-12-17T19:00:00+07:00")])
-    _ws(tmp_path, [_bai("T1221-01", "2026-12-21T11:30:00+07:00", tuan="2026-12-21")], tuan="2026-12-21")
+    du = [_bai(f"T1221-0{i}", f"2026-12-2{i}T11:30:00+07:00", tuan="2026-12-21") for i in range(1, 7)]
+    _ws(tmp_path, du, tuan="2026-12-21")
     _chay(ws, "gac", _vn(2026, 12, 18, 12, 30))
     assert _hang_doi(ws) == [] and gui.ky_thuat == []
+
+
+def test_gac_lap_ke_hoach_lo_thieu_bai_thi_goi_bu(tmp_path, gui):
+    ws = _ws(tmp_path, [_bai("T1214-01", "2026-12-17T19:00:00+07:00")])
+    _ws(tmp_path, [_bai("T1221-01", "2026-12-21T11:30:00+07:00", tuan="2026-12-21")], tuan="2026-12-21")
+    _chay(ws, "gac", _vn(2026, 12, 18, 12, 30))
+    hd = _hang_doi(ws)
+    assert len(hd) == 1 and "1/6 bài kế hoạch" in hd[0][1]
 
 
 def test_gac_kiem_da_len_sang_thieu_ket_qua(tmp_path, gui, monkeypatch):

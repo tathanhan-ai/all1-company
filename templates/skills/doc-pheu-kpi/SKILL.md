@@ -30,7 +30,7 @@ Thiếu báo cáo kênh hoặc file số liệu: đặt phiếu `KẸT`, ghi c�
 2. Chép chỉ tiêu từ mục tiêu và kế hoạch chiến dịch. Chỉ số nào chưa có chỉ tiêu bằng số thì ghi "chưa có dữ liệu" ở cột "Chỉ tiêu"; không tự đặt.
 3. Lập bảng 1, tách hai nhóm. Số đo sự chú ý: lượt xem, lượt thích, bình luận, chia sẻ, lượt lưu, người theo dõi mới, tin nhắn hỏi mua. Số đo tiền: đơn đã thu tiền, doanh thu đã thu. Mỗi số ghi nguồn là tên file và mục.
 4. Gom bài theo hướng nội dung: các bài cùng một mã nỗi đau là một hướng; bài không có mã thì gom theo dạng bài. Với mỗi hướng ghi số bài, số ngày đo, tổng lượt xem, số đo chính. Số đo chính là số được nêu trong chỉ tiêu.
-5. Kiểm mẫu: hướng có tổng dưới 1.000 lượt xem, hoặc số liệu chưa đủ 7 ngày kể từ bài đầu tiên, thì kết luận là "chưa đủ dữ liệu để kết luận".
+5. Kiểm mẫu: hướng có dưới 3 bài đã qua 72 giờ, hoặc số liệu chưa đủ 7 ngày kể từ bài đầu tiên, thì kết luận là "chưa đủ dữ liệu để kết luận". So lượt xem với trung vị của chính Trang, không dùng mốc lượt xem tuyệt đối (Trang nhỏ vài chục, vài trăm lượt xem mỗi bài vẫn so được với nhau).
 6. Hướng đủ mẫu thì kết luận theo bảng dưới; phiếu gắn với mốc kiểm của một chiến dịch thì dùng ngưỡng ở mục 7 của kế hoạch. Căn cứ viết bằng số: số nào, bao nhiêu, so với gì. Kỳ trước lấy từ file `doc-kpi.md` gần nhất trong `thanh-pham/`; chưa có thì ghi "kỳ đầu".
 7. Viết tối đa 3 đề xuất cho tuần sau. Mỗi đề xuất: một việc, một vai làm, đổi đúng một thứ so với kỳ này, và một số sẽ xem để biết có tác dụng.
 8. Ghi mục 4: thiếu số gì, kênh nào, kỳ nào, ai xuất được.
@@ -84,7 +84,7 @@ Ghi vào `thanh-pham/<mã việc>/doc-kpi.md`:
 | Bảng 1 tách hai nhóm: sự chú ý và tiền; chỉ số chưa có chỉ tiêu ghi "chưa có dữ liệu" | Đúng đề |
 | Mỗi hướng nội dung có đúng một kết luận trong 4 loại, kèm căn cứ là số | Đúng đề |
 | Mỗi số ở cột "Thực tế" có nguồn là một file; mở file thấy đúng số đó | Đúng dữ kiện |
-| Hướng dưới 1.000 lượt xem hoặc dưới 7 ngày đều ghi "chưa đủ dữ liệu để kết luận" | Đúng dữ kiện |
+| Hướng dưới 3 bài đã qua 72 giờ hoặc dưới 7 ngày đều ghi "chưa đủ dữ liệu để kết luận" | Đúng dữ kiện |
 | Không kết luận nào về bán hàng chỉ dựa trên số đo sự chú ý | Đúng dữ kiện |
 | Tối đa 3 đề xuất; đề xuất nào cũng có một vai làm và một số để kiểm | Dùng được ngay |
 | Mục 4 nêu rõ thiếu số gì, ai xuất được; không có thì ghi "Không có" | Dùng được ngay |
@@ -97,7 +97,7 @@ Thương hiệu hư cấu Rang Sớm, chỉ tiêu tuần là 10 tin nhắn hỏi
 | Hướng, mã ND | Số bài | Số ngày đo | Lượt xem | Số đo chính | Kết luận | Căn cứ là số |
 |---|---|---|---|---|---|---|
 | ND-01, nhanh mất mùi | 3 | 9 | 4.200 | 14 tin nhắn | giữ | 14 tin nhắn, chỉ tiêu 10 [nguồn: bao-cao-kenh.md mục 2] |
-| ND-02, hôm chua hôm đắng | 1 | 3 | 380 | 1 tin nhắn | chưa đủ dữ liệu để kết luận | 380 lượt xem, 3 ngày đo |
+| ND-02, hôm chua hôm đắng | 1 | 3 | 380 | 1 tin nhắn | chưa đủ dữ liệu để kết luận | 1 bài, 3 ngày đo |
 
 Đơn đã thu tiền: chưa có dữ liệu, cần người vận hành Shopee xuất đơn theo ngày.
 
@@ -107,12 +107,12 @@ Thương hiệu hư cấu Rang Sớm, chỉ tiêu tuần là 10 tin nhắn hỏi
 
 > Video về cà phê hôm chua hôm đắng được 380 lượt xem sau 3 ngày, quá kém, dừng hướng này. Video kia nhiều lượt thích nên chắc chắn bán tốt, tăng ngân sách quảng cáo gấp đôi từ mai.
 
-Không đạt vì: 380 lượt xem trong 3 ngày là dưới ngưỡng mẫu mà vẫn kết luận dừng; suy ra "bán tốt" từ lượt thích; không có nguồn số; tự quyết tăng ngân sách thay chủ.
+Không đạt vì: một bài đo 3 ngày là dưới ngưỡng mẫu mà vẫn kết luận dừng; suy ra "bán tốt" từ lượt thích; không có nguồn số; tự quyết tăng ngân sách thay chủ.
 
 ## Luật cứng
 
 - Không viết con số nào không có trong báo cáo kênh hoặc file `dau-vao/`. Không ước lượng, không lấy số trung bình của ngành.
-- Dưới 1.000 lượt xem hoặc dưới 7 ngày: chỉ được viết "chưa đủ dữ liệu để kết luận".
+- Dưới 3 bài đã qua 72 giờ hoặc dưới 7 ngày: chỉ được viết "chưa đủ dữ liệu để kết luận".
 - Lượt xem, lượt thích, tin nhắn không phải tiền. Không suy ra đơn hàng hay doanh thu từ số đo sự chú ý.
 - Chỉ đề xuất. Đổi ngân sách, dừng chiến dịch là việc của chủ; CEO lập phiếu `CHỜ DUYỆT`.
 - Không sửa báo cáo kênh, không sửa file số liệu.

@@ -46,21 +46,42 @@ def test_ly_do_lich_tu_chay_mang_nguyen_loi() -> None:
     assert "Lịch tự chạy" in loi and "không phải lời chủ" in loi and "phieu_cua_toi(" not in loi
 
 
-def test_ngay_thuong_chi_xep_buoi_toi_va_khong_mo_chrome(root: Path) -> None:
-    kq = vong_tuan.chay(root, "so-lieu-kenh", THU_TU)
+def test_ngay_thuong_thu_so_buoi_sang_va_khong_mo_chrome(root: Path) -> None:
+    kq = vong_tuan.chay(root, "so-lieu-kenh", THU_TU.replace(hour=5, minute=30))
     assert kq["da_gui"] is False and _loi(root, "social") == []
-    kq = vong_tuan.chay(root, "so-lieu-kenh", THU_TU.replace(hour=21, minute=30))
+    kq = vong_tuan.chay(root, "so-lieu-kenh", THU_TU.replace(hour=6, minute=0))
     assert kq["da_gui"] is True
     (ly_do, nd), = _loi(root, "social")
     assert ly_do == "lich_tu_chay"
     assert "thu-so-lieu-fanpage" in nd and "không mở Chrome" in nd and "dau-vao/2026-12-09-so-lieu-fanpage.md" in nd
-    assert vong_tuan.chay(root, "so-lieu-kenh", THU_TU.replace(hour=22))["da_gui"] is False  # mỗi ngày một lần
+    assert "7 ngày" in nd and "reach" in nd
+    # Vai còn đang làm (chưa đủ 3 giờ từ lần xếp trước): không xếp chồng.
+    assert vong_tuan.chay(root, "so-lieu-kenh", THU_TU.replace(hour=8))["da_gui"] is False
+
+
+def test_chot_ngay_theo_tep_ket_qua_khong_theo_luc_xep(root: Path) -> None:
+    sang = THU_TU.replace(hour=6)
+    assert vong_tuan.chay(root, "so-lieu-kenh", sang)["da_gui"] is True
+    # 21:30 chưa có tệp: xếp bù đúng một lần.
+    kq = vong_tuan.chay(root, "so-lieu-kenh", THU_TU.replace(hour=21, minute=30))
+    assert kq["da_gui"] is True and "bù" in kq["ly_do"]
+    assert vong_tuan.chay(root, "so-lieu-kenh", THU_TU.replace(hour=23, minute=59))["da_gui"] is False
+    assert len(_loi(root, "social")) == 2
+    # Ngày có tệp sẵn (vai làm tay hay lượt trước đã xong): không gọi nữa.
+    p = root / "dau-vao" / "2026-12-12-so-lieu-fanpage.md"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text("x" * 300, encoding="utf-8")
+    from datetime import datetime as _dt
+
+    thu_bay = _dt(2026, 12, 12, 6, 0, tzinfo=VN_TZ)
+    kq = vong_tuan.chay(root, "so-lieu-kenh", thu_bay)
+    assert kq["da_gui"] is False and kq["ly_do"] == "đã có kết quả hôm nay"
 
 
 def test_thu_nam_ban_day_du_co_binh_luan_va_bao_cao(root: Path) -> None:
     assert vong_tuan.chay(root, "so-lieu-kenh", THU_NAM)["da_gui"] is True
     (_, nd), = _loi(root, "social")
-    for chu in ("Claude in Chrome", "binh-luan-fanpage.md", "bao-cao-kenh", "phan-loai-binh-luan", "15:00"):
+    for chu in ("Claude in Chrome", "binh-luan-fanpage.md", "bao-cao-kenh", "phan-loai-binh-luan", "12:00"):
         assert chu in nd
 
 
@@ -68,6 +89,54 @@ def test_leader_rut_pheu_chieu_thu_nam(root: Path) -> None:
     assert vong_tuan.chay(root, "pheu-tu-khoa", THU_NAM.replace(hour=15))["da_gui"] is True
     (ly_do, nd), = _loi(root, "leader")
     assert ly_do == "lich_tu_chay" and "pheu-va-tu-khoa" in nd and "campaigns/pheu-tu-khoa/2026-12-10.md" in nd
+    assert "chưa có bài thắng" in nd and "3 người" in nd and "tin nhắn khách" in nd
+
+
+def test_thu_nam_noi_chuoi_theo_ket_qua(root: Path, monkeypatch) -> None:
+    from ai_office import thong_bao
+
+    monkeypatch.setattr(thong_bao, "gui_nguoi_cai_dat", lambda *a, **k: True)
+    dv = root / "dau-vao"
+    dv.mkdir(parents=True, exist_ok=True)
+    sang = THU_NAM.replace(hour=8)
+    vong_tuan.chay(root, "gac", sang)
+    assert _loi(root, "leader") == []  # Social chưa xong thì chưa gọi Leader
+    (dv / "2026-12-10-so-lieu-fanpage.md").write_text("x" * 300, encoding="utf-8")
+    (dv / "2026-12-10-binh-luan-fanpage.md").write_text("y" * 100, encoding="utf-8")
+    vong_tuan.chay(root, "gac", sang.replace(hour=9))
+    assert len(_loi(root, "leader")) == 1  # gọi ngay, không đợi 15:00
+    vong_tuan.chay(root, "gac", sang.replace(hour=9, minute=30))
+    assert len(_loi(root, "leader")) == 1  # không gọi trùng khi Leader đang làm
+    pheu = root / "campaigns" / "pheu-tu-khoa" / "2026-12-10.md"
+    pheu.parent.mkdir(parents=True, exist_ok=True)
+    pheu.write_text("z" * 300, encoding="utf-8")
+    kq = vong_tuan.chay(root, "gac", sang.replace(hour=10))
+    assert "nối chuỗi: gọi CEO lập kế hoạch tuần sau" in kq["viec"]
+    # Lượt dự phòng 15:00 thấy đã có bản phễu thì không gọi Leader nữa.
+    assert vong_tuan.chay(root, "pheu-tu-khoa", THU_NAM.replace(hour=15))["ly_do"] == "đã có kết quả hôm nay"
+
+
+def test_ke_hoach_chua_du_6_bai_thi_goi_bu(root: Path) -> None:
+    import json
+
+    lo = root / "campaigns" / "tuan-2026-12-14"
+    lo.mkdir(parents=True, exist_ok=True)
+    bai = [
+        {"ma_bai": f"T1214-0{i}", "gio_dang": f"2026-12-1{4 + i}T20:00:00+07:00", "loai": "anh-san-pham", "mau": "xanh",
+         "vi_sao": "x", "chu_thich": "x", "tep": [], "co_ai": False, "co_nguoi_ai": False, "ma_phieu": "261211-01"}
+        for i in range(1, 4)
+    ]
+    (lo / "lo-bai.json").write_text(json.dumps({"bai": bai}, ensure_ascii=False), encoding="utf-8")
+    assert vong_tuan.so_bai_ke_hoach(root, date(2026, 12, 14)) == 3
+    thu_sau = THU_NAM.replace(day=11, hour=7)
+    kq = vong_tuan.chay(root, "lap-ke-hoach", thu_sau)
+    assert kq["da_gui"] is True
+    conn = sqlite3.connect(root / ".memory" / "office_brain.db")
+    try:
+        text = conn.execute("SELECT content_text FROM channel_outbox ORDER BY id DESC LIMIT 1").fetchone()[0]
+    finally:
+        conn.close()
+    assert "3/6 bài kế hoạch" in text and "phiếu tín dụng Flow" in text and "tối đa 5 hashtag" in text
 
 
 def test_vai_tat_thi_khong_xep(root: Path) -> None:
@@ -87,6 +156,7 @@ def test_ke_hoach_tuan_dua_tren_ban_pheu_tu_khoa() -> None:
 def test_lich_cai_san_co_hai_tac_vu_moi() -> None:
     text = (REPO_ROOT / "deploy" / "windows-vps" / "register-tasks.ps1").read_text(encoding="utf-8")
     assert "-Name 'SoLieuKenh' -Buoc 'so-lieu-kenh'" in text and "-At @('09:00', '21:30')" in text
+    assert "-Name 'SoLieuSang' -Buoc 'so-lieu-kenh'" in text and "-At '06:00'" in text
     assert "-Name 'PheuTuKhoa' -Buoc 'pheu-tu-khoa'" in text and "-DaysOfWeek @('Thursday')" in text
 
 
@@ -100,7 +170,7 @@ def test_cap_nhat_tu_them_tac_vu_vong_tuan_con_thieu() -> None:
     vps = REPO_ROOT / "deploy" / "windows-vps"
     reg = (vps / "register-tasks.ps1").read_text(encoding="utf-8")
     assert "[switch]$ChiThieu" in reg
-    assert "$taskSpecs = @($vongTuanSpecs | Where-Object { $null -eq (Get-ScheduledTask -TaskName $_.Name" in reg
+    assert "$taskSpecs = @(@($vongTuanSpecs) + @($tuXaSpec) | Where-Object { $null -eq (Get-ScheduledTask -TaskName $_.Name" in reg
     cap = (vps / "cap-nhat.ps1").read_text(encoding="utf-8")
     assert "-File $regMoi -ChiThieu" in cap
     assert "if (-not $BoQuaDichVu -and -not $DryRun)" in cap

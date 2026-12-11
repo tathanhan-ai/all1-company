@@ -1,6 +1,6 @@
 ---
 name: thu-so-lieu-fanpage
-description: "Dùng khi lịch tự chạy so-lieu-kenh đánh thức vai Social (mỗi tối, và bản đầy đủ sáng thứ Năm), hoặc khi phiếu việc cần số liệu và bình luận mới của Fanpage mà dau-vao/ chưa có. Skill của vai Social: tự thu số liệu từng bài qua ALL1 Chat MCP, không gọi được thì đọc Meta Business Suite bằng Claude in Chrome, và đọc hết bình luận bằng Claude in Chrome. Chỉ đọc, không bấm, không trả lời."
+description: "Dùng khi lịch tự chạy so-lieu-kenh đánh thức vai Social (mỗi sáng 06:00, cả cuối tuần; bản đầy đủ sáng thứ Năm), hoặc khi phiếu việc cần số liệu và bình luận mới của Fanpage mà dau-vao/ chưa có. Skill của vai Social: tự thu số liệu từng bài qua ALL1 Chat MCP, không gọi được thì đọc Meta Business Suite bằng Claude in Chrome, và đọc hết bình luận bằng Claude in Chrome. Chỉ đọc, không bấm, không trả lời."
 user-invocable: false
 ---
 
@@ -35,8 +35,12 @@ Ghi đúng số nhìn thấy, kèm nguồn và giờ lấy. Số không lấy đ
    - Bản ngắn: ghi tệp với dòng "MCP lỗi: [nguyên văn lỗi]", không mở Chrome, dừng.
    - Bản đầy đủ, hoặc phiếu việc yêu cầu: mở Business Suite bằng Claude in Chrome, chỉ dùng `navigate`, `get_page_text`,
      `read_page`, `find`, `scroll`. Chép số của từng bài đúng như trang hiện.
-4. Ghi bảng, mỗi bài một dòng, bài mới nhất lên đầu. Chỉ lấy bài đăng trong 30 ngày qua. Ô "Tiếp cận" MCP trả 0 thì ghi
-   `chưa có dữ liệu` (MCP chưa lấy được số này), trừ khi đọc được trên Business Suite.
+4. Ghi bảng, mỗi bài một dòng, bài mới nhất lên đầu. Chỉ lấy bài đăng trong 30 ngày qua. Mỗi lần chạy kéo lại số của mọi
+   bài trong 7 ngày gần nhất: Meta về số trễ tới 4 ngày, số của bài mới còn đổi. Ghi tuổi bài (số giờ từ lúc đăng tới lúc
+   đọc) và mốc đã qua: `24h`, `72h`, `7d` (chưa tới 24 giờ thì ghi `mới`, chưa so với bài khác).
+5. Dùng lượt xem làm số chính. Bỏ cột tiếp cận (reach): Meta đang bỏ chỉ số này, MCP trả 0.
+6. Tính trung vị lượt xem của các bài đã qua 72 giờ. Bài nào từ 2 lần trung vị trở lên, hay dưới một nửa trung vị, thì ghi
+   một dòng ở đầu tệp: `Bất thường: [ngày] [câu mở đầu] [lượt xem] so với trung vị [x]`. Chỉ ghi, không kết luận.
 
 ## Phần 2: Bình luận (chỉ bản đầy đủ hoặc khi phiếu yêu cầu)
 
@@ -66,8 +70,11 @@ Phần 1, ghi `dau-vao/<YYYY-MM-DD>-so-lieu-fanpage.md` (đúng dạng skill `ba
 - Nguồn: [ALL1 Chat MCP, đồng bộ lúc HH:MM | Meta Business Suite qua Claude in Chrome, đọc lúc HH:MM | MCP lỗi: ...]
 - Kỳ: các bài đăng từ [ngày] tới [ngày]
 
-| Ngày đăng | Link | Dạng | Câu mở đầu (tối đa 60 ký tự) | Lượt xem | Tiếp cận | Thích | Bình luận | Chia sẻ |
-|---|---|---|---|---|---|---|---|---|
+- Trung vị lượt xem (bài đã qua 72 giờ): [x]
+- Bất thường: [các dòng ở bước 6, hoặc "không có"]
+
+| Ngày đăng | Tuổi bài (giờ) | Mốc | Link | Dạng | Câu mở đầu (tối đa 60 ký tự) | Lượt xem | Thích | Bình luận | Chia sẻ |
+|---|---|---|---|---|---|---|---|---|---|
 ```
 
 Phần 2, ghi `dau-vao/<YYYY-MM-DD>-binh-luan-fanpage.md`:

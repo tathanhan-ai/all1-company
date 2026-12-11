@@ -126,8 +126,9 @@ $vongTuanSpecs = @(
     (New-VongTuanSpec -Name 'Nhac' -Buoc 'nhac' -Schedule 'Every 30 min' -TriggerKind 'daily-repeat30' -At '00:00' -DurationMinutes 1440 -Description 'Vòng tuần: nhắc chủ shop bài chưa duyệt còn 4 giờ nữa tới giờ đăng.'),
     (New-VongTuanSpec -Name 'Gac' -Buoc 'gac' -Schedule 'Every 30 min' -TriggerKind 'daily-repeat30' -At '00:00' -DurationMinutes 1440 -Description 'Người gác: báo đổi màu đèn, bước quá hạn, bài hẹn giờ kẹt.'),
     (New-VongTuanSpec -Name 'TinKhach' -Buoc 'tin-khach' -Schedule 'Every 1 min' -TriggerKind 'daily-repeat1' -At '00:00' -DurationMinutes 1440 -Description 'Trực tin nhắn 24/24: đánh thức vai Sale kiểm tin khách ALL1 Chat theo nhịp 1/5/15 phút.'),
-    (New-VongTuanSpec -Name 'SoLieuKenh' -Buoc 'so-lieu-kenh' -Schedule 'Daily 09:00 and 21:30' -TriggerKind 'daily' -At @('09:00', '21:30') -Description 'Vai Social thu số liệu Fanpage mỗi tối (ALL1 Chat MCP); thứ Năm 09:00 bản đầy đủ có đọc bình luận bằng Claude in Chrome.'),
-    (New-VongTuanSpec -Name 'PheuTuKhoa' -Buoc 'pheu-tu-khoa' -Schedule 'Weekly Thu 15:00' -TriggerKind 'weekly' -At '15:00' -DaysOfWeek @('Thursday') -Description 'Vai Leader rút phễu khách và từ khoá từ số liệu và bình luận, làm căn cứ cho kế hoạch 6 bài sáng thứ Sáu.'),
+    (New-VongTuanSpec -Name 'SoLieuSang' -Buoc 'so-lieu-kenh' -Schedule 'Daily 06:00' -TriggerKind 'daily' -At '06:00' -Description 'Vai Social thu số liệu Fanpage mỗi sáng 06:00, cả cuối tuần (ALL1 Chat MCP, kéo lại 7 ngày); thứ Năm bản đầy đủ có đọc bình luận bằng Claude in Chrome.'),
+    (New-VongTuanSpec -Name 'SoLieuKenh' -Buoc 'so-lieu-kenh' -Schedule 'Daily 09:00 and 21:30' -TriggerKind 'daily' -At @('09:00', '21:30') -Description 'Lượt bù thu số liệu Fanpage: chỉ gọi vai Social khi hôm nay chưa có tệp số liệu.'),
+    (New-VongTuanSpec -Name 'PheuTuKhoa' -Buoc 'pheu-tu-khoa' -Schedule 'Weekly Thu 15:00' -TriggerKind 'weekly' -At '15:00' -DaysOfWeek @('Thursday') -Description 'Lượt dự phòng: vai Leader rút phễu khách và từ khoá (người gác đã gọi ngay khi Social xong buổi sáng thứ Năm).'),
     (New-VongTuanSpec -Name 'DonDep' -Buoc 'don-dep' -Schedule 'Daily 03:30' -TriggerKind 'daily' -At '03:30' -Description 'Dọn ổ đĩa mỗi đêm: video cũ hơn 3 ngày (bài đã đăng để lại link), bản chép hội thoại cũ, bản lưu nâng cấp cũ, nhật ký cũ; báo khi ổ còn dưới 10 GB.')
 )
 

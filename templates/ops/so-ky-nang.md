@@ -53,7 +53,7 @@ Cột "Thân skill" ghi "có" khi skill nằm trong `.claude/skills/`, hoặc "c
 | `lich-noi-dung-tuan` | `social` | Lịch đăng của tuần tới | `campaigns/lich-noi-dung.md` | có | đang dùng |
 | `phan-loai-binh-luan` | `social` | Phân loại bình luận, tin nhắn do người vận hành đưa vào | `thanh-pham/<mã việc>/phan-loai.md` | có | đang dùng |
 | `bao-cao-kenh` | `social` | Số liệu kênh theo kỳ | `thanh-pham/<mã việc>/bao-cao-kenh.md` | có | đang dùng |
-| `thu-so-lieu-fanpage` | `social` | Tự thu số liệu từng bài (ALL1 Chat MCP, dự phòng Claude in Chrome) và bình luận Fanpage (lịch tự chạy mỗi tối, đầy đủ thứ Năm) | `dau-vao/<ngày>-so-lieu-fanpage.md`, `dau-vao/<ngày>-binh-luan-fanpage.md` | có | đang dùng |
+| `thu-so-lieu-fanpage` | `social` | Tự thu số liệu từng bài (ALL1 Chat MCP, dự phòng Claude in Chrome) và bình luận Fanpage (lịch tự chạy mỗi sáng 06:00, đầy đủ thứ Năm) | `dau-vao/<ngày>-so-lieu-fanpage.md`, `dau-vao/<ngày>-binh-luan-fanpage.md` | có | đang dùng |
 | `thiet-lap-kenh` | `social` | Ghi kênh và quy ước từng kênh (mục 1, 2). Mục 3, 4 do CEO điền từ lời chủ | `wiki/kenh-tai-nguyen.md` | có | đang dùng |
 | `ban-giao-all1` | `media`, `social`, `ceo`, vai module có nạp | Gói bàn giao cho người thao tác trên ALL1, sau khi chủ đã duyệt | `ban-giao/` | có | đang dùng |
 | `truong-phong` | Vai đang là trưởng phòng trong `ops/bots.md` | Phiếu phòng cần chia, chấm phiếu con, gộp kết quả | Phiếu con trong `tasks/`, `thanh-pham/<mã phiếu phòng>/ban-gop.md` | có | đang dùng |
