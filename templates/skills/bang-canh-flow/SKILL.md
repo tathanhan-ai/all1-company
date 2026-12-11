@@ -31,6 +31,8 @@ Thiếu kịch bản đã duyệt: đặt phiếu `KẸT`, ghi thiếu gì, dừ
 
 Theo rules của MCP `tta-videoflow` và skill `tta-flow` đi kèm ứng dụng. Rules của ứng dụng đổi thì theo rules mới.
 
+**Trước khi viết bảng cảnh, gọi công cụ `Skill` với `skill: "tta-flow"`** để đọc luật mới nhất của người làm ứng dụng: prompt theo từng công cụ, câu khoá giọng có miền, giọng nhân vật, luật lời thoại; video "Tạo reel" thì mục 0b và skill `kallaway-reels-flow` (luật lời thoại theo độ dài reel, luôn dùng nguyên giọng Flow). Media chỉ đọc luật để viết: bỏ phần chào hỏi, biểu mẫu, kiểm kết nối và nạp vào ứng dụng của skill (Media không có MCP `tta-videoflow`; nạp là việc của Sản xuất video). Luật `tta-flow` khác bảng dưới thì theo `tta-flow` và ghi một dòng vào "Kết quả" của phiếu. Máy chưa cài `tta-flow`: theo bảng dưới.
+
 | Mục | Giới hạn |
 |---|---|
 | Số cảnh | 1 đến 15, mã C01, C02… theo thứ tự phát |

@@ -29,13 +29,23 @@ Nhân vật do AI tạo, không giống người thật nào: chỉ dùng khi ch
 
 Thiếu thì đặt phiếu `KẸT`, ghi thiếu gì, dừng.
 
+## Skill tta-flow (gọi trước khi đụng MCP)
+
+Skill `tta-flow` là luật của người làm ALL1 WorkFlow, cài ở mức máy từ gói TTA-Flow-Skills (`~/.claude/skills/tta-flow`). Trong tác vụ con, **gọi công cụ `Skill` với `skill: "tta-flow"` trước bước 2**, mỗi phiếu một lần. Video thể loại "Tạo reel" (kiểu Kallaway, phông xanh): làm theo mục 0b của `tta-flow`, gọi thêm skill `kallaway-reels-flow` khi mục đó bảo. Hook chặn `flow_set_plan`, `flow_run_plan`, `flow_redo_scene`, `flow_decompose_video` khi phiên chưa gọi `tta-flow` trong 24 giờ qua; lời chặn chỉ đúng cách gọi.
+
+| Theo `tta-flow` | Không theo (luật văn phòng thắng) |
+|---|---|
+| Viết và soát prompt theo từng công cụ; câu khoá giọng có miền giống hệt mọi cảnh; chọn giọng cho nhân vật (ô `voice`) trước khi nạp; luật lời thoại (nhãn `NV1:`, số viết thành chữ, từ đặc trưng miền); thứ tự nạp, theo dõi `flow_wait_plan`, soi sau mỗi lượt; reel dùng nguyên giọng Flow | Chào hỏi, biểu mẫu hỏi người dùng (câu hỏi ghi vào phiếu); tự viết kịch bản mới hay đổi lời thoại đã duyệt; chạy hay tạo lại khi chưa có lời duyệt đúng mã phiếu và trần tín dụng, kể cả khi skill bảo "chạy luôn" |
+
+Bảng cảnh của Media lệch luật `tta-flow`: phần kỹ thuật (câu khoá giọng, chọn giọng, tách prompt) thì sửa khi nạp và ghi vào `lenh-da-chay.md`; phần lời thoại đã duyệt (thiếu từ miền, câu quá dài, sai số âm tiết) thì không tự sửa, ghi đề xuất vào phiếu và đặt `KẸT` để Media, Content sửa. Máy chưa cài `tta-flow` (công cụ Skill báo không có): ghi "máy chưa cài gói TTA-Flow-Skills" vào phiếu và làm theo skill này.
+
 ## Các bước
 
 Các công cụ `mcp__tta-videoflow__*` và lệnh dưới đây chạy trong tác vụ con `san-xuat` (đoạn chat giao bằng công cụ `Agent`, mục "Chạy lệnh ở đâu" của hồ sơ vai). Đoạn chat không có các công cụ đó. Gọi `thanh-pham/<mã việc>/` là `T`.
 
 Nhiều video thì làm **lần lượt**: xuất xong, nghiệm thu xong video này mới chạy hay xuất video sau. Không mở nhiều tác vụ con dựng cùng lúc. `ai-office video ban-dang` tự chờ tới lượt dựng của cả máy; lệnh dựng bên ngoài chạy qua `ai-office video lan-luot -- <lệnh>`.
 
-1. Kiểm máy: `ai-office video check-env --muc flow`. Báo thiếu ứng dụng hoặc MCP: `KẸT THIEU_CONG_CU: videoflow`. Tác vụ con không thấy công cụ nào tên `mcp__tta-videoflow__…`: cũng `KẸT THIEU_CONG_CU: videoflow`.
+1. Kiểm máy: `ai-office video check-env --muc flow`. Báo thiếu ứng dụng hoặc MCP: `KẸT THIEU_CONG_CU: videoflow`. Tác vụ con không thấy công cụ nào tên `mcp__tta-videoflow__…`: cũng `KẸT THIEU_CONG_CU: videoflow`. Rồi gọi skill `tta-flow` (mục "Skill tta-flow" ở trên).
 2. Gọi `mcp_rules`, đọc hết, làm theo phần kỹ thuật (giới hạn, thứ tự nạp, cấm đọc mã nguồn). Dòng bảo hỏi thẳng chủ bằng biểu mẫu hay chạy luôn khi chủ dặn thì không làm: câu hỏi ghi vào phiếu, chạy chỉ khi có lời duyệt trên mã phiếu. Rồi gọi `videoflow_version`: `capabilities` phải có `flow`, `mcp.mode` phải là `"window"`. Không đúng: `KẸT CHO_CHU: mở ALL1 WorkFlow, bật Cài đặt > Tự động hóa > Script và ứng dụng`. Không tự bật, không sửa cài đặt của ứng dụng.
 3. Gọi `flow_status`: `loggedIn` phải là `true`. Chưa đăng nhập: `KẸT CHO_CHU: đăng nhập Google Flow trong ALL1 WorkFlow`. Không đăng nhập hộ, không giải CAPTCHA, không bấm đồng ý điều khoản.
 4. Mở đúng dự án của phiếu, tự làm, không nhờ chủ. Mỗi phiếu một dự án ở `T/flow-<mã việc>`. `openProject` đã là thư mục đó: làm luôn. Chưa phải: nếu `openProject` là dự án khác và `flow_status` báo đang chạy một lượt (của dự án khác), `KẸT CHỜ LƯỢT FLOW`, dừng, không chuyển dự án giữa chừng. Còn lại: thư mục `T/flow-<mã việc>` đã có thì `project_open` với đường dẫn tuyệt đối đó; chưa có thì `project_create` với `location` là đường dẫn tuyệt đối của `T`, `name` là `flow-<mã việc>`, `video` theo khung của bảng cảnh: `9:16` là `{"width":1080,"height":1920,"rateNum":30,"rateDen":1}`, `16:9` là `{"width":1920,"height":1080,"rateNum":30,"rateDen":1}` (bỏ `video` thì app tạo khung ngang). Hai lệnh này tự lưu dự án đang mở trước khi chuyển. Gọi lại `videoflow_version` kiểm `openProject` đúng thư mục, ghi đường dẫn dự án vào "Kết quả" của phiếu. Không mở hay sửa dự án của phiếu khác.

@@ -1,0 +1,89 @@
+"""Làm video qua ALL1 WorkFlow phải gọi skill tta-flow trước (11/12/2026): hook ghi lần gọi Skill, chặn nạp/chạy Flow."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import re
+
+import pytest
+
+from ai_office.hooks import office_hook
+from ai_office.hooks.office_hook import (
+    CAU_CAN_TTA_FLOW,
+    ghi_da_goi_tta_flow,
+    handle_flow_can_skill,
+    la_cong_cu_flow_can_skill,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+NOW = datetime(2026, 12, 11, 3, 0, tzinfo=timezone.utc)
+SET_PLAN = "mcp__tta-videoflow__flow_set_plan"
+
+
+@pytest.fixture()
+def nha(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    home = tmp_path / "home"
+    (home / ".claude" / "skills" / "tta-flow").mkdir(parents=True)
+    (home / ".claude" / "skills" / "tta-flow" / "SKILL.md").write_text("---\nname: tta-flow\n---\n", encoding="utf-8")
+    monkeypatch.setattr(office_hook.Path, "home", classmethod(lambda cls: home))
+    return tmp_path / "cong-ty"
+
+
+def _quyet(kq: dict | None) -> str | None:
+    return None if kq is None else kq["hookSpecificOutput"]["permissionDecision"]
+
+
+def test_nhan_dung_cong_cu_flow_can_skill() -> None:
+    for ten in ("flow_set_plan", "flow_run_plan", "flow_redo_scene", "flow_decompose_video"):
+        assert la_cong_cu_flow_can_skill(f"mcp__tta-videoflow__{ten}")
+    for ten in ("mcp__tta-videoflow__flow_status", "mcp__tta-videoflow__mcp_rules", "Skill", "Bash"):
+        assert not la_cong_cu_flow_can_skill(ten)
+
+
+def test_chua_goi_tta_flow_thi_chan_va_chi_cach_goi(nha: Path) -> None:
+    kq = handle_flow_can_skill({"tool_name": SET_PLAN, "session_id": "S1"}, nha, NOW)
+    assert _quyet(kq) == "deny"
+    assert CAU_CAN_TTA_FLOW in kq["hookSpecificOutput"]["permissionDecisionReason"]
+    assert 'skill \\"tta-flow\\"' not in CAU_CAN_TTA_FLOW and 'skill "tta-flow"' in CAU_CAN_TTA_FLOW
+
+
+@pytest.mark.parametrize("ten", ["tta-flow", "/tta-flow", "kallaway-reels-flow"])
+def test_goi_skill_roi_thi_cho_qua(nha: Path, ten: str) -> None:
+    ghi_da_goi_tta_flow({"tool_name": "Skill", "session_id": "S1", "tool_input": {"skill": ten}}, nha, NOW)
+    assert handle_flow_can_skill({"tool_name": SET_PLAN, "session_id": "S1"}, nha, NOW + timedelta(hours=1)) is None
+    # Phiên khác chưa gọi vẫn bị chặn; quá 24 giờ thì phải gọi lại.
+    assert _quyet(handle_flow_can_skill({"tool_name": SET_PLAN, "session_id": "S2"}, nha, NOW)) == "deny"
+    assert _quyet(handle_flow_can_skill({"tool_name": SET_PLAN, "session_id": "S1"}, nha, NOW + timedelta(hours=25))) == "deny"
+
+
+def test_goi_skill_khac_khong_tinh(nha: Path) -> None:
+    ghi_da_goi_tta_flow({"tool_name": "Skill", "session_id": "S1", "tool_input": {"skill": "humanizer"}}, nha, NOW)
+    assert _quyet(handle_flow_can_skill({"tool_name": SET_PLAN, "session_id": "S1"}, nha, NOW)) == "deny"
+
+
+def test_may_chua_cai_tta_flow_thi_khong_chan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(office_hook.Path, "home", classmethod(lambda cls: tmp_path / "trong"))
+    assert handle_flow_can_skill({"tool_name": SET_PLAN, "session_id": "S1"}, tmp_path, NOW) is None
+
+
+def test_settings_co_nhom_hook_tta_flow(tmp_path: Path) -> None:
+    from ai_office.workspace_manager import TTA_FLOW_SKILL_MATCHER, _build_claude_settings
+
+    st = _build_claude_settings(REPO_ROOT, tmp_path)
+    nhom = [g for g in st["hooks"]["PreToolUse"] if g["matcher"] == TTA_FLOW_SKILL_MATCHER]
+    assert len(nhom) == 1
+    for ten in ("Skill", SET_PLAN, "mcp__tta-videoflow__flow_run_plan"):
+        assert re.fullmatch(TTA_FLOW_SKILL_MATCHER, ten)
+    assert not re.fullmatch(TTA_FLOW_SKILL_MATCHER, "mcp__tta-videoflow__flow_status")
+
+
+def test_skill_va_ho_so_vai_dan_goi_tta_flow() -> None:
+    t = REPO_ROOT / "templates"
+    for rel in (
+        "modules/san-xuat/skills/dung-video-flow/SKILL.md",
+        "modules/san-xuat/skills/lam-theo-video-mau/SKILL.md",
+        "skills/bang-canh-flow/SKILL.md",
+        "agents/san-xuat.md",
+    ):
+        assert 'skill tta-flow' in (t / rel).read_text(encoding="utf-8").replace('`skill: "tta-flow"`', "skill tta-flow"), rel

@@ -2822,6 +2822,93 @@ def handle_all1_chat(data: dict[str, Any], project_root: Path) -> dict[str, Any]
         return _chrome_quyet_dinh("deny", "Chốt ALL1 Chat gặp lỗi nên tạm chặn để an toàn.")
 
 
+_SKILL_TTA_FLOW = frozenset({"tta-flow", "kallaway-reels-flow"})
+_FLOW_CAN_SKILL_RE = re.compile(r"^mcp__tta-videoflow__flow_(set_plan|run_plan|redo_scene|decompose_video)$")
+TEP_DA_GOI_TTA_FLOW = ".memory/da-goi-tta-flow.json"
+GIO_NHO_TTA_FLOW = 24
+CAU_CAN_TTA_FLOW = (
+    "Trước khi nạp hay chạy Google Flow, gọi công cụ Skill với skill \"tta-flow\" để đọc luật của người làm ALL1 "
+    "WorkFlow (prompt theo từng công cụ, giọng và miền, lời thoại, thứ tự nạp; reel thì theo mục 0b), rồi gọi lại công "
+    "cụ này. Trong việc của văn phòng: bỏ phần chào hỏi và biểu mẫu của skill, câu hỏi ghi vào phiếu; luật công ty "
+    "(chạy chỉ khi chủ đã duyệt đúng mã phiếu và trần tín dụng) vẫn thắng."
+)
+
+
+def la_cong_cu_flow_can_skill(tool_name: Any) -> bool:
+    return bool(_FLOW_CAN_SKILL_RE.match(str(tool_name or "")))
+
+
+def _ten_skill_goi(tool_input: Any) -> str:
+    inp = tool_input if isinstance(tool_input, dict) else {}
+    ten = nfc(str(inp.get("skill") or inp.get("command") or "")).strip().lstrip("/")
+    return ten.split(":")[-1].strip().lower()
+
+
+def _may_co_skill_tta_flow(project_root: Path) -> bool:
+    return (Path.home() / ".claude" / "skills" / "tta-flow" / "SKILL.md").is_file() or (
+        Path(project_root) / ".claude" / "skills" / "tta-flow" / "SKILL.md"
+    ).is_file()
+
+
+def ghi_da_goi_tta_flow(data: dict[str, Any], project_root: Path, now: datetime | None = None) -> None:
+    """PreToolUse của công cụ Skill: phiên gọi `tta-flow` (hay `kallaway-reels-flow`) thì ghi lại; không bao giờ chặn."""
+    try:
+        if _ten_skill_goi(data.get("tool_input")) not in _SKILL_TTA_FLOW:
+            return
+        sid = str(data.get("session_id") or "").strip()
+        if not sid:
+            return
+        gio = now or datetime.now(timezone.utc)
+        p = Path(project_root) / TEP_DA_GOI_TTA_FLOW
+        try:
+            cu = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            cu = {}
+        moc = gio - timedelta(hours=2 * GIO_NHO_TTA_FLOW)
+        giu = {k: v for k, v in (cu.items() if isinstance(cu, dict) else []) if _luc_iso(v) is not None and _luc_iso(v) >= moc}
+        giu[sid] = gio.isoformat()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_name(f"{p.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            tmp.write_text(json.dumps(giu, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, p)
+        finally:
+            tmp.unlink(missing_ok=True)
+    except Exception:  # noqa: BLE001 - ghi sổ hỏng không được chặn việc gọi skill
+        pass
+
+
+def _luc_iso(v: Any) -> datetime | None:
+    try:
+        t = datetime.fromisoformat(str(v))
+    except ValueError:
+        return None
+    return t if t.tzinfo is not None else t.replace(tzinfo=timezone.utc)
+
+
+def handle_flow_can_skill(data: dict[str, Any], project_root: Path, now: datetime | None = None) -> dict[str, Any] | None:
+    """PreToolUse của công cụ nạp/chạy Flow: phiên chưa gọi skill tta-flow trong 24 giờ qua thì chặn, lời chặn chỉ cách gọi.
+
+    Máy chưa cài skill tta-flow (gói TTA-Flow-Skills) thì không chặn. Đây là chốt hướng dẫn, không phải chốt an toàn:
+    lỗi thì để đi tiếp (None), các chốt khác (vai Đăng bài cấm MCP tta-videoflow…) vẫn chạy sau.
+    """
+    try:
+        if not _may_co_skill_tta_flow(Path(project_root)):
+            return None
+        sid = str(data.get("session_id") or "").strip()
+        try:
+            da = json.loads((Path(project_root) / TEP_DA_GOI_TTA_FLOW).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            da = {}
+        luc = _luc_iso(da.get(sid)) if isinstance(da, dict) and sid else None
+        gio = now or datetime.now(timezone.utc)
+        if luc is not None and gio - luc <= timedelta(hours=GIO_NHO_TTA_FLOW):
+            return None
+        return _chrome_quyet_dinh("deny", CAU_CAN_TTA_FLOW)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def handle_qc_de_nghi(data: dict[str, Any], project_root: Path) -> dict[str, Any]:
     """PreToolUse của `qc_de_nghi`: chỉ phiên mang đúng vai `tool_input["vai"]` được đề nghị (CEO hay vai khác không đề
     nghị thay). Không tra được vai của phiên, hay lỗi: chặn.
@@ -2930,6 +3017,12 @@ def handle_pre_tool_use(
         return handle_dang_bai_ghi_so(data, project_root)
     if la_cong_cu_all1_chat(tool_name):
         return handle_all1_chat(data, project_root)
+    if tool_name == "Skill":
+        ghi_da_goi_tta_flow(data, project_root)
+    if la_cong_cu_flow_can_skill(tool_name):
+        chan_flow = handle_flow_can_skill(data, project_root)
+        if chan_flow is not None:
+            return chan_flow
     if tool_name == QC_DE_NGHI_TOOL:
         return handle_qc_de_nghi(data, project_root)
     if isinstance(tool_name, str) and _la_cong_cu_cam_theo_vai(tool_name):
