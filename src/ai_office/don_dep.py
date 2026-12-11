@@ -15,6 +15,9 @@ Chỉ xoá hẳn (không qua Thùng rác, vì Thùng rác không trả lại ch�
 2. Bản chép hội thoại cũ `.claude/state/transcript_archives/`: mỗi phiên chỉ giữ bản mới nhất (bản sau chứa cả bản trước).
 3. Bản lưu trước nâng cấp `luu-tru/truoc-nang-cap-*`: giữ `GIU_BAN_NANG_CAP` bản mới nhất.
 4. Nhật ký chạy đã xoay vòng `nhat-ky/runtime/*.bak` cũ hơn `GIU_NHAT_KY_NGAY` ngày.
+5. Thư mục tạm Windows của người dùng (`%TEMP%`): mục nào không có tệp nào sửa trong `GIU_TEMP_NGAY` ngày thì xoá (tệp tạm của
+   bài kiểm, trình dựng, phiên Claude cũ...). Thư mục chứa nhiều phiên (`claude`, `claude/s`) thì xét từng phiên bên trong.
+   Tệp đang mở thì bỏ qua, lượt sau thử lại.
 
 Ổ còn trống dưới `O_TRONG_TOI_THIEU_GB` GB thì kết quả có `o_day: true` để người gác báo người cài đặt.
 """
@@ -22,8 +25,10 @@ Chỉ xoá hẳn (không qua Thùng rác, vì Thùng rác không trả lại ch�
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sqlite3
+import tempfile
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -37,6 +42,8 @@ GIU_DU_AN_DANG_LAM_NGAY = 1  # dự án video ngoài công ty có video mới tr
 CHO_LINK_NGAY = 14
 GIU_BAN_NANG_CAP = 3
 GIU_NHAT_KY_NGAY = 14
+GIU_TEMP_NGAY = 7
+TEMP_CHUA = ("claude", "claude/s")  # thư mục trong %TEMP% chứa nhiều phiên: xét từng mục con, không xét cả khối
 O_TRONG_TOI_THIEU_GB = 10
 DUOI_VIDEO = frozenset({".mp4", ".mov", ".webm", ".mkv", ".m4v", ".avi"})
 THU_MUC_VIDEO_NGOAI_MAC_DINH = ("Desktop/All1 VideoFlow",)
@@ -102,8 +109,11 @@ def _trong(con: Path, cha: Path) -> bool:
         return False
 
 
-def _xoa(p: Path, cha: Path, kq: KetQua, ly_do: str) -> bool:
-    """Xoá hẳn `p` (tệp hoặc thư mục) nằm trong `cha`; không bao giờ đi theo liên kết."""
+def _xoa(p: Path, cha: Path, kq: KetQua, ly_do: str, *, bo_qua_loi: bool = False) -> bool:
+    """Xoá hẳn `p` (tệp hoặc thư mục) nằm trong `cha`; không bao giờ đi theo liên kết.
+
+    `bo_qua_loi`: tệp đang mở hay không xoá được thì để lại, xoá được bao nhiêu tính bấy nhiêu (dùng cho %TEMP%).
+    """
     if p.is_symlink() or not _trong(p, cha):
         kq.loi.append(f"bỏ qua (ngoài chỗ được dọn hoặc là liên kết): {p}")
         return False
@@ -111,12 +121,17 @@ def _xoa(p: Path, cha: Path, kq: KetQua, ly_do: str) -> bool:
     if not kq.thu:
         try:
             if p.is_dir():
-                shutil.rmtree(p)
+                shutil.rmtree(p, ignore_errors=bo_qua_loi)
             else:
                 p.unlink()
         except OSError as exc:
-            kq.loi.append(f"không xoá được {p}: {exc.__class__.__name__}")
+            if not bo_qua_loi:
+                kq.loi.append(f"không xoá được {p}: {exc.__class__.__name__}")
             return False
+        if bo_qua_loi and p.exists():
+            co = max(0, co - _co(p))  # còn tệp đang mở: chỉ tính phần đã xoá
+            if co == 0:
+                return False
     kq.them_xoa(p, co, ly_do)
     return True
 
@@ -329,6 +344,45 @@ def _don_nhat_ky(root: Path, now: datetime, kq: KetQua) -> None:
             _xoa(f, rt, kq, f"nhật ký chạy cũ hơn {GIU_NHAT_KY_NGAY} ngày")
 
 
+def _moi_nhat(p: Path) -> float:
+    """mtime mới nhất của `p` và mọi tệp, thư mục bên trong (không đi theo liên kết)."""
+    try:
+        moi = p.lstat().st_mtime
+    except OSError:
+        return 0.0
+    if p.is_dir() and not p.is_symlink():
+        for goc, thu_muc, tep in os.walk(p, followlinks=False):
+            for ten in (*thu_muc, *tep):
+                try:
+                    moi = max(moi, os.lstat(os.path.join(goc, ten)).st_mtime)
+                except OSError:
+                    continue
+    return moi
+
+
+def _don_temp(now: datetime, kq: KetQua, temp: Path | None) -> None:
+    goc = Path(temp) if temp is not None else Path(tempfile.gettempdir())
+    if not goc.is_dir():
+        return
+    han = (now - timedelta(days=GIU_TEMP_NGAY)).timestamp()
+    chua = {(goc / rel).resolve() for rel in TEMP_CHUA}
+    hang = [goc]
+    while hang:
+        d = hang.pop()
+        try:
+            muc = list(d.iterdir())
+        except OSError:
+            continue
+        for m in muc:
+            if m.is_symlink():
+                continue
+            if m.is_dir() and m.resolve() in chua:
+                hang.append(m)
+                continue
+            if _moi_nhat(m) < han:
+                _xoa(m, goc, kq, f"tệp tạm không dùng hơn {GIU_TEMP_NGAY} ngày", bo_qua_loi=True)
+
+
 def _ghi_so(root: Path, now: datetime, kq: KetQua) -> None:
     if kq.thu or not kq.xoa:
         return
@@ -343,9 +397,15 @@ def _ghi_so(root: Path, now: datetime, kq: KetQua) -> None:
 
 
 def don_dep(
-    root: Path, conn: sqlite3.Connection, now: datetime, *, thu: bool = False, home: Path | None = None
+    root: Path,
+    conn: sqlite3.Connection,
+    now: datetime,
+    *,
+    thu: bool = False,
+    home: Path | None = None,
+    temp: Path | None = None,
 ) -> dict[str, Any]:
-    """Một lượt dọn. `thu=True`: chỉ liệt kê, không xoá gì."""
+    """Một lượt dọn. `thu=True`: chỉ liệt kê, không xoá gì. `temp`: thư mục tạm (mặc định %TEMP% của người chạy)."""
     root = Path(root).resolve()
     now = _gio_vn(now)
     kq = KetQua(thu=thu)
@@ -354,6 +414,7 @@ def don_dep(
         ("ban-chep-hoi-thoai", lambda: _don_ban_chep_hoi_thoai(root, kq)),
         ("ban-nang-cap", lambda: _don_ban_nang_cap(root, kq)),
         ("nhat-ky", lambda: _don_nhat_ky(root, now, kq)),
+        ("temp", lambda: _don_temp(now, kq, temp)),
     ):
         try:
             ham()

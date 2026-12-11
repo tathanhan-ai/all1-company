@@ -173,5 +173,8 @@ VPS ít chỗ nên máy tự dọn lúc 03:30 mỗi đêm (tác vụ `AI-Office-
 - Bản chép hội thoại `.claude/state/transcript_archives/`: mỗi phiên giữ bản mới nhất.
 - Bản lưu `luu-tru/truoc-nang-cap-*`: giữ 3 bản mới nhất (bản lưu nâng cấp không còn chép kho hội thoại).
 - Nhật ký `nhat-ky/runtime/*.bak` cũ hơn 14 ngày.
+- Thư mục tạm Windows của tài khoản chạy (`%TEMP%`): mục nào không có tệp sửa trong 7 ngày thì xoá (tệp tạm bài kiểm, trình dựng video, phiên Claude cũ; thư mục `claude` xét từng phiên bên trong). Tệp đang mở thì để lại, lượt sau thử lại.
+
+Máy cài mới: `khoi-dong-nhanh.ps1` đăng ký đủ tác vụ, có `AI-Office-DonDep`. Máy cập nhật từ bản cũ: `cap-nhat.ps1` tự thêm tác vụ này (`register-tasks.ps1 -ChiThieu`).
 
 Ổ còn dưới 10 GB trống sau lượt dọn thì người gác báo người cài đặt qua Telegram, mỗi ngày một lần. Xem trước sẽ xoá gì: `ai-office don-dep --thu`; dọn ngay: `ai-office don-dep`.

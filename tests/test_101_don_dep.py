@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import sqlite3
+import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -44,6 +45,15 @@ def _lo(root: Path, tuan: str, posts: list[dict]) -> None:
     d = root / "campaigns" / f"tuan-{tuan}"
     d.mkdir(parents=True, exist_ok=True)
     (d / "lo-bai.json").write_text(json.dumps({"bai": posts}, ensure_ascii=False), encoding="utf-8")
+
+
+@pytest.fixture(autouse=True)
+def temp_gia(tmp_path: Path, monkeypatch) -> Path:
+    """Không bao giờ đụng %TEMP% thật của máy: mọi lượt dọn trong bài kiểm dùng thư mục tạm giả."""
+    t = tmp_path / "temp-gia"
+    t.mkdir()
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(t))
+    return t
 
 
 @pytest.fixture()
@@ -217,3 +227,29 @@ def test_ban_luu_nang_cap_khong_chep_kho_hoi_thoai(tmp_path) -> None:
 def test_lich_windows_co_tac_vu_don_dep() -> None:
     text = (REPO / "deploy" / "windows-vps" / "register-tasks.ps1").read_text(encoding="utf-8")
     assert "-Name 'DonDep' -Buoc 'don-dep'" in text and "-At '03:30'" in text
+
+
+def test_don_temp_xoa_muc_cu_giu_muc_moi_va_xet_tung_phien_claude(ws, temp_gia) -> None:
+    root, conn, home = ws
+    cu = _tep(temp_gia / "pytest-of-x" / "pytest-1" / "a.db", b"a" * 10, 10)
+    _tuoi(temp_gia / "pytest-of-x" / "pytest-1", 10)
+    _tuoi(temp_gia / "pytest-of-x", 10)
+    con_dung = _tep(temp_gia / "node-cache" / "old.bin", b"o", 30)
+    _tep(temp_gia / "node-cache" / "moi.bin", b"m", 1)  # còn tệp mới: giữ cả thư mục
+    tep_cu = _tep(temp_gia / "abc.tmp", b"t", 9)
+    phien_cu = _tep(temp_gia / "claude" / "s" / "111" / "scratchpad" / "x.py", b"x", 12)
+    for d in (phien_cu.parent, phien_cu.parent.parent):
+        _tuoi(d, 12)
+    phien_moi = _tep(temp_gia / "claude" / "s" / "222" / "scratchpad" / "y.py", b"y", 0.5)
+    kq = _chay(root, conn, home)
+    assert not (temp_gia / "pytest-of-x").exists() and not tep_cu.exists()
+    assert con_dung.exists() and phien_moi.exists()
+    assert not (temp_gia / "claude" / "s" / "111").exists() and (temp_gia / "claude" / "s").is_dir()
+    assert sum(1 for x in kq["xoa"] if "tệp tạm" in x["ly_do"]) == 3
+
+
+def test_don_temp_che_do_thu_khong_xoa(ws, temp_gia) -> None:
+    root, conn, home = ws
+    tep_cu = _tep(temp_gia / "abc.tmp", b"t", 9)
+    kq = don_dep.don_dep(root, conn, NOW, thu=True, home=home)
+    assert tep_cu.exists() and kq["so_xoa"] == 1
