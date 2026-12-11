@@ -187,4 +187,5 @@ Luật:
 | Bản 5.3.18 (2026-12-10) | Như 5.3.17, cộng: trực tin nhắn ALL1 Chat 24/24, nhịp thích ứng (1 phút khi đang có khách, 5 phút ban ngày, 15 phút ban đêm), tác vụ TinKhach chạy mỗi phút. |
 | Bản 5.3.19 (2026-12-11) | Như 5.3.18, cộng: trang web không còn trắng sau khi cập nhật (`index.html` không giữ đệm); bước khởi tạo mở sẵn đúng ngành của công ty; ô chọn công ty bỏ chữ kỹ thuật. |
 | Bản 5.3.20 (2026-12-11) | Như 5.3.19, cộng: sao lưu GitHub đủ để cứu hộ (thêm phiếu việc, quyết định, chiến dịch, thành phẩm dạng chữ; gói đầy đủ có bộ nhớ làm mới mỗi đêm); Tổng quan nhắc gắn kho sao lưu; người gác báo người cài đặt khi sao lưu hỏng; hướng dẫn `docs/31`. |
+| Bản 5.3.21 (2026-12-11) | Như 5.3.20, cộng: skill `xay-kenh-tu-so-0` cho vai Leader (kế hoạch 30 ngày xây kênh mới theo quy trình chủ dự án gửi). |
 | Nút cập nhật trên web | Chưa làm; sẽ gọi `cap-nhat.ps1` |
