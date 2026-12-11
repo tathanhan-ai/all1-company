@@ -191,4 +191,5 @@ Luật:
 | Bản 5.3.22 (2026-12-11) | Như 5.3.21, cộng: vai Social tự thu số liệu Fanpage (ALL1 Chat MCP, dự phòng Claude in Chrome chỉ đọc) mỗi tối và đọc bình luận thứ Năm (skill `thu-so-lieu-fanpage`); vai Leader rút phễu khách và từ khoá chiều thứ Năm (skill `pheu-va-tu-khoa`); kế hoạch 6 bài thứ Sáu dựa trên bản đó; tác vụ AI-Office-SoLieuKenh, AI-Office-PheuTuKhoa. |
 | Bản 5.3.23 (2026-12-11) | Như 5.3.22, sửa: skill `thu-so-lieu-fanpage` đọc bình luận theo chữ "bản đầy đủ" trong lời đánh thức, không theo thứ trong tuần. |
 | Bản 5.3.24 (2026-12-11) | Như 5.3.23, cộng: `cap-nhat.ps1` tự thêm tác vụ vòng tuần còn thiếu (`register-tasks.ps1 -ChiThieu`); docs/28 có bước nối ALL1 Chat MCP và mở đoạn chat Social, Leader. |
+| Bản 5.3.25 (2026-12-11) | Như 5.3.24, cộng: vai Sản xuất video và Media tự gọi skill `tta-flow` trước khi làm video bằng ALL1 WorkFlow; hook chặn nạp/chạy Flow khi phiên chưa gọi `tta-flow` (máy có cài skill), lời chặn chỉ cách gọi. |
 | Nút cập nhật trên web | Chưa làm; sẽ gọi `cap-nhat.ps1` |
