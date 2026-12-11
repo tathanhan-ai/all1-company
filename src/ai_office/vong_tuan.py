@@ -56,6 +56,49 @@ TUAN_MAU = (
     (6, "20:00", "video-hau-truong", "xanh", "video hậu trường/câu chuyện shop: FFmpeg từ ảnh/clip thật"),
 )
 
+TEP_LICH_DANG = "cau-hinh/lich-dang.json"
+GIO_HOP_LE = 4  # "HH:MM"
+
+
+def tuan_mau(root: Path) -> tuple[tuple[int, str, str, str, str], ...]:
+    """Khung bài một tuần của công ty: `TUAN_MAU` (6 bài) khi chưa có `cau-hinh/lich-dang.json`.
+
+    `{"gio": ["11:30", "20:00"], "ngay": [0, 1, 2, 3, 4, 5, 6]}` (0 = thứ Hai; bỏ "ngay" là cả tuần) cho mỗi ngày đã chọn
+    một bài ở mỗi giờ. Loại bài xoay vòng theo tuần mẫu; đúng một bài đỏ (hàng về, ưu đãi) mỗi tuần, đặt ở khung đầu
+    của thứ Sáu nếu có. Chủ đổi tần suất (all1 12/12/2026: 2 bài mỗi ngày) thì đổi tệp này, không đổi mã.
+    """
+    try:
+        cfg = json.loads((Path(root) / TEP_LICH_DANG).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return TUAN_MAU
+    if not isinstance(cfg, dict):
+        return TUAN_MAU
+    gio = [str(g) for g in cfg.get("gio", []) if isinstance(g, str)]
+    gio = sorted({g for g in gio if len(g) == 5 and g[2] == ":" and g[:2].isdigit() and g[3:].isdigit()
+                  and int(g[:2]) < 24 and int(g[3:]) < 60})
+    ngay = cfg.get("ngay", list(range(7)))
+    ngay = sorted({int(d) for d in ngay if isinstance(d, int) and 0 <= d <= 6}) if isinstance(ngay, list) else []
+    if not gio or not ngay:
+        return TUAN_MAU
+    do = next(m for m in TUAN_MAU if m[3] == "do")
+    con_lai = [m for m in TUAN_MAU if m[3] != "do"]
+    khung = [(d, g) for d in ngay for g in gio]
+    vi_tri_do = next((k for k, (d, _g) in enumerate(khung) if d == 4), len(khung) - 1)
+    out: list[tuple[int, str, str, str, str]] = []
+    xoay = 0
+    for k, (d, g) in enumerate(khung):
+        if k == vi_tri_do:
+            out.append((d, g, do[2], do[3], do[4]))
+        else:
+            m = con_lai[xoay % len(con_lai)]
+            xoay += 1
+            out.append((d, g, m[2], m[3], m[4]))
+    return tuple(out)
+
+
+def so_bai_tuan(root: Path) -> int:
+    return len(tuan_mau(root))
+
 
 # ---------- nhật ký chống trùng ----------
 
@@ -250,8 +293,13 @@ def _gio_chu_bai(root: Path, ma_bai: str, now: datetime) -> str:
 # ---------- lệnh tự chứa cho CEO ----------
 
 
-def _text_lap_ke_hoach(monday: date, cac_bai_le: list[BaiDang] | None = None) -> str:
-    """Lệnh lập kế hoạch 6 bài. `cac_bai_le`: bài lẻ đã có trong lô (them_bai_le): giữ nguyên, mã kế hoạch đánh tiếp sau."""
+def _text_lap_ke_hoach(
+    monday: date, cac_bai_le: list[BaiDang] | None = None, mau: tuple[tuple[int, str, str, str, str], ...] | None = None
+) -> str:
+    """Lệnh lập kế hoạch tuần. `cac_bai_le`: bài lẻ đã có trong lô (them_bai_le): giữ nguyên, mã kế hoạch đánh tiếp sau.
+    `mau`: khung tuần của công ty (`tuan_mau`), mặc định 6 bài."""
+    mau = mau or TUAN_MAU
+    n = len(mau)
     ma = f"T{monday.strftime('%m%d')}"
     cac_bai_le = list(cac_bai_le or [])
     dau = 0
@@ -260,20 +308,20 @@ def _text_lap_ke_hoach(monday: date, cac_bai_le: list[BaiDang] | None = None) ->
         if duoi.isdigit():
             dau = max(dau, int(duoi))
     dong = []
-    for i, (thu, gio, loai, mau, cach) in enumerate(TUAN_MAU, 1):
+    for i, (thu, gio, loai, mau_bai, cach) in enumerate(mau, 1):
         ngay = monday + timedelta(days=thu)
-        dong.append(f"- {ma}-{dau + i:02d}: {ngay.isoformat()}T{gio}:00+07:00, loai \"{loai}\", mau \"{mau}\", {cach}.")
+        dong.append(f"- {ma}-{dau + i:02d}: {ngay.isoformat()}T{gio}:00+07:00, loai \"{loai}\", mau \"{mau_bai}\", {cach}.")
     giu = ""
     if cac_bai_le:
         ds = ", ".join(f"{b.ma_bai} ({gio_bang_chu(b.gio_dang)})" for b in cac_bai_le)
         giu = (
             f"\nTệp này đã có {len(cac_bai_le)} bài lẻ (khoá \"bai_le\": true, thêm bằng them_bai_le): {ds}. Giữ nguyên các bài "
-            "đó từng chữ, không sửa, không xoá, không đổi thứ tự (sửa là mất lời đồng ý của chủ); 6 bài kế hoạch ghi nối "
+            f"đó từng chữ, không sửa, không xoá, không đổi thứ tự (sửa là mất lời đồng ý của chủ); {n} bài kế hoạch ghi nối "
             "vào sau trong cùng danh sách \"bai\", đúng mã như trên."
         )
     return (
-        f"Vai CEO, bước lap-ke-hoach: lập kế hoạch 6 bài cho tuần {monday.isoformat()} (thứ Hai đến Chủ nhật) và ghi vào "
-        f"{_lo_bai_rel(monday)} (thư mục campaigns/tuan-{monday.isoformat()}/), dạng JSON {{\"bai\": [...]}}, đúng 6 bài theo tuần mẫu"
+        f"Vai CEO, bước lap-ke-hoach: lập kế hoạch {n} bài cho tuần {monday.isoformat()} (thứ Hai đến Chủ nhật) và ghi vào "
+        f"{_lo_bai_rel(monday)} (thư mục campaigns/tuan-{monday.isoformat()}/), dạng JSON {{\"bai\": [...]}}, đúng {n} bài theo tuần mẫu"
         + (" (ngoài các bài lẻ đã có)" if cac_bai_le else "")
         + ":\n"
         + "\n".join(dong)
@@ -287,8 +335,8 @@ def _text_lap_ke_hoach(monday: date, cac_bai_le: list[BaiDang] | None = None) ->
         "Phiếu việc làm bài (mã ghi ở ma_phieu) mở KHÔNG có requires_ceo_approval và không viết đề xuất vào ops/DECISIONS.md: "
         "chủ đồng ý từng bài ở trang Tuần này; ma_phieu chỉ ghi mã phiếu thật đã làm ra bài đó. "
         "Không hẹn giờ, không đăng, không gửi tin cho chủ shop: chủ sẽ duyệt từng bài sau khi lô được gửi chiều Chủ nhật. "
-        "Chọn bài theo bản phễu và từ khoá mới nhất trong campaigns/pheu-tu-khoa/ (vai Leader làm chiều thứ Năm): ít nhất 3 "
-        "trong 6 bài có vi_sao trích căn cứ từ bản đó (bài thắng được nhân bản có biến tấu, từ khoá khách dùng, giai đoạn phễu "
+        "Chọn bài theo bản phễu và từ khoá mới nhất trong campaigns/pheu-tu-khoa/ (vai Leader làm thứ Năm): ít nhất "
+        f"{max(3, n // 2)} trong {n} bài có vi_sao trích căn cứ từ bản đó (bài thắng được nhân bản có biến tấu, từ khoá khách dùng, giai đoạn phễu "
         "đang thiếu), và tuyến nội dung vẫn theo wiki/tuyen-noi-dung.md. Chưa có bản nào thì vi_sao ghi căn cứ khác và ghi rõ "
         "\"chưa có bản phễu và từ khoá\". Bản phễu ghi \"chưa có bài thắng\" thì không nhân bản bài nào, thử định dạng khác.\n"
         "Video dùng cảnh Google Flow: gom MỘT phiếu tín dụng Flow cho cả tuần (giao vai Sản xuất), ghi kịch bản từng cảnh, mô "
@@ -421,23 +469,22 @@ def so_bai_ke_hoach(root: Path, monday: date) -> int:
 def _lap_ke_hoach(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> dict[str, Any]:
     """CEO lập kế hoạch tuần sau: người gác gọi chiều thứ Năm ngay khi có bản phễu; tác vụ thứ Sáu 07:00 là dự phòng.
 
-    Xong khi lô tuần sau đủ `SO_BAI_KE_HOACH` bài kế hoạch; lượt bù nói rõ còn thiếu mấy bài.
+    Xong khi lô tuần sau đủ số bài của `tuan_mau` (khung tuần của công ty); lượt bù nói rõ còn thiếu mấy bài.
     """
     monday = _tuan_sau(now)
+    mau = tuan_mau(root)
+    can = len(mau)
 
     def xep() -> tuple[int, str]:
         co = so_bai_ke_hoach(root, monday)
-        text = _text_lap_ke_hoach(monday, _bai_le_cua(root, monday))
-        if 0 < co < SO_BAI_KE_HOACH:
-            text += (
-                f"\nLô hiện mới có {co}/{SO_BAI_KE_HOACH} bài kế hoạch: giữ nguyên các bài đã có, thêm cho đủ "
-                f"{SO_BAI_KE_HOACH} bài."
-            )
+        text = _text_lap_ke_hoach(monday, _bai_le_cua(root, monday), mau)
+        if 0 < co < can:
+            text += f"\nLô hiện mới có {co}/{can} bài kế hoạch: giữ nguyên các bài đã có, thêm cho đủ {can} bài."
         return _xep(conn, text, "ceo", "lap-ke-hoach"), ""
 
     return _theo_ngay(
         root, st, "lap-ke-hoach", now, xep,
-        xong=lambda: so_bai_ke_hoach(root, monday) >= SO_BAI_KE_HOACH,
+        xong=lambda: so_bai_ke_hoach(root, monday) >= can,
     )
 
 
@@ -763,20 +810,19 @@ def _gac_buoc_tuan(root: Path, conn: sqlite3.Connection, now: datetime, st: dict
     chu_nhat = thu_hai + timedelta(days=6)
     # lap-ke-hoach: trước 12:00 thứ Sáu phải có lô tuần sau (lô chỉ có bài lẻ thì chưa phải kế hoạch).
     co_bai = so_bai_ke_hoach(root, sau)
-    if now >= t(thu_sau, 12) and co_bai < SO_BAI_KE_HOACH:
+    mau = tuan_mau(root)
+    can = len(mau)
+    if now >= t(thu_sau, 12) and co_bai < can:
         def gui_lai_ke_hoach() -> None:
-            text = _text_lap_ke_hoach(sau, _bai_le_cua(root, sau))
+            text = _text_lap_ke_hoach(sau, _bai_le_cua(root, sau), mau)
             if co_bai:
-                text += (
-                    f"\nLô hiện mới có {co_bai}/{SO_BAI_KE_HOACH} bài kế hoạch: giữ nguyên các bài đã có, thêm cho đủ "
-                    f"{SO_BAI_KE_HOACH} bài."
-                )
+                text += f"\nLô hiện mới có {co_bai}/{can} bài kế hoạch: giữ nguyên các bài đã có, thêm cho đủ {can} bài."
             _xep(conn, text, "ceo", "lap-ke-hoach")
 
         _gui_lai_roi_bao(
             root, st, f"lap-ke-hoach:{sau.isoformat()}",
             gui_lai_ke_hoach,
-            f"Bước lập kế hoạch tuần {sau.isoformat()} quá hạn 12:00 thứ Sáu mà lô mới có {co_bai}/{SO_BAI_KE_HOACH} bài kế "
+            f"Bước lập kế hoạch tuần {sau.isoformat()} quá hạn 12:00 thứ Sáu mà lô mới có {co_bai}/{can} bài kế "
             f"hoạch trong {_lo_bai_rel(sau)}; đã gửi lại lệnh một lần.",
             viec,
         )
@@ -1056,7 +1102,7 @@ def _tin_khach(root: Path, conn: sqlite3.Connection, now: datetime, _st: dict[st
 
 THU_NAM = 3  # datetime.weekday(): thứ Năm, ngày đọc bình luận, rút phễu và lập kế hoạch tuần sau
 GIO_SO_LIEU_SOM = 6  # thu số mỗi sáng từ 06:00 (tác vụ 06:00; 09:00 và 21:30 là lượt bù khi chưa có tệp)
-SO_BAI_KE_HOACH = 6  # số bài kế hoạch mỗi tuần (tuần mẫu docs/27)
+SO_BAI_KE_HOACH = len(TUAN_MAU)  # mặc định khi công ty chưa có cau-hinh/lich-dang.json (xem `tuan_mau`)
 
 
 def tep_so_lieu(root: Path, ngay: date) -> Path:

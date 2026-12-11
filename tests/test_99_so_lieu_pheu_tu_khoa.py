@@ -179,3 +179,47 @@ def test_cap_nhat_tu_them_tac_vu_vong_tuan_con_thieu() -> None:
 def test_huong_dan_cai_co_buoc_noi_all1_chat_va_lich_moi() -> None:
     doc = (REPO_ROOT / "docs" / "28-cai-dat-tai-cho-va-thu-tay.md").read_text(encoding="utf-8")
     assert "https://chat.all1.vn/api/v1/brain/mcp" in doc and "AI-Office-SoLieuKenh" in doc and "-ChiThieu" in doc
+
+
+def test_khung_tuan_theo_cau_hinh_cong_ty(tmp_path: Path) -> None:
+    import json
+
+    assert vong_tuan.so_bai_tuan(tmp_path) == 6  # chưa có cấu hình: tuần mẫu 6 bài
+    (tmp_path / "cau-hinh").mkdir()
+    (tmp_path / "cau-hinh" / "lich-dang.json").write_text(json.dumps({"gio": ["20:00", "11:30"]}), encoding="utf-8")
+    mau = vong_tuan.tuan_mau(tmp_path)
+    assert len(mau) == 14 and vong_tuan.so_bai_tuan(tmp_path) == 14
+    assert [m[3] for m in mau].count("do") == 1  # đúng một bài đỏ mỗi tuần
+    assert next(m for m in mau if m[3] == "do")[:2] == (4, "11:30")  # khung đầu thứ Sáu
+    assert {(m[0], m[1]) for m in mau} == {(d, g) for d in range(7) for g in ("11:30", "20:00")}
+    text = vong_tuan._text_lap_ke_hoach(date(2026, 12, 14), None, mau)
+    assert "lập kế hoạch 14 bài" in text and "đúng 14 bài" in text and "T1214-14" in text
+    (tmp_path / "cau-hinh" / "lich-dang.json").write_text("{hỏng", encoding="utf-8")
+    assert vong_tuan.so_bai_tuan(tmp_path) == 6  # tệp hỏng: quay về tuần mẫu
+
+
+def test_gac_doi_du_so_bai_theo_cau_hinh(root: Path, monkeypatch) -> None:
+    import json
+
+    from ai_office import thong_bao
+
+    monkeypatch.setattr(thong_bao, "gui_nguoi_cai_dat", lambda *a, **k: True)
+    (root / "cau-hinh").mkdir()
+    (root / "cau-hinh" / "lich-dang.json").write_text(json.dumps({"gio": ["11:30", "20:00"]}), encoding="utf-8")
+    lo = root / "campaigns" / "tuan-2026-12-14"
+    lo.mkdir(parents=True)
+    bai = [
+        {"ma_bai": f"T1214-{i:02d}", "gio_dang": f"2026-12-{14 + (i - 1) // 2}T{'11:30' if i % 2 else '20:00'}:00+07:00",
+         "loai": "anh-san-pham", "mau": "xanh", "vi_sao": "x", "chu_thich": "x", "tep": [], "co_ai": False,
+         "co_nguoi_ai": False, "ma_phieu": "261212-01"}
+        for i in range(1, 7)
+    ]
+    (lo / "lo-bai.json").write_text(json.dumps({"bai": bai}, ensure_ascii=False), encoding="utf-8")
+    kq = vong_tuan.chay(root, "gac", THU_NAM.replace(day=11, hour=12, minute=30))
+    assert "gửi lại lap-ke-hoach:2026-12-14" in kq["viec"]
+    conn = sqlite3.connect(root / ".memory" / "office_brain.db")
+    try:
+        text = conn.execute("SELECT content_text FROM channel_outbox ORDER BY id DESC LIMIT 1").fetchone()[0]
+    finally:
+        conn.close()
+    assert "6/14 bài kế hoạch" in text
