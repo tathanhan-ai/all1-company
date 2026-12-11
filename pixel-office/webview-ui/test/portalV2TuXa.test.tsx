@@ -4,6 +4,7 @@ import {
   datMatKhauTuXa,
   laTrenMayChu,
   loiTu,
+  taoQrDiaChi,
   TU_XA_API,
   TU_XA_MAT_KHAU_API,
   type TuXaStatus,
@@ -107,5 +108,13 @@ describe('Truy cập từ xa (thẻ Cài đặt)', () => {
     expect(
       loiTu({ ok: false, status: 403, data: { error: 'Chỉ dùng được ngay trên máy chủ.' } }),
     ).toBe('Chỉ dùng được ngay trên máy chủ.');
+  });
+
+  it('mã QR chỉ tạo cho địa chỉ https, ra ảnh SVG', async () => {
+    const anh = await taoQrDiaChi('https://curve-type-maintains-round.trycloudflare.com');
+    expect(anh?.startsWith('data:image/svg+xml')).toBe(true);
+    expect(decodeURIComponent(anh ?? '')).toContain('<svg');
+    expect(await taoQrDiaChi('http://127.0.0.1:3100/?token=abc')).toBeNull();
+    expect(await taoQrDiaChi('')).toBeNull();
   });
 });

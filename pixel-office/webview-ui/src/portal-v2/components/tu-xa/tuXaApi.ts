@@ -1,5 +1,6 @@
 // typescript ~5.9 / src/portal-v2/components/tu-xa/tuXaApi.ts / Truy cập từ xa qua Cloudflare Tunnel (công tắc + mật khẩu)
 import { getJson, postJson } from '@v2/api/portalApi.js';
+import QRCode from 'qrcode';
 
 export const TU_XA_API = '/api/v5/tu-xa';
 /** Đặt mật khẩu: cổng 3100 lo (dangNhapTuXa.ts), chỉ trên máy chủ. */
@@ -91,4 +92,11 @@ export function caiCloudflared(fetchImpl: typeof fetch = fetch): Promise<KetQua>
 
 export function datMatKhauTuXa(moi: string, fetchImpl: typeof fetch = fetch): Promise<KetQua> {
   return postJson<Record<string, unknown>>(TU_XA_MAT_KHAU_API, { moi }, fetchImpl);
+}
+
+/** Ảnh QR (SVG, dạng data URI) của địa chỉ tunnel để quét bằng điện thoại. Chỉ nhận địa chỉ https. */
+export async function taoQrDiaChi(diaChi: string): Promise<string | null> {
+  if (!/^https:\/\/[^\s?#]+$/i.test(diaChi)) return null;
+  const svg = await QRCode.toString(diaChi, { type: 'svg', errorCorrectionLevel: 'M', margin: 2 });
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }

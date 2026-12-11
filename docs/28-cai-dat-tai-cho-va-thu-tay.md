@@ -190,7 +190,7 @@ Làm trên trình duyệt **ngay trên VPS** (Remote Desktop, mở web `127.0.0.
 3. **Chọn kiểu tunnel:**
    - **Địa chỉ nhanh**: không cần tài khoản Cloudflare, địa chỉ `*.trycloudflare.com` đổi mỗi lần tunnel chạy lại; địa chỉ mới gửi qua bot Telegram đã ghép (chỉ địa chỉ, không kèm mã).
    - **Tên miền riêng**: trên Cloudflare Zero Trust tạo tunnel, thêm Public Hostname trỏ tới `http://127.0.0.1:3100`, chép mã tunnel. Dán tên miền và mã vào thẻ, bấm Lưu cấu hình. Mã lưu ở `<AI_OFFICE_HOME>\secrets\cloudflare-tunnel.env`, không bao giờ hiện lại trên web.
-4. Bấm **Bật truy cập từ xa**. Tác vụ `AI-Office-TuXa` (`ai-office tunnel giu`, chạy mãi) đọc công tắc vài giây một lần và chạy cloudflared; khoảng 10 giây sau thẻ hiện địa chỉ. Bấm **Tắt** là cloudflared dừng hẳn.
+4. Bấm **Bật truy cập từ xa**. Tác vụ `AI-Office-TuXa` (`ai-office tunnel giu`, chạy mãi) đọc công tắc vài giây một lần và chạy cloudflared; khoảng 10 giây sau thẻ hiện địa chỉ và mã QR; quét bằng camera điện thoại để mở. Bấm **Tắt** là cloudflared dừng hẳn.
 
 | Kiểm | Đạt khi |
 |---|---|

@@ -22,6 +22,7 @@ import {
   loiTu,
   luuCauHinhTuXa,
   MAT_KHAU_TOI_THIEU,
+  taoQrDiaChi,
   TU_XA_POLL_MS,
   type TuXaStatus,
   tuXaView,
@@ -58,6 +59,7 @@ export function TuXaCard({ initialStatus = null, hostname, fetchImpl = fetch }: 
   const [dangGui, setDangGui] = useState(false);
   const [loi, setLoi] = useState('');
   const [bao, setBao] = useState('');
+  const [qr, setQr] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     const s = await fetchTuXa(fetchImpl);
@@ -80,6 +82,21 @@ export function TuXaCard({ initialStatus = null, hostname, fetchImpl = fetch }: 
   }, [status?.che_do]);
 
   const view = tuXaView(status);
+  const diaChi = status?.dia_chi ?? '';
+
+  useEffect(() => {
+    let conDung = true;
+    if (!diaChi) {
+      setQr(null);
+      return;
+    }
+    void taoQrDiaChi(diaChi).then((anh) => {
+      if (conDung) setQr(anh);
+    });
+    return () => {
+      conDung = false;
+    };
+  }, [diaChi]);
 
   async function lam(
     viec: () => Promise<{ ok: boolean; status: number; data: Record<string, unknown> }>,
@@ -140,6 +157,24 @@ export function TuXaCard({ initialStatus = null, hostname, fetchImpl = fetch }: 
               {status.dia_chi}
             </a>
           </p>
+        ) : null}
+        {qr ? (
+          <figure className="flex flex-col items-start gap-1">
+            <img
+              src={qr}
+              alt={`Mã QR mở ${diaChi}`}
+              width={176}
+              height={176}
+              className="rounded-md border bg-white p-1"
+              data-testid="v2-tu-xa-qr"
+            />
+            <figcaption className="text-xs text-muted-foreground">
+              Quét bằng camera điện thoại để mở văn phòng, rồi nhập mật khẩu.
+              {status?.che_do === 'quick'
+                ? ' Địa chỉ nhanh đổi mỗi lần tunnel chạy lại, mã QR đổi theo.'
+                : ''}
+            </figcaption>
+          </figure>
         ) : null}
 
         <section className="space-y-2">
