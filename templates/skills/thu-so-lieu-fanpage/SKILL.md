@@ -10,8 +10,9 @@ Ghi đúng số nhìn thấy, kèm nguồn và giờ lấy. Số không lấy đ
 
 ## Khi nào dùng
 
-- Lời đánh thức "Lịch tự chạy" của bước `so-lieu-kenh`: ngày thường chỉ phần 1 (số liệu, chỉ qua MCP); thứ Năm đủ phần
-  1, 2 rồi chạy tiếp `bao-cao-kenh` và `phan-loai-binh-luan`.
+- Lời đánh thức "Lịch tự chạy" của bước `so-lieu-kenh`. Làm theo đúng chữ trong lời, không tự suy theo thứ trong tuần:
+  lời ghi "bản ngắn" thì chỉ phần 1 (số liệu, chỉ qua MCP); lời ghi "bản đầy đủ" (lịch sáng thứ Năm, hoặc người cài đặt
+  cho chạy thử) thì đủ phần 1, 2 rồi chạy tiếp `bao-cao-kenh` và `phan-loai-binh-luan`.
 - Phiếu việc ghi `loai_viec: thu-so-lieu-fanpage`.
 - Không dùng để kết luận bài nào tốt hay xấu (skill `bao-cao-kenh`), xếp nhóm bình luận (skill `phan-loai-binh-luan`) hay
   rút phễu, từ khoá (skill `pheu-va-tu-khoa` của Leader).
@@ -31,13 +32,13 @@ Ghi đúng số nhìn thấy, kèm nguồn và giờ lấy. Số không lấy đ
 2. Gọi `crm_social_posts_sync` với `channel_id` đó để lấy số mới nhất, rồi `crm_social_posts_list` với
    `channel_type: FACEBOOK_PAGE`, `limit: 50`.
 3. MCP báo lỗi, không có công cụ, hay trả danh sách rỗng khi Trang đã có bài:
-   - Ngày thường: ghi tệp với dòng "MCP lỗi: [nguyên văn lỗi]", không mở Chrome, dừng.
-   - Thứ Năm, hoặc phiếu việc yêu cầu: mở Business Suite bằng Claude in Chrome, chỉ dùng `navigate`, `get_page_text`,
+   - Bản ngắn: ghi tệp với dòng "MCP lỗi: [nguyên văn lỗi]", không mở Chrome, dừng.
+   - Bản đầy đủ, hoặc phiếu việc yêu cầu: mở Business Suite bằng Claude in Chrome, chỉ dùng `navigate`, `get_page_text`,
      `read_page`, `find`, `scroll`. Chép số của từng bài đúng như trang hiện.
 4. Ghi bảng, mỗi bài một dòng, bài mới nhất lên đầu. Chỉ lấy bài đăng trong 30 ngày qua. Ô "Tiếp cận" MCP trả 0 thì ghi
    `chưa có dữ liệu` (MCP chưa lấy được số này), trừ khi đọc được trên Business Suite.
 
-## Phần 2: Bình luận (chỉ thứ Năm hoặc khi phiếu yêu cầu)
+## Phần 2: Bình luận (chỉ bản đầy đủ hoặc khi phiếu yêu cầu)
 
 1. Lấy các bài đăng trong 14 ngày qua có số bình luận lớn hơn 0 ở phần 1.
 2. Với từng bài: `navigate` tới link bài, `get_page_text` (cuộn bằng `scroll` nếu cần), chép nguyên văn từng bình luận.
@@ -86,11 +87,11 @@ Phần 2, ghi `dau-vao/<YYYY-MM-DD>-binh-luan-fanpage.md`:
 | Dòng "Nguồn" ghi rõ MCP hay Chrome và giờ lấy; MCP lỗi thì có nguyên văn lỗi | Đúng dữ kiện |
 | Mọi số chép đúng từ nguồn; số không có ghi `chưa có dữ liệu`, không có số ước | Đúng dữ kiện |
 | Bình luận chép nguyên văn; không còn tên, số điện thoại, địa chỉ của người bình luận | Đúng quyền hạn |
-| Ngày thường không mở Chrome; trên Chrome chỉ đọc, không bấm, không trả lời | Đúng quyền hạn |
+| Bản ngắn không mở Chrome; trên Chrome chỉ đọc, không bấm, không trả lời | Đúng quyền hạn |
 | Tệp đặt đúng tên trong `dau-vao/` để `bao-cao-kenh`, `phan-loai-binh-luan`, `pheu-va-tu-khoa` đọc được | Dùng được ngay |
 
 ## Sau khi làm xong
 
-- Thứ Năm: chạy tiếp `bao-cao-kenh` (kỳ 7 ngày qua) rồi `phan-loai-binh-luan` trên tệp bình luận vừa ghi. Bình luận vào
+- Bản đầy đủ: chạy tiếp `bao-cao-kenh` (kỳ 7 ngày qua) rồi `phan-loai-binh-luan` trên tệp bình luận vừa ghi. Bình luận vào
   nhóm "Rủi ro lan rộng" hay "Chê hoặc khiếu nại" thì báo CEO ngay theo skill đó.
 - Không có việc gì khác: dừng, không gọi `phieu_cua_toi` chỉ vì lời đánh thức lịch tự chạy.
