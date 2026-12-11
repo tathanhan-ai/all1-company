@@ -193,4 +193,5 @@ Luật:
 | Bản 5.3.24 (2026-12-11) | Như 5.3.23, cộng: `cap-nhat.ps1` tự thêm tác vụ vòng tuần còn thiếu (`register-tasks.ps1 -ChiThieu`); docs/28 có bước nối ALL1 Chat MCP và mở đoạn chat Social, Leader. |
 | Bản 5.3.25 (2026-12-11) | Như 5.3.24, cộng: vai Sản xuất video và Media tự gọi skill `tta-flow` trước khi làm video bằng ALL1 WorkFlow; hook chặn nạp/chạy Flow khi phiên chưa gọi `tta-flow` (máy có cài skill), lời chặn chỉ cách gọi. |
 | Bản 5.3.26 (2026-12-11) | Như 5.3.25, sửa: chốt gọi `tta-flow` bắt mọi công cụ ghi của ALL1 WorkFlow (dựng, ghép, xuất trong app), không chỉ bước nạp và chạy Flow; công cụ chỉ đọc vẫn dùng được. |
+| Bản 5.3.27 (2026-12-11) | Như 5.3.26, sửa: gọi `tta-flow` là bước 0 riêng của `dung-video-flow`, `lam-theo-video-mau`, `bang-canh-flow`; ghi tệp bảng cảnh khi chưa gọi `tta-flow` thì hook báo chặn để vai gọi skill và soát lại. |
 | Nút cập nhật trên web | Chưa làm; sẽ gọi `cap-nhat.ps1` |
