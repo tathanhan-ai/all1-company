@@ -570,6 +570,27 @@ if (-not $KhongVideo) {
 }
 
 # ---------------------------------------------------------------------------
+# 5c. Tác vụ hẹn giờ mới (11/12/2026): bản mới thêm bước vòng tuần (TinKhach, SoLieuKenh, PheuTuKhoa…) thì máy cài từ
+#     trước chưa có lịch. Chỉ thêm tác vụ còn thiếu, không đụng tác vụ đang có. Lỗi chỉ cảnh báo.
+# ---------------------------------------------------------------------------
+if (-not $BoQuaDichVu -and -not $DryRun) {
+    $regMoi = Join-Path (Join-Path (Join-Path $ThuMucCai 'deploy') 'windows-vps') 'register-tasks.ps1'
+    if ((Test-Path -LiteralPath $regMoi -PathType Leaf) -and
+        (Select-String -LiteralPath $regMoi -Pattern '$ChiThieu' -SimpleMatch -Quiet)) {
+        $prev = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $regMoi -ChiThieu 2>&1 | ForEach-Object { Write-CapNhat ('  ' + "$_") }
+        $rcLich = $LASTEXITCODE
+        $ErrorActionPreference = $prev
+        if ($rcLich -ne 0) {
+            $note = ("Chưa thêm được tác vụ hẹn giờ mới (mã {0}). Chạy tay bằng PowerShell quản trị: deploy\windows-vps\register-tasks.ps1 -ChiThieu" -f $rcLich)
+            $companyNotes += $note
+            Write-CapNhat ('Cảnh báo: ' + $note)
+        }
+    }
+}
+
+# ---------------------------------------------------------------------------
 # 6. Dọn bản cũ (giữ $GiuBanCu bản gần nhất mỗi loại) và báo kết quả.
 # ---------------------------------------------------------------------------
 foreach ($kind in @('ban', 'hong')) {

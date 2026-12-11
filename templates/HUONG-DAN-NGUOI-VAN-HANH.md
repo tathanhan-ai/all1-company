@@ -31,6 +31,10 @@ Thấy nội dung sai, thiếu file, hoặc không làm được: dừng, ghi l�
 
 Ví dụ: `2026-12-06-so-lieu-tiktok.csv`.
 
+Fanpage Facebook thì không cần làm tay: vai Social tự ghi `<ngày>-so-lieu-fanpage.md` mỗi tối và
+`<ngày>-binh-luan-fanpage.md` sáng thứ Năm (qua ALL1 Chat, không được thì đọc Business Suite bằng Claude in Chrome). Bạn
+chỉ cần giữ Chrome của Trang mở và đăng nhập. Các kênh khác vẫn để file vào như bảng trên.
+
 Số liệu kênh cần ít nhất các cột: link bài, ngày đăng, lượt xem, lượt tương tác. Có thêm lượt nhắn tin hoặc lượt bấm link thì càng tốt.
 
 ## Trước khi để file vào, che thông tin của khách

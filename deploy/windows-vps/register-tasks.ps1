@@ -26,6 +26,9 @@
 
   `-ChiDesktop` chỉ đăng ký/gỡ task số 8 (máy đã có 7 task cũ).
 
+  `-ChiThieu` chỉ đăng ký các tác vụ vòng tuần chưa có trên máy (cap-nhat.ps1 gọi sau mỗi lần cập nhật, để bản mới thêm
+  tác vụ như AI-Office-TinKhach, AI-Office-SoLieuKenh thì máy đã cài từ trước cũng có). Không đụng tác vụ đang có.
+
   Hỗ trợ `-DryRun` (xem trước không đụng Task Scheduler thật) và `-Unregister` (gỡ lịch sạch).
 
 .EXAMPLE
@@ -40,7 +43,8 @@ param(
     [string]$TaskPrefix = 'AI-Office',
     [string]$UserId = '',
     [switch]$RunWithoutLogon,
-    [switch]$ChiDesktop
+    [switch]$ChiDesktop,
+    [switch]$ChiThieu
 )
 
 $ErrorActionPreference = 'Stop'
@@ -174,6 +178,14 @@ $taskSpecs = @(
     $adsSpec
 ) + $vongTuanSpecs
 if ($ChiDesktop) { $taskSpecs = @($desktopSpec) }
+if ($ChiThieu) {
+    $taskSpecs = @($vongTuanSpecs | Where-Object { $null -eq (Get-ScheduledTask -TaskName $_.Name -ErrorAction SilentlyContinue) })
+    if ($taskSpecs.Count -eq 0) {
+        Write-Host '[chi-thieu] Máy đã có đủ tác vụ vòng tuần, không thêm gì.'
+        exit 0
+    }
+    Write-Host ('[chi-thieu] Thêm tác vụ còn thiếu: ' + (($taskSpecs | ForEach-Object { $_.Name }) -join ', '))
+}
 
 if ($Unregister) {
     if ($DryRun) {
