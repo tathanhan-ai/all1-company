@@ -185,4 +185,5 @@ Luật:
 | Bản 5.3.16 (2026-12-10) | Như 5.3.15, cộng: luật chung ghi ngoại lệ đã duyệt cho vai Sale tự trả lời câu thường trên ALL1 Chat; mô tả vai Sale bỏ câu cấm tự nhắn khách. |
 | Bản 5.3.17 (2026-12-10) | Như 5.3.16, cộng: lệnh web gửi CEO kèm dòng "Mã phiên này" để CEO dùng đúng mã phiên sau khi Claude Desktop mở lại. |
 | Bản 5.3.18 (2026-12-10) | Như 5.3.17, cộng: trực tin nhắn ALL1 Chat 24/24, nhịp thích ứng (1 phút khi đang có khách, 5 phút ban ngày, 15 phút ban đêm), tác vụ TinKhach chạy mỗi phút. |
+| Bản 5.3.19 (2026-12-11) | Như 5.3.18, cộng: trang web không còn trắng sau khi cập nhật (`index.html` không giữ đệm); bước khởi tạo mở sẵn đúng ngành của công ty; ô chọn công ty bỏ chữ kỹ thuật. |
 | Nút cập nhật trên web | Chưa làm; sẽ gọi `cap-nhat.ps1` |
