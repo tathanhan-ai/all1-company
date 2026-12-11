@@ -330,7 +330,7 @@ describe('PortalV2App & 6 Enterprise AI-Workforce Modules', () => {
     const modalHtml = renderToStaticMarkup(
       <CreateCompanyForm onClose={vi.fn()} onCreated={vi.fn()} />,
     );
-    expect(modalHtml).toContain('Tạo Không Gian Công Ty Mới');
+    expect(modalHtml).toContain('Tạo công ty mới');
     expect(modalHtml).toContain('Tên thương hiệu');
     expect(modalHtml).toContain('Bán hàng online / TMĐT');
     expect(modalHtml).toContain('Phần mềm &amp; Sản phẩm số');

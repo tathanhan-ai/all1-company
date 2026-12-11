@@ -44,6 +44,14 @@ import {
 } from './wsAuth.js';
 
 /** Options for creating the HTTP + WebSocket server. */
+
+/** The SPA entry is revalidated on every load; hashed assets keep the default caching. */
+export const SPA_ENTRY_CACHE_CONTROL = 'no-cache';
+
+export function isSpaEntry(filePath: string): boolean {
+  return /(^|[\\/])index\.html$/i.test(filePath);
+}
+
 export interface HttpServerOptions {
   /** true = VS Code embedded mode (ephemeral port, no static, quiet logging) */
   embedded: boolean;
@@ -157,9 +165,15 @@ export async function createHttpServer(options: HttpServerOptions): Promise<Http
     await app.register(fastifyStatic, {
       root: options.staticDir,
       prefix: '/',
+      // index.html names the hashed JS/CSS of THIS build. Cached, it outlives an update and
+      // points at files the new install deleted: a blank page until a hard reload.
+      setHeaders: (staticReply, filePath) => {
+        if (isSpaEntry(filePath)) staticReply.header('Cache-Control', SPA_ENTRY_CACHE_CONTROL);
+      },
     });
     // HTML5 history fallback: serve index.html for unmatched routes
     app.setNotFoundHandler((_req, reply) => {
+      reply.header('Cache-Control', SPA_ENTRY_CACHE_CONTROL);
       reply.sendFile('index.html');
     });
   }

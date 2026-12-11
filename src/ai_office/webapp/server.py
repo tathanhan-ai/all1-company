@@ -1123,7 +1123,8 @@ def create_app(
 
     @app.get("/", include_in_schema=False)
     def index_page() -> FileResponse:
-        return FileResponse(static_dir / "index.html")
+        # Trang gốc trỏ tới tệp JS/CSS của đúng bản cài; giữ đệm thì sau khi cập nhật ra trang trắng.
+        return FileResponse(static_dir / "index.html", headers={"Cache-Control": "no-cache"})
 
     @app.get("/api/overview")
     def api_overview() -> dict[str, Any]:

@@ -22,6 +22,8 @@ import { PortalV2App } from '@v2/PortalV2App.js';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
+import { mauNganhBanDau } from '../src/crm/questions/OnboardingWizard.js';
+
 describe('Stage 1 — Adaptive 4-tier Shell, Auto-collapse Sidebar, @container & Credenza', () => {
   it('classifies viewport widths into 4 canonical tiers (mobile, compact, desktop, wide)', () => {
     expect(classifyViewportTier(360)).toBe('mobile');
@@ -90,6 +92,27 @@ describe('Stage 1 — Adaptive 4-tier Shell, Auto-collapse Sidebar, @container &
     expect(html).toContain('Ăn uống &amp; Chuỗi F&amp;B');
     expect(html).not.toContain('crm-modal-backdrop');
     expect(html).not.toContain('crm-picker-dialog');
+  });
+
+  it('opens the industry step on the industry the company was created with', () => {
+    const html = renderToStaticMarkup(
+      <OnboardingModalV2
+        open
+        forceMode="mobile"
+        renderInlineForSsr
+        nganhMacDinh="phan-mem-ung-dung"
+        onComplete={vi.fn()}
+        onSkip={vi.fn()}
+      />,
+    );
+    expect(html).toMatch(/data-nganh="phan-mem-ung-dung" data-selected="true"/);
+    expect(html).toMatch(/data-nganh="an-uong" data-selected="false"/);
+  });
+
+  it('falls back to the first industry when the saved one is unknown', () => {
+    expect(mauNganhBanDau('chua-chon').slug).toBe('an-uong');
+    expect(mauNganhBanDau(undefined).slug).toBe('an-uong');
+    expect(mauNganhBanDau('ban-hang-online').suggestedModules).toContain('tmdt');
   });
 
   it('marks PortalV2App main content region as a Tailwind v4 @container/main', () => {

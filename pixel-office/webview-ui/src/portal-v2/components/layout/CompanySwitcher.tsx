@@ -82,7 +82,7 @@ export function CompanySwitcher({
             sideOffset={4}
           >
             <DropdownMenuLabel className="text-xs text-muted-foreground">
-              Không gian Doanh nghiệp (SQLite độc lập)
+              Các công ty của anh/chị
             </DropdownMenuLabel>
 
             {workspaces.map((ws) => (

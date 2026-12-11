@@ -24,6 +24,7 @@ import {
   buildBrandSurveySubmission,
   INDUSTRY_TEMPLATES,
   type IndustryTemplateOption,
+  mauNganhBanDau,
   TEN_MODULE_ROLES,
 } from '../../../crm/questions/OnboardingWizard.js';
 import { fetchInterviewSnapshot } from './interviewApi.js';
@@ -35,6 +36,8 @@ export interface OnboardingModalV2Props {
   onSkip: () => void;
   forceMode?: CredenzaMode;
   renderInlineForSsr?: boolean;
+  /** Ngành đã chọn lúc tạo công ty; bước 1 mở sẵn ngành này thay vì ngành đầu danh sách. */
+  nganhMacDinh?: string;
 }
 
 export function OnboardingModalV2({
@@ -43,13 +46,22 @@ export function OnboardingModalV2({
   onSkip,
   forceMode,
   renderInlineForSsr,
+  nganhMacDinh,
 }: OnboardingModalV2Props) {
   const [stepIdx, setStepIdx] = useState(0);
-  const [industry, setIndustry] = useState<string>(INDUSTRY_TEMPLATES[0].slug);
+  const [industry, setIndustry] = useState<string>(() => mauNganhBanDau(nganhMacDinh).slug);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [enabledModules, setEnabledModules] = useState<string[]>(
-    INDUSTRY_TEMPLATES[0].suggestedModules,
+    () => mauNganhBanDau(nganhMacDinh).suggestedModules,
   );
+  // Chủ chưa tự chọn ngành thì bước 1 bám theo ngành của công ty đang mở (danh sách công ty tải sau).
+  const [daTuChonNganh, setDaTuChonNganh] = useState(false);
+  useEffect(() => {
+    if (daTuChonNganh) return;
+    const tpl = mauNganhBanDau(nganhMacDinh);
+    setIndustry(tpl.slug);
+    setEnabledModules(tpl.suggestedModules);
+  }, [nganhMacDinh, daTuChonNganh]);
   const [approveWiki, setApproveWiki] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   // 'chat' = Claude (đoạn chat Trực ban) dẫn phỏng vấn; 'form' = biểu mẫu cố định, dự phòng khi chưa có Trực ban.
@@ -73,6 +85,7 @@ export function OnboardingModalV2({
   const activeRound = stepIdx >= 1 && stepIdx <= 6 ? BRAND_SURVEY_ROUNDS[stepIdx - 1] : null;
 
   const pickIndustry = (tpl: IndustryTemplateOption) => {
+    setDaTuChonNganh(true);
     setIndustry(tpl.slug);
     setEnabledModules(tpl.suggestedModules);
   };
@@ -196,6 +209,8 @@ export function OnboardingModalV2({
                   <button
                     key={tpl.slug}
                     type="button"
+                    data-nganh={tpl.slug}
+                    data-selected={selected ? 'true' : 'false'}
                     onClick={() => pickIndustry(tpl)}
                     className={cn(
                       'flex items-start gap-2.5 rounded-xl border p-3 text-start transition-colors',

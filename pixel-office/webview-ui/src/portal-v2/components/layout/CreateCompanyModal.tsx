@@ -90,11 +90,11 @@ export function CreateCompanyForm({ onClose, onCreated, onBusyChange }: CreateCo
       <div className="space-y-1">
         <div className="flex items-center gap-2 text-base font-semibold text-foreground">
           <FolderPlus className="size-4 text-primary" />
-          <span>Tạo Không Gian Công Ty Mới</span>
+          <span>Tạo công ty mới</span>
         </div>
         <p className="text-xs text-muted-foreground">
-          Tự động tạo thư mục riêng, bộ nhớ SQLite độc lập, 13 trang Sổ tay chuẩn và tệp kết nối
-          cho Claude Desktop mà không cần gõ lệnh.
+          Công ty mới có thư mục, bộ nhớ và sổ tay riêng, không lẫn với công ty khác. Không cần gõ
+          lệnh.
         </p>
       </div>
 

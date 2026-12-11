@@ -50,6 +50,11 @@ export const INDUSTRY_TEMPLATES: readonly IndustryTemplateOption[] = [
   },
 ];
 
+/** Mẫu ngành khớp mã đã lưu của công ty, không khớp thì lấy mẫu đầu danh sách. */
+export function mauNganhBanDau(nganh?: string): IndustryTemplateOption {
+  return INDUSTRY_TEMPLATES.find((tpl) => tpl.slug === nganh) ?? INDUSTRY_TEMPLATES[0];
+}
+
 export interface SurveyFieldSpec {
   field: string;
   question: string;

@@ -1330,6 +1330,7 @@ export function PortalV2App({
 
       <OnboardingModalV2
         open={hienKhoiTao(showOnboarding, activeSection)}
+        nganhMacDinh={workspaces.find((w) => w.slug === activeCompanySlug)?.industry_template}
         onComplete={(cmd) => {
           setShowOnboarding(false);
           if (cmd) {
