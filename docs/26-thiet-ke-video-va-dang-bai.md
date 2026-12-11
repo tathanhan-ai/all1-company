@@ -443,6 +443,7 @@ Tay, trên VPS này với all1 (chủ có mặt):
 2. Phiếu 261207-04: dựng thật 1 video 45 giây, đo thời gian dựng, chủ xem trên web.
 3. Đăng thử lên **một Trang phụ** (không phải all1vn): đăng ngay một bài chữ, một bài ảnh, một video ≤ 9,5 MB; hẹn giờ một bài. Đây là bài thử quyết định D2 có dùng được cho video không (lỗi tải tệp trên Desktop ở mục 4.2). Thử cố tình: Chrome tắt, đăng xuất, sai Trang, hai phiên cùng gọi Chrome.
 4. Trên Windows Server 2022 qua RDP: đăng khi cửa sổ RDP đang mở, và khi đã ngắt RDP mà Chrome vẫn chạy (tài liệu chính thức không nói tới Windows Server).
+   **Kết quả thật trên all1 (đối chiếu nhật ký phiên vai Đăng bài với sự kiện ngắt/nối RDP của Windows, 11/12/2026): ĐẠT khi ngắt.** 10/12 18:32–18:34 (RDP ngắt 18:28–18:39) và 19:35–19:39 (RDP ngắt 19:30–20:16): mở Business Suite, bấm, nhập, gắn video `final-v2.mp4` bằng `file_upload`, hẹn giờ, đóng tab, không lỗi lần nào; 11/12 18:02 (RDP ngắt) cũng chạy. Điều kiện: chỉ **ngắt kết nối** (đóng cửa sổ RDP); **đăng xuất** Windows (sự kiện 23, như 11/12 17:11) thì Claude Desktop và Chrome tắt theo phiên, không ai thao tác được; khởi động lại máy cần tự đăng nhập (docs/28 dòng 2) để phiên và Chrome tự lên. Chưa thử: ngắt liền nhiều giờ ban đêm rồi đăng.
 5. Gỡ bộ cài rồi cài lại từ gói: `CAI-DAT-NHANH` có video, đội dựng được ngay.
 
 ## 9. Thứ tự làm đề xuất
