@@ -48,13 +48,33 @@ describe('SPA entry caching', () => {
     expect(isSpaEntry('/srv/webview/not-index.html.map')).toBe(false);
   });
 
-  it('marks the entry no-cache on /, on /index.html and on the history fallback', async () => {
+  it('marks the entry no-store on /, on /index.html and on the history fallback', async () => {
     const app = await server();
     try {
       for (const url of ['/', '/index.html', '/tuan-nay']) {
         const res = await app.inject({ method: 'GET', url, headers: { host: '127.0.0.1' } });
         expect(res.statusCode, url).toBe(200);
         expect(res.headers['cache-control'], url).toBe(SPA_ENTRY_CACHE_CONTROL);
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('never answers 304 for the entry, even to a browser holding the old one', async () => {
+    const app = await server();
+    try {
+      const first = await app.inject({ method: 'GET', url: '/', headers: { host: '127.0.0.1' } });
+      const etag = String(first.headers.etag ?? 'W/"x"');
+      const lastModified = String(first.headers['last-modified'] ?? new Date().toUTCString());
+      for (const url of ['/', '/index.html', '/tuan-nay']) {
+        const res = await app.inject({
+          method: 'GET',
+          url,
+          headers: { host: '127.0.0.1', 'if-none-match': etag, 'if-modified-since': lastModified },
+        });
+        expect(res.statusCode, url).toBe(200);
+        expect(res.body, url).toContain('<title>office</title>');
       }
     } finally {
       await app.close();

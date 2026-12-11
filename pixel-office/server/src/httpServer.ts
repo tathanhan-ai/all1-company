@@ -46,8 +46,11 @@ import {
 
 /** Options for creating the HTTP + WebSocket server. */
 
-/** The SPA entry is revalidated on every load; hashed assets keep the default caching. */
-export const SPA_ENTRY_CACHE_CONTROL = 'no-cache';
+/** The SPA entry is never kept by the browser; hashed assets keep the default caching.
+ *  `no-cache` was not enough (all1, 11/12/2026): the release packager stamps every file with one fixed mtime and
+ *  index.html keeps the same length across builds (only the hash letters change), so the ETag `W/"size-mtime"` never
+ *  changed, every revalidation got 304 and the browser kept the old entry pointing at deleted chunks: a white page. */
+export const SPA_ENTRY_CACHE_CONTROL = 'no-store';
 
 export function isSpaEntry(filePath: string): boolean {
   return /(^|[\\/])index\.html$/i.test(filePath);
@@ -177,6 +180,19 @@ export async function createHttpServer(options: HttpServerOptions): Promise<Http
 
   // Static SPA serving (standalone mode only)
   if (!options.embedded && options.staticDir) {
+    // A browser that cached the entry under the old `no-cache` policy still sends its validators; with the fixed
+    // packager mtime they always match and the answer would be 304 (the old entry, a white page). The entry and the
+    // history fallback (paths without a file extension) are therefore always sent whole.
+    app.addHook('onRequest', async (request) => {
+      if (request.method !== 'GET' && request.method !== 'HEAD') return;
+      const duong = (request.url.split('?', 1)[0] ?? '/').toLowerCase();
+      if (duong.startsWith('/api/') || duong === '/ws') return;
+      const cuoi = duong.slice(duong.lastIndexOf('/') + 1);
+      if (cuoi === 'index.html' || !cuoi.includes('.')) {
+        delete request.headers['if-none-match'];
+        delete request.headers['if-modified-since'];
+      }
+    });
     await app.register(fastifyStatic, {
       root: options.staticDir,
       prefix: '/',

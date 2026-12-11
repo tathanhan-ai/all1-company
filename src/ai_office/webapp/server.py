@@ -1126,7 +1126,14 @@ def create_app(
     @app.get("/", include_in_schema=False)
     def index_page() -> FileResponse:
         # Trang gốc trỏ tới tệp JS/CSS của đúng bản cài; giữ đệm thì sau khi cập nhật ra trang trắng.
-        return FileResponse(static_dir / "index.html", headers={"Cache-Control": "no-cache"})
+        # no-store, not no-cache: the packager stamps one fixed mtime and index.html keeps its length across builds, so
+        # the stat-based ETag never changes and a revalidation answers 304 with the old entry (white page, all1 11/12).
+        # A plain Response (no ETag/Last-Modified), so a browser still holding the old entry can never get a 304.
+        return Response(
+            content=(static_dir / "index.html").read_bytes(),
+            media_type="text/html; charset=utf-8",
+            headers={"Cache-Control": "no-store"},
+        )
 
     @app.get("/api/overview")
     def api_overview() -> dict[str, Any]:
