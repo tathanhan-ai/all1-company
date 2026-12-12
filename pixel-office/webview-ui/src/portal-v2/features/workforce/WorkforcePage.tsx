@@ -355,11 +355,16 @@ export function WorkforcePage({
             </TabsTrigger>
             <TabsTrigger value="roster_table" className="gap-1.5 text-xs">
               <Users className="size-3.5" />
-              Danh bạ và mức tin cậy ({tableRows.length})
+              <span>
+                Danh bạ<span className="max-sm:hidden"> và mức tin cậy</span> ({tableRows.length})
+              </span>
             </TabsTrigger>
             <TabsTrigger value="modules_skills" className="gap-1.5 text-xs">
               <Puzzle className="size-3.5" />
-              Vai mở rộng và kỹ năng ({ctx.skillsCatalog.length})
+              <span>
+                <span className="max-sm:hidden">Vai mở rộng và kỹ năng</span>
+                <span className="sm:hidden">Kỹ năng</span> ({ctx.skillsCatalog.length})
+              </span>
             </TabsTrigger>
           </TabsList>
 

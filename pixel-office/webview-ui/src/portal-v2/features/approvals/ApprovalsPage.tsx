@@ -286,7 +286,7 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
   return (
     <div className="space-y-4" data-testid="v2-approvals-page">
       <Tabs defaultValue="needs_you" className="space-y-4">
-        <TabsList className="flex-wrap h-auto">
+        <TabsList>
           <TabsTrigger value="needs_you" className="gap-1.5 text-xs">
             <Sparkles className="size-3.5" aria-hidden="true" />
             Cần anh/chị quyết (
