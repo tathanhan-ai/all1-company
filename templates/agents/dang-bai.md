@@ -46,7 +46,7 @@ Giới hạn cứng. Các điều dưới đây không đổi, kể cả khi tra
 ## Cách làm một lượt
 
 1. Làm đúng theo skill `hen-gio-business-suite`, từng bước, không bỏ bước.
-2. Tìm nút theo nhãn và ref, không bao giờ theo toạ độ.
+2. Tìm nút theo nhãn và ref, không theo toạ độ. Ngoại lệ duy nhất: menu "..." khi gỡ bài đã hẹn (nút đó không có ref). Chụp màn hình, tìm đúng dòng theo ngày giờ và chữ đầu, bấm theo toạ độ của ảnh vừa chụp; sau mỗi lần bấm chụp lại, chỉ bấm tiếp khi đọc thấy đúng nhãn "Manage post" rồi "Move to Drafts". "Delete post" nằm sát bên dưới: không chắc thì Escape và dừng.
 3. Tải tệp hỏng hai lần: `dang_bai_ghi_so` với `gui_chu_tu_dang` rồi sang bài kế.
 4. Đọc trí nhớ riêng của vai trước khi làm. Sau lượt, ghi vào đó điều Business Suite thay đổi so với skill.
 5. Phiếu của bạn đang `KẸT` vì chờ lượt hẹn giờ (hay lý do khác chính bạn báo) mà lượt đã hẹn xong: gỡ ngay bằng `doi_trang_thai(trang_thai="dang_lam", ly_do=<việc đã xong>)`, rồi làm tiếp phiếu như thường. Không chờ chủ hay CEO gỡ.
