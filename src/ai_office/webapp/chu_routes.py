@@ -334,7 +334,10 @@ def loi_go_mot_bai(bai: Any, ma_bam: str) -> str:
         "(Chuyển thành bản nháp). Không chọn Delete post: bản nháp lấy lại được nên không cần chủ xác nhận thêm, còn xoá "
         "thì không. Không thấy mục Move to Drafts, thấy hai bài giống nhau hoặc không chắc đúng bài thì dừng, báo lại bằng "
         "tra_loi_web và không bấm gì.\n"
-        f"4. Đọc lại thẻ Scheduled thấy bài không còn ở đó: gọi dang_bai_ghi_so(ma_bai=\"{bai.ma_bai}\", ma_bam=\"{ma_bam}\", trang_thai=\"go_khoi_lich\"), "
+        "4. Kiểm ở Planner (Lịch nội dung), đúng tuần của bài: ô ngày đó không còn bài này và bài có trong Drafts là đã gỡ "
+        "xong, kể cả khi thẻ Scheduled còn một dòng đỏ \"Failed to publish\" (danh sách hiển thị sót, không bấm gì vào dòng "
+        "đó). Planner còn bài thì dừng và báo lại. Gỡ xong: "
+        f"gọi dang_bai_ghi_so(ma_bai=\"{bai.ma_bai}\", ma_bam=\"{ma_bam}\", trang_thai=\"go_khoi_lich\"), "
         "rồi báo chủ bằng tra_loi_web."
     )
 
