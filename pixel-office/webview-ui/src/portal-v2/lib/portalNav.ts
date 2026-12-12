@@ -45,7 +45,6 @@ const page = (p: PortalPageId): PortalView => ({ kind: 'page', page: p });
 export function viewFromSection(section: CrmSectionId): PortalView {
   switch (section) {
     case 'overview':
-    case 'chu':
       return page('overview');
     case 'departments':
       return page('org');
@@ -155,13 +154,26 @@ export function breadcrumbsFor(view: PortalView, lookup: CrumbLookup): Crumb[] {
 
 export const DESKTOP_MIN_WIDTH = 1024;
 
-export function resolveInitialSection(search: string, width: number): CrmSectionId {
-  const params = new URLSearchParams(search.startsWith('?') ? search : `?${search}`);
+/**
+ * Link trong tin nhắn (`?the=`) mở trang nào của bảng điều khiển: `nhan-ai` là trò chuyện với CEO, `ket-qua` là Tuần này.
+ * `tuan-nay` (tin báo có bài chờ) vào Tổng quan như thường: cửa sổ duyệt bài tự bật lên ngay ở đó (xem laLinkBaoBai).
+ * Điện thoại và máy tính dùng chung một khung, không có trang riêng cho màn hẹp.
+ */
+export function viewTuThe(search: string): PortalView | null {
+  const the = new URLSearchParams(search).get('the');
+  if (the === 'nhan-ai') return { kind: 'agent', roleSlug: 'ceo', the: 'tro_chuyen' };
+  return the === 'ket-qua' ? page('tuan-nay') : null;
+}
+
+export function laLinkBaoBai(search: string): boolean {
+  return new URLSearchParams(search).get('the') === 'tuan-nay';
+}
+
+export function resolveInitialSection(search: string): CrmSectionId {
+  const params = new URLSearchParams(search);
   if (params.get('ui')?.trim().toLowerCase() === 'v1') return 'overview';
-  // Chỉ link thông báo (?the=) mới mở trang chủ shop; điện thoại cũng vào bảng điều khiển (có thanh nút dưới và menu).
-  if (params.has('the')) return 'chu';
-  void width;
-  return 'overview';
+  const view = viewTuThe(search);
+  return view ? sectionForView(view) : 'overview';
 }
 
 export const THEME_KEY = 'vn_v2_theme';
@@ -202,9 +214,4 @@ export function writeThemeChoice(
   } catch {
     // nuốt lỗi
   }
-}
-
-export function useDarkFor(section: CrmSectionId, pref: ThemePref): boolean {
-  if (section === 'chu') return pref.chosen && pref.theme === 'dark';
-  return pref.theme === 'dark';
 }

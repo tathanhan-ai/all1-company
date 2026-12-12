@@ -14,11 +14,12 @@ import { RoutinesPage, trangThaiTaiLich } from '@v2/features/routines/RoutinesPa
 import { SkillsPage } from '@v2/features/skills/SkillsPage.js';
 import {
   breadcrumbsFor,
+  laLinkBaoBai,
   readThemePref,
   resolveInitialSection,
   sectionForView,
-  useDarkFor,
   viewFromSection,
+  viewTuThe,
 } from '@v2/lib/portalNav.js';
 import type { PortalV2Context } from '@v2/PortalV2App.js';
 import { PortalV2App } from '@v2/PortalV2App.js';
@@ -65,13 +66,19 @@ describe('portalNav', () => {
   });
 
   it('chooses the initial section', () => {
-    expect(resolveInitialSection('?the=tuan-nay', 1440)).toBe('chu');
-    expect(resolveInitialSection('?the=ket-qua', 1920)).toBe('chu');
-    expect(resolveInitialSection('?the=nhan-ai&token=x', 1440)).toBe('chu');
-    expect(resolveInitialSection('', 375)).toBe('overview');
-    expect(resolveInitialSection('', 1023)).toBe('overview');
-    expect(resolveInitialSection('', 1440)).toBe('overview');
-    expect(resolveInitialSection('?ui=v1', 375)).toBe('overview');
+    const tuanNay = { kind: 'page', page: 'tuan-nay' };
+    // Tin báo có bài chờ: vào Tổng quan, cửa sổ duyệt tự bật lên ở đó.
+    expect(viewTuThe('?the=tuan-nay')).toBeNull();
+    expect(laLinkBaoBai('?the=tuan-nay')).toBe(true);
+    expect(laLinkBaoBai('?token=x')).toBe(false);
+    expect(viewTuThe('?the=ket-qua')).toEqual(tuanNay);
+    expect(viewTuThe('?the=nhan-ai&token=x')).toEqual({ kind: 'agent', roleSlug: 'ceo', the: 'tro_chuyen' });
+    expect(viewTuThe('?token=x')).toBeNull();
+    expect(resolveInitialSection('?the=tuan-nay')).toBe('overview');
+    expect(resolveInitialSection('?the=ket-qua')).toBe('approvals');
+    expect(resolveInitialSection('?the=nhan-ai')).toBe('departments');
+    expect(resolveInitialSection('')).toBe('overview');
+    expect(resolveInitialSection('?ui=v1&the=tuan-nay')).toBe('overview');
   });
 
   it('reads theme preference', () => {
@@ -89,9 +96,6 @@ describe('portalNav', () => {
       theme: 'light',
       chosen: true,
     });
-    expect(useDarkFor('chu', { theme: 'dark', chosen: false })).toBe(false);
-    expect(useDarkFor('overview', { theme: 'dark', chosen: false })).toBe(true);
-    expect(useDarkFor('chu', { theme: 'dark', chosen: true })).toBe(true);
   });
 });
 
@@ -255,21 +259,7 @@ describe('3-column shell', () => {
     expect(html).toMatch(/data-testid="breadcrumb-crumb-0"[^>]*>Phiếu việc</);
   });
 
-  it('keeps the owner home page standalone', () => {
-    const html = renderToStaticMarkup(
-      <PortalV2App
-        activeSection="chu"
-        viewLayout="crm"
-        onViewLayoutChange={vi.fn()}
-        onJumpToAgentDesk={vi.fn()}
-      />,
-    );
-    expect(html).toContain('chu-home');
-    expect(html).not.toContain('breadcrumb-bar');
-    expect(html).not.toContain('v2-portal-sidebar');
-  });
-
-  it('admin shell is dark by default, owner page is not', () => {
+  it('shell is dark by default', () => {
     const admin = renderToStaticMarkup(
       <PortalV2App
         activeSection="overview"
@@ -280,27 +270,6 @@ describe('3-column shell', () => {
     );
     expect(shellClasses(admin)).toContain('vn-v2-portal');
     expect(shellClasses(admin)).toContain('dark');
-    const owner = renderToStaticMarkup(
-      <PortalV2App
-        activeSection="chu"
-        viewLayout="crm"
-        onViewLayoutChange={vi.fn()}
-        onJumpToAgentDesk={vi.fn()}
-      />,
-    );
-    expect(shellClasses(owner)).toContain('vn-v2-portal');
-    expect(shellClasses(owner)).not.toContain('dark');
-    // App.tsx truyền theme="dark" mặc định: trang chủ vẫn sáng khi chưa ai tự chọn.
-    const ownerControlled = renderToStaticMarkup(
-      <PortalV2App
-        activeSection="chu"
-        theme="dark"
-        viewLayout="crm"
-        onViewLayoutChange={vi.fn()}
-        onJumpToAgentDesk={vi.fn()}
-      />,
-    );
-    expect(shellClasses(ownerControlled)).not.toContain('dark');
   });
 
   it('PropertiesPanel docks at 320px with a close button', () => {

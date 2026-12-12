@@ -354,6 +354,8 @@ Có ba nguyên tắc xuyên suốt, và mỗi mục dưới đây đều phải 
 
 ### Màn hình: một trang, ba thẻ, một đèn ba màu
 
+> **Đã thay từ bản 5.3.38 (12/12/2026, chủ yêu cầu):** không còn trang ba thẻ riêng cho điện thoại. Mọi màn hình dùng chung bảng điều khiển; `?the=tuan-nay` mở Tổng quan rồi bật cửa sổ duyệt bài, `?the=nhan-ai` mở trò chuyện với CEO, trang Tuần này hiện bài theo từng ngày. Phần dưới giữ lại để tra cứu.
+
 Trang mới là trang mặc định khi chủ shop mở link. Cổng điều hành hiện tại (sơ đồ phòng ban, Kanban, văn phòng 2D/3D, wiki, video, tài chính) vẫn giữ nguyên, nằm sau một nút chữ "Xem văn phòng AI" ở cuối mỗi thẻ. Mỗi bài trong "Tuần này" cũng có link "Xem phiếu việc" mở thẳng phiếu trên Kanban.
 
 Mỗi thẻ cần một địa chỉ riêng (ví dụ `?the=tuan-nay`) để tin Telegram mở thẳng đúng chỗ. Đăng nhập dùng link có mã như hiện nay; người cài đặt thêm trang vào màn hình chính điện thoại của chủ shop.

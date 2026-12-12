@@ -1,8 +1,7 @@
 // typescript ~5.9 / pixel-office/webview-ui/test/portalV2QuangCaoTrangChu.test.tsx / vitest
-// Final review 2 (M3): huy hiệu "Tuần này" chỉ đếm bài; thẻ "Quảng cáo hôm nay" hiện thẳng các thẻ chờ duyệt.
-import type { ChoDuyet } from '@v2/features/chu/chuApi.js';
+// Final review 2 (M3): thẻ "Quảng cáo hôm nay" hiện thẳng các thẻ chờ duyệt.
 import { TheQuangCaoHomNay, TheQuangCaoHomNayTuDong } from '@v2/features/chu/KhoiQuangCao.js';
-import { type QcDeNghi, type QcTongQuan, soHuyHieuTuanNay } from '@v2/features/chu/quangCaoLogic.js';
+import { type QcDeNghi, type QcTongQuan } from '@v2/features/chu/quangCaoLogic.js';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -31,14 +30,7 @@ function chu(html: string): string {
   return html.replace(/<!-- -->/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 }
 
-describe('Trang chính của chủ: quảng cáo (M3)', () => {
-  it('huy hiệu "Tuần này" chỉ đếm bài, không cộng đề nghị quảng cáo', () => {
-    const cd: ChoDuyet = { bai: 2, quang_cao: 3, de_xuat: 1, cau_hoi: 1, tam_dung: false, ly_do_tam_dung: '' };
-    expect(soHuyHieuTuanNay(cd)).toBe(2);
-    expect(soHuyHieuTuanNay({ ...cd, bai: 0 })).toBe(0);
-    expect(soHuyHieuTuanNay(null)).toBe(0);
-  });
-
+describe('Trang Tuần này: quảng cáo (M3)', () => {
   it('thẻ "Quảng cáo hôm nay" hiện khối thẻ chờ duyệt được truyền vào', () => {
     const html = chu(renderToStaticMarkup(<TheQuangCaoHomNay tongQuan={TONG_QUAN} theChoDuyet={<b>KHOI-THE-CHO</b>} />));
     expect(html).toContain('Quảng cáo hôm nay');

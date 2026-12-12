@@ -1,5 +1,5 @@
 // typescript ~5.9 / src/portal-v2/features/chu/theBai.tsx / Phần dùng chung của một bài chờ duyệt: đếm giây xem, đánh dấu giá/ngày, tô từ rủi ro, tình trạng đăng, nút Đồng ý
-// Thẻ bài điện thoại (BaiFacebookCard) và cửa sổ duyệt bài máy tính (BaiBatLen) chỉ khác bố cục; mọi chốt duyệt nằm ở đây.
+// Các phần của cửa sổ duyệt bài (BaiBatLen); mọi chốt duyệt nằm ở đây.
 /* eslint-disable react-refresh/only-export-components */
 import { cn } from '@v2/lib/utils.js';
 import { Check } from 'lucide-react';

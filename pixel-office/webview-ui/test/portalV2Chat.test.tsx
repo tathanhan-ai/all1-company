@@ -485,7 +485,7 @@ describe('issue detail and properties', () => {
         onDone={NOOP}
       />,
     );
-    expect(html).toContain('Có bài đăng: xem ở Tuần này');
+    expect(html).toContain('Có bài đăng: bấm để xem');
     for (const t of ['issue-action-approve', 'issue-action-revise', 'issue-action-reject']) {
       expect(html).toContain(t);
     }

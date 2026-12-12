@@ -203,13 +203,13 @@ function App() {
       search: typeof window !== 'undefined' ? window.location.search : '',
     }),
   );
-  // Mở thẳng Tổng quan (cả điện thoại); chỉ link ?the= mở trang chủ `chu`.
+  // Mở thẳng Tổng quan (cả điện thoại); link ?the= mở đúng trang trong cùng khung (xem viewTuThe).
   const [crmSection, setCrmSection] = useState<CrmSectionId>(() =>
     typeof window === 'undefined'
-      ? 'chu'
-      : resolveInitialSection(window.location.search, window.innerWidth),
+      ? 'overview'
+      : resolveInitialSection(window.location.search),
   );
-  // Mặc định tối; trang `chu` vẫn sáng cho tới khi chủ tự chọn (xem useDarkFor).
+  // Mặc định tối.
   const [crmTheme, setCrmTheme] = useState<CrmThemeMode>(() => {
     try {
       const storage =

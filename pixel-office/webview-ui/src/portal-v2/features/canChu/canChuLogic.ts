@@ -1,10 +1,8 @@
 // typescript ~5.9 / src/portal-v2/features/canChu/canChuLogic.ts / Thẻ "Cần anh/chị": phiếu Kẹt cần chủ nào bật lên, nhớ "Để sau", gửi "Cho chạy lại" (hàm thuần + lớp gọi API)
 
-import type { CrmSectionId } from '../../../crm/crmTypes.js';
 import { choChayLai, huyViecCuaChu, loiGhi, type PhieuCanChu } from '../../api/phieuApi.js';
 
 export interface DieuKienCanChuBatLen {
-  section: CrmSectionId;
   dangKhoiTao: boolean;
   coCauHoiDangBat: boolean;
   coLanDoDangBat: boolean;
@@ -20,10 +18,10 @@ export function khoaDeSauCanChu(p: Pick<PhieuCanChu, 'ma' | 'ket_luc'>): string 
 
 /**
  * Phiếu cần chủ bật lên giữa màn hình, mỗi lúc một phiếu. Thứ tự ưu tiên: câu hỏi của AI → Làn Đỏ → bài chờ duyệt →
- * việc cần chủ; không bật trên trang chủ shop hay lúc khởi tạo công ty, như `chonDeXuatBatLen`.
+ * việc cần chủ; không bật lúc khởi tạo công ty, như `chonDeXuatBatLen`.
  */
 export function chonCanChuBatLen(dk: DieuKienCanChuBatLen, ds: readonly PhieuCanChu[]): PhieuCanChu | null {
-  if (dk.section === 'chu' || dk.dangKhoiTao || dk.coCauHoiDangBat || dk.coLanDoDangBat || dk.coBaiDangBat) {
+  if (dk.dangKhoiTao || dk.coCauHoiDangBat || dk.coLanDoDangBat || dk.coBaiDangBat) {
     return null;
   }
   return ds.find((p) => !dk.daDeSau.has(khoaDeSauCanChu(p))) ?? null;

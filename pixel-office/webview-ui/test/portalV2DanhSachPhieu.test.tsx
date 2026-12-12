@@ -220,8 +220,8 @@ describe('trang danh sách phiếu', () => {
     expect(html).toContain('data-testid="issues-new-issue"');
     expect(html).toContain('data-testid="issues-quet-ket"');
     expect(chu).toContain('Giao việc mới');
-    expect(chu).toContain('Bài đăng tuần này: 2 chờ anh/chị đồng ý');
-    expect(chu).toContain('Mở Tuần này');
+    expect(chu).toContain('2 bài đăng chờ anh/chị đồng ý');
+    expect(chu).toContain('Duyệt ngay');
   });
 
   it('khong_co_khoi_bai_khi_khong_cho', () => {

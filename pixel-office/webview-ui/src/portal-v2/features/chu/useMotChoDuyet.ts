@@ -1,10 +1,9 @@
-// typescript ~5.9 / src/portal-v2/features/chu/useMotChoDuyet.ts / Một chỗ duyệt: các trang cũ đọc cùng số bài chờ và cùng lô tuần với trang chủ shop
+// typescript ~5.9 / src/portal-v2/features/chu/useMotChoDuyet.ts / Một chỗ duyệt: các trang cũ đọc cùng số bài chờ và cùng lô tuần
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { OfficeTaskItem } from '../../../vn/vnOfficeDrawerHelpers.js';
-import { DESKTOP_MIN_WIDTH } from '../../lib/portalNav.js';
+import { congNgay } from './baiLogic.js';
 import { type ChoDuyet, fetchChoDuyet, fetchTuanNay, type TuanNay } from './chuApi.js';
-import { datTheTrenDiaChi } from './useTheParam.js';
 
 const NHIP_CHO_DUYET_MS = 15_000;
 /** Mã phiếu trong lô ít đổi, mà máy chủ phải đọc cả video để tính mã bản: hỏi thưa hơn. */
@@ -50,12 +49,6 @@ export function phieuCoBai(...cacLo: (TuanNay | null)[]): ReadonlyMap<string, st
   );
 }
 
-function congNgay(ngay: string, them: number): string {
-  const d = new Date(`${ngay}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + them);
-  return d.toISOString().slice(0, 10);
-}
-
 /**
  * Gác cả ba tuần, không chỉ tuần đang hiện: lô tuần sau được viết trước khi trang chuyển sang nó,
  * còn phiếu của tuần trước vẫn nằm trên bảng.
@@ -93,24 +86,3 @@ export function deXuatCoBaiDang(
 }
 
 export const GOI_Y_TUAN_NAY = 'Có bài đăng: xem ở Tuần này';
-
-/** Màn rộng (máy tính) thì Tuần này mở ngay trong khung quản trị, còn thanh bên; màn hẹp (điện thoại) sang trang chủ shop. */
-export function moTuanNayTheoManHinh(
-  dich: { onNavigateSection: (muc: 'chu') => void; onOpenTuanNay?: () => void },
-  rong: boolean = laManRong(),
-): void {
-  if (rong && dich.onOpenTuanNay) {
-    dich.onOpenTuanNay();
-    return;
-  }
-  moTuanNay(dich.onNavigateSection);
-}
-
-function laManRong(): boolean {
-  return typeof window !== 'undefined' && window.innerWidth >= DESKTOP_MIN_WIDTH;
-}
-
-export function moTuanNay(chuyenTrang: (muc: 'chu') => void): void {
-  datTheTrenDiaChi('tuan-nay');
-  chuyenTrang('chu');
-}

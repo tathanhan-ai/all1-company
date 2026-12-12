@@ -1,6 +1,6 @@
 // Chuyển thể từ paperclipai/paperclip (MIT) ui/src/lib/keyboardShortcuts.ts@e77fbbee
 // typescript ~5.9 / pixel-office/webview-ui/src/portal-v2/lib/phimTat.ts / Luật phím tắt (chỉ phím C: Giao việc mới)
-import type { CrmSectionId, CrmViewLayout } from '../../crm/crmTypes.js';
+import type { CrmViewLayout } from '../../crm/crmTypes.js';
 
 const O_GO_CHU = "input, textarea, select, [contenteditable='true'], [contenteditable='plaintext-only']";
 
@@ -37,6 +37,6 @@ export function coHopThoaiMo(root?: ParentNode): boolean {
     : false;
 }
 
-export function phimTatBat(section: CrmSectionId, viewLayout: CrmViewLayout): boolean {
-  return section !== 'chu' && viewLayout !== 'spatial';
+export function phimTatBat(viewLayout: CrmViewLayout): boolean {
+  return viewLayout !== 'spatial';
 }

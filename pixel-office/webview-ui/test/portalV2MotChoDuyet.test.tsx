@@ -5,7 +5,6 @@ import type { TuanNay } from '@v2/features/chu/chuApi.js';
 import {
   fetchPhieuBaTuan,
   GOI_Y_TUAN_NAY,
-  moTuanNay,
   phieuCoBai,
   phieuCoBaiDang,
 } from '@v2/features/chu/useMotChoDuyet.js';
@@ -87,18 +86,18 @@ function chu(html: string): string {
   return html.replace(/<!-- -->/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 }
 
-const CAU = 'Bài đăng tuần này: 2 chờ anh/chị đồng ý';
+const CAU = '2 bài đăng chờ anh/chị đồng ý';
 
 describe('Một chỗ duyệt trên các trang cũ (Task 12)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('trang Cần duyệt và Kanban hiện cùng số bài chờ, kèm nút mở Tuần này', () => {
+  it('trang Cần duyệt và Kanban hiện cùng số bài chờ, kèm nút duyệt ngay', () => {
     const duyet = chu(renderToStaticMarkup(<ApprovalsPage ctx={ctx} />));
     const bang = chu(renderToStaticMarkup(<IssuesPage {...propsTrang} soBaiChoDuyet={2} />));
     // Hộp thư không còn dải "Bài đăng tuần này" (bài chờ duyệt đã bật lên thành cửa sổ riêng); bảng phiếu vẫn có.
     expect(duyet).not.toContain(CAU);
     expect(bang).toContain(CAU);
-    expect(bang).toContain('Mở Tuần này');
+    expect(bang).toContain('Duyệt ngay');
     // Con số trên đầu tab cũng tính các bài này, không còn "(0)" trong khi đang có bài chờ.
     expect(duyet).toContain('Cần anh/chị quyết (2)');
   });
@@ -129,18 +128,6 @@ describe('Một chỗ duyệt trên các trang cũ (Task 12)', () => {
       expect(phieuCoBaiDang(viec({ status }), map)).toBe(true);
     }
     expect(phieuCoBaiDang(viec({ task_code: 'CT-08' }), map)).toBe(false);
-  });
-
-  it('mở Tuần này: đặt thẻ trên địa chỉ, giữ mã đăng nhập, rồi sang trang chủ shop', () => {
-    const replaceState = vi.fn();
-    vi.stubGlobal('window', {
-      location: { pathname: '/', search: '?token=abc&the=nhan-ai', hash: '' },
-      history: { state: null, replaceState },
-    });
-    const chuyen = vi.fn();
-    moTuanNay(chuyen);
-    expect(replaceState).toHaveBeenCalledWith(null, '', '/?token=abc&the=tuan-nay');
-    expect(chuyen).toHaveBeenCalledWith('chu');
   });
 
   const coDeXuat = {

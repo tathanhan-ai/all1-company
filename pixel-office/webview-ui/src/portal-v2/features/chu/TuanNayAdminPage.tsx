@@ -1,12 +1,15 @@
-// typescript ~5.9 / src/portal-v2/features/chu/TuanNayAdminPage.tsx / Tuần này trong khung quản trị (máy tính): lịch tuần gọn, chỉ xem; duyệt trong cửa sổ bật lên
+// typescript ~5.9 / src/portal-v2/features/chu/TuanNayAdminPage.tsx / Tuần này trong bảng điều khiển (máy tính và điện thoại): lịch tuần gọn, chỉ xem; duyệt trong cửa sổ bật lên
 
 import { KhungTrang } from '@v2/components/layout/KhungTrang.js';
 import { Button } from '@v2/components/ui/button.js';
 import type { PortalV2Context } from '@v2/PortalV2App.js';
 import { BellRing, CalendarCheck2, X } from 'lucide-react';
+import { useState } from 'react';
 
-import { tomTatTuan } from './baiLogic.js';
+import { khoaNgay } from './baiLogic.js';
 import type { TuanNay } from './chuApi.js';
+import { DenTrangThaiTuDong } from './DenTrangThai.js';
+import { TheQuangCaoHomNayTuDong } from './KhoiQuangCao.js';
 import { LichTuanGon } from './LichTuanGon.js';
 import { NhanAiTab } from './NhanAiTab.js';
 import { TamDungDangBai } from './TamDungDangBai.js';
@@ -31,21 +34,24 @@ export interface LichTuanCtx {
 }
 
 /**
- * Trên máy tính, "Mở Tuần này" mở trang này thay vì sang trang chủ shop (một cột hẹp dành cho điện thoại, không thanh bên).
+ * Mọi lối vào Tuần này (menu, link tin nhắn `?the=`, nút trên phiếu) mở trang này, cả trên điện thoại.
  * Trang chỉ xem: mỗi bài một dòng, nút "Xem & duyệt" mở cửa sổ duyệt bài. Đồng ý chỉ có một chỗ, trong cửa sổ đó.
  */
 export function TuanNayAdminPage({ ctx }: { ctx: PortalV2Context }) {
   const lich = ctx.lichTuan;
   const duLieu = lich?.duLieu ?? null;
+  // Chưa chọn thì theo hôm nay (qua nửa đêm tự sang ngày mới).
+  const [ngayChon, setNgayChon] = useState<string | null>(null);
 
   return (
     <KhungTrang
       tieuDe="Tuần này"
-      moTa="Bài Fanpage của tuần. Bấm Xem & duyệt để xem từng bài và đồng ý."
+      moTa="Bài Fanpage theo ngày"
       testId="trang-tuan-nay-quan-tri"
     >
       {/* Nút duyệt chỉ ở dải báo (trước đây lặp thêm ở đầu trang); cỡ chữ và bề ngang như các trang quản trị khác. */}
       <div className="w-full space-y-4 text-sm">
+        <DenTrangThaiTuDong onDaDoi={lich?.onDaDoiTamDung} />
         <DaiBaoChoDuyet lich={lich} />
         {lich?.dienSan ? (
           <section className="space-y-2 rounded-lg border bg-card p-4" data-testid="tuan-nay-nhan-ai">
@@ -74,18 +80,23 @@ export function TuanNayAdminPage({ ctx }: { ctx: PortalV2Context }) {
           </p>
         ) : (
           <>
-            <h2 className="text-sm font-semibold" data-testid="lich-tuan-tom-tat">
-              {tomTatTuan(duLieu, lich.soCho)}
-            </h2>
             {lich.loiTai ? (
               <p role="alert" className="text-sm text-destructive">
                 Em chưa tải được bản mới nhất, em thử lại sau ít giây.
               </p>
             ) : null}
-            <LichTuanGon duLieu={duLieu} now={lich.now} onXemBai={lich.onXemBai} onGoKhoiLich={lich.onGoKhoiLich} />
-            <TamDungDangBai gon tamDung={duLieu.tam_dung} onDaGui={lich.onDaDoiTamDung} />
+            <LichTuanGon
+              duLieu={duLieu}
+              now={lich.now}
+              ngay={ngayChon ?? khoaNgay(new Date(lich.now).toISOString())}
+              onChonNgay={setNgayChon}
+              onXemBai={lich.onXemBai}
+              onGoKhoiLich={lich.onGoKhoiLich}
+            />
+            <TamDungDangBai tamDung={duLieu.tam_dung} onDaGui={lich.onDaDoiTamDung} />
           </>
         )}
+        <TheQuangCaoHomNayTuDong />
       </div>
     </KhungTrang>
   );
@@ -129,7 +140,12 @@ function DaiBaoChoDuyet({ lich }: { lich: LichTuanCtx | undefined }) {
         <p className="text-base font-semibold">{`${lich.soCho} bài đang chờ anh/chị duyệt`}</p>
         <p className="text-sm text-muted-foreground">{`Bài sớm nhất đăng ${som.gio_chu}. Chưa duyệt thì bài không đăng.`}</p>
       </div>
-      <Button type="button" onClick={lich.onDuyetLanLuot} data-testid="tuan-nay-duyet-ngay">
+      <Button
+        type="button"
+        className="w-full @2xl/main:w-auto"
+        onClick={lich.onDuyetLanLuot}
+        data-testid="tuan-nay-duyet-ngay"
+      >
         <CalendarCheck2 />
         Duyệt ngay
       </Button>

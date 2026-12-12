@@ -80,14 +80,13 @@ import {
   type IssueMeta,
 } from '@v2/features/chat/chatApi.js';
 import { moBaiTuDauTrang } from '@v2/features/chu/baiBatLenLogic.js';
-import { cauHoiBatLen, hienKhoiTao } from '@v2/features/chu/cauHoiChu.js';
+import { cauHoiBatLen } from '@v2/features/chu/cauHoiChu.js';
 import { goKhoiLich } from '@v2/features/chu/chuApi.js';
-import { ChuHomePage } from '@v2/features/chu/ChuHomePage.js';
 import { CuaSoDuyetBai } from '@v2/features/chu/CuaSoDuyetBai.js';
 import { type LichTuanCtx, TuanNayAdminPage } from '@v2/features/chu/TuanNayAdminPage.js';
 import { useBaiBatLen } from '@v2/features/chu/useBaiBatLen.js';
 import { NHIP_TUAN_MS, useDuyetBai } from '@v2/features/chu/useDuyetBai.js';
-import { moTuanNayTheoManHinh } from '@v2/features/chu/useMotChoDuyet.js';
+import { xoaTheTrenDiaChi } from '@v2/features/chu/useTheParam.js';
 import { FinanceReportsPage } from '@v2/features/finance/FinanceReportsPage.js';
 import type { MauGiaoViec, NutMoDoanChat } from '@v2/features/giao-viec/giaoViec.js';
 import { GiaoViecDialog } from '@v2/features/giao-viec/GiaoViecDialog.js';
@@ -120,11 +119,13 @@ import { phimTatBat } from '@v2/lib/phimTat.js';
 import {
   breadcrumbsFor,
   DESKTOP_MIN_WIDTH,
+  laLinkBaoBai,
   type PortalView,
   readThemePref,
+  resolveInitialSection,
   sectionForView,
-  useDarkFor,
   viewFromSection,
+  viewTuThe,
   writeThemeChoice,
 } from '@v2/lib/portalNav.js';
 import { soViecChoChu, tieuDeVoiSoCho } from '@v2/lib/tieuDeTab.js';
@@ -206,8 +207,8 @@ export interface PortalV2Context {
   onJumpToAgentDesk: (roleSlug: string, seatUid?: string) => void;
   /** Mở phiếu ở cột giữa của khung 3 cột (có khi vỏ cung cấp). */
   onOpenIssue?: (taskCode: string) => void;
-  /** Mở trang Tuần này trong khung quản trị (máy tính); không có thì sang trang chủ shop. */
-  onOpenTuanNay?: () => void;
+  /** Bật cửa sổ duyệt bài (đúng bài của phiếu nếu biết); không còn bài chờ thì mở trang Tuần này. */
+  onOpenTuanNay?: (maPhieu?: string) => void;
   /** Lô bài của tuần và cửa sổ duyệt bài, cho trang Tuần này (máy tính). */
   lichTuan?: LichTuanCtx;
   /** Mở đoạn chat 1-1 với một nhân sự AI ở cột giữa (có khi vỏ cung cấp). */
@@ -393,7 +394,9 @@ export function PortalV2App({
   wsChoreographyPulse = null,
   onJumpToAgentDesk,
 }: PortalV2AppProps) {
-  const [internalSection, setInternalSection] = useState<CrmSectionId>('chu');
+  const [internalSection, setInternalSection] = useState<CrmSectionId>(() =>
+    typeof window === 'undefined' ? 'overview' : resolveInitialSection(window.location.search),
+  );
   const activeSection = controlledSection ?? internalSection;
   const mainScrollRef = useRef<HTMLElement | null>(null);
   const setActiveSection = useCallback(
@@ -405,12 +408,15 @@ export function PortalV2App({
   );
 
   // Màn đang xem trong khung 3 cột. Mục cũ (CrmSectionId) vẫn là nguồn cho App/CrmAppShell.
-  const [view, setView] = useState<PortalView>(() => viewFromSection(activeSection));
+  const [view, setView] = useState<PortalView>(() => {
+    const tuLink = typeof window === 'undefined' ? null : viewTuThe(window.location.search);
+    return tuLink && sectionForView(tuLink) === activeSection ? tuLink : viewFromSection(activeSection);
+  });
   // Thẻ mở sẵn của trang Sơ đồ tổ chức (nút + của NHÂN SỰ AI); mọi lần điều hướng khác đặt lại null.
   const [orgThe, setOrgThe] = useState<TheSoDo | null>(null);
   const [propertiesOpen, setPropertiesOpen] = useState(true);
   const [propertiesSheetOpen, setPropertiesSheetOpen] = useState(false);
-  // Mục đổi từ ngoài (App, `?the=`): kéo view về trang chính của mục khi view đang xem không thuộc mục đó.
+  // Mục đổi từ ngoài (App): kéo view về trang chính của mục khi view đang xem không thuộc mục đó.
   // Chỉnh ngay trong lượt vẽ (mẫu "giá trị của lượt trước") để không nháy màn cũ.
   const [syncedSection, setSyncedSection] = useState<CrmSectionId>(activeSection);
   if (syncedSection !== activeSection) {
@@ -423,6 +429,7 @@ export function PortalV2App({
   }
   const navigate = useCallback(
     (next: PortalView) => {
+      xoaTheTrenDiaChi();
       setView(next);
       setOrgThe(null);
       setPropertiesSheetOpen(false);
@@ -434,6 +441,7 @@ export function PortalV2App({
   // Đi tới một mục cũ (thanh dưới điện thoại, Ctrl+K, ctx.onNavigateSection): luôn mở trang chính của mục.
   const navigateSection = useCallback(
     (section: CrmSectionId) => {
+      xoaTheTrenDiaChi();
       setView(viewFromSection(section));
       setOrgThe(null);
       setPropertiesSheetOpen(false);
@@ -451,17 +459,12 @@ export function PortalV2App({
   const [internalTheme, setInternalTheme] = useState<CrmThemeMode>(
     () => readThemePref(browserStorage()).theme,
   );
-  // Chủ đã tự bấm Sáng/Tối chưa (cờ vn_v2_theme_chon): trang `chu` chỉ tối khi đã tự chọn.
-  const [themeChosen, setThemeChosen] = useState<boolean>(
-    () => readThemePref(browserStorage()).chosen,
-  );
   const theme = controlledTheme ?? internalTheme;
-  const isDark = useDarkFor(activeSection, { theme, chosen: themeChosen });
+  const isDark = theme === 'dark';
   const effectiveTheme: CrmThemeMode = isDark ? 'dark' : 'light';
   const toggleTheme = useCallback(() => {
     const next: CrmThemeMode = theme === 'light' ? 'dark' : 'light';
     writeThemeChoice(browserStorage(), next);
-    setThemeChosen(true);
     setInternalTheme(next);
     onThemeChange?.(next);
   }, [theme, onThemeChange]);
@@ -802,16 +805,15 @@ export function PortalV2App({
     lamMoiV6();
     await refreshAll();
   }, [refreshAll]);
-  const nhanSuKq = useV6(activeSection === 'chu' ? null : 'giao-viec-nhan-su', (f) => layNhanSu(f));
-  const duAnV6 = danhSach(useV6(activeSection === 'chu' ? null : 'giao-viec-du-an', (f) => layDuAn(f)));
-  const mucTieuV6 = danhSach(useV6(activeSection === 'chu' ? null : 'giao-viec-muc-tieu', (f) => layMucTieu(f)));
+  const nhanSuKq = useV6('giao-viec-nhan-su', (f) => layNhanSu(f));
+  const duAnV6 = danhSach(useV6('giao-viec-du-an', (f) => layDuAn(f)));
+  const mucTieuV6 = danhSach(useV6('giao-viec-muc-tieu', (f) => layMucTieu(f)));
   const nhanSuV6 = nhanSuHienCo(nhanSuKq, effectiveRoster, chat.threads);
   const [taoNhanh, setTaoNhanh] = useState<LoaiTaoNhanh | null>(null);
   const moGiaoViec = (mau?: MauGiaoViec): void => setGiaoViec(mau ?? {});
-  usePhimTat({ bat: phimTatBat(activeSection, viewLayout), onGiaoViec: () => moGiaoViec() });
+  usePhimTat({ bat: phimTatBat(viewLayout), onGiaoViec: () => moGiaoViec() });
 
   const activeHeadQuestion = cauHoiBatLen(
-    activeSection,
     showOnboarding,
     questionModalMinimized,
     mergedPendingQuestions,
@@ -822,7 +824,6 @@ export function PortalV2App({
     [v4State?.decisions, skillProposals],
   );
   const deXuatBatLen = chonDeXuatBatLen(
-    activeSection,
     showOnboarding,
     Boolean(activeHeadQuestion),
     lanDoThuGon,
@@ -830,28 +831,32 @@ export function PortalV2App({
   );
 
   // Bài Fanpage chờ duyệt: một lô tuần cho cửa sổ bật lên, nút trên thanh đầu trang và trang Tuần này (máy tính).
-  // Trang chủ shop có thẻ Tuần này riêng nên không hỏi ở đây.
   const dangXemTuanNay = view.kind === 'page' && view.page === 'tuan-nay';
   const boDuyetBai = useDuyetBai({
-    bat: activeSection !== 'chu',
     nhip: dangXemTuanNay ? NHIP_TUAN_MS : NHIP_LO_TUAN_NEN_MS,
     onThayDoi: () => void refreshSauGhi(),
   });
   const cuaSoBai = useBaiBatLen({
     bo: boDuyetBai,
-    section: activeSection,
     dangKhoiTao: showOnboarding,
     coCauHoiDangBat: Boolean(activeHeadQuestion),
     coLanDoDangBat: Boolean(deXuatBatLen),
+    tuLinkBao: typeof window !== 'undefined' && laLinkBaoBai(window.location.search),
   });
+  /** Có bài chờ thì bật cửa sổ duyệt ngay tại chỗ (đúng bài của phiếu nếu biết); không còn bài chờ thì mở trang Tuần này. */
+  const moDuyetBai = (maPhieu?: string): void => {
+    const cuaPhieu = maPhieu ? boDuyetBai.duLieu?.bai.find((b) => b.ma_phieu === maPhieu) : undefined;
+    if (cuaPhieu) cuaSoBai.moBai(cuaPhieu.ma_bai);
+    else if (moBaiTuDauTrang(cuaSoBai.soCho) === 'bat-len') cuaSoBai.moLaiTuDau();
+    else navigate({ kind: 'page', page: 'tuan-nay' });
+  };
   const [dienSanTuanNay, setDienSanTuanNay] = useState('');
 
   // Phiếu Kẹt cần chủ: mục "Cần anh/chị" ở Hộp thư và cửa sổ bật lên sau câu hỏi của AI, Làn Đỏ và bài chờ duyệt.
-  const canChuDs = danhSach(useV6(activeSection === 'chu' ? null : 'can-chu', (f) => layCanChu(f)));
+  const canChuDs = danhSach(useV6('can-chu', (f) => layCanChu(f)));
   const [canChuDeSau, setCanChuDeSau] = useState<ReadonlySet<string>>(() => docCanChuDeSau());
   const canChuBatLen = chonCanChuBatLen(
     {
-      section: activeSection,
       dangKhoiTao: showOnboarding,
       coCauHoiDangBat: Boolean(activeHeadQuestion),
       coLanDoDangBat: Boolean(deXuatBatLen),
@@ -911,7 +916,7 @@ export function PortalV2App({
     onOpenWikiDoc: handleOpenWikiDoc,
     onJumpToAgentDesk,
     onOpenIssue: (code) => navigate({ kind: 'issue', taskCode: code }),
-    onOpenTuanNay: () => navigate({ kind: 'page', page: 'tuan-nay' }),
+    onOpenTuanNay: moDuyetBai,
     lichTuan: {
       duLieu: boDuyetBai.duLieu,
       loiTai: boDuyetBai.loiTai,
@@ -979,12 +984,7 @@ export function PortalV2App({
         mucTieu={mucTieuV6}
         role={effectiveRoster.find((r) => r.slug === phieuKq.phieu?.nguoi_nhan)}
         desktopOnline={chat.desktopOnline}
-        onOpenTuanNay={() =>
-          moTuanNayTheoManHinh({
-            onNavigateSection: navigateSection,
-            onOpenTuanNay: () => navigate({ kind: 'page', page: 'tuan-nay' }),
-          })
-        }
+        onOpenTuanNay={() => moDuyetBai(view.taskCode)}
         onJumpToAgentDesk={onJumpToAgentDesk}
         onOpenAgent={(slug) => navigate({ kind: 'agent', roleSlug: slug })}
         onOpenIssue={(code) => navigate({ kind: 'issue', taskCode: code })}
@@ -1016,12 +1016,6 @@ export function PortalV2App({
       )}
       data-testid="crm-app-shell"
     >
-      {activeSection === 'chu' ? (
-        // Trang chủ shop đứng một mình: không đầu trang, thanh bên hay dải thông báo của cổng điều hành.
-        <main ref={mainScrollRef} className="@container/main h-full min-h-0 w-full flex-1 overflow-y-auto">
-          <ChuHomePage ctx={ctx} />
-        </main>
-      ) : (
         <SidebarProvider
           open={sidebarOpen}
           onOpenChange={(nextOpen) => setSidebarManualOverride(nextOpen)}
@@ -1086,13 +1080,7 @@ export function PortalV2App({
                 ghiLanDoThuGon(conLai);
               }}
               pendingPostsCount={cuaSoBai.soCho}
-              onOpenPosts={() => {
-                if (moBaiTuDauTrang(cuaSoBai.soCho) === 'trang-tuan-nay') {
-                  navigate({ kind: 'page', page: 'tuan-nay' });
-                  return;
-                }
-                cuaSoBai.moLaiTuDau();
-              }}
+              onOpenPosts={() => moDuyetBai()}
               commandOpen={commandOpen}
               onCommandOpenChange={setCommandOpen}
               roster={effectiveRoster}
@@ -1222,7 +1210,6 @@ export function PortalV2App({
             }}
           />
         </SidebarProvider>
-      )}
 
       {/* Auto-popup Claude Cowork Question Modal (Dialog on Desktop <-> Vaul Drawer on Mobile/Compact) */}
       <Credenza
@@ -1344,7 +1331,7 @@ export function PortalV2App({
       />
 
       <OnboardingModalV2
-        open={hienKhoiTao(showOnboarding, activeSection)}
+        open={showOnboarding}
         nganhMacDinh={workspaces.find((w) => w.slug === activeCompanySlug)?.industry_template}
         onComplete={(cmd) => {
           setShowOnboarding(false);

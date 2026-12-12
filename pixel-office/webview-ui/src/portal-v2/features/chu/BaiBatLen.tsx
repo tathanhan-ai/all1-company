@@ -110,7 +110,13 @@ export function BaiBatLen({
 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
-          <div className="mx-auto w-full max-w-[180px] shrink-0 space-y-2 sm:mx-0 sm:w-[200px] sm:max-w-none">
+          {/* Bài chỉ có chữ: màn hẹp bỏ khung trống để thấy chữ ngay. */}
+          <div
+            className={cn(
+              'mx-auto w-full max-w-[180px] shrink-0 space-y-2 sm:mx-0 sm:w-[200px] sm:max-w-none',
+              coTep ? '' : 'hidden sm:block',
+            )}
+          >
             {coTep ? (
               <TepBai t={t} bai={bai} gon />
             ) : (

@@ -34,7 +34,7 @@ import { KhungTrang } from '../../components/layout/KhungTrang.js';
 import { BangKeoTha } from '../../components/phieu/BangKeoTha.js';
 import { IssueRow } from '../../components/phieu/IssueRow.js';
 import { KhoiBaiChoDuyet } from '../chu/KhoiBaiChoDuyet.js';
-import { moTuanNayTheoManHinh, useChoDuyet, usePhieuCoBai } from '../chu/useMotChoDuyet.js';
+import { useChoDuyet, usePhieuCoBai } from '../chu/useMotChoDuyet.js';
 import { apGhiDe, ketQuaTha } from '../phieu/keoTha.js';
 import {
   type CheDoXem,
@@ -490,7 +490,7 @@ export function IssuesPageLive({ ctx }: { ctx: PortalV2Context }) {
       soBaiChoDuyet={choDuyet?.bai ?? 0}
       onOpenIssue={(ma) => ctx.onOpenIssue?.(ma)}
       onNewIssue={() => ctx.onNewIssue?.()}
-      onMoTuanNay={() => moTuanNayTheoManHinh(ctx)}
+      onMoTuanNay={() => ctx.onOpenTuanNay?.()}
       onDaGhi={() => void ctx.onRefresh()}
     />
   );

@@ -1,91 +1,128 @@
-// typescript ~5.9 / src/portal-v2/features/chu/DenTrangThai.tsx / Đèn trạng thái ba màu ở đầu trang chủ shop
+// typescript ~5.9 / src/portal-v2/features/chu/DenTrangThai.tsx / Đèn trạng thái đăng bài: chỉ hiện trên trang Tuần này khi có sự cố cần chủ biết
+import { Button } from '@v2/components/ui/button.js';
 import { cn } from '@v2/lib/utils.js';
-import { Check, type LucideIcon, TriangleAlert, X } from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
+import { useState } from 'react';
 
-import type { DenData, DenViec, MauDen, NguoiGoi } from './chuApi.js';
+import { datTamDung, type DenData, type DenViec, fetchDen, khoiDongLaiWorkflow, type NguoiGoi } from './chuApi.js';
+import { useHoiDinhKyCoTai } from './useMotChoDuyet.js';
+import { hanhDongTuViec } from './useTheParam.js';
+import { xuLyKhoiDongLai } from './xuLyKhoiDongLai.js';
 
-const KIEU_DEN: Record<MauDen, { Dau: LucideIcon; ten: string; khung: string; cham: string }> = {
-  xanh: {
-    Dau: Check,
-    ten: 'Đèn xanh',
-    khung: 'border-emerald-500/50 bg-emerald-500/10',
-    cham: 'bg-emerald-600 text-white',
-  },
-  vang: {
-    Dau: TriangleAlert,
-    ten: 'Đèn vàng',
-    khung: 'border-amber-500/60 bg-amber-500/15',
-    cham: 'bg-amber-500 text-amber-950',
-  },
-  do: {
-    Dau: X,
-    ten: 'Đèn đỏ',
-    khung: 'border-destructive/60 bg-destructive/10',
-    cham: 'bg-destructive text-white',
-  },
+const NHIP_DEN_MS = 15_000;
+
+/** Mất liên lạc thì nói thẳng, không im lặng như đang ổn. */
+const DEN_MAT_KET_NOI: DenData = {
+  mau: 'vang',
+  cau: 'Em chưa kết nối được máy văn phòng. Anh/chị thử lại sau ít phút.',
+  viec: null,
+  goi: null,
 };
 
+async function hoiDen(): Promise<DenData> {
+  return (await fetchDen()) ?? DEN_MAT_KET_NOI;
+}
+
+/** Đèn xanh thì không chiếm chỗ; "còn bài chờ" đã có dải báo duyệt bài ngay dưới. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function denCanHien(den: DenData | null): den is DenData {
+  if (!den || den.mau === 'xanh') return false;
+  return !(den.viec && hanhDongTuViec(den.viec.the).loai === 'mo-the');
+}
+
 export interface DenTrangThaiProps {
-  den: DenData | null;
+  den: DenData;
   onViec: (viec: DenViec) => void;
   onGoi: (goi: NguoiGoi) => void;
   dangBan?: boolean;
+  ghiChu?: string;
 }
 
-export function DenTrangThai({ den, onViec, onGoi, dangBan = false }: DenTrangThaiProps) {
-  if (!den) {
-    return (
-      <div className="rounded-xl border bg-muted/40 p-3" data-testid="den-trang-thai" role="status">
-        Em đang kiểm tra tình trạng đăng bài…
-      </div>
-    );
-  }
-  const kieu = KIEU_DEN[den.mau];
+export function DenTrangThai({ den, onViec, onGoi, dangBan = false, ghiChu = '' }: DenTrangThaiProps) {
+  const do_ = den.mau === 'do';
   const soDienThoai = den.goi?.dien_thoai.replace(/[^\d+]/g, '') ?? '';
   return (
-    <div
-      className={cn('space-y-2.5 rounded-xl border p-3', kieu.khung)}
+    <section
+      className={cn(
+        'flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3',
+        do_ ? 'border-destructive/60 bg-destructive/10' : 'border-amber-500/60 bg-amber-500/10',
+      )}
       data-testid="den-trang-thai"
       data-mau={den.mau}
       role="status"
     >
-      <div className="flex items-start gap-2.5">
-        <span
-          className={cn(
-            'inline-flex size-8 shrink-0 items-center justify-center rounded-full',
-            kieu.cham,
-          )}
-          aria-label={kieu.ten}
-          role="img"
-        >
-          <kieu.Dau className="size-5" aria-hidden="true" />
-        </span>
-        <p className="min-w-0 flex-1 text-lg font-semibold">{den.cau}</p>
-      </div>
+      <span
+        className={cn(
+          'flex size-9 shrink-0 items-center justify-center rounded-full',
+          do_ ? 'bg-destructive/20 text-destructive' : 'bg-amber-500/20 text-amber-700 dark:text-amber-300',
+        )}
+      >
+        <TriangleAlert className="size-4" aria-hidden="true" />
+      </span>
+      <p className="min-w-0 flex-1 text-sm font-semibold">{den.cau}</p>
       {den.viec || den.goi ? (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex w-full flex-wrap gap-2 @2xl/main:w-auto">
           {den.viec ? (
-            <button
+            <Button
               type="button"
+              className="flex-1"
               disabled={dangBan}
               onClick={() => den.viec && onViec(den.viec)}
-              className="min-h-12 flex-1 rounded-xl bg-primary px-4 font-semibold text-primary-foreground disabled:opacity-50"
             >
               {den.viec.nhan}
-            </button>
+            </Button>
           ) : null}
           {den.goi ? (
-            <a
-              href={soDienThoai ? `tel:${soDienThoai}` : undefined}
-              onClick={() => den.goi && onGoi(den.goi)}
-              className="inline-flex min-h-12 flex-1 items-center justify-center rounded-xl border bg-background px-4 font-semibold"
-              role="button"
-            >
-              Gọi anh {den.goi.ten}
-            </a>
+            <Button asChild variant="outline" className="flex-1">
+              <a
+                href={soDienThoai ? `tel:${soDienThoai}` : undefined}
+                role="button"
+                onClick={() => den.goi && onGoi(den.goi)}
+              >
+                Gọi anh {den.goi.ten}
+              </a>
+            </Button>
           ) : null}
         </div>
       ) : null}
-    </div>
+      {ghiChu ? (
+        <p className="w-full text-sm" role="alert">
+          {ghiChu}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/** Đèn tự hỏi máy chủ mỗi 15 giây và tự làm việc của nút. `onDaDoi`: tải lại lô tuần sau khi chạy lại đăng bài. */
+export function DenTrangThaiTuDong({ onDaDoi }: { onDaDoi?: () => Promise<void> }) {
+  const { duLieu: den, taiLai } = useHoiDinhKyCoTai(hoiDen, NHIP_DEN_MS);
+  const [dangBan, setDangBan] = useState(false);
+  const [ghiChu, setGhiChu] = useState('');
+  if (!denCanHien(den)) return null;
+
+  const onViec = async (viec: DenViec) => {
+    if (hanhDongTuViec(viec.the).loai === 'khoi-dong-lai') {
+      await xuLyKhoiDongLai(() => khoiDongLaiWorkflow(), setGhiChu, taiLai, setDangBan);
+      return;
+    }
+    setDangBan(true);
+    setGhiChu('');
+    const res = await datTamDung(false);
+    if (!res.ok) setGhiChu(res.data.detail || 'Chưa chạy lại được, anh/chị bấm lại giúp em.');
+    await Promise.all([taiLai(), onDaDoi?.()]);
+    setDangBan(false);
+  };
+
+  return (
+    <DenTrangThai
+      den={den}
+      dangBan={dangBan}
+      ghiChu={ghiChu}
+      onViec={(v) => void onViec(v)}
+      onGoi={(goi) => {
+        if (!goi.dien_thoai) setGhiChu(`Em chưa có số điện thoại của anh ${goi.ten}.`);
+      }}
+    />
   );
 }

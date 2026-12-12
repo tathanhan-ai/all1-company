@@ -482,7 +482,7 @@ export function TheQuangCaoHomNay({
   );
 }
 
-/** Thẻ có trạng thái cho ChuHomePage: hỏi cùng nhịp 15 giây; các thẻ chờ duyệt hiện ngay trong thẻ. */
+/** Thẻ có trạng thái cho trang Tuần này: hỏi cùng nhịp 15 giây; các thẻ chờ duyệt hiện ngay trong thẻ. */
 export function TheQuangCaoHomNayTuDong() {
   const { duLieu: tq, taiLai } = useHoiDinhKyCoTai(fetchQcTongQuan, NHIP_QC_MS);
   return (

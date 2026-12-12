@@ -1,6 +1,5 @@
 // typescript ~5.9 / src/portal-v2/features/chu/baiBatLenLogic.ts / Cửa sổ "Bài Fanpage chờ duyệt": chọn bài nào bật lên, nhớ "Để sau" (hàm thuần)
 
-import type { CrmSectionId } from '../../../crm/crmTypes.js';
 import { daVaoLich, quaGio } from './baiLogic.js';
 import type { BaiTuan } from './chuApi.js';
 
@@ -12,7 +11,6 @@ export interface VuaDongY {
 }
 
 export interface DieuKienBatLen {
-  section: CrmSectionId;
   dangKhoiTao: boolean;
   coCauHoiDangBat: boolean;
   coLanDoDangBat: boolean;
@@ -45,11 +43,11 @@ export function khoaDeSau(bai: Pick<BaiTuan, 'ma_bai' | 'ma_bam'>): string {
 }
 
 /**
- * Bài hiện trên cửa sổ, mỗi lúc một bài. Nhường câu hỏi của nhân sự AI rồi tới Làn Đỏ; không bật trên trang chủ shop
- * (trang đó có thẻ Tuần này riêng) hay lúc khởi tạo công ty, như `chonDeXuatBatLen`.
+ * Bài hiện trên cửa sổ, mỗi lúc một bài. Nhường câu hỏi của nhân sự AI rồi tới Làn Đỏ; không bật
+ * lúc khởi tạo công ty, như `chonDeXuatBatLen`.
  */
 export function chonBaiBatLen(dk: DieuKienBatLen, ds: readonly BaiTuan[]): BaiTuan | null {
-  if (dk.section === 'chu' || dk.dangKhoiTao || dk.coCauHoiDangBat || dk.coLanDoDangBat) return null;
+  if (dk.dangKhoiTao || dk.coCauHoiDangBat || dk.coLanDoDangBat) return null;
   if (dk.dangMo) {
     const mo = ds.find((b) => b.ma_bai === dk.dangMo);
     if (mo) return mo;

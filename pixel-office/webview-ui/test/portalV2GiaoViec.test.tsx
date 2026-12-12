@@ -371,9 +371,8 @@ describe('phím C', () => {
     expect(lamPhimGiaoViec({ ...co, key: 'c', dangGo: true })).toBe(false);
     expect(lamPhimGiaoViec({ ...co, key: 'c', coHopThoai: true })).toBe(false);
     expect(lamPhimGiaoViec({ ...co, key: 'x' })).toBe(false);
-    expect(phimTatBat('chu', 'crm')).toBe(false);
-    expect(phimTatBat('tasks', 'spatial')).toBe(false);
-    expect(phimTatBat('tasks', 'crm_pip')).toBe(true);
+    expect(phimTatBat('spatial')).toBe(false);
+    expect(phimTatBat('crm_pip')).toBe(true);
   });
 
   it('co_hop_thoai_mo_gom_dialog_alertdialog_listbox_menu', () => {

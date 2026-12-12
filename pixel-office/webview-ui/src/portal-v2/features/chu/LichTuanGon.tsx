@@ -1,19 +1,25 @@
-// typescript ~5.9 / src/portal-v2/features/chu/LichTuanGon.tsx / Lịch tuần gọn (máy tính): mỗi bài một dòng, chỉ xem; nút mở cửa sổ duyệt bài
+// typescript ~5.9 / src/portal-v2/features/chu/LichTuanGon.tsx / Bài của một ngày, kèm thanh chọn ngày: mỗi bài một dòng (màn hẹp thì nhãn và nút xuống hàng dưới), chỉ xem; nút mở cửa sổ duyệt bài
 import { Button } from '@v2/components/ui/button.js';
 import { cn } from '@v2/lib/utils.js';
-import { CalendarX2, Check, ExternalLink, FileText, Play } from 'lucide-react';
+import { CalendarX2, Check, ChevronLeft, ChevronRight, ExternalLink, FileText, Play } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 
 import {
+  baiTrongNgay,
+  cacTuanCoBai,
   conDuyetDuoc,
+  congNgay,
   gioPhut,
   goDuoc,
+  khoaNgay,
   type KieuTrangThai,
   laVideo,
+  ngayMoTuan,
   ngayThang,
   nhacGoDuoc,
   nhanLoaiBai,
-  nhomTheoNgay,
+  thuHaiCua,
+  thuNgay,
   trangThaiBai,
   urlBan,
   xemDuocTep,
@@ -23,6 +29,9 @@ import type { BaiTuan, TuanNay } from './chuApi.js';
 export interface LichTuanGonProps {
   duLieu: TuanNay;
   now: number;
+  /** Ngày đang xem (khoá `khoaNgay`). */
+  ngay: string;
+  onChonNgay: (ngay: string) => void;
   onXemBai: (maBai: string) => void;
   /** Gỡ một bài đang hẹn khỏi lịch Facebook; trả lỗi để hiện (rỗng là xong). */
   onGoKhoiLich?: (maBai: string) => Promise<string>;
@@ -103,7 +112,7 @@ function NutGo({ bai, onGo }: { bai: BaiTuan; onGo: (maBai: string) => Promise<s
   }, [hoi]);
   if (!hoi) {
     return (
-      <div className="flex flex-col items-end gap-1">
+      <div className="flex flex-1 flex-col gap-1 @2xl/main:flex-none @2xl/main:items-end">
         <Button
           type="button"
           variant="outline"
@@ -124,7 +133,10 @@ function NutGo({ bai, onGo }: { bai: BaiTuan; onGo: (maBai: string) => Promise<s
     );
   }
   return (
-    <div className="flex shrink-0 items-center gap-1.5" data-testid={`lich-go-hoi-${bai.ma_bai}`}>
+    <div
+      className="flex w-full flex-wrap items-center gap-1.5 @2xl/main:w-auto @2xl/main:shrink-0"
+      data-testid={`lich-go-hoi-${bai.ma_bai}`}
+    >
       <span className="text-sm text-muted-foreground">Bài này sẽ không lên Facebook.</span>
       <Button
         type="button"
@@ -153,7 +165,7 @@ function NutNhacGo({ bai, onGo }: { bai: BaiTuan; onGo: (maBai: string) => Promi
   const [dangGui, setDangGui] = useState(false);
   const [bao, setBao] = useState('');
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className="flex flex-1 flex-col gap-1 @2xl/main:flex-none @2xl/main:items-end">
       <Button
         type="button"
         variant="outline"
@@ -194,7 +206,7 @@ function DongBai({
   const dongDau = bai.chu_thich.split('\n').find((d) => d.trim()) ?? '';
   return (
     <li
-      className="flex items-center gap-4 px-4 py-3 transition-colors hover:bg-muted/40"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-3.5 py-3 transition-colors hover:bg-muted/40 @2xl/main:flex-nowrap @2xl/main:gap-4 @2xl/main:px-4"
       data-testid={`lich-bai-${bai.ma_bai}`}
     >
       <span className="w-12 shrink-0 text-sm font-semibold tabular-nums">{gioPhut(bai.gio_dang)}</span>
@@ -205,7 +217,7 @@ function DongBai({
           {dongDau || 'Bài chưa có chữ'}
         </p>
       </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+      <div className="flex w-full flex-wrap items-center gap-1.5 @2xl/main:w-auto @2xl/main:shrink-0 @2xl/main:justify-end">
         {bai.mau === 'do' && tt.kieu !== 'loi' ? <HuyHieu kieu="loi">Cần xem kỹ</HuyHieu> : null}
         <HuyHieu kieu={tt.kieu}>{tt.nhan}</HuyHieu>
         {tt.link ? (
@@ -225,7 +237,7 @@ function DongBai({
       <Button
         type="button"
         variant={duyet ? 'default' : 'outline'}
-        className="w-28 shrink-0"
+        className="flex-1 @2xl/main:w-28 @2xl/main:flex-none"
         onClick={() => onXemBai(bai.ma_bai)}
         aria-label={`${duyet ? 'Xem và duyệt' : 'Xem'} bài ${bai.gio_chu}`}
         data-testid={`lich-xem-${bai.ma_bai}`}
@@ -236,38 +248,147 @@ function DongBai({
   );
 }
 
-export function LichTuanGon({ duLieu, now, onXemBai, onGoKhoiLich }: LichTuanGonProps) {
-  if (duLieu.bai.length === 0) {
-    return (
-      <div
-        className="flex flex-col items-center gap-2 rounded-lg border border-dashed bg-card px-6 py-12 text-center"
-        data-testid="lich-tuan-rong"
-      >
-        <p className="text-sm font-medium">Tuần này chưa có bài</p>
-        <p className="text-sm text-muted-foreground">Khi em soạn xong, bài sẽ hiện ở đây để anh/chị duyệt.</p>
-      </div>
-    );
-  }
-  const homNay = ngayThang(new Date(now).toISOString());
+const THU_GON = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
+/** Bảy ngày của một tuần: chấm vàng là ngày còn bài chờ duyệt, chấm nhạt là ngày có bài. */
+function ThanhChonNgay({
+  ds,
+  now,
+  ngay,
+  homNay,
+  onChonNgay,
+}: {
+  ds: readonly BaiTuan[];
+  now: number;
+  ngay: string;
+  homNay: string;
+  onChonNgay: (ngay: string) => void;
+}) {
+  const thuHai = thuHaiCua(ngay);
+  const cacTuan = cacTuanCoBai(ds, homNay);
+  const truoc = cacTuan.filter((t) => t < thuHai).at(-1);
+  const sau = cacTuan.find((t) => t > thuHai);
+  const sangTuan = (t: string | undefined) => {
+    if (t) onChonNgay(ngayMoTuan(ds, t, homNay));
+  };
   return (
-    <div className="space-y-5" data-testid="lich-tuan-gon">
-      {nhomTheoNgay(duLieu.bai).map((n) => (
-        <section key={n.ngay} aria-label={n.ngay} className="space-y-2">
-          <h3 className="flex items-center gap-2 px-1 text-sm font-semibold text-muted-foreground">
-            {n.ngay}
-            {n.bai[0] && ngayThang(n.bai[0].gio_dang) === homNay ? (
-              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                Hôm nay
-              </span>
-            ) : null}
-          </h3>
+    <div className="space-y-2 rounded-lg border bg-card p-2.5" data-testid="lich-chon-ngay">
+      <div className="flex items-center justify-between gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          disabled={!truoc}
+          aria-label="Tuần trước"
+          onClick={() => sangTuan(truoc)}
+        >
+          <ChevronLeft />
+        </Button>
+        <div className="flex items-center gap-2">
+          <p className="text-sm font-semibold tabular-nums">
+            {`Tuần ${ngayThang(thuHai)} – ${ngayThang(congNgay(thuHai, 6))}`}
+          </p>
+          {ngay !== homNay ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="lich-ve-hom-nay"
+              onClick={() => onChonNgay(homNay)}
+            >
+              Hôm nay
+            </Button>
+          ) : null}
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          disabled={!sau}
+          aria-label="Tuần sau"
+          onClick={() => sangTuan(sau)}
+        >
+          <ChevronRight />
+        </Button>
+      </div>
+      <div className="grid grid-cols-7 gap-1">
+        {THU_GON.map((thu, i) => {
+          const k = congNgay(thuHai, i);
+          const bai = baiTrongNgay(ds, k);
+          const soCho = bai.filter((b) => conDuyetDuoc(b, now)).length;
+          const chon = k === ngay;
+          return (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={chon}
+              aria-label={[
+                thuNgay(k),
+                k === homNay ? 'hôm nay' : '',
+                `${bai.length} bài`,
+                soCho > 0 ? `${soCho} chờ duyệt` : '',
+              ]
+                .filter(Boolean)
+                .join(', ')}
+              data-testid={`lich-ngay-${k}`}
+              onClick={() => onChonNgay(k)}
+              className={cn(
+                'flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-md border border-transparent text-sm transition-colors',
+                chon ? 'bg-primary text-primary-foreground' : 'hover:bg-muted/60',
+                k === homNay && !chon ? 'border-primary/50' : '',
+              )}
+            >
+              <span className={cn('text-xs', chon ? '' : 'text-muted-foreground')}>{thu}</span>
+              <span className="font-semibold tabular-nums">{Number(k.slice(8))}</span>
+              <span
+                aria-hidden
+                className={cn(
+                  'size-1.5 rounded-full',
+                  soCho > 0 ? 'bg-amber-500' : bai.length > 0 ? 'bg-current opacity-40' : 'bg-transparent',
+                )}
+              />
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function LichTuanGon({ duLieu, now, ngay, onChonNgay, onXemBai, onGoKhoiLich }: LichTuanGonProps) {
+  const homNay = khoaNgay(new Date(now).toISOString());
+  const bai = baiTrongNgay(duLieu.bai, ngay);
+  const tiep = duLieu.bai
+    .filter((b) => khoaNgay(b.gio_dang) > ngay)
+    .sort((a, b) => Date.parse(a.gio_dang) - Date.parse(b.gio_dang))[0];
+  return (
+    <div className="space-y-4" data-testid="lich-tuan-gon">
+      <ThanhChonNgay ds={duLieu.bai} now={now} ngay={ngay} homNay={homNay} onChonNgay={onChonNgay} />
+      <section aria-label={thuNgay(ngay)} className="space-y-2">
+        <h2 className="flex items-center gap-2 px-1 text-sm font-semibold" data-testid="lich-ngay-dang-xem">
+          {`${ngay === homNay ? 'Hôm nay, ' : ''}${thuNgay(ngay)}`}
+          <span className="font-normal text-muted-foreground">{`${bai.length} bài`}</span>
+        </h2>
+        {bai.length > 0 ? (
           <ul className="divide-y overflow-hidden rounded-lg border bg-card">
-            {n.bai.map((b) => (
+            {bai.map((b) => (
               <DongBai key={b.ma_bai} bai={b} now={now} onXemBai={onXemBai} onGoKhoiLich={onGoKhoiLich} />
             ))}
           </ul>
-        </section>
-      ))}
+        ) : (
+          <div
+            className="flex flex-col items-center gap-3 rounded-lg border border-dashed bg-card px-6 py-10 text-center"
+            data-testid="lich-ngay-rong"
+          >
+            <p className="text-sm text-muted-foreground">Ngày này không có bài đăng.</p>
+            {tiep ? (
+              <Button type="button" variant="outline" onClick={() => onChonNgay(khoaNgay(tiep.gio_dang))}>
+                {`Bài tiếp theo: ${tiep.gio_chu}`}
+              </Button>
+            ) : null}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

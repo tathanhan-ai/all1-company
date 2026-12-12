@@ -43,7 +43,6 @@ function pc(ma: string, o: Partial<PhieuCanChu> = {}): PhieuCanChu {
 }
 
 const DK: DieuKienCanChuBatLen = {
-  section: 'overview',
   dangKhoiTao: false,
   coCauHoiDangBat: false,
   coLanDoDangBat: false,
@@ -65,7 +64,6 @@ describe('chonCanChuBatLen', () => {
     expect(chonCanChuBatLen({ ...DK, coCauHoiDangBat: true }, ds)).toBeNull();
     expect(chonCanChuBatLen({ ...DK, coLanDoDangBat: true }, ds)).toBeNull();
     expect(chonCanChuBatLen({ ...DK, coBaiDangBat: true }, ds)).toBeNull();
-    expect(chonCanChuBatLen({ ...DK, section: 'chu' }, ds)).toBeNull();
     expect(chonCanChuBatLen({ ...DK, dangKhoiTao: true }, ds)).toBeNull();
   });
 

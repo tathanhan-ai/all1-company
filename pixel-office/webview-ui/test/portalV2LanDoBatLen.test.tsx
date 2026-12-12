@@ -32,15 +32,14 @@ describe('chonDeXuatBatLen', () => {
   const ds = [dx('RED-1'), dx('RED-2')];
 
   it('bật đề xuất đầu tiên chưa thu gọn', () => {
-    expect(chonDeXuatBatLen('overview', false, false, new Set(), ds)?.id).toBe('RED-1');
-    expect(chonDeXuatBatLen('overview', false, false, new Set(['RED-1']), ds)?.id).toBe('RED-2');
-    expect(chonDeXuatBatLen('overview', false, false, new Set(['RED-1', 'RED-2']), ds)).toBeNull();
+    expect(chonDeXuatBatLen(false, false, new Set(), ds)?.id).toBe('RED-1');
+    expect(chonDeXuatBatLen(false, false, new Set(['RED-1']), ds)?.id).toBe('RED-2');
+    expect(chonDeXuatBatLen(false, false, new Set(['RED-1', 'RED-2']), ds)).toBeNull();
   });
 
   it('không bật trên trang chủ shop, lúc khởi tạo công ty, hay khi câu hỏi của AI đang bật', () => {
-    expect(chonDeXuatBatLen('chu', false, false, new Set(), ds)).toBeNull();
-    expect(chonDeXuatBatLen('overview', true, false, new Set(), ds)).toBeNull();
-    expect(chonDeXuatBatLen('approvals', false, true, new Set(), ds)).toBeNull();
+    expect(chonDeXuatBatLen(true, false, new Set(), ds)).toBeNull();
+    expect(chonDeXuatBatLen(false, true, new Set(), ds)).toBeNull();
   });
 });
 

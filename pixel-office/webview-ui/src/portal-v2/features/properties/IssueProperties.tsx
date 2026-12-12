@@ -316,7 +316,7 @@ export function IssueProperties({
         <GoiYTuanNay testId="issue-goi-y-tuan-nay" onMo={onOpenTuanNay} />
       ) : hasPosts ? (
         <p data-testid="issue-goi-y-tuan-nay" className="text-xs text-muted-foreground">
-          Có bài đăng: xem ở Tuần này
+          Có bài đăng: xem ở trang Tuần này
         </p>
       ) : null}
 

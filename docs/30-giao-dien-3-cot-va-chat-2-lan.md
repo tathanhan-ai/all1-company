@@ -33,6 +33,8 @@ một luồng chat riêng, nhớ phiên Claude của mình. Chủ shop trên đi
 
 ### A4. Quyết định của người làm (cần chủ dự án xem lại)
 
+> Mục 1 và 2 về trang `chu` hết hiệu lực từ bản 5.3.38: trang đó đã bỏ, xem `docs/27`.
+
 1. **Trang mặc định trên máy tính.** Mở link không có `?the=` trên màn hình ≥ 1024px thì vào Tổng quan trong khung 3 cột;
    điện thoại, máy tính bảng (< 1024px) và mọi link có `?the=` vẫn vào trang `chu`. Bản 1a mở `chu` trên mọi màn hình.
 2. **Giao diện tối.** Khung 3 cột mặc định tối. Trang `chu` chỉ tối khi người dùng đã tự bấm nút đổi Sáng/Tối

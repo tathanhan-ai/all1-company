@@ -1,5 +1,5 @@
 // typescript ~5.9 / src/portal-v2/features/chu/baiLogic.ts / Luật hiển thị một bài trong thẻ Tuần này (hàm thuần)
-import type { BaiTuan, TuanNay } from './chuApi.js';
+import type { BaiTuan } from './chuApi.js';
 
 export const HOAN_TAC_MS = 10_000;
 export const SO_DONG_XEM_TRUOC = 3;
@@ -263,29 +263,47 @@ export function conDuyetDuoc(bai: BaiTuan, now: number): boolean {
   return !daVaoLich(bai) && !quaGio(bai, now) && bai.trang_thai !== 'dong_y';
 }
 
-/** "Tuần 7–13/12 · 3 bài · 1 chờ duyệt": lấy khoảng tuần từ tiêu đề máy chủ, đếm lại bài chờ theo đúng các dòng đang hiện. */
-export function tomTatTuan(duLieu: TuanNay, soCho: number): string {
-  let khoang = duLieu.tieu_de.split(' · ')[0]?.trim() || 'Tuần này';
-  // Lô tuần sau đã có thì trang hiện cả bài tuần sau: nói rõ để số bài khớp với các dòng đang hiện.
-  const cuoiTuan = Date.parse(`${duLieu.tuan}T00:00:00+07:00`) + 7 * 24 * 3600 * 1000;
-  const tuanSau = (b: BaiTuan): boolean => {
-    const t = Date.parse(b.gio_dang);
-    return t >= cuoiTuan && t < cuoiTuan + 7 * 24 * 3600 * 1000;
-  };
-  if (!Number.isNaN(cuoiTuan) && duLieu.bai.some(tuanSau)) khoang += ' và tuần sau';
-  const cho = soCho > 0 ? `${soCho} chờ duyệt` : 'không còn bài chờ duyệt';
-  return `${khoang} · ${duLieu.bai.length} bài · ${cho}`;
+const MS_NGAY = 24 * 3600 * 1000;
+
+/** Khoá ngày theo giờ Việt Nam ("2026-12-12"), để chọn ngày trên lịch. */
+export function khoaNgay(luc: string): string {
+  if (/(Z|[+-]\d{2}:?\d{2})$/.test(luc)) {
+    const ms = Date.parse(luc);
+    return Number.isNaN(ms) ? '' : new Date(ms + 7 * 3_600_000).toISOString().slice(0, 10);
+  }
+  return /^\d{4}-\d{2}-\d{2}/.exec(luc)?.[0] ?? '';
 }
 
-/** Nhóm theo ngày (theo giờ Việt Nam), trong ngày theo giờ đăng. */
-export function nhomTheoNgay(ds: readonly BaiTuan[]): { ngay: string; bai: BaiTuan[] }[] {
-  const xep = [...ds].sort((a, b) => Date.parse(a.gio_dang) - Date.parse(b.gio_dang));
-  const nhom: { ngay: string; bai: BaiTuan[] }[] = [];
-  for (const b of xep) {
-    const ngay = thuNgay(b.gio_dang) || 'Chưa có ngày';
-    const cuoi = nhom[nhom.length - 1];
-    if (cuoi && cuoi.ngay === ngay) cuoi.bai.push(b);
-    else nhom.push({ ngay, bai: [b] });
+export function congNgay(khoa: string, them: number): string {
+  return new Date(Date.parse(`${khoa}T00:00:00Z`) + them * MS_NGAY).toISOString().slice(0, 10);
+}
+
+/** Thứ Hai của tuần chứa ngày này. */
+export function thuHaiCua(khoa: string): string {
+  const thu = new Date(`${khoa}T00:00:00Z`).getUTCDay();
+  return congNgay(khoa, -((thu + 6) % 7));
+}
+
+/** Bài của một ngày, theo giờ đăng. */
+export function baiTrongNgay(ds: readonly BaiTuan[], khoa: string): BaiTuan[] {
+  return ds
+    .filter((b) => khoaNgay(b.gio_dang) === khoa)
+    .sort((a, b) => Date.parse(a.gio_dang) - Date.parse(b.gio_dang));
+}
+
+/** Các tuần chọn được (thứ Hai): tuần có hôm nay và mọi tuần có bài đang hiện, theo thứ tự. */
+export function cacTuanCoBai(ds: readonly BaiTuan[], homNay: string): string[] {
+  const tuan = new Set([thuHaiCua(homNay)]);
+  for (const b of ds) {
+    const k = khoaNgay(b.gio_dang);
+    if (k) tuan.add(thuHaiCua(k));
   }
-  return nhom;
+  return [...tuan].sort();
+}
+
+/** Sang một tuần thì mở hôm nay nếu tuần đó có hôm nay, không thì ngày đầu tiên có bài. */
+export function ngayMoTuan(ds: readonly BaiTuan[], thuHai: string, homNay: string): string {
+  if (thuHaiCua(homNay) === thuHai) return homNay;
+  const ngay = Array.from({ length: 7 }, (_, i) => congNgay(thuHai, i));
+  return ngay.find((k) => baiTrongNgay(ds, k).length > 0) ?? thuHai;
 }

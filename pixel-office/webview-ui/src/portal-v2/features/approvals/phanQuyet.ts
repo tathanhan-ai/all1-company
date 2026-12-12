@@ -2,7 +2,6 @@
 
 import { normalizeNfc, postJson } from '@v2/api/portalApi.js';
 
-import type { CrmSectionId } from '../../../crm/crmTypes.js';
 import type { DecisionItem } from '../../../vn/vnOfficeDrawerHelpers.js';
 
 export type HanhDongPhanQuyet = 'approve' | 'revise' | 'reject';
@@ -24,17 +23,15 @@ export function deXuatChoDuyet(
 }
 
 /**
- * Đề xuất bật lên giữa màn hình: cái đầu tiên chủ chưa thu gọn. Không bật trên trang chủ shop (trang đó có thẻ riêng),
- * không bật khi đang khởi tạo công ty, và nhường cho câu hỏi của nhân sự AI khi có câu hỏi đang bật.
+ * Đề xuất bật lên giữa màn hình: cái đầu tiên chủ chưa thu gọn. Không bật khi đang khởi tạo công ty, và nhường cho câu hỏi của nhân sự AI khi có câu hỏi đang bật.
  */
 export function chonDeXuatBatLen(
-  section: CrmSectionId,
   dangKhoiTao: boolean,
   coCauHoiDangBat: boolean,
   daThuGon: ReadonlySet<string>,
   ds: readonly DecisionItem[],
 ): DecisionItem | null {
-  if (section === 'chu' || dangKhoiTao || coCauHoiDangBat) return null;
+  if (dangKhoiTao || coCauHoiDangBat) return null;
   return ds.find((d) => !daThuGon.has(d.id.trim().toUpperCase())) ?? null;
 }
 

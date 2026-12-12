@@ -12,7 +12,6 @@ import type {
 } from '../vn/vnOfficeDrawerHelpers.js';
 
 export type CrmSectionId =
-  | 'chu'
   | 'overview'
   | 'departments'
   | 'tasks'

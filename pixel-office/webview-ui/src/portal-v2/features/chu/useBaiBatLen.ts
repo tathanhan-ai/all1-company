@@ -1,7 +1,6 @@
 // typescript ~5.9 / src/portal-v2/features/chu/useBaiBatLen.ts / Trạng thái cửa sổ "Bài Fanpage chờ duyệt": bài nào đang hiện, "Để sau", "Bài tiếp", nút trên thanh đầu trang
 import { useEffect, useState } from 'react';
 
-import type { CrmSectionId } from '../../../crm/crmTypes.js';
 import {
   baiChoDuyet,
   baiTiepTheo,
@@ -18,10 +17,11 @@ const NHIP_GIO_MS = 30_000;
 
 export interface UseBaiBatLenOpts {
   bo: BoDuyetBai;
-  section: CrmSectionId;
   dangKhoiTao: boolean;
   coCauHoiDangBat: boolean;
   coLanDoDangBat: boolean;
+  /** Mở web từ link báo có bài chờ: bật lại cả bài đã "Để sau". */
+  tuLinkBao?: boolean;
 }
 
 export interface CuaSoBai {
@@ -49,13 +49,15 @@ export interface CuaSoBai {
 
 export function useBaiBatLen({
   bo,
-  section,
   dangKhoiTao,
   coCauHoiDangBat,
   coLanDoDangBat,
+  tuLinkBao = false,
 }: UseBaiBatLenOpts): CuaSoBai {
   const [luc, setLuc] = useState(() => Date.now());
-  const [daDeSau, setDaDeSau] = useState<ReadonlySet<string>>(() => docBaiDeSau());
+  const [daDeSau, setDaDeSau] = useState<ReadonlySet<string>>(() =>
+    tuLinkBao ? new Set<string>() : docBaiDeSau(),
+  );
   const [dangMo, setDangMo] = useState<string | null>(null);
   // Bài vừa đồng ý chủ đã tự đóng cửa sổ: không giữ lại cho tới hết hạn Hoàn tác nữa.
   const [daDongVuaDongY, setDaDongVuaDongY] = useState('');
@@ -79,7 +81,7 @@ export function useBaiBatLen({
   const ds = bo.duLieu?.bai ?? [];
 
   const bai = chonBaiBatLen(
-    { section, dangKhoiTao, coCauHoiDangBat, coLanDoDangBat, daDeSau, dangMo, vuaDongY, now: luc },
+    { dangKhoiTao, coCauHoiDangBat, coLanDoDangBat, daDeSau, dangMo, vuaDongY, now: luc },
     ds,
   );
   const truoc =

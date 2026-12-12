@@ -11,10 +11,10 @@ export function KhoiBaiChoDuyet({ soBai, onMo }: { soBai: number; onMo: () => vo
     >
       <p className="flex items-center gap-2 text-sm font-semibold">
         <BellRing className="size-4 text-amber-700 dark:text-amber-300" aria-hidden="true" />
-        {`Bài đăng tuần này: ${soBai} chờ anh/chị đồng ý`}
+        {`${soBai} bài đăng chờ anh/chị đồng ý`}
       </p>
       <Button type="button" size="sm" variant="outline" onClick={onMo}>
-        Mở Tuần này
+        Duyệt ngay
       </Button>
     </div>
   );

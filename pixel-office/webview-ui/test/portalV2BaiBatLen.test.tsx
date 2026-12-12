@@ -15,10 +15,14 @@ import {
   viTriCho,
 } from '@v2/features/chu/baiBatLenLogic.js';
 import {
+  baiTrongNgay,
+  cacTuanCoBai,
+  congNgay,
+  khoaNgay,
+  ngayMoTuan,
   ngayThang,
   nhanLoaiBai,
-  nhomTheoNgay,
-  tomTatTuan,
+  thuHaiCua,
   trangThaiBai,
 } from '@v2/features/chu/baiLogic.js';
 import type { BaiTuan, TuanNay } from '@v2/features/chu/chuApi.js';
@@ -65,7 +69,6 @@ const daHen = bai({ ma_bai: 'D5', trang_thai_dang: 'da_hen' });
 
 function dk(partial: Partial<DieuKienBatLen> = {}): DieuKienBatLen {
   return {
-    section: 'overview',
     dangKhoiTao: false,
     coCauHoiDangBat: false,
     coLanDoDangBat: false,
@@ -103,10 +106,9 @@ describe('chonBaiBatLen', () => {
     expect(chonBaiBatLen(dk({ daDeSau: new Set([khoaDeSau(b1)]) }), [daSua])?.ma_bai).toBe('B1');
   });
 
-  it('nhường câu hỏi của AI rồi tới Làn Đỏ; không bật trên trang chủ shop hay lúc khởi tạo', () => {
+  it('nhường câu hỏi của AI rồi tới Làn Đỏ; không bật lúc khởi tạo', () => {
     expect(chonBaiBatLen(dk({ coCauHoiDangBat: true }), ds)).toBeNull();
     expect(chonBaiBatLen(dk({ coLanDoDangBat: true }), ds)).toBeNull();
-    expect(chonBaiBatLen(dk({ section: 'chu' }), ds)).toBeNull();
     expect(chonBaiBatLen(dk({ dangKhoiTao: true }), ds)).toBeNull();
     expect(chonBaiBatLen(dk({ coLanDoDangBat: true, dangMo: 'B2' }), ds)).toBeNull();
   });
@@ -367,20 +369,52 @@ function moRong(nut: ReactNode): ReactElement[] {
   return [el, ...moRong(el.props.children)];
 }
 
-describe('lịch tuần gọn (máy tính)', () => {
-  it('nhóm theo ngày, trong ngày theo giờ; tóm tắt đếm đúng bài chờ', () => {
-    expect(nhomTheoNgay(NGAY.bai).map((n) => [n.ngay, n.bai.map((b) => b.ma_bai)])).toEqual([
-      ['Thứ Bảy, 12/12', ['L2', 'L1']],
-      ['Chủ nhật, 13/12', ['L3', 'L4']],
-    ]);
-    expect(tomTatTuan(NGAY, 1)).toBe('Tuần 7–13/12 · 4 bài · 1 chờ duyệt');
-    expect(tomTatTuan(NGAY, 0)).toBe('Tuần 7–13/12 · 4 bài · không còn bài chờ duyệt');
-    const coTuanSau = { ...NGAY, bai: [...NGAY.bai, { ...NGAY.bai[0], ma_bai: 'T1214-01', gio_dang: '2026-12-14T20:00:00+07:00' }] };
-    expect(tomTatTuan(coTuanSau, 0)).toBe('Tuần 7–13/12 và tuần sau · 5 bài · không còn bài chờ duyệt');
+describe('lịch theo ngày', () => {
+  const T7 = '2026-12-12';
+  const CN = '2026-12-13';
+  const ve = (ngay: string, duLieu = NGAY) =>
+    renderToStaticMarkup(
+      <LichTuanGon duLieu={duLieu} now={NOW} ngay={ngay} onChonNgay={vi.fn()} onXemBai={vi.fn()} />,
+    );
+  const coTuanSau: TuanNay = {
+    ...NGAY,
+    bai: [...NGAY.bai, bai({ ma_bai: 'S1', gio_dang: '2026-12-16T11:30:00+07:00', gio_chu: 'Thứ Tư, 11 giờ 30 trưa' })],
+  };
+
+  it('tính ngày theo giờ Việt Nam; tuần bắt đầu thứ Hai', () => {
+    expect(khoaNgay('2026-12-12T18:00:00Z')).toBe('2026-12-13');
+    expect(khoaNgay('2026-12-12T23:59:00+07:00')).toBe('2026-12-12');
+    expect(thuHaiCua('2026-12-13')).toBe('2026-12-07');
+    expect(thuHaiCua('2026-12-14')).toBe('2026-12-14');
+    expect(congNgay('2026-12-31', 1)).toBe('2027-01-01');
+    expect(baiTrongNgay(NGAY.bai, T7).map((b) => b.ma_bai)).toEqual(['L2', 'L1']);
+    expect(baiTrongNgay(NGAY.bai, CN).map((b) => b.ma_bai)).toEqual(['L3', 'L4']);
+  });
+
+  it('chọn được tuần có hôm nay và tuần có bài; sang tuần sau mở ngày đầu có bài, về tuần này mở hôm nay', () => {
+    expect(cacTuanCoBai([], T7)).toEqual(['2026-12-07']);
+    expect(cacTuanCoBai(coTuanSau.bai, T7)).toEqual(['2026-12-07', '2026-12-14']);
+    expect(ngayMoTuan(coTuanSau.bai, '2026-12-14', T7)).toBe('2026-12-16');
+    expect(ngayMoTuan(coTuanSau.bai, '2026-12-07', T7)).toBe(T7);
+  });
+
+  it('chỉ hiện bài của ngày đang xem; thanh ngày báo ngày còn bài chờ', () => {
+    const html = ve(T7, coTuanSau);
+    expect(html).toContain('data-testid="lich-bai-L1"');
+    expect(html).toContain('data-testid="lich-bai-L2"');
+    for (const ma of ['L3', 'L4', 'S1']) expect(html).not.toContain(`data-testid="lich-bai-${ma}"`);
+    expect(html.match(/data-testid="lich-ngay-2026-/g)).toHaveLength(7);
+    expect(html).toMatch(/aria-pressed="true" aria-label="Thứ Bảy, 12\/12, (hôm nay, )?2 bài, 1 chờ duyệt"/);
+  });
+
+  it('ngày không có bài: nói rõ và chỉ tới bài kế tiếp', () => {
+    const html = ve('2026-12-14', coTuanSau);
+    expect(html).toContain('data-testid="lich-ngay-rong"');
+    expect(chu(html)).toContain('Bài tiếp theo: Thứ Tư, 11 giờ 30 trưa');
   });
 
   it('mỗi dòng đúng trạng thái; chỉ bài chưa đồng ý có "Xem & duyệt", không có nút Đồng ý', () => {
-    const html = renderToStaticMarkup(<LichTuanGon duLieu={NGAY} now={NOW} onXemBai={vi.fn()} />);
+    const html = ve(T7) + ve(CN);
     const dong = (ma: string) => {
       const dau = html.indexOf(`data-testid="lich-bai-${ma}"`);
       return chu(html.slice(dau, html.indexOf('</li>', dau)));
@@ -409,7 +443,9 @@ describe('lịch tuần gọn (máy tính)', () => {
 
   it('bấm "Xem & duyệt" hay "Xem" mở cửa sổ đúng bài đó', () => {
     const onXemBai = vi.fn();
-    const cay = moRong(<LichTuanGon duLieu={NGAY} now={NOW} onXemBai={onXemBai} />);
+    const cay = [T7, CN].flatMap((ngay) =>
+      moRong(<LichTuanGon duLieu={NGAY} now={NOW} ngay={ngay} onChonNgay={vi.fn()} onXemBai={onXemBai} />),
+    );
     const bam = (ma: string) => {
       const el = cay.find(
         (e) => (e.props as { 'data-testid'?: string })['data-testid'] === `lich-xem-${ma}`,
@@ -419,14 +455,6 @@ describe('lịch tuần gọn (máy tính)', () => {
     bam('L1');
     bam('L3');
     expect(onXemBai.mock.calls).toEqual([['L1'], ['L3']]);
-  });
-
-  it('tuần chưa có bài thì nói rõ', () => {
-    const html = renderToStaticMarkup(
-      <LichTuanGon duLieu={{ ...NGAY, bai: [] }} now={NOW} onXemBai={vi.fn()} />,
-    );
-    expect(html).toContain('data-testid="lich-tuan-rong"');
-    expect(chu(html)).toContain('Tuần này chưa có bài');
   });
 
   it('nhãn trạng thái: bản cũ trên Facebook, quá giờ, đã bỏ, đang sửa', () => {

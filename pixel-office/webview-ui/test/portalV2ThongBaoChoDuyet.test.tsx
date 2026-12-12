@@ -66,12 +66,12 @@ describe('lịch tuần có nút Gỡ khỏi lịch', () => {
       }) as unknown as BaiTuan;
     const duLieu = { tuan: '2026-12-07', tieu_de: '', bai: [mot('T1', 'da_hen'), mot('T2', null)], tam_dung: false, ly_do_tam_dung: '' };
     const co = renderToStaticMarkup(
-      <LichTuanGon duLieu={duLieu} now={now} onXemBai={() => {}} onGoKhoiLich={async () => ''} />,
+      <LichTuanGon duLieu={duLieu} now={now} ngay="2026-12-12" onChonNgay={() => {}} onXemBai={() => {}} onGoKhoiLich={async () => ''} />,
     );
     expect(co).toContain('data-testid="lich-go-T1"');
     expect(co).not.toContain('data-testid="lich-go-T2"');
     expect(co).toContain('Gỡ khỏi lịch');
-    const khong = renderToStaticMarkup(<LichTuanGon duLieu={duLieu} now={now} onXemBai={() => {}} />);
+    const khong = renderToStaticMarkup(<LichTuanGon duLieu={duLieu} now={now} ngay="2026-12-12" onChonNgay={() => {}} onXemBai={() => {}} />);
     expect(khong).not.toContain('lich-go-');
   });
 });

@@ -1,5 +1,5 @@
 // typescript ~5.9 / pixel-office/webview-ui/test/portalV2TuanNay.test.tsx / vitest
-import { BaiFacebookCard } from '@v2/features/chu/BaiFacebookCard.js';
+import { BaiBatLen } from '@v2/features/chu/BaiBatLen.js';
 import {
   buocTamDung,
   canRutDongY,
@@ -16,8 +16,7 @@ import {
   vuaDoiBan,
   xemDuocTep,
 } from '@v2/features/chu/baiLogic.js';
-import { type BaiTuan, duyetBai, fetchTuanNay, type TuanNay } from '@v2/features/chu/chuApi.js';
-import { TuanNayTab } from '@v2/features/chu/TuanNayTab.js';
+import { type BaiTuan, duyetBai, fetchTuanNay } from '@v2/features/chu/chuApi.js';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -53,14 +52,18 @@ const baiGia = bai({
 
 function the(partial: Partial<BaiTuan> = {}, hoanTacDen?: number): string {
   return renderToStaticMarkup(
-    <BaiFacebookCard
+    <BaiBatLen
       bai={bai(partial)}
-      tenTrang="Trà An"
-      hoanTacDen={hoanTacDen}
+      viTri={null}
+      canh={{ hoanTacDen, dangGui: false, vuaDoi: false }}
+      coBaiTiep={false}
       onDongY={vi.fn()}
       onSua={vi.fn()}
       onBo={vi.fn()}
       onHoanTac={vi.fn()}
+      onDaXemBanMoi={vi.fn()}
+      onDeSau={vi.fn()}
+      onBaiTiep={vi.fn()}
     />,
   );
 }
@@ -75,14 +78,11 @@ function nut(html: string, nhan: string): string | undefined {
     .find((b) => chu(b).trim() === nhan);
 }
 
-const TU_CAM = /(?<!\p{L})(vai|phiếu|Làn Đỏ|Lv|OPUS|token|session|viral|bùng nổ)(?!\p{L})/iu;
-const CHU_NHO = /(?<![\w-])text-(2xs|xs|sm|base)(?![\w-])/;
 
-describe('Thẻ bài xem trước giống Facebook (Task 10)', () => {
-  it('có tên Trang, 3 dòng đầu, video phát tại chỗ, giờ bằng chữ và lý do', () => {
+describe('Nội dung bài trong cửa sổ duyệt', () => {
+  it('3 dòng đầu, video phát tại chỗ, giờ bằng chữ và lý do', () => {
     const html = the();
     const text = chu(html);
-    expect(text).toContain('Trà An');
     expect(text).toContain('Dòng ba');
     expect(text).not.toContain('Dòng bốn');
     expect(text).toContain('Xem thêm');
@@ -92,7 +92,7 @@ describe('Thẻ bài xem trước giống Facebook (Task 10)', () => {
     expect(text).toContain('Thứ Năm, 8 giờ tối');
     expect(text).toContain('Vì sao có bài này: Khách hỏi nhiều về trà gừng');
     expect(text).toContain('Nếu anh/chị chưa bấm, bài này sẽ không đăng');
-    for (const nhan of ['Đồng ý', 'Sửa', 'Bỏ bài này']) expect(nut(html, nhan), nhan).toBeDefined();
+    for (const nhan of ['Đồng ý', 'Nhắn AI sửa', 'Bỏ bài này (không đăng)']) expect(nut(html, nhan), nhan).toBeDefined();
     expect(nut(html, 'Đồng ý')).not.toContain('disabled=""');
   });
 
@@ -166,14 +166,14 @@ describe('Thẻ bài xem trước giống Facebook (Task 10)', () => {
     expect(nut(sau, 'Hoàn tác')).toBeUndefined();
     expect(chu(sau)).toContain('Chờ hẹn giờ');
     expect(nut(sau, 'Đồng ý')).toBeUndefined();
-    expect(nut(sau, 'Bỏ bài này')).toBeDefined();
+    expect(nut(sau, 'Bỏ bài này (không đăng)')).toBeDefined();
   });
 
   it('hiện đúng tình trạng đăng', () => {
     const daHen = the({ trang_thai: 'dong_y', trang_thai_dang: 'da_hen' });
     expect(chu(daHen)).toContain('Đã hẹn giờ trên Facebook');
     expect(daHen).toContain('data-testid="dau-da-hen"');
-    expect(nut(daHen, 'Bỏ bài này')).toBeUndefined();
+    expect(nut(daHen, 'Bỏ bài này (không đăng)')).toBeUndefined();
     expect(chu(daHen)).not.toContain('Chờ hẹn giờ');
 
     const daLen = the({
@@ -186,7 +186,7 @@ describe('Thẻ bài xem trước giống Facebook (Task 10)', () => {
     expect(daLen).toMatch(
       /<a[^>]*href="https:\/\/www\.facebook\.com\/traan\/posts\/1"[^>]*>Xem trên Facebook<\/a>/,
     );
-    expect(nut(daLen, 'Sửa')).toBeUndefined();
+    expect(nut(daLen, 'Nhắn AI sửa')).toBeUndefined();
 
     expect(chu(the({ trang_thai: 'dong_y', trang_thai_dang: 'dang_hen' }))).toContain(
       'Đang hẹn giờ…',
@@ -343,19 +343,22 @@ describe('Duyệt đúng bản đã thấy (sửa lỗi soát Task 10)', () => {
     expect(vuaDoiBan({}, moi)).toBe(false);
 
     const html = renderToStaticMarkup(
-      <BaiFacebookCard
+      <BaiBatLen
         bai={moi}
-        tenTrang="Trà An"
-        vuaDoi
+        viTri={null}
+        canh={{ dangGui: false, vuaDoi: true }}
+        coBaiTiep={false}
         onDaXemBanMoi={vi.fn()}
         onDongY={vi.fn()}
         onSua={vi.fn()}
         onBo={vi.fn()}
         onHoanTac={vi.fn()}
+        onDeSau={vi.fn()}
+        onBaiTiep={vi.fn()}
       />,
     );
     expect(chu(html)).toContain('Bài vừa được sửa');
-    expect(nut(html, 'Tôi đã xem bản mới')).toContain('min-h-12');
+    expect(nut(html, 'Tôi đã xem bản mới')).toContain('min-h-10');
     expect(nut(html, 'Đồng ý')).toContain('disabled=""');
   });
 
@@ -392,63 +395,6 @@ describe('Duyệt đúng bản đã thấy (sửa lỗi soát Task 10)', () => {
       '../src/portal-v2/components/ceo-chat/tinChoChu.ts',
     ]) {
       expect(readFileSync(new URL(duong, import.meta.url), 'utf8')).not.toMatch(/\(\?<[=!]/);
-    }
-  });
-});
-
-describe('Thẻ Tuần này (Task 10)', () => {
-  const tuan: TuanNay = {
-    tuan: '2026-12-14',
-    tieu_de: 'Tuần 14–20/12 · 2 bài · 1 bài cần anh/chị xem kỹ',
-    bai: [{ ...baiGia, ma_bai: 'T1214-02' }, bai()],
-    tam_dung: false,
-    ly_do_tam_dung: '',
-  };
-  const trang = (data?: TuanNay) =>
-    renderToStaticMarkup(
-      <TuanNayTab tenTrang="Trà An" duLieuBanDau={data} onSua={vi.fn()} onThayDoi={vi.fn()} />,
-    );
-
-  it('dòng tóm tắt ở đầu, các bài, nút tạm dừng ở cuối', () => {
-    const html = trang(tuan);
-    const text = chu(html);
-    expect(html).toContain('data-testid="chu-the-tuan-nay"');
-    expect(text.indexOf('Tuần 14–20/12')).toBeLessThan(text.indexOf('Giá chỉ'));
-    expect(html.indexOf('bai-T1214-02')).toBeLessThan(html.indexOf('bai-T1214-01'));
-    expect(nut(html, 'Tạm dừng đăng bài')).toBeDefined();
-    expect(html.lastIndexOf('Tạm dừng đăng bài')).toBeGreaterThan(html.indexOf('bai-T1214-01'));
-  });
-
-  it('đang tạm dừng thì nói rõ và không mời tạm dừng nữa', () => {
-    const html = trang({ ...tuan, tam_dung: true });
-    expect(chu(html)).toContain('Đang tạm dừng đăng bài');
-    expect(nut(html, 'Tạm dừng đăng bài')).toBeUndefined();
-  });
-
-  it('chưa có bài hoặc đang tải thì có câu trả lời rõ', () => {
-    expect(chu(trang({ ...tuan, bai: [] }))).toContain('chưa có bài nào');
-    expect(chu(trang())).toContain('Em đang tải bài tuần này');
-  });
-
-  it('không dùng thuật ngữ, chữ từ 16px, nút cao từ 48px', () => {
-    const tatCa = [
-      trang(tuan),
-      the({ trang_thai: 'dong_y' }, Date.now() + 5_000),
-      the({ trang_thai: 'bo' }),
-      the({ trang_thai: 'sua' }),
-      the({ trang_thai_dang: 'loi' }),
-      the({ trang_thai_dang: 'gui_chu_tu_dang' }),
-      the({
-        trang_thai_dang: 'da_len',
-        link_dang: 'https://www.facebook.com/x/posts/1',
-      }),
-    ];
-    for (const html of tatCa) {
-      expect(chu(html)).not.toMatch(TU_CAM);
-      expect(html).not.toMatch(CHU_NHO);
-      for (const bam of html.match(/<(button|a|label)\b[^>]*>/g) ?? []) {
-        expect(bam, bam).toMatch(/min-h-(12|14|16)/);
-      }
     }
   });
 });
