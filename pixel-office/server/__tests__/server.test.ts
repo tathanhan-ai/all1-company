@@ -327,6 +327,28 @@ describe('PixelAgentsServer', () => {
     expect(registryFiles()).toHaveLength(1); // only the freshly-started server's entry remains
   });
 
+  // 16b. A freed PID handed to another program is not a running server (Windows reuses PIDs within seconds)
+  it('starts its own server when a registered PID now belongs to another program', async () => {
+    fs.mkdirSync(registryDir, { recursive: true });
+    const config1 = await server.start({ embedded: false });
+    const entry = JSON.parse(
+      fs.readFileSync(path.join(registryDir, registryFiles()[0]), 'utf-8'),
+    ) as Record<string, unknown>;
+    server.stop();
+    // Same entry, left behind by a killed server; process.pid is alive but nothing listens on that port.
+    const staleFile = path.join(registryDir, `${process.pid}-${config1.port}.json`);
+    fs.writeFileSync(staleFile, JSON.stringify(entry));
+
+    const server2 = new PixelAgentsServer();
+    const config2 = await server2.start({ embedded: false });
+    const health = (await (await fetch(`http://127.0.0.1:${config2.port}/api/health`)).json()) as {
+      pid: number;
+    };
+    expect(health.pid).toBe(process.pid);
+    expect(registryFiles()).toHaveLength(1);
+    server2.stop();
+  });
+
   // 17. Structurally invalid live-pid entries are malformed, not reusable
   it('prunes a structurally invalid live-pid entry instead of reusing it', async () => {
     fs.mkdirSync(registryDir, { recursive: true });

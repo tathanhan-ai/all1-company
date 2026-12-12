@@ -101,6 +101,8 @@ export const MAX_PORT = 65_535;
  *  fields (servesSpa, protocol itself) don't require a bump -- readers already
  *  tolerate unknown/missing fields (see ServerConfig.debugLog precedent). */
 export const SERVER_REGISTRY_PROTOCOL_VERSION = 1;
+/** How long a registered server gets to answer its health check before it counts as busy (kept), not gone. */
+export const SERVER_PROBE_TIMEOUT_MS = 5_000;
 
 // ── WebSocket close codes (application range 4000-4999) ────
 /** The handshake's token is missing or wrong: the embedded `/ws` Bearer header,

@@ -14,6 +14,7 @@ import type {
 import {
   SERVER_JSON_DIR,
   SERVER_JSON_NAME,
+  SERVER_PROBE_TIMEOUT_MS,
   SERVER_REGISTRY_PROTOCOL_VERSION,
   SERVERS_DIR,
 } from './constants.js';
@@ -104,7 +105,7 @@ export class PixelAgentsServer {
     // a shell for a `--no-terminal` launch would make the opt-out a lie. Prune
     // dead entries first so a crashed server's stale file never blocks
     // discovery of a live one.
-    const registry = this.readAndPruneRegistry();
+    const registry = await this.pruneImpostors(this.readAndPruneRegistry());
     if (options?.rotateToken && !embedded) {
       const running = registry.find((e) => e.servesSpa);
       if (running) {
@@ -296,6 +297,30 @@ export class PixelAgentsServer {
     return live;
   }
 
+  /**
+   * Drop entries whose PID is alive but no longer theirs. Windows hands out freed PIDs quickly, so after a killed
+   * server its PID can belong to any program: "alive" alone made a restart attach to a server that was not there and
+   * never open its port (all1, 12/12/2026). The entry must answer its own health check with its own PID. Only a refused
+   * connection or another PID proves it gone; a timeout is a busy server and stays.
+   */
+  private async pruneImpostors(entries: ServerConfig[]): Promise<ServerConfig[]> {
+    const checked = await Promise.all(
+      entries.map(async (entry) => ((await isServerGone(entry)) ? null : entry)),
+    );
+    entries.forEach((entry, i) => {
+      if (checked[i]) return;
+      console.log(
+        `[Pixel Agents] Server: entry for port ${entry.port} (PID ${entry.pid}) is stale, the PID belongs to another program`,
+      );
+      try {
+        fs.unlinkSync(this.getRegistryFilePath(entry));
+      } catch {
+        // File may already be gone
+      }
+    });
+    return checked.filter((entry): entry is ServerConfig => entry !== null);
+  }
+
   /** Write this server's registry entry atomically (tmp + rename) with mode 0o600. */
   private writeRegistryEntry(config: ServerConfig): void {
     const dir = this.getRegistryDir();
@@ -321,6 +346,22 @@ export class PixelAgentsServer {
     } catch {
       // File may already be gone
     }
+  }
+}
+
+/** True only when the registered server is provably not there (see pruneImpostors). */
+async function isServerGone(entry: ServerConfig): Promise<boolean> {
+  const bound = entry.standalone?.host ?? '127.0.0.1';
+  const host = bound === '0.0.0.0' || bound === '::' ? '127.0.0.1' : bound;
+  const authority = host.includes(':') ? `[${host}]` : host;
+  try {
+    const res = await fetch(`http://${authority}:${entry.port}/api/health`, {
+      signal: AbortSignal.timeout(SERVER_PROBE_TIMEOUT_MS),
+    });
+    const body = (await res.json()) as { pid?: unknown } | null;
+    return body?.pid !== entry.pid;
+  } catch (e) {
+    return !(e instanceof Error && e.name === 'TimeoutError');
   }
 }
 
