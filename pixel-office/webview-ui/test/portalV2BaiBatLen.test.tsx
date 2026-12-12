@@ -15,6 +15,7 @@ import {
   viTriCho,
 } from '@v2/features/chu/baiBatLenLogic.js';
 import {
+  baiConHien,
   baiTrongNgay,
   cacTuanCoBai,
   congNgay,
@@ -405,6 +406,22 @@ describe('lịch theo ngày', () => {
     for (const ma of ['L3', 'L4', 'S1']) expect(html).not.toContain(`data-testid="lich-bai-${ma}"`);
     expect(html.match(/data-testid="lich-ngay-2026-/g)).toHaveLength(7);
     expect(html).toMatch(/aria-pressed="true" aria-label="Thứ Bảy, 12\/12, (hôm nay, )?2 bài, 1 chờ duyệt"/);
+  });
+
+  it('bài không còn đăng (đã gỡ, đã bỏ, quá giờ) không hiện; bài lỗi, bài chờ duyệt lại vẫn hiện', () => {
+    const qua = '2026-12-09T08:00:00+07:00';
+    const ds = [
+      bai({ ma_bai: 'go', trang_thai: 'bo', trang_thai_dang: 'go_khoi_lich' }),
+      bai({ ma_bai: 'bo', trang_thai: 'bo' }),
+      bai({ ma_bai: 'qua', gio_dang: qua }),
+      bai({ ma_bai: 'dong-y-qua', gio_dang: qua, trang_thai: 'dong_y' }),
+      bai({ ma_bai: 'loi', gio_dang: qua, trang_thai: 'dong_y', trang_thai_dang: 'loi' }),
+      bai({ ma_bai: 'da-len', gio_dang: qua, trang_thai: 'dong_y', trang_thai_dang: 'da_len' }),
+      bai({ ma_bai: 'dang-go', trang_thai: 'bo', trang_thai_dang: 'da_hen' }),
+      bai({ ma_bai: 'duyet-lai', trang_thai: 'cho', trang_thai_dang: 'go_khoi_lich' }),
+    ];
+    expect(baiConHien(ds, NOW).map((b) => b.ma_bai)).toEqual(['loi', 'da-len', 'dang-go', 'duyet-lai']);
+    expect(trangThaiBai(ds[7], NOW).nhan).toBe('Chờ duyệt');
   });
 
   it('ngày không có bài: nói rõ và chỉ tới bài kế tiếp', () => {

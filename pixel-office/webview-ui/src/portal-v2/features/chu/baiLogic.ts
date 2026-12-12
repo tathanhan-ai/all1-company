@@ -222,16 +222,24 @@ export function trangThaiBai(
   if (dang === 'da_len') return ra(banCu ? 'Đã đăng (bản cũ)' : 'Đã đăng', 'xong', linkAnToan(bai.link_dang));
   // Chủ bấm Gỡ khỏi lịch: bài vẫn trong Đã lên lịch tới khi Đăng bài xoá xong.
   if ((dang === 'da_hen' || dang === 'dang_hen') && bai.trang_thai === 'bo') return ra('Đang gỡ khỏi lịch', 'dang');
-  if (dang === 'go_khoi_lich') return ra('Đã gỡ khỏi lịch', 'tat');
+  // Gỡ để đăng bản khác: bài còn chờ duyệt hay chờ hẹn lại thì xét tiếp như bài chưa vào lịch.
+  if (dang === 'go_khoi_lich' && (bai.trang_thai === 'bo' || Date.parse(bai.gio_dang) < now)) {
+    return ra('Đã gỡ khỏi lịch', 'tat');
+  }
   if (dang === 'da_hen') return banCu ? ra('Facebook giữ bản cũ', 'loi') : ra('Đã hẹn trên Facebook', 'xong');
   if (dang === 'dang_hen') return banCu ? ra('Facebook giữ bản cũ', 'loi') : ra('Đang hẹn giờ', 'dang');
   if (dang === 'gui_chu_tu_dang') return banCu ? ra('Bài đã đổi, đừng đăng', 'loi') : ra('Chờ anh/chị tự đăng', 'dang');
   if (dang === 'loi') return ra('Chưa lên được', 'loi');
-  if (bai.trang_thai === 'dong_y') return ra('Đã đồng ý', 'xong');
   if (quaGio(bai, now)) return ra('Quá giờ đăng', 'tat');
+  if (bai.trang_thai === 'dong_y') return ra('Đã đồng ý', 'xong');
   if (bai.trang_thai === 'bo') return ra('Đã bỏ', 'tat');
   if (bai.trang_thai === 'sua') return ra('Đang sửa', 'dang');
   return ra('Chờ duyệt', 'cho');
+}
+
+/** Bài không còn đăng nữa (đã gỡ, đã bỏ, quá giờ mà chưa lên) không hiện trên lịch; bài lỗi vẫn hiện để chủ biết. */
+export function baiConHien(ds: readonly BaiTuan[], now: number): BaiTuan[] {
+  return ds.filter((b) => trangThaiBai(b, now).kieu !== 'tat');
 }
 
 /** Chủ đã bấm gỡ mà bài vẫn còn trong lịch, chưa tới giờ: hiện nút "Nhắc gỡ lại" (gửi lại lệnh, không ghi thêm gì). */

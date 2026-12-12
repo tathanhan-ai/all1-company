@@ -5,6 +5,7 @@ import { CalendarX2, Check, ChevronLeft, ChevronRight, ExternalLink, FileText, P
 import { type ReactNode, useEffect, useState } from 'react';
 
 import {
+  baiConHien,
   baiTrongNgay,
   cacTuanCoBai,
   conDuyetDuoc,
@@ -112,7 +113,7 @@ function NutGo({ bai, onGo }: { bai: BaiTuan; onGo: (maBai: string) => Promise<s
   }, [hoi]);
   if (!hoi) {
     return (
-      <div className="flex flex-1 flex-col gap-1 @2xl/main:flex-none @2xl/main:items-end">
+      <div className="flex flex-1 flex-col gap-1 @4xl/main:flex-none @4xl/main:items-end">
         <Button
           type="button"
           variant="outline"
@@ -134,7 +135,7 @@ function NutGo({ bai, onGo }: { bai: BaiTuan; onGo: (maBai: string) => Promise<s
   }
   return (
     <div
-      className="flex w-full flex-wrap items-center gap-1.5 @2xl/main:w-auto @2xl/main:shrink-0"
+      className="flex w-full flex-wrap items-center gap-1.5 @4xl/main:w-auto @4xl/main:shrink-0"
       data-testid={`lich-go-hoi-${bai.ma_bai}`}
     >
       <span className="text-sm text-muted-foreground">Bài này sẽ không lên Facebook.</span>
@@ -165,7 +166,7 @@ function NutNhacGo({ bai, onGo }: { bai: BaiTuan; onGo: (maBai: string) => Promi
   const [dangGui, setDangGui] = useState(false);
   const [bao, setBao] = useState('');
   return (
-    <div className="flex flex-1 flex-col gap-1 @2xl/main:flex-none @2xl/main:items-end">
+    <div className="flex flex-1 flex-col gap-1 @4xl/main:flex-none @4xl/main:items-end">
       <Button
         type="button"
         variant="outline"
@@ -206,7 +207,7 @@ function DongBai({
   const dongDau = bai.chu_thich.split('\n').find((d) => d.trim()) ?? '';
   return (
     <li
-      className="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-3.5 py-3 transition-colors hover:bg-muted/40 @2xl/main:flex-nowrap @2xl/main:gap-4 @2xl/main:px-4"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-3.5 py-3 transition-colors hover:bg-muted/40 @4xl/main:flex-nowrap @4xl/main:gap-4 @4xl/main:px-4"
       data-testid={`lich-bai-${bai.ma_bai}`}
     >
       <span className="w-12 shrink-0 text-sm font-semibold tabular-nums">{gioPhut(bai.gio_dang)}</span>
@@ -217,8 +218,8 @@ function DongBai({
           {dongDau || 'Bài chưa có chữ'}
         </p>
       </div>
-      <div className="flex w-full flex-wrap items-center gap-1.5 @2xl/main:w-auto @2xl/main:shrink-0 @2xl/main:justify-end">
-        {bai.mau === 'do' && tt.kieu !== 'loi' ? <HuyHieu kieu="loi">Cần xem kỹ</HuyHieu> : null}
+      <div className="flex w-full flex-wrap items-center gap-1.5 @4xl/main:w-auto @4xl/main:shrink-0 @4xl/main:justify-end">
+        {bai.mau === 'do' && duyet ? <HuyHieu kieu="loi">Cần xem kỹ</HuyHieu> : null}
         <HuyHieu kieu={tt.kieu}>{tt.nhan}</HuyHieu>
         {tt.link ? (
           <a
@@ -237,7 +238,7 @@ function DongBai({
       <Button
         type="button"
         variant={duyet ? 'default' : 'outline'}
-        className="flex-1 @2xl/main:w-28 @2xl/main:flex-none"
+        className="flex-1 @4xl/main:w-28 @4xl/main:flex-none"
         onClick={() => onXemBai(bai.ma_bai)}
         aria-label={`${duyet ? 'Xem và duyệt' : 'Xem'} bài ${bai.gio_chu}`}
         data-testid={`lich-xem-${bai.ma_bai}`}
@@ -357,13 +358,14 @@ function ThanhChonNgay({
 
 export function LichTuanGon({ duLieu, now, ngay, onChonNgay, onXemBai, onGoKhoiLich }: LichTuanGonProps) {
   const homNay = khoaNgay(new Date(now).toISOString());
-  const bai = baiTrongNgay(duLieu.bai, ngay);
-  const tiep = duLieu.bai
+  const ds = baiConHien(duLieu.bai, now);
+  const bai = baiTrongNgay(ds, ngay);
+  const tiep = ds
     .filter((b) => khoaNgay(b.gio_dang) > ngay)
     .sort((a, b) => Date.parse(a.gio_dang) - Date.parse(b.gio_dang))[0];
   return (
     <div className="space-y-4" data-testid="lich-tuan-gon">
-      <ThanhChonNgay ds={duLieu.bai} now={now} ngay={ngay} homNay={homNay} onChonNgay={onChonNgay} />
+      <ThanhChonNgay ds={ds} now={now} ngay={ngay} homNay={homNay} onChonNgay={onChonNgay} />
       <section aria-label={thuNgay(ngay)} className="space-y-2">
         <h2 className="flex items-center gap-2 px-1 text-sm font-semibold" data-testid="lich-ngay-dang-xem">
           {`${ngay === homNay ? 'Hôm nay, ' : ''}${thuNgay(ngay)}`}
