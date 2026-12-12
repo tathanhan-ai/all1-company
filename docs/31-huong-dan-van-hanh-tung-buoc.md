@@ -599,7 +599,7 @@ Kết thúc luôn tiến trình `pythonw` nếu còn. Chắc nhất: chủ shop 
 
 ### 7.6 Những gì KHÔNG tự động ở giai đoạn A
 
-- Tạo chiến dịch, nhóm, quảng cáo; tải ảnh, video; sao chép; nhắm chọn; nội dung quảng cáo (giai đoạn B).
+- Quảng cáo mới ngoài loại mời nhắn tin Messenger (từ 5.3.50 văn phòng dựng được loại này: chủ shop duyệt đúng hình và lời, dựng xong vẫn tắt, hỏi lần nữa trước khi bật); sao chép quảng cáo; đổi nhắm chọn hay nội dung của quảng cáo đang có.
 - TikTok, Google Ads (giai đoạn C, D). Chỉ Meta.
 - Ngân sách trọn đời. Tiền tệ ngoài bảy loại đã nêu.
 - Thêm tài khoản, thêm tiền tệ, nâng trần cứng: chỉ người cài đặt, bằng lệnh. Trang web cho người cài đặt **[CHƯA CÓ]**.

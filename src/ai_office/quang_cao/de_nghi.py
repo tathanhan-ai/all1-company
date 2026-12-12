@@ -10,6 +10,7 @@ Lời duyệt của chủ chỉ có giá trị với đúng `ma_bam` của đề
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import sqlite3
 from collections.abc import Callable
@@ -20,7 +21,7 @@ from ai_office.desktop_bridge import MAX_INSTRUCTION_CHARS, enqueue_web_instruct
 from ai_office.so_duyet import record, trang_thai_bai
 from ai_office.thong_bao import loi_ky_thuat
 
-from . import cap, luat, so, tien
+from . import cap, luat, so, tao_moi, tien
 from .nen_tang.chung import NenTang
 from .thuc_hien import KL_SO_DA_DOI, bao_chu, thuc_hien
 
@@ -96,6 +97,8 @@ def _doi_tuong_cua(conn: sqlite3.Connection, tai_khoan: str, doi_tuong: str) -> 
 def _kiem_so_moi(loai: str, gia_tri_moi: object) -> int | None:
     if loai not in luat.LOAI:
         raise ValueError(f"Em chưa làm được loại việc \"{loai}\".")
+    if loai == "tao":
+        raise ValueError("Tạo quảng cáo mới phải kèm cau_hinh.")
     if loai == "tat":
         return 0
     if loai == "bat":
@@ -103,6 +106,37 @@ def _kiem_so_moi(loai: str, gia_tri_moi: object) -> int | None:
     if not _la_so_duong(gia_tri_moi):
         raise ValueError("Số mới phải là số nguyên lớn hơn 0.")
     return int(gia_tri_moi)  # type: ignore[arg-type]
+
+
+def _ma_moi(conn: sqlite3.Connection, now: datetime) -> str:
+    tien_to = f"QC-{now.astimezone(VN_TZ).strftime('%Y%m%d')}-"
+    so_cuoi = 0
+    for (m,) in conn.execute("SELECT ma FROM qc_de_nghi WHERE ma LIKE ?", (tien_to + "%",)).fetchall():
+        phan = m[len(tien_to):]
+        if phan.isdigit():
+            so_cuoi = max(so_cuoi, int(phan))
+    return f"{tien_to}{so_cuoi + 1:03d}"
+
+
+def tao_quang_cao_moi(
+    conn: sqlite3.Connection, *, vai: str, tai_khoan: str, cau_hinh: object, ly_do: str, dan_chung: str, now: datetime
+) -> dict:
+    """Lưu đề nghị tạo quảng cáo mới. Chưa có đối tượng trên nền tảng nên `doi_tuong` mang chính mã đề nghị."""
+    now = _gio(now)
+    c = tao_moi.kiem(conn, tai_khoan, cau_hinh)
+    noi_dung = json.dumps(c, ensure_ascii=False, sort_keys=True)
+    ma_bam = hashlib.sha256(f"{tai_khoan}|tao|{noi_dung}".encode()).hexdigest()
+    moc = now - timedelta(hours=HAN_GIO)
+    for tt, luc in conn.execute("SELECT trang_thai, luc_tao FROM qc_de_nghi WHERE ma_bam = ?", (ma_bam,)).fetchall():
+        if tt in ("moi", "cho_chu", "tu_choi") and (_doc_gio(luc) or now) >= moc:
+            raise ValueError("Quảng cáo y hệt đang chờ hoặc vừa bị từ chối trong 24 giờ qua, em không gửi lại.")
+    tien_te = conn.execute("SELECT tien_te FROM qc_tai_khoan WHERE ma = ?", (tai_khoan,)).fetchone()[0] or ""
+    ma = _ma_moi(conn, now)
+    hang = (ma, vai, tai_khoan, ma, "tao", None, c["ngan_sach_ngay"], tien_te, ly_do, dan_chung, ma_bam, "moi", None,
+            None, _iso(now), _iso(now + timedelta(hours=HAN_GIO)))
+    conn.execute(f"INSERT INTO qc_de_nghi ({_COT}, cau_hinh) VALUES ({','.join('?' * 17)})", (*hang, noi_dung))
+    conn.commit()
+    return _hang_thanh_dict(hang)
 
 
 def _hang_thanh_dict(hang: tuple) -> dict:
@@ -141,14 +175,7 @@ def tao(
         t = _doc_gio(luc)
         if t is None or t >= moc:
             raise ValueError("Đề nghị y hệt vừa bị từ chối trong 24 giờ qua, em không gửi lại.")
-    ngay = now.astimezone(VN_TZ).strftime("%Y%m%d")
-    tien_to = f"QC-{ngay}-"
-    so_cuoi = 0
-    for (m,) in conn.execute("SELECT ma FROM qc_de_nghi WHERE ma LIKE ?", (tien_to + "%",)).fetchall():
-        phan = m[len(tien_to):]
-        if phan.isdigit():
-            so_cuoi = max(so_cuoi, int(phan))
-    ma = f"{tien_to}{so_cuoi + 1:03d}"
+    ma = _ma_moi(conn, now)
     hang = (
         ma, vai, tai_khoan, doi_tuong, loai, cu, moi, tien_te, ly_do, dan_chung,
         _ma_bam(tai_khoan, doi_tuong, loai, cu, moi), trang_thai, None, cha, _iso(now),
@@ -178,11 +205,21 @@ def _dat(conn: sqlite3.Connection, ma: str, trang_thai: str, ket_luan: str | Non
 def mo_ta(conn: sqlite3.Connection, ma: str) -> str:
     """Việc của đề nghị bằng lời thường, ví dụ: tắt "Nhóm 1" / đổi ngân sách ngày của "Nhóm 1": 300.000đ → 360.000đ."""
     dn = doc(conn, ma)
+    if dn.loai == "tao":
+        return tao_moi.mo_ta(tao_moi.doc_cau_hinh(conn, ma), dn.tien_te)
     ten = conn.execute("SELECT ten FROM qc_doi_tuong WHERE ma = ?", (dn.doi_tuong,)).fetchone()
     ten = (ten[0] if ten and ten[0] else dn.doi_tuong)
     if dn.loai == "tat":
         return f'tắt "{ten}"'
     if dn.loai == "bat":
+        moi_dung = conn.execute(
+            "SELECT gia_tri_moi FROM qc_so_thao_tac WHERE doi_tuong = ? AND loai = 'tao' AND trang_thai = 'xong' "
+            "AND NOT EXISTS (SELECT 1 FROM qc_so_thao_tac b WHERE b.doi_tuong = ? AND b.loai = 'bat' "
+            "AND b.trang_thai = 'xong' AND b.de_nghi IS NOT ?)",
+            (dn.doi_tuong, dn.doi_tuong, ma),
+        ).fetchone()
+        if moi_dung:
+            return f'bật chạy quảng cáo mới "{ten}", {tien.viet(moi_dung[0], dn.tien_te)} mỗi ngày'
         return f'bật lại "{ten}"'
     cu = tien.viet(dn.gia_tri_cu, dn.tien_te) if isinstance(dn.gia_tri_cu, int) else "chưa rõ"
     moi = tien.viet(dn.gia_tri_moi, dn.tien_te) if isinstance(dn.gia_tri_moi, int) else "chưa rõ"
@@ -398,10 +435,21 @@ def _da_o_trang_thai_can(h: dict) -> bool:
     return h["loai"] in ("tat", "bat") and _so_da_doi(h["trang_thai"], h["ket_luan"])
 
 
+def _viec_ngan(conn: sqlite3.Connection, h: dict) -> str:
+    """Như `mo_ta`, nhưng quảng cáo mới chỉ nêu tên (mô tả đủ có nguyên văn lời quảng cáo, quá dài cho tin báo)."""
+    if h["loai"] != "tao":
+        return mo_ta(conn, h["ma"])
+    return f'dựng quảng cáo mới "{tao_moi.doc_cau_hinh(conn, h["ma"]).get("ten", h["ma"])}"'
+
+
 def _cau_cho_chu(conn: sqlite3.Connection, h: dict) -> str:
     """Một dòng cho chủ về kết cục việc chủ đã duyệt: đã làm hay chưa, và vì sao. Không dùng từ kỹ thuật bị cấm."""
-    viec = mo_ta(conn, h["ma"])
+    viec = _viec_ngan(conn, h)
     tt, kl = h["trang_thai"], str(h["ket_luan"] or "").strip()
+    if h["loai"] == "tao" and tt == "da_lam":
+        return f"{viec}: em đã dựng xong và đang để tắt, em sẽ hỏi anh/chị trước khi bật."
+    if h["loai"] == "tao" and tt == "loi":
+        return f"{viec}: em chưa dựng được, em đã báo CEO lý do."
     if tt == "da_lam":
         return f"{viec}: em đã làm xong."
     if _da_o_trang_thai_can(h):
@@ -424,7 +472,7 @@ def _cau_cho_chu(conn: sqlite3.Connection, h: dict) -> str:
 
 
 def _cau_cho_ceo(conn: sqlite3.Connection, h: dict) -> str:
-    viec = mo_ta(conn, h["ma"])
+    viec = _viec_ngan(conn, h)
     tt, kl = h["trang_thai"], str(h["ket_luan"] or "").strip()
     if tt == "da_lam":
         kq = "đã làm xong"

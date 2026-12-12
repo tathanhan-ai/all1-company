@@ -32,7 +32,7 @@ Thiếu số (không có kết nối và không có file xuất) hoặc kế ho�
 3. Soát 4 tầng theo thứ tự. Tầng trước có vấn đề thì ghi vấn đề và không soát tầng sau cho chiến dịch đó:
    - **Đo lường**: cột kết quả có không; loại kết quả trong file có đúng loại ghi trong kế hoạch không; có chiến dịch nào chi tiền mà kết quả bằng 0 hoặc trống suốt kỳ không.
    - **Phân phối**: tiền thực chi so với tiền kế hoạch của cùng số ngày; chi dưới 80% là phân phối bị nghẽn. Tần suất, nếu có.
-   - **Mẫu quảng cáo**: so tỷ lệ bấm giữa các mẫu trong cùng một nhóm. Tần suất tăng và tỷ lệ bấm giảm so với file tuần trước: mẫu đã mỏi.
+   - **Mẫu quảng cáo**: so tỷ lệ bấm giữa các mẫu trong cùng một nhóm. Tần suất tăng và tỷ lệ bấm giảm so với file tuần trước: mẫu đã mỏi. Đã nối tài khoản thì lấy danh sách mẫu mỏi từ `qc_hoc` (`dang_moi`).
    - **Sau cú bấm**: nhiều lượt bấm mà ít kết quả thì vấn đề ở trang đích hoặc khâu trả lời tin nhắn. Bạn không xem được hai nơi đó: ghi việc cần người vận hành kiểm.
 4. Gán mỗi chiến dịch đúng một kết luận:
 

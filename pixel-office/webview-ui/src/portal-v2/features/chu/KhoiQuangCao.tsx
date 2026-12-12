@@ -30,6 +30,7 @@ import {
   type QcDeNghi,
   type QcDieuKhien,
   type QcDungKhanCap,
+  type QcQuangCaoMoi,
   type QcTongQuan,
   type QcTrangThai,
   soNhoTuO,
@@ -62,6 +63,29 @@ const NHAN_DA_LAM: Record<Exclude<QcDaLam['loai'], 'bo'>, string> = {
   sua: 'Em đã ghi nhận số mới của anh/chị',
 };
 
+/** Quảng cáo mới: chủ phải thấy đúng hình, lời, người xem và tiền trước khi bấm Duyệt. */
+function XemQuangCaoMoi({ qc }: { qc: QcQuangCaoMoi }) {
+  const nguon = `/api/v5/phieu/tep?duong=${encodeURIComponent(qc.tep)}`;
+  return (
+    <div className="space-y-2 text-[16px]">
+      <p className="font-semibold">{`Quảng cáo mới: ${qc.ten}`}</p>
+      {qc.la_video ? (
+        <video src={nguon} controls playsInline preload="metadata" className="max-h-[50dvh] w-full rounded-lg bg-black" />
+      ) : (
+        <img src={nguon} alt={`Ảnh quảng cáo ${qc.ten}`} className="max-h-[50dvh] w-full rounded-lg object-contain" />
+      )}
+      <p className="whitespace-pre-wrap">{qc.loi_chinh}</p>
+      <p className="font-medium">{qc.tieu_de}</p>
+      <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
+        <li>{`Trang ${qc.trang}, nút Gửi tin nhắn`}</li>
+        <li>{`${qc.ngan_sach_viet} mỗi ngày`}</li>
+        <li>{`Người xem: ${qc.ai_xem}`}</li>
+        <li>Duyệt xong em dựng và để tắt, chưa tốn tiền. Em hỏi anh/chị lần nữa trước khi bật.</li>
+      </ul>
+    </div>
+  );
+}
+
 function TheDeNghi({
   de,
   dangGui,
@@ -77,7 +101,7 @@ function TheDeNghi({
   const nut = 'min-h-12 rounded-xl border px-4 text-[16px] font-semibold disabled:opacity-50';
   return (
     <li data-testid="qc-the" className="space-y-2 rounded-xl border bg-card px-4 py-3">
-      <p className="text-[16px]">{de.cau}</p>
+      {de.quang_cao_moi ? <XemQuangCaoMoi qc={de.quang_cao_moi} /> : <p className="text-[16px]">{de.cau}</p>}
       {dangSua ? (
         <div className="space-y-2">
           <label className="block text-[16px]">
@@ -129,9 +153,11 @@ function TheDeNghi({
           <button type="button" disabled={dangGui} className={nut} onClick={() => onHanhDong(de, 'bo')}>
             Bỏ
           </button>
-          <button type="button" disabled={dangGui} className={nut} onClick={() => setDangSua(true)}>
-            Sửa số
-          </button>
+          {de.sua_duoc === false ? null : (
+            <button type="button" disabled={dangGui} className={nut} onClick={() => setDangSua(true)}>
+              Sửa số
+            </button>
+          )}
         </div>
       )}
     </li>
@@ -190,7 +216,14 @@ export function KhoiQuangCaoView({
 }
 
 /** Khối có trạng thái: hỏi máy chủ mỗi 15 giây (nhịp chung), tải lại ngay sau mỗi hành động, giữ Hoàn tác 10 giây. */
-export function KhoiQuangCao() {
+export function KhoiQuangCao({
+  onXuLy,
+  onConHoanTac,
+}: {
+  /** Chủ vừa xử lý (`true`) hay vừa hoàn tác (`false`) đề nghị mang mã bám này. */
+  onXuLy?: (maBam: string, xong: boolean) => void;
+  onConHoanTac?: (con: boolean) => void;
+} = {}) {
   const { duLieu: tai, taiLai } = useHoiDinhKyCoTai(fetchQcChoDuyet, NHIP_QC_MS);
   const [st, setSt] = useState<QcTrangThai>(QC_TRANG_THAI_DAU);
   const [bayGio, setBayGio] = useState(() => Date.now());
@@ -208,6 +241,9 @@ export function KhoiQuangCao() {
     return () => clearTimeout(t);
   }, [moc]);
 
+  const conHoanTac = st.daLam.length > 0;
+  useEffect(() => onConHoanTac?.(conHoanTac), [conHoanTac, onConHoanTac]);
+
   const onHanhDong: KhoiQuangCaoViewProps['onHanhDong'] = async (de, loai, giaTriMoi) => {
     setSt(batDauGui);
     const kq = await may.current.gui(de.ma, {
@@ -219,6 +255,7 @@ export function KhoiQuangCao() {
     const bay = Date.now();
     setBayGio(bay);
     setSt((s) => xongHanhDong(s, de, loai, kq, bay));
+    if (kq.ok) onXuLy?.(de.ma_bam, true);
     await taiLai();
   };
 
@@ -228,6 +265,7 @@ export function KhoiQuangCao() {
     if (!kq) return;
     setBayGio(Date.now());
     setSt((s) => xongHoanTac(s, da, kq));
+    if (kq.ok) onXuLy?.(da.ma_bam, false);
     await taiLai();
   };
 

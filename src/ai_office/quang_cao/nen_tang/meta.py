@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import base64
 import http.client
 import json
 import os
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
 
 from ..tien import SO_MU
 from .chung import DoiTuong, LoiNenTang, SoLieu, TaiKhoan
@@ -26,6 +29,7 @@ KET_QUA_META: dict[str, tuple[str, ...]] = {
 }
 
 _TIMEOUT = 30
+_TIMEOUT_TAI_LEN = 300
 # Graph API kiểm tra trường theo từng loại đối tượng, nên mỗi loại một danh sách riêng.
 _TRUONG_THEO_CAP = {
     "chien_dich": "id,name,status,daily_budget,lifetime_budget,account_id",
@@ -83,9 +87,11 @@ class Meta:
         headers = {"Authorization": f"Bearer {self._token}", "Accept": "application/json"}
         if body is not None:
             headers["Content-Type"] = "application/x-www-form-urlencoded"
-        req = urllib.request.Request(url, data=body, headers=headers, method=method)
+        return self._gui(urllib.request.Request(url, data=body, headers=headers, method=method), _TIMEOUT)
+
+    def _gui(self, req: urllib.request.Request, timeout: int) -> dict:
         try:
-            with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
                 raw = resp.read()
         except urllib.error.HTTPError as exc:
             try:
@@ -105,6 +111,8 @@ class Meta:
         try:
             e = json.loads(raw).get("error", {})
             ma, msg = int(e.get("code", 0)), str(e.get("message", ""))
+            if e.get("error_user_msg"):  # "Invalid parameter" không nói sai ở đâu; câu này thì có
+                msg = f"{msg} ({e['error_user_msg']})"
         except (ValueError, AttributeError, TypeError):
             pass
         msg = self._che(msg)
@@ -230,3 +238,89 @@ class Meta:
 
     def dat_gia_thau(self, ma: str, so: int, tien_te: str) -> None:
         self._goi("POST", ma, {"bid_amount": str(_sang_meta(so, tien_te))})
+
+    # ---- tạo quảng cáo tin nhắn ----
+    def trang(self) -> list[tuple[str, str]]:
+        """(mã, tên) các Trang mà mã truy cập này quản lý được."""
+        hang = self._trang("me/accounts", {"fields": "id,name", "limit": "100"})
+        return [(str(h["id"]), str(h.get("name", ""))) for h in hang]
+
+    def _tao(self, duong: str, tham_so: dict[str, object]) -> str:
+        """POST tạo một đối tượng; giá trị không phải chuỗi thì gửi dạng JSON. Trả mã."""
+        than = {k: v if isinstance(v, str) else json.dumps(v, ensure_ascii=False) for k, v in tham_so.items()}
+        kq = self._goi("POST", duong, than)
+        if not kq.get("id"):
+            raise LoiNenTang("mang", "Meta nhận lệnh nhưng không trả mã")  # không rõ đã tạo chưa: vòng sau tìm lại
+        return str(kq["id"])
+
+    def tim_theo_ten(self, tai_khoan: str, cap: str, dau: str) -> str | None:
+        ten_cap = next(k for k, v in _CAP.items() if v == cap)
+        for h in self._trang(f"{self._act(tai_khoan)}/{ten_cap}", {
+            "fields": "id,name", "limit": "100",
+            "filtering": json.dumps([{"field": "name", "operator": "CONTAIN", "value": dau}]),
+        }):
+            if dau in str(h.get("name", "")):
+                return str(h["id"])
+        return None
+
+    def tai_anh(self, tai_khoan: str, tep: Path) -> str:
+        kq = self._goi("POST", f"{self._act(tai_khoan)}/adimages", {"bytes": base64.b64encode(tep.read_bytes()).decode()})
+        ma = next((str(a["hash"]) for a in (kq.get("images") or {}).values() if a.get("hash")), "")
+        if not ma:
+            raise LoiNenTang("tu_choi", "Meta không trả mã ảnh")
+        return ma
+
+    def tai_video(self, tai_khoan: str, tep: Path) -> str:
+        ranh = uuid.uuid4().hex
+        than = (
+            f'--{ranh}\r\nContent-Disposition: form-data; name="source"; filename="video.mp4"\r\n'
+            "Content-Type: video/mp4\r\n\r\n"
+        ).encode() + tep.read_bytes() + f"\r\n--{ranh}--\r\n".encode()
+        kq = self._gui(urllib.request.Request(
+            f"{self._goc}/{self._v}/{self._act(tai_khoan)}/advideos", data=than, method="POST",
+            headers={"Authorization": f"Bearer {self._token}", "Accept": "application/json",
+                     "Content-Type": f"multipart/form-data; boundary={ranh}"}), _TIMEOUT_TAI_LEN)
+        if not kq.get("id"):
+            raise LoiNenTang("tu_choi", "Meta không trả mã video")
+        return str(kq["id"])
+
+    def video_xong(self, ma: str) -> tuple[bool, str]:
+        """(đã xử lý xong, địa chỉ ảnh bìa Meta tự cắt)."""
+        h = self._goi("GET", ma, {"fields": "status,picture"})
+        tt = str((h.get("status") or {}).get("video_status", ""))
+        if tt == "error":
+            raise LoiNenTang("tu_choi", "Meta không xử lý được video này")
+        return tt == "ready" and bool(h.get("picture")), str(h.get("picture") or "")
+
+    def tao_chien_dich(self, tai_khoan: str, ten: str, ngan_sach: int, tien_te: str) -> str:
+        # Ngân sách đặt ở chiến dịch: một con số cho trần tiền, và đổi ngân sách về sau cũng ở đúng chỗ đó.
+        return self._tao(f"{self._act(tai_khoan)}/campaigns", {
+            "name": ten, "objective": "OUTCOME_ENGAGEMENT", "buying_type": "AUCTION", "status": "PAUSED",
+            "special_ad_categories": ["NONE"], "daily_budget": str(_sang_meta(ngan_sach, tien_te)),
+            "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
+        })
+
+    def tao_nhom_tin_nhan(self, tai_khoan: str, chien_dich: str, ten: str, trang: str, nguoi_xem: dict) -> str:
+        return self._tao(f"{self._act(tai_khoan)}/adsets", {
+            "name": ten, "campaign_id": chien_dich, "status": "ACTIVE", "billing_event": "IMPRESSIONS",
+            "optimization_goal": "CONVERSATIONS", "destination_type": "MESSENGER",
+            "promoted_object": {"page_id": trang}, "targeting": nguoi_xem,
+        })
+
+    def tao_mau_tin_nhan(
+        self, tai_khoan: str, ten: str, trang: str, *, loi_chinh: str, tieu_de: str,
+        anh: str | None, video: str | None, anh_bia: str,
+    ) -> str:
+        nut = {"type": "MESSAGE_PAGE", "value": {"app_destination": "MESSENGER"}}
+        if video:
+            noi: dict = {"video_data": {"video_id": video, "image_url": anh_bia, "message": loi_chinh, "title": tieu_de,
+                                        "call_to_action": nut}}
+        else:
+            noi = {"link_data": {"image_hash": anh, "link": f"https://www.facebook.com/{trang}", "message": loi_chinh,
+                                 "name": tieu_de, "call_to_action": nut}}
+        return self._tao(f"{self._act(tai_khoan)}/adcreatives",
+                         {"name": ten, "object_story_spec": {"page_id": trang, **noi}})
+
+    def tao_quang_cao(self, tai_khoan: str, ten: str, nhom: str, mau: str) -> str:
+        return self._tao(f"{self._act(tai_khoan)}/ads", {
+            "name": ten, "adset_id": nhom, "creative": {"creative_id": mau}, "status": "ACTIVE"})

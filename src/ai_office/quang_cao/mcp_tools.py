@@ -12,7 +12,7 @@ from typing import Any
 
 from ai_office.so_duyet import ensure_so_duyet_schema
 
-from . import cap, de_nghi, luat, so, so_lieu, tien
+from . import cap, de_nghi, hoc, luat, so, so_lieu, tien
 
 _TOI_DA_NGAY = 31
 _SO_DE_NGHI = 20
@@ -49,25 +49,55 @@ QC_TOOLS: list[dict[str, Any]] = [
     {
         "name": "qc_de_nghi",
         "description": (
-            "Gửi một đề nghị đổi quảng cáo (tat, bat, ngan_sach, gia_thau). Chỉ ghi đề nghị vào sổ, "
-            "máy quảng cáo sẽ xét luật và cấp rồi mới làm. Xem lại bằng qc_trang_thai."
+            "Gửi một đề nghị đổi quảng cáo (tat, bat, ngan_sach, gia_thau) hoặc tạo quảng cáo tin nhắn mới (tao, kèm "
+            "cau_hinh). Chỉ ghi đề nghị vào sổ, máy quảng cáo sẽ xét luật và cấp rồi mới làm; tao luôn chờ chủ duyệt "
+            "và dựng xong vẫn tắt. Xem lại bằng qc_trang_thai."
         ),
         "inputSchema": {
             "type": "object",
-            "required": ["vai", "tai_khoan", "doi_tuong", "loai", "ly_do", "dan_chung"],
+            "required": ["vai", "tai_khoan", "loai", "ly_do", "dan_chung"],
             "properties": {
                 "vai": _VAI,
                 "tai_khoan": _TK,
-                "doi_tuong": {"type": "string", "description": "Mã chiến dịch, nhóm hoặc quảng cáo."},
+                "doi_tuong": {"type": "string", "description": "Mã chiến dịch, nhóm hoặc quảng cáo. Bỏ trống với tao."},
                 "loai": {"type": "string", "enum": list(luat.LOAI)},
                 "gia_tri_moi": {
                     "type": "integer",
-                    "description": "Số mới theo đơn vị nhỏ nhất của tiền tệ (VND: đồng). Bỏ trống với tat và bat.",
+                    "description": "Số mới theo đơn vị nhỏ nhất của tiền tệ (VND: đồng). Bỏ trống với tat, bat và tao.",
                 },
                 "ly_do": {"type": "string"},
                 "dan_chung": {"type": "string", "description": "Số liệu làm căn cứ cho đề nghị."},
+                "cau_hinh": {
+                    "type": "object",
+                    "description": "Chỉ dùng với loai=tao: nội dung quảng cáo mời nhắn tin Messenger.",
+                    "additionalProperties": False,
+                    "required": ["ten", "tep", "loi_chinh", "tieu_de", "ngan_sach_ngay", "tuoi_tu", "tuoi_den"],
+                    "properties": {
+                        "ten": {"type": "string", "description": "Tên dễ nhận, tối đa 80 ký tự."},
+                        "tep": {"type": "string", "description": "Ảnh .jpg, .png hoặc video .mp4 trong thanh-pham/."},
+                        "loi_chinh": {"type": "string", "description": "Nguyên văn lời quảng cáo."},
+                        "tieu_de": {"type": "string"},
+                        "ngan_sach_ngay": {"type": "integer", "description": "Đơn vị nhỏ nhất của tiền tệ (VND: đồng)."},
+                        "tuoi_tu": {"type": "integer", "minimum": 18, "maximum": 65},
+                        "tuoi_den": {"type": "integer", "minimum": 18, "maximum": 65},
+                        "gioi_tinh": {"type": "string", "enum": ["tat_ca", "nam", "nu"]},
+                        "khu_vuc": {
+                            "type": "array",
+                            "description": "Bỏ trống là toàn quốc. Mỗi điểm: ten, vi_do, kinh_do, ban_kinh_km (1-80).",
+                            "items": {"type": "object"},
+                        },
+                    },
+                },
             },
         },
+    },
+    {
+        "name": "qc_hoc",
+        "description": (
+            "Học từ kết quả 30 ngày: giá mỗi kết quả trước và sau từng lần đổi ngân sách, giá thầu, kiểu đổi nào tốt "
+            "hay xấu hơn, và quảng cáo đang mỏi (tỉ lệ bấm tụt). Đọc trước khi đề nghị đổi tiền."
+        ),
+        "inputSchema": {"type": "object", "required": ["vai", "tai_khoan"], "properties": {"vai": _VAI, "tai_khoan": _TK}},
     },
     {
         "name": "qc_trang_thai",
@@ -172,12 +202,23 @@ def _so_lieu(conn: sqlite3.Connection, a: dict, now: datetime) -> dict:
 
 def _de_nghi(conn: sqlite3.Connection, a: dict, now: datetime) -> dict:
     ma_tk, _ = _tai_khoan_cua_vai(conn, a.get("vai"), a.get("tai_khoan"))
+    if a.get("loai") == "tao":
+        dong = de_nghi.tao_quang_cao_moi(
+            conn, vai=a["vai"], tai_khoan=ma_tk, cau_hinh=a.get("cau_hinh"),
+            ly_do=str(a.get("ly_do") or ""), dan_chung=str(a.get("dan_chung") or ""), now=now,
+        )
+        return {"ma": dong["ma"], "trang_thai": "moi", "loi_nhac": _LOI_NHAC}
     dong = de_nghi.tao(
         conn, vai=a["vai"], tai_khoan=ma_tk, doi_tuong=str(a.get("doi_tuong") or ""),
         loai=str(a.get("loai") or ""), gia_tri_moi=a.get("gia_tri_moi"),
         ly_do=str(a.get("ly_do") or ""), dan_chung=str(a.get("dan_chung") or ""), now=now,
     )
     return {"ma": dong["ma"], "trang_thai": "moi", "loi_nhac": _LOI_NHAC}
+
+
+def _hoc(conn: sqlite3.Connection, a: dict, now: datetime) -> dict:
+    ma_tk, _ = _tai_khoan_cua_vai(conn, a.get("vai"), a.get("tai_khoan"))
+    return hoc.bai_hoc(conn, ma_tk, now)
 
 
 _COT_DN = "ma, doi_tuong, loai, trang_thai, ket_luan, gia_tri_cu, gia_tri_moi, tien_te, ly_do, luc_tao, het_han"
@@ -211,6 +252,7 @@ def _bao_cao(conn: sqlite3.Connection, a: dict, now: datetime) -> dict:
 _XU_LY = {
     "qc_tai_khoan": _tai_khoan, "qc_doi_tuong": _doi_tuong, "qc_so_lieu": _so_lieu,
     "qc_de_nghi": _de_nghi, "qc_trang_thai": _trang_thai, "qc_bao_cao": _bao_cao,
+    "qc_hoc": _hoc,
 }
 
 

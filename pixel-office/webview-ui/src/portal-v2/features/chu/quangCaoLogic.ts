@@ -24,6 +24,33 @@ export interface QcDeNghi {
   /** Tiền tệ ISO và số mũ của đơn vị nhỏ nhất (VND 0, USD 2). Máy cũ chưa gửi thì coi là VND. */
   tien_te?: string;
   so_mu?: number;
+  /** Chỉ đổi ngân sách, giá thầu mới sửa số được. Máy cũ chưa gửi thì coi là được. */
+  sua_duoc?: boolean;
+  /** Có khi đề nghị là tạo quảng cáo mới: đủ nội dung để chủ xem trước khi duyệt. */
+  quang_cao_moi?: QcQuangCaoMoi | null;
+}
+
+export interface QcQuangCaoMoi {
+  ten: string;
+  trang: string;
+  tep: string;
+  la_video: boolean;
+  loi_chinh: string;
+  tieu_de: string;
+  ai_xem: string;
+  ngan_sach_viet: string;
+}
+
+export const KHOA_QC_DE_SAU = 'vn_v2_quang_cao_de_sau';
+
+/** Cửa sổ quảng cáo mở khi có đề nghị chưa "Để sau", hoặc khi nút Hoàn tác của việc vừa bấm còn hạn. */
+export function moCuaSoQuangCao(
+  biChan: boolean,
+  ds: readonly Pick<QcDeNghi, 'ma_bam'>[],
+  daDeSau: ReadonlySet<string>,
+  conHoanTac: boolean,
+): boolean {
+  return !biChan && (conHoanTac || ds.some((d) => !daDeSau.has(d.ma_bam)));
 }
 
 export interface QcTienTe {
@@ -160,7 +187,7 @@ export function nhanTien(tienTe: string | undefined): string {
 
 /** Ghi lại việc vừa làm để hiện Hoàn tác. Sửa số: hoàn tác nhắm vào đề nghị con (ma_moi, ma_bam_moi). */
 export function doiHanhDong(
-  de: Pick<QcDeNghi, 'ma' | 'ma_bam' | 'cau'>,
+  de: Pick<QcDeNghi, 'ma' | 'ma_bam' | 'cau' | 'quang_cao_moi'>,
   loai: QcDaLam['loai'],
   kq: QcKetQua,
   bayGioMs: number,
@@ -170,7 +197,7 @@ export function doiHanhDong(
     ma: sua ? (kq.data.ma_moi as string) : de.ma,
     ma_bam: sua ? (kq.data.ma_bam_moi as string) : de.ma_bam,
     ma_goc: de.ma,
-    cau: de.cau,
+    cau: de.quang_cao_moi ? `quảng cáo mới "${de.quang_cao_moi.ten}"` : de.cau,
     loai,
     het_luc: bayGioMs + QC_HOAN_TAC_MS,
   };
@@ -211,7 +238,7 @@ export function batDauGui(st: QcTrangThai): QcTrangThai {
 /** Kết quả Duyệt, Bỏ hay Sửa số. Luôn nên tải lại danh sách sau đó (cả khi lỗi). */
 export function xongHanhDong(
   st: QcTrangThai,
-  de: Pick<QcDeNghi, 'ma' | 'ma_bam' | 'cau'>,
+  de: Pick<QcDeNghi, 'ma' | 'ma_bam' | 'cau' | 'quang_cao_moi'>,
   loai: QcDaLam['loai'],
   kq: QcKetQua,
   bayGioMs: number,

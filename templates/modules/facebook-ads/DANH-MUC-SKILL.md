@@ -1,12 +1,12 @@
 # Danh mục skill của vai Facebook Ads
 
-Vai này lo quảng cáo trả tiền chạy bằng tài khoản quảng cáo Meta (Facebook, gồm vị trí Instagram và Messenger): lập kế hoạch, soạn mẫu, đọc số, đề xuất ngân sách. Bật khi chủ có ngân sách quảng cáo hằng tháng và có người giữ tài khoản quảng cáo. Vai chỉ đề xuất; người giữ tài khoản bấm nút sau khi chủ duyệt.
+Vai này lo quảng cáo trả tiền chạy bằng tài khoản quảng cáo Meta (Facebook, gồm vị trí Instagram và Messenger): lập kế hoạch, soạn mẫu, đọc số, đề xuất ngân sách. Bật khi chủ có ngân sách quảng cáo hằng tháng và có người giữ tài khoản quảng cáo. Vai chỉ đề xuất. Đã nối tài khoản thì máy quảng cáo làm sau khi chủ duyệt (tắt, bật, ngân sách, giá thầu, dựng quảng cáo mời nhắn tin); chưa nối thì người giữ tài khoản bấm nút.
 
 ## Cần chuẩn bị trước khi bật
 
 - Ngân sách quảng cáo Facebook chủ đã duyệt, ghi trong `campaigns/muc-tieu-okr.md` hoặc `quyet-dinh/`.
 - Tên người giữ tài khoản quảng cáo, ghi trong `wiki/kenh-tai-nguyen.md`.
-- Mỗi tuần người đó xuất số theo chiến dịch và mẫu quảng cáo vào `dau-vao/<YYYY-MM-DD>-so-lieu-facebook-ads.csv`: chi tiêu, lượt hiển thị, lượt bấm, kết quả.
+- Chưa nối tài khoản quảng cáo với văn phòng: mỗi tuần người đó xuất số theo chiến dịch và mẫu quảng cáo vào `dau-vao/<YYYY-MM-DD>-so-lieu-facebook-ads.csv`: chi tiêu, lượt hiển thị, lượt bấm, kết quả.
 
 ## ke-hoach-quang-cao-facebook
 

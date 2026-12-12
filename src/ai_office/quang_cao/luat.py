@@ -32,7 +32,7 @@ from . import so, tien
 
 VAI_NEN_TANG = {"facebook-ads": "meta", "tiktok-ads": "tiktok", "google-ads": "google"}
 
-LOAI = ("tat", "bat", "ngan_sach", "gia_thau")
+LOAI = ("tat", "bat", "ngan_sach", "gia_thau", "tao")
 
 _TEN_NEN_TANG = {"meta": "Meta", "tiktok": "TikTok", "google": "Google"}
 _TEN_CAP = {"chien_dich": "chiến dịch", "nhom": "nhóm quảng cáo", "quang_cao": "quảng cáo"}
@@ -344,6 +344,24 @@ def _ngan_sach_theo_cap(
     return _tu_lam(f"Tăng ngân sách {ten} từ {tu} lên {den}, trong mức được tự làm, em tự tăng.")
 
 
+def _quyet_tao(conn: sqlite3.Connection, de_nghi: DeNghi, ten_tk: str, tien_te: str, chu_da_duyet: bool) -> KetLuan:
+    """Tạo quảng cáo mới: nội dung công khai mang tên Trang, nên cấp nào cũng phải hỏi chủ."""
+    so_moi = de_nghi.gia_tri_moi
+    if de_nghi.tien_te.upper() != tien_te.upper() or not _so_duong(so_moi):
+        return _tu_choi(f"Ngân sách của quảng cáo mới trên {ten_tk} không hợp lệ nên em không dựng.")
+    tran, _ = _doc_nguong(conn, tien_te)
+    if tran is None:
+        return _tu_choi(f"Chưa có trần tiền cho tiền {tien_te} nên em không dựng quảng cáo mới.")
+    if int(so_moi or 0) > tran:
+        return _tu_choi(
+            f"Ngân sách quảng cáo mới {tien.viet(int(so_moi or 0), tien_te)} mỗi ngày vượt trần "
+            f"{tien.viet(tran, tien_te)} nên em không dựng."
+        )
+    if chu_da_duyet:
+        return _tu_lam("Anh/chị đã duyệt quảng cáo mới này, em dựng và để tắt.")
+    return _hoi_chu("Quảng cáo mới cần anh/chị xem nội dung và duyệt.")
+
+
 def quyet(conn: sqlite3.Connection, de_nghi: DeNghi, cap: int, now: datetime, *, chu_da_duyet: bool = False) -> KetLuan:
     """Quyết đề nghị `de_nghi` của phòng đang ở cấp `cap` (dòng `chi-tien-quang-cao`). Không ghi gì vào `conn`."""
     now = _gio(now)
@@ -372,6 +390,8 @@ def quyet(conn: sqlite3.Connection, de_nghi: DeNghi, cap: int, now: datetime, *,
         return _tu_choi(
             f"Đề nghị này không đến từ người phụ trách quảng cáo {ten_nen_tang} nên em không sửa tài khoản {ten_tk}."
         )
+    if loai == "tao":
+        return _quyet_tao(conn, de_nghi, ten_tk, tien_te, chu_da_duyet)
     dt = conn.execute(
         "SELECT tai_khoan, ten, cap, ngan_sach_ngay FROM qc_doi_tuong WHERE ma = ?", (de_nghi.doi_tuong,)
     ).fetchone()

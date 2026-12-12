@@ -191,6 +191,10 @@ def thuc_hien(conn: sqlite3.Connection, nen_tang: NenTang, de_nghi_ma: str, *, n
     # Chặn gửi lại: một đề nghị không bao giờ gây hai lệnh ghi.
     if trang_thai in _DA_XONG:
         return trang_thai
+    if loai == "tao":  # nhiều lệnh ghi, có tiến trình riêng để dựng tiếp
+        from .tao_moi import thuc_hien_tao
+
+        return thuc_hien_tao(conn, nen_tang, ma, nguon=nguon, now=now)
     da = conn.execute(
         f"SELECT 1 FROM qc_so_thao_tac WHERE de_nghi = ? AND trang_thai IN ({','.join('?' * len(_CHAN_GUI_LAI))}) "
         "LIMIT 1", (ma, *_CHAN_GUI_LAI)).fetchone()
@@ -282,7 +286,7 @@ def doi_soat(conn: sqlite3.Connection, nen_tang_cua: Callable[[str], NenTang], n
             _LOG.warning("Đối soát dòng sổ %s lỗi: %s", so_id, type(e).__name__)
     hang = conn.execute(
         "SELECT id, de_nghi, doi_tuong, loai, gia_tri_moi, tai_khoan, trang_thai, luc FROM qc_so_thao_tac "
-        "WHERE trang_thai IN ('khong_ro', 'da_gui') ORDER BY id").fetchall()
+        "WHERE trang_thai IN ('khong_ro', 'da_gui') AND loai != 'tao' ORDER BY id").fetchall()
     for dong in hang:
         try:
             xong += _doi_soat_mot(conn, nen_tang_cua, dong, now)

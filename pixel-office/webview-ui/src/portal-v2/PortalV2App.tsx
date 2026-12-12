@@ -91,9 +91,11 @@ import { moBaiTuDauTrang } from '@v2/features/chu/baiBatLenLogic.js';
 import { cauHoiBatLen } from '@v2/features/chu/cauHoiChu.js';
 import { goKhoiLich } from '@v2/features/chu/chuApi.js';
 import { CuaSoDuyetBai } from '@v2/features/chu/CuaSoDuyetBai.js';
+import { CuaSoQuangCao } from '@v2/features/chu/CuaSoQuangCao.js';
 import { DenTrangThaiTuDong } from '@v2/features/chu/DenTrangThai.js';
 import { type LichTuanCtx, TuanNayAdminPage } from '@v2/features/chu/TuanNayAdminPage.js';
 import { useBaiBatLen } from '@v2/features/chu/useBaiBatLen.js';
+import { useCuaSoQuangCao } from '@v2/features/chu/useCuaSoQuangCao.js';
 import { NHIP_TUAN_MS, useDuyetBai } from '@v2/features/chu/useDuyetBai.js';
 import { xoaTheTrenDiaChi } from '@v2/features/chu/useTheParam.js';
 import { FinanceReportsPage } from '@v2/features/finance/FinanceReportsPage.js';
@@ -858,6 +860,11 @@ export function PortalV2App({
   };
   const [dienSanTuanNay, setDienSanTuanNay] = useState('');
 
+  // Đề nghị quảng cáo chờ chủ: sau bài Fanpage, trước "Cần anh/chị" (đề nghị tự hết hạn sau 24 giờ).
+  const cuaSoQc = useCuaSoQuangCao(
+    showOnboarding || Boolean(activeHeadQuestion || deXuatBatLen || cuaSoBai.bai),
+  );
+
   // Phiếu Kẹt cần chủ: mục "Cần anh/chị" ở Hộp thư và cửa sổ bật lên sau câu hỏi của AI, Làn Đỏ và bài chờ duyệt.
   const canChuDs = danhSach(useV6('can-chu', (f) => layCanChu(f)));
   const [canChuDeSau, setCanChuDeSau] = useState<ReadonlySet<string>>(() => docCanChuDeSau());
@@ -866,7 +873,7 @@ export function PortalV2App({
       dangKhoiTao: showOnboarding,
       coCauHoiDangBat: Boolean(activeHeadQuestion),
       coLanDoDangBat: Boolean(deXuatBatLen),
-      coBaiDangBat: Boolean(cuaSoBai.bai),
+      coBaiDangBat: Boolean(cuaSoBai.bai) || cuaSoQc.mo,
       daDeSau: canChuDeSau,
     },
     canChuDs,
@@ -880,7 +887,7 @@ export function PortalV2App({
     ghiDeSau(KHOA_KY_NANG_DE_SAU, ds);
   };
   const coCuaSoGap =
-    showOnboarding || Boolean(activeHeadQuestion || deXuatBatLen || cuaSoBai.bai || canChuBatLen);
+    showOnboarding || Boolean(activeHeadQuestion || deXuatBatLen || cuaSoBai.bai || cuaSoQc.mo || canChuBatLen);
   const kyNangBatLen = chonKyNangBatLen(coCuaSoGap, kyNangDeSau, kyNangCho);
   // Trang Sổ tay chờ xác nhận: bật lên sau mọi cửa sổ khác; Để sau thì vẫn chờ ở Hộp thư.
   const [soTayDeSau, setSoTayDeSau] = useState<ReadonlySet<string>>(() =>
@@ -902,7 +909,7 @@ export function PortalV2App({
     lanDo: deXuatLanDo.length,
     cauHoi: mergedPendingQuestions.length,
     canChu: canChuDs.length,
-    soTay: soTayCho.length + kyNangCho.length,
+    soTay: soTayCho.length + kyNangCho.length + cuaSoQc.soCho,
   });
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -1097,11 +1104,13 @@ export function PortalV2App({
               onRefresh={() => void refreshAll()}
               pendingQuestionsCount={mergedPendingQuestions.length}
               onOpenQuestionModal={() => setQuestionModalMinimized(false)}
-              pendingDecisionsCount={pendingDecisionsCount + soTayCho.length}
+              pendingDecisionsCount={pendingDecisionsCount + soTayCho.length + cuaSoQc.soCho}
               onOpenApprovals={() => {
                 datSoTayDeSau(new Set());
                 datKyNangDeSau(new Set());
-                if (moLanDoTuDauTrang(deXuatLanDo, soTayCho.length + kyNangCho.length) === 'hop-thu') {
+                cuaSoQc.moLai();
+                const soKhac = soTayCho.length + kyNangCho.length + cuaSoQc.soCho;
+                if (moLanDoTuDauTrang(deXuatLanDo, soKhac) === 'hop-thu') {
                   navigateSection('approvals');
                   return;
                 }
@@ -1350,6 +1359,8 @@ export function PortalV2App({
           ) : null}
         </CredenzaContent>
       </Credenza>
+
+      <CuaSoQuangCao bo={cuaSoQc} />
 
       <CuaSoKyNang
         deXuat={kyNangBatLen}

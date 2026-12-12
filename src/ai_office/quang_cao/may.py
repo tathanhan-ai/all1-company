@@ -196,7 +196,7 @@ _LUOT_TOI_DA_TRE = timedelta(hours=2)  # lượt trễ quá mức này (máy t�
 TEXT_LUOT = (
     "Lượt làm việc quảng cáo {gio} giờ. Tạo phiếu cho vai facebook-ads bằng tao_viec_con (nguoi_nhan=\"facebook-ads\", "
     "loai_phieu=\"le\", loai_viec=\"doc-so-quang-cao-facebook\", tieu_de \"Đọc số quảng cáo Facebook lượt {gio} giờ\"): "
-    "vai đọc số bằng qc_so_lieu và qc_doi_tuong, xem kết quả các đề nghị trước bằng qc_trang_thai. Bản đọc số đã chấm "
+    "vai đọc số bằng qc_so_lieu và qc_doi_tuong, xem kết quả các đề nghị trước bằng qc_trang_thai và qc_hoc. Bản đọc số đã chấm "
     "mà cần tắt, bật, đổi ngân sách hay giá thầu thì tạo phiếu thứ hai bằng tao_viec_con cho facebook-ads với "
     "loai_viec=\"de-xuat-ngan-sach-facebook\" (dau_vao là bản đọc số): sau khi phiếu đó qua chấm chéo, vai đề nghị bằng "
     "qc_de_nghi, mỗi đề nghị một thay đổi, kèm lý do và số đã dùng. Phiếu đề xuất đã chấm đạt mà vai chưa gửi đề nghị "

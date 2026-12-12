@@ -21,6 +21,7 @@ import {
   hoanTacTatHet,
   LOI_DA_GUI,
   mocHetHanKe,
+  moCuaSoQuangCao,
   moHoi,
   nhanTien,
   QC_CHO_DUYET_API,
@@ -77,6 +78,46 @@ describe('Quảng cáo trên trang của chủ (Task 15b)', () => {
     expect(html).toContain('Tăng ngân sách chiến dịch Trà lên 360.000đ');
     for (const nut of ['Duyệt', 'Bỏ', 'Sửa số']) expect(html).toContain(nut);
     expect(html).toContain('Quảng cáo');
+  });
+
+  it('quảng cáo mới hiện đủ hình, lời, người xem, tiền; không có nút Sửa số (12/12/2026)', () => {
+    const qc = {
+      ten: 'Reel nỗi đau',
+      trang: 'All1',
+      tep: 'thanh-pham/261212-07/reel 1.mp4',
+      la_video: true,
+      loi_chinh: 'Khách nhắn mà không ai trả lời?',
+      tieu_de: 'Nhắn cho All1',
+      ai_xem: '25–45 tuổi, toàn quốc',
+      ngan_sach_viet: '100.000đ',
+    };
+    const ve = (la_video: boolean) =>
+      renderToStaticMarkup(
+        <KhoiQuangCaoView
+          deNghi={[{ ...DE_NGHI[0], sua_duoc: false, quang_cao_moi: { ...qc, la_video } }]}
+          daLam={[]}
+          loi=""
+          {...KHONG_LAM}
+        />,
+      );
+    const html = ve(true);
+    for (const t of [qc.ten, qc.loi_chinh, qc.tieu_de, qc.ai_xem, '100.000đ mỗi ngày', 'Trang All1', 'để tắt', 'Duyệt', 'Bỏ']) {
+      expect(chu(html)).toContain(t);
+    }
+    expect(chu(html)).not.toContain('Sửa số');
+    expect(html).toContain('/api/v5/phieu/tep?duong=thanh-pham%2F261212-07%2Freel%201.mp4');
+    expect(html).toContain('<video');
+    expect(ve(false)).toContain('<img');
+  });
+
+  it('cửa sổ bật lên: nhường việc gấp, "Để sau" thì thôi, còn Hoàn tác thì giữ mở', () => {
+    const ds = [{ ma_bam: 'a' }, { ma_bam: 'b' }];
+    expect(moCuaSoQuangCao(false, ds, new Set(), false)).toBe(true);
+    expect(moCuaSoQuangCao(true, ds, new Set(), true)).toBe(false);
+    expect(moCuaSoQuangCao(false, ds, new Set(['a']), false)).toBe(true);
+    expect(moCuaSoQuangCao(false, ds, new Set(['a', 'b']), false)).toBe(false);
+    expect(moCuaSoQuangCao(false, [], new Set(), true)).toBe(true);
+    expect(moCuaSoQuangCao(false, [], new Set(), false)).toBe(false);
   });
 
   it('Duyệt gửi đúng mã và ma_bam', async () => {

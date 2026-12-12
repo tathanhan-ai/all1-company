@@ -60,7 +60,7 @@ def _goi(db, ten, **args):
 
 def test_tools_listed_and_schema_valid():
     assert mcp_tools.QC_TOOL_NAMES == frozenset(
-        {"qc_tai_khoan", "qc_doi_tuong", "qc_so_lieu", "qc_de_nghi", "qc_trang_thai", "qc_bao_cao"})
+        {"qc_tai_khoan", "qc_doi_tuong", "qc_so_lieu", "qc_de_nghi", "qc_trang_thai", "qc_bao_cao", "qc_hoc"})
     assert {t["name"] for t in mcp_tools.QC_TOOLS} == set(mcp_tools.QC_TOOL_NAMES)
     for t in mcp_tools.QC_TOOLS:
         assert t["description"]

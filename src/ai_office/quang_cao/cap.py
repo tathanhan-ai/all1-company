@@ -87,11 +87,11 @@ def _duyet_khong_sua(conn: sqlite3.Connection, ma: str, ma_bam: str) -> bool:
 
 
 def _dem(conn: sqlite3.Connection, vai: str) -> tuple[int, int]:
-    """(số đề nghị duyệt không sửa, chuỗi liền cuối cùng)."""
+    """(số đề nghị duyệt không sửa, chuỗi liền cuối cùng). Không tính `tao`: chủ khen nội dung, không phải cách chi tiền."""
     rows = conn.execute(
         """
         SELECT ma, ma_bam, trang_thai FROM qc_de_nghi
-        WHERE vai = ? AND cha IS NULL
+        WHERE vai = ? AND cha IS NULL AND loai IS NOT 'tao'
         ORDER BY luc_tao, ma
         """,
         (vai,),

@@ -28,7 +28,7 @@ Thiếu một dòng, hoặc bản đọc số chưa qua chấm: đặt phiếu `
 ## Các bước
 
 1. Lấy từ bản đọc số mọi chiến dịch có "có" ở cột "Cần đề xuất ngân sách", kèm kết luận và con số căn cứ.
-2. Loại ngay các đề xuất tăng tiền cho:
+2. Gọi `qc_hoc` cho tài khoản. Kiểu đổi nào có số lần `xau_hon` nhiều hơn `tot_hon` thì nêu rõ trong khối và chọn mức nhỏ hơn; chưa có số thì ghi `chưa có dữ liệu`. Loại ngay các đề xuất tăng tiền cho:
    - chiến dịch đang SOÁT SỐ;
    - chiến dịch có chi phí mỗi kết quả kỳ này cao hơn kỳ trước;
    - chiến dịch chưa chi đủ 3 lần chi phí mục tiêu cho một kết quả;

@@ -23,6 +23,9 @@ class MetaGia:
     def __init__(self) -> None:
         self.doi_tuong: dict[str, dict] = {}  # id -> trường kiểu Meta (+ "cap": campaign|adset|ad)
         self.tai_khoan_gia: dict[str, dict] = {}  # account_id -> {account_id, name, currency, account_status}
+        self.trang_gia: list[dict] = []  # me/accounts
+        self.kho: dict[str, dict] = {}  # video, ảnh, mẫu đã tải hoặc tạo
+        self.video_status = "ready"
         self.insights: dict[str, list[dict]] = {}  # account_id -> các dòng insights
         self.lan_goi: list[tuple[str, str, dict]] = []
         self.lan_goi_tho: list[str] = []  # đường dẫn thô kèm query, đúng như máy khách gửi
@@ -66,7 +69,11 @@ class MetaGia:
                 u = urllib.parse.urlsplit(self.path)
                 if method == "POST":
                     n = int(self.headers.get("Content-Length") or 0)
-                    form = {k: v[0] for k, v in urllib.parse.parse_qs(self.rfile.read(n).decode()).items()}
+                    tho = self.rfile.read(n)
+                    if "multipart/form-data" in (self.headers.get("Content-Type") or ""):
+                        form = {"source": str(len(tho))}
+                    else:
+                        form = {k: v[0] for k, v in urllib.parse.parse_qs(tho.decode()).items()}
                 else:
                     form = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
                 gia.lan_goi.append((method, u.path, form))
@@ -95,7 +102,30 @@ class MetaGia:
                     return self._ghi(phan, form)
                 self._doc(phan, form, u)
 
+            def _tao(self, tk: str, canh: str, form: dict) -> None:
+                if tk not in gia.tai_khoan_gia:
+                    return self._tra(400, {"error": {"message": "Object does not exist", "code": 100}})
+                ma = f"{canh}-{len(gia.kho) + len(gia.doi_tuong) + 1}"
+                if canh in _BANG_CAP:
+                    gia.doi_tuong[ma] = {**form, "id": ma, "cap": _BANG_CAP[canh], "account_id": tk}
+                else:
+                    gia.kho[ma] = {**form, "id": ma}
+                if gia.ngat_tiep:
+                    return self._ngat()
+                self._tra(200, {"images": {"bytes": {"hash": ma}}} if canh == "adimages" else {"id": ma})
+
+            def _ngat(self) -> None:
+                """Đã nhận lệnh rồi mới đứt mạng."""
+                gia.ngat_tiep = False
+                self.close_connection = True
+                try:
+                    self.connection.shutdown(2)
+                except OSError:
+                    pass
+
             def _ghi(self, phan: list[str], form: dict) -> None:
+                if len(phan) == 2 and phan[0].startswith("act_"):
+                    return self._tao(phan[0][4:], phan[1], form)
                 ob = gia.doi_tuong.get(phan[0]) if phan else None
                 if ob is None:
                     return self._tra(400, {"error": {"message": "Object does not exist", "code": 100}})
@@ -103,13 +133,7 @@ class MetaGia:
                     if k in form:
                         ob[k] = form[k]
                 if gia.ngat_tiep:
-                    gia.ngat_tiep = False
-                    self.close_connection = True
-                    try:
-                        self.connection.shutdown(2)
-                    except OSError:
-                        pass
-                    return
+                    return self._ngat()
                 self._tra(200, {"success": True})
 
             def _trang(self, hang: list[dict], form: dict, u: urllib.parse.SplitResult) -> None:
@@ -131,6 +155,11 @@ class MetaGia:
 
                 if phan == ["me", "adaccounts"]:
                     return self._trang([loc(a) for a in gia.tai_khoan_gia.values()], form, u)
+                if phan == ["me", "accounts"]:
+                    return self._trang(gia.trang_gia, form, u)
+                if phan and phan[0] in gia.kho:
+                    return self._tra(200, {"id": phan[0], "status": {"video_status": gia.video_status},
+                                           "picture": "https://anh.test/bia.jpg"})
                 if phan and phan[0].startswith("act_"):
                     tk = phan[0][4:]
                     if len(phan) == 1:

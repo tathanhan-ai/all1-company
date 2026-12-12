@@ -917,9 +917,9 @@ TRUC_BAN_MCP_TOOLS = (
     "phong_van_de_xuat",
 )
 TRUC_BAN_HOOK_TIMEOUT_S = 86400
-# Năm công cụ quảng cáo chỉ đọc: cho phép sẵn như 8 công cụ phiếu. `qc_de_nghi` không nằm đây: nó luôn qua hook
+# Sáu công cụ quảng cáo chỉ đọc: cho phép sẵn như 8 công cụ phiếu. `qc_de_nghi` không nằm đây: nó luôn qua hook
 # (office_hook.handle_qc_de_nghi).
-QC_CHI_DOC_MCP_TOOLS = ("qc_tai_khoan", "qc_doi_tuong", "qc_so_lieu", "qc_trang_thai", "qc_bao_cao")
+QC_CHI_DOC_MCP_TOOLS = ("qc_tai_khoan", "qc_doi_tuong", "qc_so_lieu", "qc_trang_thai", "qc_bao_cao", "qc_hoc")
 # The app's session tools the company hook may pre-approve inside the team (office_hook.TEAM_SESSION_TOOLS).
 TEAM_SESSION_TOOLS_MATCHER = (
     "mcp__ccd_session__start_session|mcp__ccd_session_mgmt__detach_session|"

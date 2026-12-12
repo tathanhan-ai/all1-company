@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from .. import so_duyet
-from ..quang_cao import cap, de_nghi, khoa, luat, so, so_lieu, tien
+from ..quang_cao import cap, de_nghi, khoa, luat, so, so_lieu, tao_moi, tien
 
 router = APIRouter(prefix="/api/v5/qc", tags=["quang-cao"])
 
@@ -91,10 +91,18 @@ def _cho_duyet(conn: sqlite3.Connection) -> list[dict[str, Any]]:
         if so_duyet.trang_thai_bai(conn, ma, ma_bam or "") == "dong_y":
             continue
         try:
-            tien_te = (de_nghi.doc(conn, ma).tien_te or "").upper()
+            dn = de_nghi.doc(conn, ma)
+            tien_te, loai = (dn.tien_te or "").upper(), dn.loai
         except KeyError:
-            tien_te = ""
+            tien_te, loai = "", ""
+        c = tao_moi.doc_cau_hinh(conn, ma) if loai == "tao" else {}
         ra.append({
+            "sua_duoc": loai in ("ngan_sach", "gia_thau"),
+            "quang_cao_moi": {
+                "ten": c["ten"], "trang": c["trang_ten"] or c["trang_id"], "tep": c["tep"], "la_video": tao_moi.la_video(c),
+                "loi_chinh": c["loi_chinh"], "tieu_de": c["tieu_de"], "ai_xem": tao_moi.ai_xem(c),
+                "ngan_sach_viet": tien.viet(c["ngan_sach_ngay"], tien_te),
+            } if c else None,
             "ma": ma, "ma_bam": ma_bam, "cau": _cau_cho_chu(conn, ma), "het_han": het_han,
             "tien_te": tien_te, "so_mu": tien.SO_MU.get(tien_te, 2),  # để ô "Sửa số" đổi ra đơn vị nhỏ nhất
         })

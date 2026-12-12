@@ -262,7 +262,7 @@ Lời duyệt dùng chung `owner_approvals` của 1a.
 | Giai đoạn | Gồm | Ghi chú |
 |---|---|---|
 | A | Khung chung, kho khoá, bộ luật, sổ thao tác, bộ thực hiện, cầu chì tiền, API, MCP. Meta: đọc số, bật/tắt, ngân sách, giá thầu. Cấp và duyệt, báo cáo tối, dừng khẩn cấp. | Phần nối vào file chung làm sau khi 1a gộp |
-| B | Meta: tạo chiến dịch, nhóm, quảng cáo; tải ảnh và video; sao chép; nhắm chọn; nội dung | |
+| B | Meta: tạo chiến dịch, nhóm, quảng cáo; tải ảnh và video; sao chép; nhắm chọn; nội dung | 12/12/2026 (5.3.50): xong quảng cáo mời nhắn tin Messenger (`tao_moi.py`) và học từ kết quả (`hoc.py`). Chưa có: sao chép, đổi nội dung hay nhắm chọn của quảng cáo đang có, mục tiêu khác |
 | C | TikTok (GMV Max luôn hỏi chủ) | Mỗi khách chỉ bật được khi ứng dụng TikTok của khách đã được duyệt |
 | D | Google Ads | Mỗi khách chỉ bật được khi developer token của khách đủ mức chạy tài khoản thật |
 

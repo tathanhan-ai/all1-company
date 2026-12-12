@@ -45,6 +45,21 @@ Thiếu một dòng, hoặc kế hoạch chưa có lời duyệt: đặt phiếu
    - Có con số hoặc lời khách nào không nằm trong bảng dữ kiện không?
 8. Chạy MCP `verify_vietnamese_copy` trên tất cả các biến thể đạt `passed_qa: true` (chống văn mẫu AI, từ so sánh nhất và từ cấm NĐ 38/2021). Mẫu cần hình, video mới: ghi vào phiếu cần `media` hoặc `content` làm gì.
 
+## Đưa một mẫu lên tài khoản
+
+Chỉ làm khi phiếu đã qua chấm chéo, chủ đã duyệt bộ mẫu, và `media` hoặc `san-xuat` đã nộp ảnh, video của mẫu trong `thanh-pham/`. Mỗi mẫu một lần gọi `qc_de_nghi` với `loai` là `tao`, không điền `doi_tuong`, `gia_tri_moi`; nội dung nằm trong `cau_hinh`:
+
+| Trường | Lấy ở đâu |
+|---|---|
+| `ten` | Tên góc và mã biến thể, ví dụ "Nhanh mất mùi 1A" |
+| `tep` | Đường dẫn ảnh .jpg, .png hoặc video .mp4 trong `thanh-pham/` |
+| `loi_chinh` | Dòng mở đầu và phần thân, chép nguyên văn bản đã duyệt |
+| `tieu_de` | Ô Tiêu đề |
+| `ngan_sach_ngay` | Tiền theo ngày của nhóm trong kế hoạch đã duyệt, đơn vị nhỏ nhất (VND: đồng) |
+| `tuoi_tu`, `tuoi_den`, `gioi_tinh`, `khu_vuc` | Đối tượng của nhóm trong kế hoạch. Tuổi từ 18. `khu_vuc` là các điểm có `ten`, `vi_do`, `kinh_do`, `ban_kinh_km`; bỏ trống là toàn quốc |
+
+Máy hỏi chủ kèm đúng hình và lời này, chủ duyệt thì dựng và để tắt, rồi tự hỏi chủ một lần nữa về việc bật. Không gửi đề nghị `bat` thay máy. Đổi chữ hay thay tệp sau khi chủ duyệt thì lời duyệt hết giá trị, phải gửi lại. Công cụ báo chưa gắn Trang: đặt phiếu `KẸT`, ghi cần người cài đặt chạy lệnh `quang-cao trang`.
+
 ## Mẫu đầu ra
 
 Ghi vào `thanh-pham/<mã việc>/bo-mau-quang-cao-facebook.md`:

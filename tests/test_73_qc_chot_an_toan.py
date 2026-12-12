@@ -815,11 +815,11 @@ def test_telegram_the_khoa_theo_cong_ty_cong_ma(bot_qc) -> None:
 
 
 def test_settings_cho_phep_cong_cu_quang_cao_chi_doc(tmp_path: Path) -> None:
-    """M6: năm công cụ quảng cáo chỉ đọc vào `permissions.allow`; `qc_de_nghi` thì không (đã qua hook)."""
+    """M6: sáu công cụ quảng cáo chỉ đọc vào `permissions.allow`; `qc_de_nghi` thì không (đã qua hook)."""
     from ai_office.workspace_manager import _build_claude_settings, ensure_truc_ban_settings
 
     allow = _build_claude_settings(REPO_ROOT, tmp_path / "ws")["permissions"]["allow"]
-    for ten in ("qc_tai_khoan", "qc_doi_tuong", "qc_so_lieu", "qc_trang_thai", "qc_bao_cao"):
+    for ten in ("qc_tai_khoan", "qc_doi_tuong", "qc_so_lieu", "qc_trang_thai", "qc_bao_cao", "qc_hoc"):
         assert f"mcp__ai-office-memory__{ten}" in allow, ten
     assert QC_TOOL not in allow
     ws = tmp_path / "cu"

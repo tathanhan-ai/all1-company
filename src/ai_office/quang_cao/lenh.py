@@ -78,6 +78,10 @@ def _dung_parser() -> argparse.ArgumentParser:
     s.add_argument("--loai", required=True, choices=LOAI_KET_QUA)
     s.add_argument("--gia", required=True, type=_so_nguyen_duong, help="giá mục tiêu mỗi kết quả")
 
+    s = moi("trang", "Chọn Trang Facebook đứng tên quảng cáo mới của một tài khoản; không có --trang thì liệt kê.")
+    s.add_argument("--tai-khoan", required=True, metavar="MA")
+    s.add_argument("--trang", metavar="MA", help="mã Trang (lấy từ danh sách lệnh này in ra)")
+
     s = moi("chay", "Chạy máy quảng cáo (một bản duy nhất trên máy).", cong_ty=False)
     s.add_argument("--mot-vong", action="store_true", help="chạy đúng một vòng (có thu số liệu) rồi thoát")
 
@@ -274,6 +278,25 @@ def _muc_tieu(conn: sqlite3.Connection, slug: str, a: argparse.Namespace, now: d
     return 0
 
 
+def _trang(conn: sqlite3.Connection, slug: str, a: argparse.Namespace, now: datetime) -> int:
+    _tai_khoan_co(conn, a.tai_khoan)
+    try:
+        ds = may.nen_tang_cua(conn)(a.tai_khoan).trang()  # type: ignore[attr-defined]
+    except Exception as e:  # noqa: BLE001
+        raise _Loi(f"Không đọc được danh sách Trang ({type(e).__name__}). Mã truy cập cần thêm quyền pages_show_list, "
+                   "pages_read_engagement, pages_manage_ads.") from None
+    ten = dict(ds)
+    if not a.trang:
+        _in("Các Trang dùng được:", *([f"  {m}  {t}" for m, t in ds] or ["  (không có; giao Trang cho System User trước)"]))
+        return 0
+    if a.trang not in ten:
+        raise _Loi(f"Không thấy Trang {a.trang}. Chạy lại lệnh không có --trang để xem danh sách.")
+    conn.execute("UPDATE qc_tai_khoan SET trang_id = ?, trang_ten = ? WHERE ma = ?", (a.trang, ten[a.trang], a.tai_khoan))
+    conn.commit()
+    _in(f"Quảng cáo mới của tài khoản {a.tai_khoan} sẽ đứng tên Trang {ten[a.trang]} ({a.trang}).")
+    return 0
+
+
 def _trang_thai(conn: sqlite3.Connection, slug: str, a: argparse.Namespace, now: datetime) -> int:
     _in(f"Công ty: {slug}", "Kết nối:")
     kn = conn.execute("SELECT id, nen_tang, ten, trang_thai FROM qc_ket_noi ORDER BY id").fetchall()
@@ -318,6 +341,7 @@ def _trang_thai(conn: sqlite3.Connection, slug: str, a: argparse.Namespace, now:
 
 _LENH = {
     "ket-noi": _ket_noi, "tai-khoan": _tai_khoan, "giao": _giao, "tran": _tran, "muc-tieu": _muc_tieu,
+    "trang": _trang,
     "trang-thai": _trang_thai,
 }
 

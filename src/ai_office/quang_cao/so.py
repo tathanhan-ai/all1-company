@@ -114,6 +114,12 @@ _COT_THEM = (
     ("qc_doi_tuong", "ngan_sach_tron_doi", "INTEGER"),
     # Lúc dòng sổ chuyển sang da_gui (lệnh đã rời máy); NULL là chưa từng gửi. Dòng loi chưa gửi không là "lần ghi".
     ("qc_so_thao_tac", "da_gui_luc", "TEXT"),
+    # Trang Facebook đứng tên quảng cáo mới: người cài đặt đặt bằng lệnh, AI không chọn được.
+    ("qc_tai_khoan", "trang_id", "TEXT"),
+    ("qc_tai_khoan", "trang_ten", "TEXT"),
+    # Đề nghị `tao`: nội dung quảng cáo (JSON) và các phần đã dựng (JSON), xem `tao_moi`.
+    ("qc_de_nghi", "cau_hinh", "TEXT"),
+    ("qc_de_nghi", "tien_trinh", "TEXT"),
 )
 
 # Dòng sổ thao tác mà kết quả chưa chốt: lệnh có thể đã (hoặc sắp) ăn trên nền tảng.
