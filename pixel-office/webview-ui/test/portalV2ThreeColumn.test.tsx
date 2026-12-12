@@ -67,17 +67,17 @@ describe('portalNav', () => {
 
   it('chooses the initial section', () => {
     const tuanNay = { kind: 'page', page: 'tuan-nay' };
-    // Tin báo có bài chờ: vào Tổng quan, cửa sổ duyệt tự bật lên ở đó.
+    // Tin báo có bài chờ: vào trang đầu, cửa sổ duyệt tự bật lên ở đó.
     expect(viewTuThe('?the=tuan-nay')).toBeNull();
     expect(laLinkBaoBai('?the=tuan-nay')).toBe(true);
     expect(laLinkBaoBai('?token=x')).toBe(false);
     expect(viewTuThe('?the=ket-qua')).toEqual(tuanNay);
     expect(viewTuThe('?the=nhan-ai&token=x')).toEqual({ kind: 'agent', roleSlug: 'ceo', the: 'tro_chuyen' });
     expect(viewTuThe('?token=x')).toBeNull();
-    expect(resolveInitialSection('?the=tuan-nay')).toBe('overview');
+    expect(resolveInitialSection('?the=tuan-nay')).toBe('departments');
     expect(resolveInitialSection('?the=ket-qua')).toBe('approvals');
     expect(resolveInitialSection('?the=nhan-ai')).toBe('departments');
-    expect(resolveInitialSection('')).toBe('overview');
+    expect(resolveInitialSection('')).toBe('departments'); // sơ đồ Đội AI
     expect(resolveInitialSection('?ui=v1&the=tuan-nay')).toBe('overview');
   });
 
@@ -135,16 +135,8 @@ function renderSidebar(over: Partial<PortalSidebarProps> = {}): string {
     activeCompanySlug: 'vanphong-ai',
     onSwitchCompany: vi.fn(),
     roster: [role('seo', 'Chuyên viên SEO'), role('noi-dung', 'Biên tập'), role('cu', 'Vai cũ', false)],
-    duAn: [
-      { id: 7, ten: 'Dự án một', mau: '#3b82f6', mo_ta: '', trang_thai: 'in_progress', thu_muc: '', dac_biet: '', tao_luc: '' },
-    ],
-    onboarding: [
-      { step_number: 1, title: 'a', owner_role: 'x', status: 'done' },
-      { step_number: 2, title: 'b', owner_role: 'x', status: 'pending' },
-    ],
     chatThreads: { 'agent:seo': thread('seo', 'running', 3) },
     onAddAgent: vi.fn(),
-    onAddProject: vi.fn(),
     nhanSu: [],
     badges: { inboxCount: 4, openTasksCount: 7, dangChay: 0 },
     ...over,
@@ -156,8 +148,8 @@ function renderSidebar(over: Partial<PortalSidebarProps> = {}): string {
   );
 }
 
-describe('PortalSidebar (Paperclip 5 blocks)', () => {
-  it('renders the five Paperclip sidebar blocks', () => {
+describe('PortalSidebar', () => {
+  it('renders the sidebar blocks', () => {
     const html = renderSidebar();
     for (const id of [
       'v2-portal-sidebar',
@@ -168,9 +160,7 @@ describe('PortalSidebar (Paperclip 5 blocks)', () => {
       'sidebar-group-work',
       'sidebar-nav-routines',
       '24/7',
-      'sidebar-group-projects',
-      'sidebar-project-onboarding',
-      'sidebar-project-7',
+      'sidebar-nav-projects',
       'sidebar-group-agents',
       'sidebar-agent-seo',
       'sidebar-nav-org',
@@ -179,8 +169,8 @@ describe('PortalSidebar (Paperclip 5 blocks)', () => {
     ]) {
       expect(html).toContain(id);
     }
-    expect(html).toContain('1/10');
-    const order = ['Giao việc mới', 'DỰ ÁN', 'CÔNG VIỆC', 'NHÂN SỰ AI', 'CÔNG TY'].map((t) =>
+    expect(html).not.toContain('sidebar-group-projects'); // danh sách dự án chỉ ở trang Dự án
+    const order = ['Giao việc mới', 'CÔNG VIỆC', 'NHÂN SỰ AI', 'CÔNG TY'].map((t) =>
       html.indexOf(t),
     );
     for (const i of order) expect(i).toBeGreaterThan(-1);

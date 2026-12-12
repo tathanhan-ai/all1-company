@@ -1,5 +1,5 @@
 // typescript ~5.9 / pixel-office/webview-ui/test/portalV2DenVaLink.test.tsx / vitest
-// Link tin nhắn (?the=) mở trong cùng khung với bảng điều khiển, cả trên điện thoại; đèn trạng thái trên trang Tuần này.
+// Link tin nhắn (?the=) mở trong cùng khung với bảng điều khiển, cả trên điện thoại; đèn trạng thái (hiện trên mọi trang).
 import {
   CHU_CHO_DUYET_API,
   CHU_DEN_API,
@@ -24,7 +24,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('đèn trạng thái trên trang Tuần này', () => {
+describe('đèn trạng thái (hiện trên mọi trang)', () => {
   it('chỉ hiện khi có sự cố: xanh và "còn bài chờ" (đã có dải báo duyệt) thì không', () => {
     expect(denCanHien(null)).toBe(false);
     expect(denCanHien(den({ mau: 'xanh', cau: 'Mọi thứ ổn.' }))).toBe(false);
@@ -91,11 +91,12 @@ describe('link tin nhắn mở trong khung bảng điều khiển', () => {
     expect(html).toMatch(/class="[^"]*vn-v2-portal[^"]*\bdark\b/);
   });
 
-  it('không có ?the= hay link báo bài chờ thì mở Tổng quan, nút đầu thanh dưới là CEO', () => {
-    expect(mo('?the=tuan-nay', 375)).toContain('data-testid="v2-tong-quan-page"');
+  it('không có ?the= hay link báo bài chờ thì mở sơ đồ Đội AI, cũng là nút đầu thanh dưới', () => {
+    expect(mo('?the=tuan-nay', 375)).toContain('data-testid="so-do-to-chuc-page"');
     const html = mo('', 375);
     expect(html).not.toContain('data-testid="trang-tuan-nay-quan-tri"');
     expect(html).toContain('data-testid="v2-mobile-bottom-nav"');
-    expect(html.indexOf('mobile-nav-ceo')).toBeLessThan(html.indexOf('mobile-nav-overview'));
+    expect(html).toContain('data-testid="so-do-to-chuc-page"');
+    expect(html.indexOf('mobile-nav-org')).toBeLessThan(html.indexOf('mobile-nav-ceo'));
   });
 });

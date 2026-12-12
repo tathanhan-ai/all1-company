@@ -156,7 +156,7 @@ export const DESKTOP_MIN_WIDTH = 1024;
 
 /**
  * Link trong tin nhắn (`?the=`) mở trang nào của bảng điều khiển: `nhan-ai` là trò chuyện với CEO, `ket-qua` là Tuần này.
- * `tuan-nay` (tin báo có bài chờ) vào Tổng quan như thường: cửa sổ duyệt bài tự bật lên ngay ở đó (xem laLinkBaoBai).
+ * `tuan-nay` (tin báo có bài chờ) vào trang đầu như thường: cửa sổ duyệt bài tự bật lên ngay ở đó (xem laLinkBaoBai).
  * Điện thoại và máy tính dùng chung một khung, không có trang riêng cho màn hẹp.
  */
 export function viewTuThe(search: string): PortalView | null {
@@ -173,7 +173,8 @@ export function resolveInitialSection(search: string): CrmSectionId {
   const params = new URLSearchParams(search);
   if (params.get('ui')?.trim().toLowerCase() === 'v1') return 'overview';
   const view = viewTuThe(search);
-  return view ? sectionForView(view) : 'overview';
+  // Trang mở ra khi vào web: sơ đồ Đội AI làm việc, để thấy ngay ai đang chạy (chủ chọn 12/12/2026).
+  return sectionForView(view ?? page('org'));
 }
 
 export const THEME_KEY = 'vn_v2_theme';

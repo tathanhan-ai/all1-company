@@ -8,7 +8,6 @@ import { useState } from 'react';
 
 import { khoaNgay } from './baiLogic.js';
 import type { TuanNay } from './chuApi.js';
-import { DenTrangThaiTuDong } from './DenTrangThai.js';
 import { TheQuangCaoHomNayTuDong } from './KhoiQuangCao.js';
 import { LichTuanGon } from './LichTuanGon.js';
 import { NhanAiTab } from './NhanAiTab.js';
@@ -51,7 +50,6 @@ export function TuanNayAdminPage({ ctx }: { ctx: PortalV2Context }) {
     >
       {/* Nút duyệt chỉ ở dải báo (trước đây lặp thêm ở đầu trang); cỡ chữ và bề ngang như các trang quản trị khác. */}
       <div className="w-full space-y-4 text-sm">
-        <DenTrangThaiTuDong onDaDoi={lich?.onDaDoiTamDung} />
         <DaiBaoChoDuyet lich={lich} />
         {lich?.dienSan ? (
           <section className="space-y-2 rounded-lg border bg-card p-4" data-testid="tuan-nay-nhan-ai">

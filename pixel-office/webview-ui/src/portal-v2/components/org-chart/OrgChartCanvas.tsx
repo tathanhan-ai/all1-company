@@ -56,6 +56,7 @@ import { WorkFlowFeed } from './WorkFlowFeed.js';
 /** Width the open work-flow panel takes on the right (w-80 + its margin), and the narrowest canvas that keeps it. */
 const FEED_RESERVE_PX = 336;
 const FEED_MIN_CANVAS_PX = 900;
+const PHONE_FEED_TOP_PX = 84;
 
 function resolveFlowColorVar(state: OrgFlowState | undefined): string | null {
   return state ? FLOW_COLOR_VAR[state] : null;
@@ -118,12 +119,31 @@ export function resolveOrgMotionOff(pref: OrgMotionPref, _systemReduced: boolean
   return pref === 'off';
 }
 
-export function resolveDefaultOrgChartViewMode(
-  containerWidth: number,
-  manualMode: OrgChartDisplayMode | null,
-): OrgChartDisplayMode {
-  if (manualMode) return manualMode;
-  return containerWidth < 720 ? 'outline' : 'canvas';
+const KHOA_CHE_DO_XEM = 'vn_v2_so_do_che_do';
+
+/** Cách xem chủ đã chọn lần trước trên máy này; chưa chọn thì sơ đồ 2D, cả trên điện thoại (chủ chọn 12/12/2026). */
+export function docCheDoXem(kho: Pick<Storage, 'getItem'> | null = khoTrinhDuyet()): OrgChartDisplayMode {
+  try {
+    return kho?.getItem(KHOA_CHE_DO_XEM) === 'outline' ? 'outline' : 'canvas';
+  } catch {
+    return 'canvas';
+  }
+}
+
+function ghiCheDoXem(cheDo: OrgChartDisplayMode): void {
+  try {
+    khoTrinhDuyet()?.setItem(KHOA_CHE_DO_XEM, cheDo);
+  } catch {
+    // trình duyệt chặn lưu: vẫn đổi được cho lần này
+  }
+}
+
+function khoTrinhDuyet(): Storage | null {
+  try {
+    return typeof window !== 'undefined' ? (window.localStorage ?? null) : null;
+  } catch {
+    return null;
+  }
 }
 
 export function computePinchZoom(
@@ -178,7 +198,11 @@ export function OrgChartCanvas({
     width: typeof window !== 'undefined' ? Math.max(320, window.innerWidth - 64) : 1160,
     height: typeof window !== 'undefined' ? Math.max(380, window.innerHeight - 190) : 560,
   }));
-  const [manualMode, setManualMode] = useState<OrgChartDisplayMode | null>(null);
+  const [cheDoXem, setCheDoXem] = useState<OrgChartDisplayMode>(() => docCheDoXem());
+  const chonCheDo = (cheDo: OrgChartDisplayMode) => {
+    setCheDoXem(cheDo);
+    ghiCheDoXem(cheDo);
+  };
   const [showStandby, setShowStandby] = useState(defaultShowStandby);
   const [showMiniMap, setShowMiniMap] = useState(true);
   const [userCamera, setUserCamera] = useState<{
@@ -259,7 +283,7 @@ export function OrgChartCanvas({
     return () => ro.disconnect();
   }, []);
 
-  const displayMode = forceViewMode ?? resolveDefaultOrgChartViewMode(viewport.width, manualMode);
+  const displayMode = forceViewMode ?? cheDoXem;
 
   const standbyCount = useMemo(() => roster.filter((r) => r.active === false).length, [roster]);
 
@@ -413,6 +437,7 @@ export function OrgChartCanvas({
     return { ancestorOverlayPaths, highlightedPortIds };
   }, [connectorGraph, hoveredNodeId, parentIdByChildId]);
 
+  const coO = liveFlow !== null;
   const computeCenteredCamera = useCallback(() => {
     const isPhoneWidth = chartViewport.width < 640;
     const fitZ = isPhoneWidth ? Math.max(layout.fitZoom, 0.72) : layout.fitZoom;
@@ -422,9 +447,10 @@ export function OrgChartCanvas({
       : Math.max(12, Math.round((chartViewport.width - scaledW) / 2));
     return {
       zoom: fitZ,
-      pan: { x: centeredX, y: 12 },
+      // Điện thoại: chừa chỗ cho ô "Dòng chảy công việc" nằm ngang phía trên, không che ô CEO.
+      pan: { x: centeredX, y: isPhoneWidth && coO ? PHONE_FEED_TOP_PX : 12 },
     };
-  }, [chartViewport.width, layout.fitZoom, layout.width]);
+  }, [chartViewport.width, coO, layout.fitZoom, layout.width]);
 
   const activeCamera = userCamera ?? computeCenteredCamera();
   const zoom = activeCamera.zoom;
@@ -465,7 +491,7 @@ export function OrgChartCanvas({
               variant={displayMode === 'outline' ? 'default' : 'ghost'}
               size="sm"
               className="h-7 gap-1 px-2 text-xs"
-              onClick={() => setManualMode('outline')}
+              onClick={() => chonCheDo('outline')}
             >
               <ListTree className="size-3.5" aria-hidden="true" />
               <span>Danh sách gọn</span>
@@ -475,7 +501,7 @@ export function OrgChartCanvas({
               variant={displayMode === 'canvas' ? 'default' : 'ghost'}
               size="sm"
               className="h-7 gap-1 px-2 text-xs"
-              onClick={() => setManualMode('canvas')}
+              onClick={() => chonCheDo('canvas')}
             >
               <Network className="size-3.5" aria-hidden="true" />
               <span>Sơ đồ 2D</span>

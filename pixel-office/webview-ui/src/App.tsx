@@ -203,7 +203,7 @@ function App() {
       search: typeof window !== 'undefined' ? window.location.search : '',
     }),
   );
-  // Mở thẳng Tổng quan (cả điện thoại); link ?the= mở đúng trang trong cùng khung (xem viewTuThe).
+  // Mở thẳng sơ đồ Đội AI (cả điện thoại); link ?the= mở đúng trang trong cùng khung (xem viewTuThe).
   const [crmSection, setCrmSection] = useState<CrmSectionId>(() =>
     typeof window === 'undefined'
       ? 'overview'

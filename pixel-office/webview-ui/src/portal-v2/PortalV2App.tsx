@@ -83,6 +83,7 @@ import { moBaiTuDauTrang } from '@v2/features/chu/baiBatLenLogic.js';
 import { cauHoiBatLen } from '@v2/features/chu/cauHoiChu.js';
 import { goKhoiLich } from '@v2/features/chu/chuApi.js';
 import { CuaSoDuyetBai } from '@v2/features/chu/CuaSoDuyetBai.js';
+import { DenTrangThaiTuDong } from '@v2/features/chu/DenTrangThai.js';
 import { type LichTuanCtx, TuanNayAdminPage } from '@v2/features/chu/TuanNayAdminPage.js';
 import { useBaiBatLen } from '@v2/features/chu/useBaiBatLen.js';
 import { NHIP_TUAN_MS, useDuyetBai } from '@v2/features/chu/useDuyetBai.js';
@@ -1036,14 +1037,11 @@ export function PortalV2App({
             switchingCompany={switchingCompany}
             onSwitchCompany={(slug) => void handleSwitchCompany(slug)}
             roster={effectiveRoster}
-            duAn={duAnV6}
-            onboarding={v4State?.onboarding}
             chatThreads={chat.threads}
             onAddAgent={() => {
               navigate({ kind: 'page', page: 'org' });
               setOrgThe('them_vai');
             }}
-            onAddProject={() => setTaoNhanh('du_an')}
             nhanSu={nhanSuV6}
             badges={{
               inboxCount: inboxCountOf(ctx),
@@ -1096,6 +1094,8 @@ export function PortalV2App({
             >
               <div className="mx-auto w-full max-w-380">
                 <TeamOpenBanner />
+                {/* Sự cố đăng bài phải thấy ngay ở bất kỳ trang nào, kèm nút xử lý. */}
+                <DenTrangThaiTuDong onDaDoi={ctx.lichTuan?.onDaDoiTamDung} />
                 <DesktopWaitBanner />
                 {thongBaoGiao ? (
                   <ThongBaoDaGiao

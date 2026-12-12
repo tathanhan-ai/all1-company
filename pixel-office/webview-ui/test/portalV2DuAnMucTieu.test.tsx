@@ -184,7 +184,7 @@ describe('Dự án và Mục tiêu', () => {
     const html = renderToStaticMarkup(
       <SidebarProvider>
         <PortalSidebar
-          activeView={{ kind: 'page', page: 'overview' }}
+          activeView={{ kind: 'project', duAnId: 7 }}
           onNavigate={vi.fn()}
           onNewIssue={vi.fn()}
           onOpenCommand={vi.fn()}
@@ -195,17 +195,16 @@ describe('Dự án và Mục tiêu', () => {
           activeCompanySlug='x'
           onSwitchCompany={vi.fn()}
           roster={[]}
-          duAn={[khoiTao, duAn(7)]}
           chatThreads={{}}
           onAddAgent={vi.fn()}
-          onAddProject={vi.fn()}
           nhanSu={[]}
           badges={{ inboxCount: 0, openTasksCount: 0, dangChay: 0 }}
         />
       </SidebarProvider>,
     );
-    expect(html).toContain('sidebar-project-onboarding');
-    expect(html).toContain('sidebar-project-7');
-    expect(html).not.toContain('sidebar-project-1"');
+    // Chỉ một dòng "Dự án", sáng lên cả khi đang xem một dự án.
+    const dong = /<button[^>]*data-testid="sidebar-nav-projects"[^>]*>/.exec(html)?.[0] ?? '';
+    expect(dong).toContain('data-active="true"');
+    expect(html).not.toContain('sidebar-project-');
   });
 });

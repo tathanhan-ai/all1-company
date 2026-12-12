@@ -71,13 +71,18 @@ export function WorkFlowFeed({
         </span>
       </button>
 
+      {/* Đóng hay mở đều thấy ai đang làm. */}
+      {busy.length > 0 ? (
+        <p
+          className={`border-t px-3 py-1.5 text-[11px] leading-snug text-muted-foreground ${open ? '' : 'truncate'}`}
+          data-testid="org-flow-busy"
+        >
+          Đang làm: <span className="font-medium text-foreground">{busy.join(', ')}</span>
+        </p>
+      ) : null}
+
       {open ? (
         <>
-          {busy.length > 0 ? (
-            <p className="border-t px-3 py-1.5 text-[11px] leading-snug text-muted-foreground">
-              Đang làm: <span className="font-medium text-foreground">{busy.join(', ')}</span>
-            </p>
-          ) : null}
           <ol className="min-h-0 flex-1 overflow-y-auto border-t" data-testid="org-flow-feed-list">
             {rows.length === 0 ? (
               <li className="px-3 py-3 text-[11.5px] leading-snug text-muted-foreground">

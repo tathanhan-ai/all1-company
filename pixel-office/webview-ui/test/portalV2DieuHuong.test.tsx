@@ -65,7 +65,7 @@ function renderSidebar(over: Partial<PortalSidebarProps> = {}): string {
 describe('thanh bên kiểu Paperclip', () => {
   it('thu_tu_thanh_ben', () => {
     const html = renderSidebar();
-    const ds = ['Giao việc mới', 'Nhắn CEO', 'Đội AI làm việc', 'Tổng quan', 'Hộp thư', 'DỰ ÁN', 'CÔNG VIỆC', 'NHÂN SỰ AI', 'CÔNG TY'];
+    const ds = ['Giao việc mới', 'Nhắn CEO', 'Đội AI làm việc', 'Tổng quan', 'Hộp thư', 'CÔNG VIỆC', 'Dự án', 'NHÂN SỰ AI', 'CÔNG TY'];
     const vt = ds.map((t) => html.indexOf(t));
     for (const i of vt) expect(i).toBeGreaterThan(-1);
     for (let i = 1; i < vt.length; i++) expect(vt[i], ds[i]).toBeGreaterThan(vt[i - 1]);
@@ -115,8 +115,8 @@ describe('thanh dưới điện thoại', () => {
     const html = renderToStaticMarkup(
       <SidebarProvider>
         <MobileBottomNav
-          activeView={{ kind: 'page', page: 'overview' }}
-          activeSection="overview"
+          activeView={{ kind: 'page', page: 'org' }}
+          activeSection="departments"
           onNavigate={vi.fn()}
           onSelectSection={vi.fn()}
           onNewIssue={vi.fn()}
@@ -124,15 +124,16 @@ describe('thanh dưới điện thoại', () => {
         />
       </SidebarProvider>,
     );
-    const ids = ['ceo', 'overview', 'issues', 'new-issue', 'agents', 'inbox', 'more'];
+    const ids = ['org', 'ceo', 'issues', 'new-issue', 'overview', 'inbox', 'more'];
     const vt = ids.map((i) => html.indexOf(`mobile-nav-${i}"`));
     for (const i of vt) expect(i).toBeGreaterThan(-1);
     expect([...vt].sort((a, b) => a - b)).toEqual(vt);
     expect(html.match(/data-testid="mobile-nav-[a-z-]+"/g)).toHaveLength(7);
     expect(html.match(/min-h-12/g)!.length).toBeGreaterThanOrEqual(7);
-    for (const t of ['CEO', 'Tổng quan', 'Phiếu việc', 'Giao việc', 'Nhân sự', 'Hộp thư', 'Thêm']) {
+    for (const t of ['CEO', 'Tổng quan', 'Phiếu việc', 'Giao việc', 'Đội AI', 'Hộp thư', 'Thêm']) {
       expect(html).toContain(t);
     }
+    expect(html).not.toContain('mobile-nav-agents'); // danh sách nhân sự nằm trong "Thêm"
     expect(html).not.toContain('mobile-nav-spatial');
   });
 });

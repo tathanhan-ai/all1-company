@@ -1,4 +1,4 @@
-// typescript ~5.9 / src/portal-v2/features/chu/DenTrangThai.tsx / Đèn trạng thái đăng bài: chỉ hiện trên trang Tuần này khi có sự cố cần chủ biết
+// typescript ~5.9 / src/portal-v2/features/chu/DenTrangThai.tsx / Đèn trạng thái đăng bài: chỉ hiện (trên mọi trang) khi có sự cố cần chủ biết
 import { Button } from '@v2/components/ui/button.js';
 import { cn } from '@v2/lib/utils.js';
 import { TriangleAlert } from 'lucide-react';
@@ -44,7 +44,7 @@ export function DenTrangThai({ den, onViec, onGoi, dangBan = false, ghiChu = '' 
   return (
     <section
       className={cn(
-        'flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3',
+        'mb-3.5 flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3',
         do_ ? 'border-destructive/60 bg-destructive/10' : 'border-amber-500/60 bg-amber-500/10',
       )}
       data-testid="den-trang-thai"

@@ -19,7 +19,6 @@ import { useV6 } from '../../api/useV6.js';
 import { BonBieuDo } from '../../components/phieu/BieuDo14Ngay.js';
 import { IssueRow } from '../../components/phieu/IssueRow.js';
 import { MetricCard } from '../../components/phieu/MetricCard.js';
-import { DenTrangThaiTuDong } from '../chu/DenTrangThai.js';
 import { inboxCountOf } from '../inbox/InboxPage.js';
 import { sapXepPhieu } from '../phieu/locPhieu.js';
 import { nhacSaoLuu } from './nhacSaoLuu.js';
@@ -48,8 +47,6 @@ export function TongQuanPage({ ctx, tongQuan, ngay, phieuGanDay }: TongQuanPageP
   // đã có ở Hộp thư, và khối bàn giao hiện chữ kỹ thuật nội bộ cho chủ.
   return (
     <KhungTrang tieuDe='Tổng quan' moTa='Việc của đội AI trong 14 ngày qua' testId='v2-tong-quan-page'>
-      {/* Link trong tin báo mở trang này: sự cố đăng bài phải thấy ngay, kèm nút xử lý. */}
-      <DenTrangThaiTuDong onDaDoi={ctx.lichTuan?.onDaDoiTamDung} />
       {nhac ? (
         <div
           data-testid='tong-quan-nhac-sao-luu'
