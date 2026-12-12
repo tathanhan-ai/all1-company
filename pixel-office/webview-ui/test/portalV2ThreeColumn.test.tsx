@@ -68,8 +68,8 @@ describe('portalNav', () => {
     expect(resolveInitialSection('?the=tuan-nay', 1440)).toBe('chu');
     expect(resolveInitialSection('?the=ket-qua', 1920)).toBe('chu');
     expect(resolveInitialSection('?the=nhan-ai&token=x', 1440)).toBe('chu');
-    expect(resolveInitialSection('', 375)).toBe('chu');
-    expect(resolveInitialSection('', 1023)).toBe('chu');
+    expect(resolveInitialSection('', 375)).toBe('overview');
+    expect(resolveInitialSection('', 1023)).toBe('overview');
     expect(resolveInitialSection('', 1440)).toBe('overview');
     expect(resolveInitialSection('?ui=v1', 375)).toBe('overview');
   });

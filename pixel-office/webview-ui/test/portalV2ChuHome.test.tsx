@@ -111,6 +111,10 @@ describe('Trang chính của chủ shop (Task 9)', () => {
     expect(viTriDen).toBeLessThan(viTriThe);
     expect(viTriThe).toBeLessThan(viTriNoiDung);
     expect(viTriNoiDung).toBeLessThan(viTriVanPhong);
+    // Nút về bảng điều khiển đứng trên cùng, không phải cuộn hết danh sách bài mới thấy.
+    const viTriBang = html.indexOf('data-testid="chu-ve-bang-dieu-khien"');
+    expect(viTriBang).toBeGreaterThan(-1);
+    expect(viTriBang).toBeLessThan(viTriDen);
   });
 
   it('thẻ Tuần này hiện số bài đang chờ', () => {

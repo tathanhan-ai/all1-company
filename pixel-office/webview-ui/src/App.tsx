@@ -203,7 +203,7 @@ function App() {
       search: typeof window !== 'undefined' ? window.location.search : '',
     }),
   );
-  // Màn rộng mở thẳng Tổng quan; màn hẹp hoặc link ?the= mở trang chủ `chu`.
+  // Mở thẳng Tổng quan (cả điện thoại); chỉ link ?the= mở trang chủ `chu`.
   const [crmSection, setCrmSection] = useState<CrmSectionId>(() =>
     typeof window === 'undefined'
       ? 'chu'

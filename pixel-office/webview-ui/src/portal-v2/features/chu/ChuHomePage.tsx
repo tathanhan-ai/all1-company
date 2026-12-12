@@ -1,6 +1,7 @@
 // typescript ~5.9 / src/portal-v2/features/chu/ChuHomePage.tsx / Một trang cho chủ shop trên điện thoại: đèn trạng thái và ba thẻ (docs/27)
 import { cn } from '@v2/lib/utils.js';
 import type { PortalV2Context } from '@v2/PortalV2App.js';
+import { Menu } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import { laCauHoiCuaChu } from './cauHoiChu.js';
@@ -104,6 +105,10 @@ export function ChuHomePage({ ctx, denBanDau, choDuyetBanDau }: ChuHomePageProps
 
   // Huy hiệu "Tuần này" chỉ đếm bài: đề nghị quảng cáo hiện ngay trong thẻ "Quảng cáo hôm nay".
   const soBaiCho = soHuyHieuTuanNay(choDuyet);
+  const veBangDieuKhien = (): void => {
+    xoaTheTrenDiaChi();
+    ctx.onNavigateSection('overview');
+  };
 
   return (
     <div
@@ -111,6 +116,16 @@ export function ChuHomePage({ ctx, denBanDau, choDuyetBanDau }: ChuHomePageProps
       className="mx-auto flex w-full max-w-xl flex-col gap-3 px-3 pb-6 text-[17px] leading-relaxed"
     >
       <div className="sticky top-0 z-10 space-y-2 bg-background pt-3 pb-2">
+        <button
+          type="button"
+          data-testid="chu-ve-bang-dieu-khien"
+          onClick={veBangDieuKhien}
+          className="flex min-h-12 w-full items-center gap-2 rounded-xl border bg-card px-3 text-start font-semibold"
+        >
+          <Menu aria-hidden="true" className="size-5 shrink-0" />
+          <span className="flex-1">Bảng điều khiển</span>
+          <span className="text-[16px] font-normal text-muted-foreground">Tổng quan, giao việc, nhân sự</span>
+        </button>
         <DenTrangThai den={den} dangBan={dangBan} onViec={(v) => void onViec(v)} onGoi={onGoi} />
         {ghiChu ? (
           <p className="text-[16px] text-destructive" role="alert">
@@ -189,10 +204,7 @@ export function ChuHomePage({ ctx, denBanDau, choDuyetBanDau }: ChuHomePageProps
 
       <button
         type="button"
-        onClick={() => {
-          xoaTheTrenDiaChi();
-          ctx.onNavigateSection('overview');
-        }}
+        onClick={veBangDieuKhien}
         className="mt-3 min-h-12 rounded-xl border bg-card px-4 font-medium"
       >
         Xem văn phòng AI

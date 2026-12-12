@@ -158,8 +158,9 @@ export const DESKTOP_MIN_WIDTH = 1024;
 export function resolveInitialSection(search: string, width: number): CrmSectionId {
   const params = new URLSearchParams(search.startsWith('?') ? search : `?${search}`);
   if (params.get('ui')?.trim().toLowerCase() === 'v1') return 'overview';
+  // Chỉ link thông báo (?the=) mới mở trang chủ shop; điện thoại cũng vào bảng điều khiển (có thanh nút dưới và menu).
   if (params.has('the')) return 'chu';
-  if (width < DESKTOP_MIN_WIDTH) return 'chu';
+  void width;
   return 'overview';
 }
 
