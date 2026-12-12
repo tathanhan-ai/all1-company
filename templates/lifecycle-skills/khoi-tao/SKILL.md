@@ -91,7 +91,7 @@ ai-office init-company --slug <ma-cong-ty> --name "<Tên Thương Hiệu>" --pat
 6. Cập nhật `ops/tien-do-trien-khai.md`: đặt bước 3 là `XONG`, ghi ngày.
 7. Báo chủ đúng 3 ý, nhắc đoạn chat theo dạng `＠[tên]`:
    - Workspace công ty đã dựng xong tại `<Đường-dẫn-workspace>` với 6 vai lõi nào.
-   - Nếu đang chạy trên Claude Desktop, thực hiện phần A của `.claude/skills/mo-doan-chat/SKILL.md` để mở đoạn chat `CEO` và `Phòng <tên phòng>` ngay dưới thư mục thương hiệu (ghi đúng `local_...` vào `ops/so-phien.md`).
+   - Nếu đang chạy trên Claude Desktop, thực hiện phần A của `.claude/skills/mo-doan-chat/SKILL.md` để mở sẵn đoạn chat `CEO`, các phòng, thành viên và cả vai chưa bật (`CHỜ GỌI`) ngay dưới thư mục thương hiệu (ghi đúng `local_...` vào `ops/so-phien.md`).
    - Phiên dựng này có thể lưu trữ; mở phiên `＠[CEO]` trong workspace và nhắn `Bắt đầu bước 4` để nạp và duyệt 5 trang bộ não nền.
 
 **Xong khi:** bảng kiểm mục 4 đạt 100%, `ai-office doctor --audit-safety` sạch, và bước 3 trong `ops/tien-do-trien-khai.md` đã ghi `XONG`.

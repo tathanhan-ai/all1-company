@@ -21,7 +21,7 @@ các hộp riêng của app Claude Desktop. Mỗi dòng: chỗ chờ, đường 
 
 | Chỗ chờ | Vì sao chưa lên web được |
 |---|---|
-| "Mở đội ngay": mở đoạn chat mới cho phòng ban | Claude Desktop chỉ cho mở đoạn chat mới trong lượt do chính chủ gõ trong app; lệnh từ web không tính. Web có dải nhắc và nút mở đoạn chat CEO |
+| "Mở đội ngay": mở sẵn một lần đoạn chat cho cả đội | Claude Desktop chỉ cho mở đoạn chat mới trong lượt do chính chủ gõ trong app; lệnh từ web không tính. Web có dải nhắc và nút mở đoạn chat CEO |
 | Đăng nhập theo đường dẫn (MCP `elicitation_url_dialog`) | Phải mở trình duyệt trên máy để đăng nhập; hook trả lời thay thì đường dẫn không bao giờ mở. Web báo bằng dải đỏ |
 | Biểu mẫu MCP lớn hoặc lồng nhau (hơn 3 ô, ô dạng đối tượng hay danh sách) | Thẻ web chỉ giữ 4 câu; để app hỏi, web báo bằng dải đỏ |
 | Hộp hỏi chi phí khi đặt bộ não đắt hơn (`set_session_model`) | Hộp riêng của app, không qua hook |

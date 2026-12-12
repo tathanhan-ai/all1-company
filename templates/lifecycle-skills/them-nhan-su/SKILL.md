@@ -83,7 +83,7 @@ Kiểm lại sau khi chạy:
 
 Chủ muốn **tách một phòng** đang quá tải (từ 5 thành viên, hoặc hai mảng việc không dùng chung đầu vào): làm bước này mà không cần bật vai mới. Đề xuất phòng mới, trưởng phòng, những vai chuyển sang, người chấm trưởng phòng; chủ duyệt thì ghi bảng và file quyết định. Phiếu đang chạy giữ nguyên phòng cũ tới khi `XONG`.
 
-Bật vai xong, hoặc vừa lập phòng mới, tách phòng, chuyển vai: mở đoạn chat theo `.claude/skills/mo-doan-chat/SKILL.md`. Phòng mới: phần A, mở đoạn chat `Phòng <tên phòng>`. Thành viên mới của phòng đã có: nhắn ＠[Phòng <tên phòng>] mở đoạn chat con theo phần B. Vai chuyển phòng: đoạn chat con cũ đổi thành `NGHỈ` trong `ops/so-phien.md`, đoạn chat phòng mới mở đoạn chat con mới; nhắn ＠[trưởng phòng] cũ và mới biết.
+Bật vai xong, hoặc vừa lập phòng mới, tách phòng, chuyển vai: làm phần B của `.claude/skills/mo-doan-chat/SKILL.md`. Vai đã có dòng `CHỜ GỌI` trong `ops/so-phien.md`: gọi đoạn chat đó vào việc, không mở cái mới. Chưa có dòng nào: mở bù. Vai chuyển phòng: giữ nguyên đoạn chat, chỉ sửa ô "Nằm dưới"; nhắn ＠[trưởng phòng] cũ và mới biết.
 
 **Xong khi:** chủ đã nói duyệt phòng của vai mới.
 

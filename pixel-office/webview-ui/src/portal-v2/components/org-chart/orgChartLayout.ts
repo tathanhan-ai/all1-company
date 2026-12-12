@@ -9,6 +9,17 @@ import type {
   TrustRosterItem,
 } from '../../../vn/vnOfficeDrawerHelpers.js';
 
+
+/** Nhân sự hiện trên web: đang bật và đã được gọi việc ít nhất một lần. Văn phòng mới chỉ có CEO. */
+export function nhanSuDangHien(roster: readonly RosterRoleItem[]): RosterRoleItem[] {
+  return roster.filter((r) => r.active !== false && r.da_goi !== false);
+}
+
+/** Đã bật mà chưa được gọi việc: có đoạn chat mở sẵn, chưa hiện trên sơ đồ. */
+export function nhanSuChoGoi(roster: readonly RosterRoleItem[]): RosterRoleItem[] {
+  return roster.filter((r) => r.active !== false && r.da_goi === false);
+}
+
 export type OrgTierType = 'executive' | 'department_head' | 'acting_department' | 'role';
 
 export interface OrgNodeMeta {
@@ -881,7 +892,7 @@ export function buildOrgTreeFromRoster(
   tasks: readonly OfficeTaskItem[],
   includeStandby = false,
 ): OrgNode[] {
-  const sourceRoles = includeStandby ? [...roster] : roster.filter((r) => r.active !== false);
+  const sourceRoles = includeStandby ? [...roster] : nhanSuDangHien(roster);
   if (sourceRoles.length === 0) return [];
 
   const trustBySlug = new Map<string, TrustRosterItem>();

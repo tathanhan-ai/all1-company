@@ -1593,6 +1593,11 @@ def create_app(
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        ops_engine.danh_dau_da_goi(res["slug"])  # chủ tự bật trên web thì thấy ngay trên sơ đồ
+        res["da_goi"] = True
+        from ai_office.desktop_bridge import goi_doan_chat_cho_san
+
+        res["doan_chat_cho_san"] = goi_doan_chat_cho_san(store.conn, app.state.office_root, res["slug"])
         active_roster = ops_engine.get_roster(active_only=True)
         pixel_sync_sent = _push_roster_sync(
             ops_engine.roster_preset,

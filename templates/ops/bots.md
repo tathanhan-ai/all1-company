@@ -10,8 +10,8 @@ Sơ đồ ở mục 2 của `CLAUDE.md`. Bảng này do từng công ty quyết,
 
 Luật của bảng:
 
-- **Cây đoạn chat** ở mục 2 của `CLAUDE.md`: thư mục thương hiệu chứa ＠[CEO] và đoạn chat của từng phòng; đoạn chat phòng chính là trưởng phòng, tên ở cột "Đoạn chat của phòng"; thành viên là đoạn chat con nằm dưới đoạn chat phòng, tên ở cột "Đoạn chat" của bảng vai. Mỗi đoạn chat chỉ sinh tác vụ (agent con) mang đúng tên vai của mình. Không tạo nhóm tự đặt trên thanh bên. Không đổi nguyên tắc này.
-- Mỗi phòng có đúng một trưởng phòng. Mỗi vai đang `BẬT`, trừ `ceo`, thuộc đúng một phòng. Phòng chỉ có một vai: vai đó là trưởng phòng, đoạn chat phòng không có đoạn chat con.
+- **Cây đoạn chat** ở mục 2 của `CLAUDE.md`: thư mục thương hiệu chứa ＠[CEO] và đoạn chat của từng phòng; đoạn chat phòng chính là trưởng phòng, tên ở cột "Đoạn chat của phòng"; thành viên là đoạn chat riêng, tên ở cột "Đoạn chat" của bảng vai. Đoạn chat của mọi vai, kể cả vai `TẮT`, được mở sẵn một lần lúc dựng (skill `mo-doan-chat`). Mỗi đoạn chat chỉ sinh tác vụ (agent con) mang đúng tên vai của mình. Không tạo nhóm tự đặt trên thanh bên. Không đổi nguyên tắc này.
+- Mỗi phòng có đúng một trưởng phòng. Mỗi vai đang `BẬT`, trừ `ceo`, thuộc đúng một phòng. Phòng chỉ có một vai: vai đó là trưởng phòng, phòng không có thành viên.
 - Người chấm của thành viên là trưởng phòng. Người chấm của trưởng phòng, kể cả bản gộp phòng, ghi ở cột "Người chấm trưởng phòng": mặc định `leader`; phòng của chính `leader`, phòng làm việc kỹ thuật hay tiền thì `ceo`. Người chấm nào cũng là một đoạn chat; người làm xong thì nhắn ＠[người chấm].
 - Trưởng phòng nên dùng bộ não `opus` khi gói cho phép, vì phải chấm và gộp.
 - Mỗi đoạn chat tốn lượt dùng riêng. Gói Pro: bật ít vai hơn, không gộp vai vào đoạn chat của vai khác.
@@ -42,7 +42,7 @@ Cột "Đoạn chat" là tên đoạn chat con của vai khi vai là thành viê
 
 ## Vai module
 
-Bật bằng `/them-nhan-su` (`ai-office enable-role`), mỗi lần một vai. Cột "Phòng gợi ý" chỉ là gợi ý; phòng thật ghi ở bảng "Phòng ban" khi bật. Bật xong thì đoạn chat của vai tự mở bằng skill `mo-doan-chat`.
+Bật bằng `/them-nhan-su` (`ai-office enable-role`), mỗi lần một vai. Cột "Phòng gợi ý" chỉ là gợi ý; phòng thật ghi ở bảng "Phòng ban" khi bật. Đoạn chat của vai đã mở sẵn từ lúc dựng (`CHỜ GỌI` trong `ops/so-phien.md`): bật xong thì ＠[CEO] gọi nó vào việc theo phần B của skill `mo-doan-chat`.
 
 | Vai | Tên agent | Đoạn chat | Trạng thái | Phòng gợi ý | Bộ não gợi ý | Nên bật khi |
 |---|---|---|---|---|---|---|
@@ -56,6 +56,7 @@ Bật bằng `/them-nhan-su` (`ai-office enable-role`), mỗi lần một vai. C
 | Tech | `tech` | Tech | TẮT | Kỹ thuật (trưởng phòng) | opus | Cần nối công cụ, kết nối ALL1 hoặc tự động hoá |
 | Web & Tìm kiếm địa phương | `web-seo` | Web | TẮT | Kỹ thuật | sonnet | Có website, cần trang đích, hoặc khách tìm trên Google và bản đồ |
 | Sản xuất video | `san-xuat` | Sản xuất video | TẮT | Hình ảnh và Video | opus | Có kênh video (Reels, TikTok, Shorts) và muốn đội tự dựng video. Bộ não cố định `opus` (chủ quyết), không đổi theo nấc. Công cụ dựng (FFmpeg, giọng edge-tts) do bộ cài cài sẵn; chủ không cài gì. Video tạo bằng Google Flow cần chủ tự cài ALL1 WorkFlow và MCP `tta-videoflow`, mỗi lượt chạy chủ duyệt tín dụng. Vai duy nhất có công cụ chạy lệnh và điều khiển ALL1 WorkFlow |
+| Đăng bài Fanpage | `dang-bai` | Đăng bài | TẮT | Chiến lược và Nội dung | sonnet | Muốn đội tự hẹn giờ bài Fanpage đã duyệt qua Meta Business Suite. Cần Chrome đã đăng nhập Facebook trên máy chạy Claude Desktop |
 
 Phòng gợi ý chưa có trưởng phòng đang bật, ví dụ bật vai quảng cáo khi chưa có `so-lieu`: vai đó vào phòng gần nhất đang có, thường là phòng của `leader`, cho tới khi trưởng phòng gợi ý được bật.
 

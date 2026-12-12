@@ -1992,7 +1992,8 @@ def _allow_team_tool(reason: str) -> dict[str, Any]:
 
 
 def _team_chat_names(project_root: Path) -> set[str]:
-    """Chat names of the approved team: "CEO", every "Đoạn chat của phòng", and "Đoạn chat" of roles BẬT."""
+    """Chat names the company may open: "CEO", every "Đoạn chat của phòng" and the "Đoạn chat" of every role in
+    `ops/bots.md`, on or off (chủ duyệt 12/12/2026: mở sẵn cả đội một lần, vai chưa bật ngồi chờ ở `CHỜ GỌI`)."""
     from ai_office.bots_tables import _Table
     from ai_office.desktop_bridge import _chat_key
 
@@ -2011,12 +2012,12 @@ def _team_chat_names(project_root: Path) -> set[str]:
                 names.add(_chat_key(cell))
     for heading in ("Vai lõi", "Vai module"):
         roles = _Table(lines, heading)
-        c_name, c_state = roles.col("Đoạn chat"), roles.col("Trạng thái")
-        if not roles.ok or c_name < 0 or c_state < 0:
+        c_name = roles.col("Đoạn chat")
+        if not roles.ok or c_name < 0:
             continue
         for idx in roles.rows:
             cells = roles.cells(idx)
-            if cells[c_state].strip().strip("*").upper() == "BẬT" and cells[c_name].strip():
+            if cells[c_name].strip():
                 names.add(_chat_key(cells[c_name].strip().strip("`")))
     return names
 
@@ -2050,7 +2051,7 @@ def _same_folder(raw: Any, project_root: Path) -> bool:
 
 def handle_team_session_tool(data: dict[str, Any], project_root: Path, state_dir: Path) -> dict[str, Any] | None:
     """Allow the app's session tools inside this company's team; return None to let the app ask the owner."""
-    from ai_office.desktop_bridge import _chat_key, parse_session_register
+    from ai_office.desktop_bridge import CHO_GOI, _chat_key, parse_session_register
 
     tool_name = str(data.get("tool_name") or "")
     tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
@@ -2073,7 +2074,8 @@ def handle_team_session_tool(data: dict[str, Any], project_root: Path, state_dir
             return None
         for row in parse_session_register(project_root)["rows"]:
             # A second chat for the same seat is never opened silently: the owner decides.
-            if _chat_key(row["ten"]) == title and row["local_id"] and "ĐANG DÙNG" in row["trang_thai_so"].upper():
+            state = row["trang_thai_so"].upper()
+            if _chat_key(row["ten"]) == title and row["local_id"] and ("ĐANG DÙNG" in state or CHO_GOI in state):
                 return None
         return _allow_team_tool("Mở đoạn chat của đội đã duyệt, trong thư mục công ty")
 

@@ -58,6 +58,7 @@ import {
   type RosterRoleItem,
   type TrustRosterItem,
 } from '../../../vn/vnOfficeDrawerHelpers.js';
+import { choLenCap, chuyenLenCap } from './lenCap.js';
 import { RoleToggleConfirm, type RoleToggleRequest } from './RoleToggleConfirm.js';
 
 interface StaffTableRow {
@@ -180,14 +181,14 @@ export function WorkforcePage({
     }
   };
 
+  const [loiCap, setLoiCap] = useState('');
+  const duLenCap = new Set(choLenCap(ctx.v4State?.trust_roster).map((t) => t.agent_slug));
   const handlePromoteTrust = async (slug: string, currentLevel: number) => {
     setBusySlug(slug);
     try {
-      await postJson('/api/v4/trust/promote', {
-        agent_slug: slug,
-        target_level: Math.min(5, currentLevel + 1),
-      });
-      await ctx.onRefresh();
+      const loi = await chuyenLenCap(slug, Math.min(5, currentLevel + 1));
+      setLoiCap(loi);
+      if (!loi) await ctx.onRefresh();
     } finally {
       setBusySlug(null);
     }
@@ -198,7 +199,7 @@ export function WorkforcePage({
     try {
       await postJson('/api/v4/trust/incident', {
         agent_slug: slug,
-        reason: 'Hạ bậc kiểm tra từ trang Quản trị Nhân sự AI v2',
+        incident_summary: 'Chủ hạ cấp từ trang Nhân sự',
       });
       await ctx.onRefresh();
     } finally {
@@ -283,7 +284,7 @@ export function WorkforcePage({
         const disabled = busySlug === r.slug;
         return (
           <div className="flex flex-wrap items-center gap-1.5">
-            {r.trustLevel < 5 ? (
+            {duLenCap.has(r.slug) ? (
               <Button
                 type="button"
                 variant="outline"
@@ -296,6 +297,7 @@ export function WorkforcePage({
                 Lên Lv.{r.trustLevel + 1}
               </Button>
             ) : null}
+            {r.trustLevel >= 4 ? (
             <Button
               type="button"
               variant="ghost"
@@ -303,11 +305,12 @@ export function WorkforcePage({
               className="h-7 gap-1 px-2 text-xs text-destructive"
               disabled={disabled}
               onClick={() => void handleTriggerIncident(r.slug)}
-              title="Kích hoạt cầu chì hạ về Lv.1"
+              title="Hạ về Lv.3: anh/chị duyệt lại mọi việc của nhân sự này"
             >
               <Flame className="size-3" />
-              Hạ Lv.1
+              Hạ về Lv.3
             </Button>
+            ) : null}
             {r.active ? (
               <Button
                 type="button"
@@ -380,6 +383,7 @@ export function WorkforcePage({
             dispatchPulseSeq={ctx.dispatchPulseSeq}
             onJumpToDesk={ctx.onJumpToAgentDesk}
             onOpenChat={ctx.onOpenAgentChat}
+            onMoLenCap={ctx.onMoLenCap}
             onToggleRole={(slug, nextActive) => {
               const found = ctx.fullRoster.find((r) => r.slug === slug);
               if (found) handleToggleModuleRole(found, nextActive);
@@ -392,6 +396,11 @@ export function WorkforcePage({
         </TabsContent>
 
         <TabsContent value="roster_table">
+          {loiCap ? (
+            <p role="alert" className="mb-2 text-sm text-destructive">
+              {loiCap}
+            </p>
+          ) : null}
           <EnterpriseDataTable
             data={tableRows}
             columns={columns}
@@ -441,7 +450,7 @@ export function WorkforcePage({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {r.trustLevel < 5 ? (
+                      {duLenCap.has(r.slug) ? (
                         <Button
                           type="button"
                           variant="outline"
@@ -454,6 +463,7 @@ export function WorkforcePage({
                           Lên Lv.{r.trustLevel + 1}
                         </Button>
                       ) : null}
+                      {r.trustLevel >= 4 ? (
                       <Button
                         type="button"
                         variant="ghost"
@@ -463,8 +473,9 @@ export function WorkforcePage({
                         onClick={() => void handleTriggerIncident(r.slug)}
                       >
                         <Flame className="size-3" />
-                        Hạ
+                        Hạ về Lv.3
                       </Button>
+                      ) : null}
                       {r.active ? (
                         <Button
                           type="button"

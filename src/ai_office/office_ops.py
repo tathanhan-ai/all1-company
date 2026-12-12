@@ -66,7 +66,7 @@ from .phieu_kho import PHIEU_COT_MOI, ensure_phieu_schema, ghi_hoat_dong
 from .phieu_giao import _ma_phieu_con
 from .phieu_tep import dong_bo_tep_phieu, la_o_mau, ma_phieu_hop_le, tach_trang_thai_ket
 from .text_vn import fold_vn, nfc
-from .trust_exp import automatic_level, experience_by_role, role_progress
+from .trust_exp import CHUOI_KY_NANG_VUNG, automatic_level, experience_by_role, ngay_sach, role_progress
 
 VALID_ROSTER_PRESETS: frozenset[str] = frozenset({"legacy_9_elite", "modular_v5"})
 VALID_TICKET_TYPES: frozenset[str] = frozenset({"phong", "con", "le"})
@@ -416,6 +416,20 @@ IMMEDIATE_CEO_ESCALATION_TRIGGERS: tuple[str, ...] = (
 )
 
 
+# Vai được giao việc, chấm hay chia việc lần đầu thì hiện trên web (`office_roster.da_goi`).
+_TRIGGER_DA_GOI = """
+CREATE TRIGGER IF NOT EXISTS trg_roster_da_goi_them AFTER INSERT ON office_tasks
+BEGIN
+    UPDATE office_roster SET da_goi = 1
+     WHERE da_goi = 0 AND slug IN (NEW.assignee_slug, NEW.reviewer_slug, NEW.delegated_by);
+END;
+CREATE TRIGGER IF NOT EXISTS trg_roster_da_goi_doi AFTER UPDATE OF assignee_slug, reviewer_slug ON office_tasks
+BEGIN
+    UPDATE office_roster SET da_goi = 1 WHERE da_goi = 0 AND slug IN (NEW.assignee_slug, NEW.reviewer_slug);
+END;
+"""
+
+
 class OfficeOperationsEngine:
     """Self-hosted SQLite Operations, Trust Ladder, Reverse Peer-Review & Bot ROI Engine."""
 
@@ -630,6 +644,7 @@ class OfficeOperationsEngine:
                 allowed_tools_json TEXT NOT NULL DEFAULT '[]',
                 default_skills_json TEXT NOT NULL DEFAULT '[]',
                 visual_profile_json TEXT NOT NULL DEFAULT '{}',
+                da_goi INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
@@ -716,6 +731,13 @@ class OfficeOperationsEngine:
             self.conn.execute(
                 "ALTER TABLE skill_trust_levels ADD COLUMN spot_check_counter INTEGER NOT NULL DEFAULT 0"
             )
+        if "len_cap_luc" not in {str(r[1]) for r in self.conn.execute("PRAGMA table_info(trust_ladder)").fetchall()}:
+            # Lúc chủ cho lên Lv.4: mốc đếm "ngày liền không lỗi tới tay khách" để đủ điều kiện Lv.5.
+            self.conn.execute("ALTER TABLE trust_ladder ADD COLUMN len_cap_luc TEXT")
+        if "da_goi" not in {str(r[1]) for r in self.conn.execute("PRAGMA table_info(office_roster)").fetchall()}:
+            # Công ty đã chạy từ trước: mọi nhân sự hiện trên web như cũ.
+            self.conn.execute("ALTER TABLE office_roster ADD COLUMN da_goi INTEGER NOT NULL DEFAULT 1")
+        self.conn.executescript(_TRIGGER_DA_GOI)
         ensure_finance_reconciliation_schema(self.conn)
         ensure_skill_evolution_schema(self.conn)
         self.conn.commit()
@@ -756,6 +778,17 @@ class OfficeOperationsEngine:
         self._sync_trust_markdown()
 
     def _seed_office_roster(self) -> None:
+        self._gieo_office_roster()
+        # Văn phòng mới: web chỉ hiện CEO; vai khác hiện khi được gọi việc (`_TRIGGER_DA_GOI`) hoặc chủ bật trên web.
+        self.conn.execute("UPDATE office_roster SET da_goi = 1 WHERE slug IN ('ceo', 'chief-of-staff') AND da_goi = 0")
+        self.conn.commit()
+
+    def danh_dau_da_goi(self, slug: str) -> None:
+        """Vai đã được dùng tới: từ giờ hiện trên sơ đồ và thanh bên của web."""
+        self.conn.execute("UPDATE office_roster SET da_goi = 1 WHERE slug = ? AND da_goi = 0", (nfc(slug).strip().lower(),))
+        self.conn.commit()
+
+    def _gieo_office_roster(self) -> None:
         now = now_iso()
         existing_roster_count = int(self.conn.execute("SELECT COUNT(*) FROM office_roster").fetchone()[0])
 
@@ -937,6 +970,7 @@ class OfficeOperationsEngine:
             "model": row["model"],
             "reviewer_slug": row["reviewer_slug"],
             "active": bool(row["active"]),
+            "da_goi": bool(row["da_goi"]),
             "allowed_tools": json.loads(row["allowed_tools_json"] or "[]"),
             "default_skills": json.loads(row["default_skills_json"] or "[]"),
             "visual_profile": json.loads(row["visual_profile_json"] or "{}"),
@@ -1549,7 +1583,9 @@ class OfficeOperationsEngine:
         ).fetchone()
         if max_row is None or max_row["max_lvl"] is None:
             return None
-        max_lvl = int(max_row["max_lvl"])
+        role_row = self.conn.execute("SELECT trust_level FROM trust_ladder WHERE agent_slug = ?", (agent_slug,)).fetchone()
+        # Lv.1–3 của vai lên theo EXP cả vai, nên một kỹ năng còn thấp không kéo vai xuống dưới mức đó.
+        max_lvl = max(int(max_row["max_lvl"]), min(int(role_row["trust_level"]), 3) if role_row else 1)
         self.conn.execute(
             "UPDATE trust_ladder SET trust_level = ?, updated_at = ? WHERE agent_slug = ?",
             (max_lvl, now_iso(), agent_slug),
@@ -1590,10 +1626,14 @@ class OfficeOperationsEngine:
             ).fetchall()
         }
         skill_levels_by_agent: dict[str, dict[str, int]] = {}
+        ky_nang_vung: dict[str, list[str]] = {}
         for s_row in self.conn.execute(
-            "SELECT agent_slug, skill_name, trust_level FROM skill_trust_levels ORDER BY agent_slug ASC, skill_name ASC"
+            "SELECT agent_slug, skill_name, trust_level, consecutive_pass_streak FROM skill_trust_levels "
+            "ORDER BY agent_slug ASC, skill_name ASC"
         ).fetchall():
             agent_key = str(s_row["agent_slug"])
+            if int(s_row["consecutive_pass_streak"] or 0) >= CHUOI_KY_NANG_VUNG and s_row["skill_name"] != _ky_nang_chi_tien():
+                ky_nang_vung.setdefault(agent_key, []).append(str(s_row["skill_name"]))
             skill_levels_by_agent.setdefault(agent_key, {})[str(s_row["skill_name"])] = int(
                 s_row["trust_level"]
             )
@@ -1614,6 +1654,7 @@ class OfficeOperationsEngine:
                     "role_one_liner": meta.get("role_one_liner", "") if meta else "",
                     "skills": meta["skills"] if meta else roster_meta.get("default_skills", []),
                     "skill_levels": skill_levels_by_agent.get(slug, {}),
+                    "ky_nang_vung": ky_nang_vung.get(slug, []),
                     "skills_in_training_count": training_counts.get(slug, 0),
                 }
             )
@@ -1810,10 +1851,13 @@ class OfficeOperationsEngine:
             }
 
         cur_lvl = int(row["trust_level"])
-        streak = int(row["consecutive_pass_streak"])
-        clean_days = int(row["clean_days_streak"])
+        # Cùng cách đếm với thanh tiến độ trên web: web báo đủ điều kiện thì nút phải lên được.
+        tien_do = role_progress(row, experience_by_role(self.conn))
+        streak, clean_days = tien_do["chuoi_dat"], tien_do["ngay_sach"]
 
         if not ceo_override:
+            if target_level > max(3, cur_lvl + 1):
+                return {"ok": False, "error": f"Vai đang ở Lv.{cur_lvl}, lên từng cấp một."}
             if target_level == 4 and streak < 10:
                 return {
                     "ok": False,
@@ -1828,11 +1872,29 @@ class OfficeOperationsEngine:
         self.conn.execute(
             """
             UPDATE trust_ladder
-            SET trust_level = ?, eligible_promotion_to = NULL, updated_at = ?
+            SET trust_level = ?, eligible_promotion_to = NULL, updated_at = ?,
+                len_cap_luc = CASE WHEN ? < 4 THEN NULL WHEN ? = 4 OR len_cap_luc IS NULL THEN ? ELSE len_cap_luc END
             WHERE agent_slug = ?
             """,
-            (target_level, now, resolved_slug),
+            (target_level, now, target_level, target_level, now, resolved_slug),
         )
+        # Cổng duyệt xét cấp của từng kỹ năng: lời cho phép của chủ áp cho kỹ năng đã vững của vai. Kỹ năng chưa vững
+        # giữ cấp cũ (chủ vẫn duyệt hết) và tự theo cấp của vai khi đủ chuỗi đạt (`_len_cap_ky_nang`).
+        len_theo: list[str] = []
+        if target_level >= 4:
+            len_theo = [
+                str(r[0])
+                for r in self.conn.execute(
+                    "SELECT skill_name FROM skill_trust_levels WHERE agent_slug = ? AND skill_name <> ? "
+                    "AND trust_level < ? AND consecutive_pass_streak >= ? AND COALESCE(canary_remaining, 0) = 0",
+                    (resolved_slug, _ky_nang_chi_tien(), target_level, CHUOI_KY_NANG_VUNG),
+                ).fetchall()
+            ]
+            for ten in len_theo:
+                self.conn.execute(
+                    "UPDATE skill_trust_levels SET trust_level = ?, updated_at = ? WHERE agent_slug = ? AND skill_name = ?",
+                    (target_level, now, resolved_slug, ten),
+                )
         self.conn.commit()
         self._sync_trust_markdown()
         self.emit_choreography(
@@ -1842,7 +1904,10 @@ class OfficeOperationsEngine:
             bubble_text=f"Nâng quyền {self._role_short_name(resolved_slug)}: Lv.{cur_lvl} → Lv.{target_level}!",
             badge_tone="success",
         )
-        return {"ok": True, "agent_slug": resolved_slug, "old_level": cur_lvl, "new_level": target_level}
+        return {
+            "ok": True, "agent_slug": resolved_slug, "old_level": cur_lvl, "new_level": target_level,
+            "ky_nang_len_theo": len_theo,
+        }
 
     def _ghi_su_co_chi_tien(self, agent_slug: str, ly_do: str) -> None:
         """Cầu chì vừa hạ cấp chi tiền quảng cáo: ghi mốc sự cố đúng khuôn của máy quảng cáo (không hạ thêm)."""
@@ -1941,6 +2006,7 @@ class OfficeOperationsEngine:
                 consecutive_pass_streak = 0,
                 clean_days_streak = 0,
                 eligible_promotion_to = NULL,
+                len_cap_luc = NULL,
                 total_demotions = total_demotions + ?,
                 last_demotion_reason = ?,
                 updated_at = ?
@@ -2943,6 +3009,14 @@ class OfficeOperationsEngine:
                 (new_rem, now, agent_slug, skill_name),
             )
 
+    def _ky_nang_hut(self, agent_slug: str, skill_name: str, now: str) -> None:
+        """Phiếu của kỹ năng trượt chấm chéo, hay chủ bắt sửa hoặc bác: chuỗi liền đạt về 0, dừng thử bản mới."""
+        self.conn.execute(
+            "UPDATE skill_trust_levels SET consecutive_pass_streak = 0, updated_at = ? WHERE agent_slug = ? AND skill_name = ?",
+            (now, agent_slug, skill_name),
+        )
+        self._cancel_skill_canary(agent_slug, skill_name, now)
+
     def _cancel_skill_canary(self, agent_slug: str, skill_name: str, now: str) -> None:
         self.conn.execute(
             """
@@ -3205,7 +3279,7 @@ class OfficeOperationsEngine:
         # Failed (< 8/10 or Hard Veto)
         if task_skill:
             self._ensure_skill_trust_row(author, task_skill, commit=False)
-            self._cancel_skill_canary(author, task_skill, now)
+            self._ky_nang_hut(author, task_skill, now)
             axis_pairs = (
                 (yeu_cau, "Đúng đề"),
                 (du_kien, "Đúng dữ kiện"),
@@ -3447,7 +3521,7 @@ class OfficeOperationsEngine:
         elif outcome == "revision":
             next_status = "needs_revision"
             if task_skill_ceo:
-                self._cancel_skill_canary(assignee_ceo, task_skill_ceo, now)
+                self._ky_nang_hut(assignee_ceo, task_skill_ceo, now)
                 if prev_review_score >= 8 and clean_note:
                     try:
                         classify_and_stage_skill_feedback(
@@ -3476,7 +3550,7 @@ class OfficeOperationsEngine:
         else:
             next_status = "cancelled"
             if task_skill_ceo:
-                self._cancel_skill_canary(assignee_ceo, task_skill_ceo, now)
+                self._ky_nang_hut(assignee_ceo, task_skill_ceo, now)
                 if prev_review_score >= 8 and clean_note:
                     try:
                         classify_and_stage_skill_feedback(
@@ -4142,6 +4216,26 @@ class OfficeOperationsEngine:
         self.apply_experience_level_ups()
         return 0
 
+    def _len_cap_ky_nang(self, now: str) -> None:
+        """Cấp từng kỹ năng: Lv.2, Lv.3 tự lên như vai; kỹ năng đã vững thì theo cấp 4, 5 chủ đã cho vai. Kỹ năng từng bị
+        hạ cấp vì sự cố không tự theo: chủ bấm cho lên lại. Không hạ cấp nào; kỹ năng đang thử bản mới thì để yên."""
+        vai = {str(r[0]): int(r[1]) for r in self.conn.execute("SELECT agent_slug, trust_level FROM trust_ladder").fetchall()}
+        for r in self.conn.execute(
+            "SELECT agent_slug, skill_name, trust_level, consecutive_pass_streak, total_done_tasks, total_demotions "
+            "FROM skill_trust_levels WHERE skill_name <> ? AND COALESCE(canary_remaining, 0) = 0 "
+            "AND consecutive_pass_streak > 0",
+            (_ky_nang_chi_tien(),),
+        ).fetchall():
+            cu, chuoi = int(r["trust_level"]), int(r["consecutive_pass_streak"] or 0)
+            moi = automatic_level(cu, exp=max(chuoi, int(r["total_done_tasks"] or 0)), chuoi=chuoi, ngay=0)
+            if chuoi >= CHUOI_KY_NANG_VUNG and not int(r["total_demotions"] or 0):
+                moi = max(moi, vai.get(str(r["agent_slug"]), 1))
+            if moi > cu:
+                self.conn.execute(
+                    "UPDATE skill_trust_levels SET trust_level = ?, updated_at = ? WHERE agent_slug = ? AND skill_name = ?",
+                    (moi, now, r["agent_slug"], r["skill_name"]),
+                )
+
     def apply_experience_level_ups(self) -> list[dict[str, Any]]:
         """Roles that earned Lv.2/Lv.3 from graded tickets go up on their own; Lv.4/5 are only marked eligible
         for the owner to decide (`trust_exp`). Never lowers a level."""
@@ -4150,6 +4244,14 @@ class OfficeOperationsEngine:
         now = now_iso()
         for row in self.conn.execute("SELECT * FROM trust_ladder").fetchall():
             slug = str(row["agent_slug"])
+            if int(row["trust_level"]) >= 4:
+                if not row["len_cap_luc"]:  # lên Lv.4 từ trước khi có cột này: đếm từ bây giờ
+                    self.conn.execute("UPDATE trust_ladder SET len_cap_luc = ? WHERE agent_slug = ?", (now, slug))
+                row = {**dict(row), "clean_days_streak": ngay_sach(row["len_cap_luc"] or now, now)}
+                self.conn.execute(
+                    "UPDATE trust_ladder SET clean_days_streak = ? WHERE agent_slug = ? AND clean_days_streak <> ?",
+                    (row["clean_days_streak"], slug, row["clean_days_streak"]),
+                )
             progress = role_progress(row, experience)
             old_level = int(row["trust_level"])
             new_level = automatic_level(
@@ -4168,6 +4270,7 @@ class OfficeOperationsEngine:
                     "UPDATE trust_ladder SET eligible_promotion_to = ?, updated_at = ? WHERE agent_slug = ?",
                     (wanted, now, slug),
                 )
+        self._len_cap_ky_nang(now)
         self.conn.commit()
         if changes:
             self._sync_trust_markdown()

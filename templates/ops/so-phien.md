@@ -4,11 +4,11 @@ Chủ trang: CEO · Cập nhật: chưa có dữ liệu
 
 File này cho biết đoạn chat nào là nhân sự nào, nằm dưới đâu trên thanh bên của app, và **nhắn tới nó bằng địa chỉ nào**.
 
-Nguyên tắc, mục 2 của `CLAUDE.md`: **thư mục thương hiệu chứa ＠[CEO] và đoạn chat của từng phòng; đoạn chat phòng chính là trưởng phòng; thành viên là đoạn chat con nằm dưới đoạn chat phòng; tác vụ nằm dưới từng thành viên**, chỉ mang đúng tên vai của đoạn chat sinh ra nó. Không có ngoại lệ.
+Nguyên tắc, mục 2 của `CLAUDE.md`: **thư mục thương hiệu chứa ＠[CEO] và đoạn chat của mọi nhân sự, mở sẵn một lần; đoạn chat phòng chính là trưởng phòng; tác vụ nằm dưới từng nhân sự**, chỉ mang đúng tên vai của đoạn chat sinh ra nó.
 
 Luật:
 
-- Mỗi vai đang `BẬT` trong `ops/bots.md` có đúng một dòng `ĐANG DÙNG` ở bảng dưới.
+- Mỗi vai đang `BẬT` trong `ops/bots.md` có đúng một dòng `ĐANG DÙNG` ở bảng dưới. Vai chưa bật có một dòng `CHỜ GỌI`: đoạn chat đã mở sẵn, không nhận việc, không ai nhắn việc tới. Chủ bật vai thì ＠[CEO] gọi nó vào việc và dòng đổi sang `ĐANG DÙNG`.
 - Tên đoạn chat phòng đúng cột "Đoạn chat của phòng", tên đoạn chat thành viên đúng cột "Đoạn chat" của `ops/bots.md`. Hook `office_hook.py` đặt tên `CEO` khi phiên mới mở và đặt tên theo chữ sau `/nhan-vai`.
 - Ô "Nằm dưới": `thư mục thương hiệu` cho CEO và đoạn chat phòng; `Phòng <tên phòng>` cho thành viên.
 - **Nhắn một đoạn chat luôn gửi tới ô "Địa chỉ nhắn"**, là mã `local_…` của app, không gửi bằng tên. Nhiều thương hiệu trên cùng máy có thể có đoạn chat trùng tên như `Phòng Chiến lược và Nội dung` hay `Social`. ＠[tên] chỉ để người đọc hiểu.

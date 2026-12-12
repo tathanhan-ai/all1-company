@@ -258,8 +258,8 @@ def test_skills_cover_phase_three() -> None:
     mo_doan_chat = (REPO_ROOT / "templates" / "skills" / "mo-doan-chat" / "SKILL.md").read_text(encoding="utf-8")
     assert "Bỏ câu hỏi này" in mo_doan_chat and "tong_ket" in mo_doan_chat
     # A turn woken by the web or by another chat cannot open sessions (the app refuses): the team opens
-    # in the owner's own turn, one click on "Mở đội ngay"; nobody asks the CEO by message to open chats.
-    assert "Mở đội ngay" in mo_doan_chat and "không nhắn ＠[CEO] nhờ mở" in mo_doan_chat
+    # in the owner's own turn, one click on "Mở đội ngay"; later a waiting chat is called by message.
+    assert "Mở đội ngay" in mo_doan_chat and "Nhắn được ở mọi lượt, không cần chủ bấm" in mo_doan_chat
     phong_van = (REPO_ROOT / "templates" / "skills" / "phong-van-web" / "SKILL.md").read_text(encoding="utf-8")
     assert "Mở đội ngay" in phong_van and "**Không** gọi công cụ mở phiên ở lượt này" in phong_van
     assert "chỉ có đoạn chat CEO" in truc_ban and "Mở đội ngay" in truc_ban

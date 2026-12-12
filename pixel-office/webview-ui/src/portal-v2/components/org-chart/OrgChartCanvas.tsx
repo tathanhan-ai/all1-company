@@ -39,6 +39,8 @@ import {
   DEFAULT_ORG_GEOMETRY,
   flattenLayout,
   layoutOrganization,
+  nhanSuChoGoi,
+  nhanSuDangHien,
   type OrgFlowState,
   workloadTooltip,
 } from './orgChartLayout.js';
@@ -172,6 +174,8 @@ export interface OrgChartCanvasProps {
   /** Bấm (không kéo) vào ô một nhân sự đang bật: mở trò chuyện với vai đó. */
   onOpenChat?: (roleSlug: string) => void;
   onToggleRole?: (roleSlug: string, nextActive: boolean) => void;
+  /** Bấm ô Lv. màu vàng: mở cửa sổ cho lên cấp. */
+  onMoLenCap?: () => void;
 }
 
 export function OrgChartCanvas({
@@ -188,6 +192,7 @@ export function OrgChartCanvas({
   onSelectRole,
   onOpenChat,
   onToggleRole,
+  onMoLenCap,
 }: OrgChartCanvasProps) {
   const [feedOpen, setFeedOpen] = useState(
     () => typeof window === 'undefined' || window.innerWidth >= 1100,
@@ -285,7 +290,8 @@ export function OrgChartCanvas({
 
   const displayMode = forceViewMode ?? cheDoXem;
 
-  const standbyCount = useMemo(() => roster.filter((r) => r.active === false).length, [roster]);
+  const standbyCount = useMemo(() => roster.length - nhanSuDangHien(roster).length, [roster]);
+  const choGoiCount = useMemo(() => nhanSuChoGoi(roster).length, [roster]);
 
   const orgTree = useMemo(
     () => buildOrgTreeFromRoster(roster, trustRoster, tasks, showStandby),
@@ -508,6 +514,11 @@ export function OrgChartCanvas({
             </Button>
           </div>
 
+          {choGoiCount > 0 && !showStandby ? (
+            <span className="text-xs text-muted-foreground" data-testid="org-cho-goi">
+              {`${choGoiCount} nhân sự chờ sẵn, hiện khi được gọi việc`}
+            </span>
+          ) : null}
           {standbyCount > 0 ? (
             <div className="flex items-center gap-1.5">
               <Switch
@@ -856,6 +867,18 @@ export function OrgChartCanvas({
               const liveWorking = isActive && isChatWorking(live);
               const moChat = Boolean(onOpenChat) && isActive && !isActingDept && Boolean(node.meta.slug);
               const onDuty = isActive && isExec && live?.trang_thai === 'cho_lenh';
+              const choBamLenCap = Boolean(onMoLenCap) && levelWaitsForOwner(node.meta.levelProgress);
+              const noiDungCap = (
+                <>
+                  <ShieldCheck className="size-3 text-primary" aria-hidden="true" />
+                  Lv.{node.meta.trustLevel}
+                  {levelBadgeHint(node.meta.levelProgress) ? (
+                    <span className="font-normal text-muted-foreground tabular-nums">
+                      · {levelBadgeHint(node.meta.levelProgress)}
+                    </span>
+                  ) : null}
+                </>
+              );
 
               return (
                 <div
@@ -1066,6 +1089,7 @@ export function OrgChartCanvas({
                     <div className="flex min-w-0 items-center gap-1 text-xs">
                       {isActive && !isActingDept && node.meta.trustLevel !== undefined ? (
                         <Badge
+                          asChild={choBamLenCap}
                           variant="outline"
                           className={cn(
                             'shrink-0 gap-1 px-1.5 py-0 text-[11px]',
@@ -1075,13 +1099,13 @@ export function OrgChartCanvas({
                           title={levelTooltip(node.meta.levelProgress)}
                           data-testid={`org-level-${node.meta.slug}`}
                         >
-                          <ShieldCheck className="size-3 text-primary" aria-hidden="true" />
-                          Lv.{node.meta.trustLevel}
-                          {levelBadgeHint(node.meta.levelProgress) ? (
-                            <span className="font-normal text-muted-foreground tabular-nums">
-                              · {levelBadgeHint(node.meta.levelProgress)}
-                            </span>
-                          ) : null}
+                          {choBamLenCap ? (
+                            <button type="button" onClick={onMoLenCap}>
+                              {noiDungCap}
+                            </button>
+                          ) : (
+                            noiDungCap
+                          )}
                         </Badge>
                       ) : null}
 

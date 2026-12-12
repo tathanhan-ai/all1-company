@@ -20,6 +20,8 @@ export interface TrustRosterItem {
   model?: string;
   skills?: Array<string | SkillTrustChipItem>;
   skill_levels?: Record<string, number>;
+  /** Kỹ năng từ 3 phiếu liền đạt: lời cho lên Lv.4, Lv.5 của chủ áp cho các kỹ năng này. */
+  ky_nang_vung?: string[];
   skills_in_training_count?: number;
   /** EXP toward the next trust level (server `trust_exp.level_progress`). */
   len_cap?: TrustLevelProgress;
@@ -95,6 +97,8 @@ export interface RosterRoleItem {
   model: string;
   reviewer_slug?: string;
   active: boolean;
+  /** false: vai chưa được gọi việc lần nào, chưa hiện trên sơ đồ và thanh bên. Máy chủ cũ chưa gửi thì coi như đã gọi. */
+  da_goi?: boolean;
   allowed_tools?: string[];
   default_skills?: string[];
   visual_profile?: Record<string, unknown>;

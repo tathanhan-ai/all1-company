@@ -713,8 +713,8 @@ def full_session_tree(
 
     nodes: list[dict[str, Any]] = []
     for row in register["rows"]:
-        if "LƯU TRỮ" in row["trang_thai_so"].upper():
-            continue
+        if any(x in row["trang_thai_so"].upper() for x in ("LƯU TRỮ", CHO_GOI)):
+            continue  # đoạn chat chờ gọi chưa phải nhân sự đang làm: không hiện trên web
         beat = beats.get(row["ma_phien"]) if row["ma_phien"] else None
         if beat is None and row["local_id"]:
             beat = beats.get(row["local_id"])
@@ -778,6 +778,8 @@ def _flatten(tree: list[dict[str, Any]]) -> list[dict[str, Any]]:
 # --- Bước "Mở đội ngay" sau khi chủ duyệt đội ----------------------------------
 
 BOTS_REL = Path("ops") / "bots.md"
+# Trạng thái trong `so-phien.md` của đoạn chat mở sẵn cho vai chưa bật: có địa chỉ để gọi, chưa nhận việc.
+CHO_GOI = "CHỜ GỌI"
 TEAM_OPEN_BUTTON = "Mở đội ngay"
 
 
@@ -810,6 +812,59 @@ def department_chats(project_root: Path) -> list[dict[str, str]]:
     return out
 
 
+def role_chats(project_root: Path) -> list[dict[str, Any]]:
+    """Đoạn chat của từng vai trong `ops/bots.md`, cả vai đang tắt: `{"doan_chat", "vai", "bat"}` (bỏ CEO)."""
+    from .bots_tables import _slugs_in, _Table
+
+    try:
+        text = nfc((Path(project_root) / BOTS_REL).read_text(encoding="utf-8-sig")).replace("\r\n", "\n")
+    except OSError:
+        return []
+    heads = {d["truong_phong"]: d["doan_chat"] for d in department_chats(project_root)}
+    out: list[dict[str, Any]] = []
+    for heading in ("Vai lõi", "Vai module"):
+        table = _Table(text.split("\n"), heading)
+        c_slug, c_chat, c_state = table.col("Tên agent"), table.col("Đoạn chat"), table.col("Trạng thái")
+        if not table.ok or min(c_slug, c_chat, c_state) < 0:
+            continue
+        for idx in table.rows:
+            cells = table.cells(idx)
+            slugs, chat = _slugs_in(cells[c_slug]), _clean_cell(cells[c_chat])
+            if not slugs or slugs[0] == TRUC_BAN_ROLE or not chat:
+                continue
+            on = cells[c_state].strip().strip("*").upper() == "BẬT"
+            out.append({"doan_chat": heads.get(slugs[0], chat) if on else chat, "vai": slugs[0], "bat": on})
+    return out
+
+
+def doan_chat_cho_goi(project_root: Path, vai: str) -> dict[str, Any] | None:
+    """Dòng `CHỜ GỌI` có địa chỉ của vai trong sổ phiên; không có thì None."""
+    return next(
+        (
+            r
+            for r in parse_session_register(project_root)["rows"]
+            if r["vai"] == vai and r["local_id"] and CHO_GOI in r["trang_thai_so"].upper()
+        ),
+        None,
+    )
+
+
+def goi_doan_chat_cho_san(conn: sqlite3.Connection, project_root: Path, vai: str) -> bool:
+    """Vai vừa bật mà đã có đoạn chat mở sẵn: nhờ CEO gọi nó vào việc (không cần chủ bấm mở đoạn chat mới)."""
+    row = doan_chat_cho_goi(project_root, vai)
+    if row is None:
+        return False
+    enqueue_web_instruction(
+        conn,
+        f"Vai {row['ten']} (`{vai}`) vừa được bật và đã có đoạn chat mở sẵn. Làm theo phần B của skill mo-doan-chat: "
+        f"nhắn `/nhan-vai {row['ten']}` tới {row['local_id']}, đổi dòng của vai trong ops/so-phien.md từ {CHO_GOI} sang "
+        "ĐANG DÙNG. Không mở đoạn chat mới.",
+        kind="he_thong",
+        meta={"goi_vai": vai},
+    )
+    return True
+
+
 def team_open_status(project_root: Path, *, team_approved: bool) -> dict[str, Any]:
     """Đội đã duyệt mà phòng nào chưa có đoạn chat.
 
@@ -832,11 +887,18 @@ def team_open_status(project_root: Path, *, team_approved: bool) -> dict[str, An
         for d in department_chats(project_root)
     ]
     missing = [p["doan_chat"] for p in phong if not p["da_mo"]]
+    # CEO mở cả đội trong một lượt bấm: kể luôn thành viên chưa có đoạn chat và vai chưa bật (mở sẵn để chờ gọi).
+    thieu_vai = [
+        r for r in role_chats(project_root)
+        if r["vai"] not in roles and _chat_key(r["doan_chat"]) not in names and r["doan_chat"] not in missing
+    ]
     ceo = next((r for r in rows if r["vai"] == TRUC_BAN_ROLE and r["local_id"]), None)
     return {
         "doi_da_duyet": bool(team_approved),
         "phong": phong,
         "con_thieu": missing,
+        "thanh_vien_thieu": [r["doan_chat"] for r in thieu_vai if r["bat"]],
+        "cho_goi_thieu": [r["doan_chat"] for r in thieu_vai if not r["bat"]],
         "cho_mo_doi": bool(team_approved and missing),
         "nut": TEAM_OPEN_BUTTON,
         "ceo_local_id": ceo["local_id"] if ceo else "",

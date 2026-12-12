@@ -119,6 +119,8 @@ import { AgentProperties } from '@v2/features/properties/AgentProperties.js';
 import { IssuePropertiesLive } from '@v2/features/properties/IssueProperties.js';
 import { RoutinesPage } from '@v2/features/routines/RoutinesPage.js';
 import { SkillsPage } from '@v2/features/skills/SkillsPage.js';
+import { CuaSoLenCap } from '@v2/features/workforce/CuaSoLenCap.js';
+import { choLenCap, KHOA_LEN_CAP_DE_SAU, khoaLenCap, moCuaSoLenCap } from '@v2/features/workforce/lenCap.js';
 import {
   classifyViewportTier,
   resolveAutoSidebarOpen,
@@ -225,6 +227,8 @@ export interface PortalV2Context {
   lichTuan?: LichTuanCtx;
   /** Mở đoạn chat 1-1 với một nhân sự AI ở cột giữa (có khi vỏ cung cấp). */
   onOpenAgentChat?: (roleSlug: string) => void;
+  /** Mở lại cửa sổ cho nhân sự lên cấp. */
+  onMoLenCap?: () => void;
   /** Mở hộp Giao việc mới (có khi vỏ cung cấp). */
   onNewIssue?: (mau?: MauGiaoViec) => void;
   nhanSu?: readonly NhanSu[];
@@ -902,6 +906,13 @@ export function PortalV2App({
     soTayDeSau,
     soTayCho,
   );
+  // Nhân sự đủ điều kiện lên Lv.4, Lv.5: không gấp nhất nên bật sau cùng; mở lại bằng ô Lv. màu vàng trên sơ đồ.
+  const lenCapCho = useMemo(() => choLenCap(v4State?.trust_roster), [v4State?.trust_roster]);
+  const [lenCapDeSau, setLenCapDeSau] = useState<ReadonlySet<string>>(() => docDeSau(KHOA_LEN_CAP_DE_SAU));
+  const datLenCapDeSau = (ds: ReadonlySet<string>): void => {
+    setLenCapDeSau(ds);
+    ghiDeSau(KHOA_LEN_CAP_DE_SAU, ds);
+  };
   // Tab trình duyệt báo số việc đang chờ chủ ("(3) …"), để chủ thấy cả khi đang ở tab khác.
   const tieuDeGoc = useRef(typeof document !== 'undefined' ? document.title : '');
   const tongChoChu = soViecChoChu({
@@ -934,6 +945,7 @@ export function PortalV2App({
     fullRoster: effectiveRoster,
     skillsCatalog,
     skillProposals,
+    onMoLenCap: () => datLenCapDeSau(new Set()),
     selectedKnowledgePath,
     workspaces,
     activeCompanySlug,
@@ -1375,6 +1387,13 @@ export function PortalV2App({
           datKyNangDeSau(new Set(kyNangDeSau).add(kyNangBatLen.proposal_code));
           handleOpenSkillDoc(kyNangBatLen.skill_slug);
         }}
+      />
+
+      <CuaSoLenCap
+        mo={moCuaSoLenCap(coCuaSoGap || Boolean(kyNangBatLen || soTayBatLen), lenCapDeSau, lenCapCho)}
+        ds={lenCapCho}
+        onXong={refreshSauGhi}
+        onDeSau={() => datLenCapDeSau(new Set(lenCapCho.map(khoaLenCap)))}
       />
 
       <CuaSoSoTay

@@ -13,9 +13,12 @@ nhiều phiếu 9–10 điểm (all1, 2026-12-07). Ở đây EXP tính thẳng t
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime
 from typing import Any
 
 EXP_PASS_SCORE = 8
+# Kỹ năng đã vững: chừng này phiếu liền đạt. Chỉ kỹ năng vững mới theo Lv.4, Lv.5 chủ cho vai.
+CHUOI_KY_NANG_VUNG = 3
 
 # Current level -> what the next level asks for.
 LEVEL_GOALS: dict[int, dict[str, Any]] = {
@@ -83,6 +86,14 @@ def level_progress(level: int, *, exp: int, chuoi: int, ngay: int) -> dict[str, 
         "dieu_kien": goal["dieu_kien"],
         "nhan": " · ".join(labels),
     }
+
+
+def ngay_sach(tu: object, den: object) -> int:
+    """Số ngày trọn từ lúc lên Lv.4 (sự cố thì vai bị hạ cấp và mốc bị xoá). Giờ không đọc được thì 0."""
+    try:
+        return max(0, (datetime.fromisoformat(str(den)) - datetime.fromisoformat(str(tu))).days)
+    except (TypeError, ValueError):
+        return 0
 
 
 def role_progress(row: Any, experience: dict[str, dict[str, int]]) -> dict[str, Any]:

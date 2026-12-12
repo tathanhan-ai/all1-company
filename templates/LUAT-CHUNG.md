@@ -27,16 +27,15 @@ Chủ doanh nghiệp ⇄ ＠[CEO] ⇄ Trưởng phòng ⇄ Thành viên. Ba tầ
 <thư mục thương hiệu>                 thanh bên xếp theo thư mục dự án
 ├─ CEO                                đoạn chat điều hành chính
 ├─ Phòng <tên phòng>                  đoạn chat phòng, chính là trưởng phòng
-│  ├─ <thành viên>                    đoạn chat con, ví dụ Nghiên cứu
-│  │  └─ tác vụ                       tác vụ của thành viên đó
-│  └─ <thành viên>
-└─ Phòng <phòng một người>            trưởng phòng làm hết, không có đoạn chat con
+├─ <thành viên>                       ví dụ Nghiên cứu; thuộc phòng nào ghi ở ops/so-phien.md
+│  └─ tác vụ                          tác vụ của thành viên đó
+└─ <vai chưa bật>                     mở sẵn, CHỜ GỌI, không nhận việc
 ```
 
 - Thư mục thương hiệu là gốc. Không tạo nhóm tự đặt trên thanh bên.
-- Đoạn chat CEO tên `CEO`. Mỗi phòng là một đoạn chat tên `Phòng <tên phòng>`, đúng cột "Đoạn chat của phòng" trong `ops/bots.md`; vai trưởng phòng ngồi chính ở đó. Mỗi thành viên là một đoạn chat con nằm dưới đoạn chat phòng, tên đúng cột "Đoạn chat", ví dụ `Nghiên cứu`, `Content`.
-- Mở đoạn chat bằng `/nhan-vai <tên đoạn chat>` (skill `nhan-vai`). **Đội vừa được duyệt hay thay đổi thì đoạn chat tự mở** bằng skill `mo-doan-chat`: CEO mở đoạn chat phòng rồi tách ra nằm ngay dưới thư mục thương hiệu; đoạn chat phòng mở đoạn chat con cho thành viên và giữ chúng nằm dưới mình.
-- **Tác vụ gắn với từng nhân sự.** Khi làm phiếu của mình, mỗi đoạn chat chỉ sinh tác vụ (agent con) bằng đúng agent mang tên vai của mình, ví dụ ＠[Nghiên cứu] sinh tác vụ `nghien-cuu`. Không sinh tác vụ của vai khác. Chỉ CEO mở đoạn chat phòng, và chỉ đoạn chat phòng mở đoạn chat con cho thành viên của mình; thành viên không mở đoạn chat nào. Cần người khác làm thì nhắn ＠[tên]. CEO không sinh tác vụ.
+- Đoạn chat CEO tên `CEO`. Mỗi phòng là một đoạn chat tên `Phòng <tên phòng>`, đúng cột "Đoạn chat của phòng" trong `ops/bots.md`; vai trưởng phòng ngồi chính ở đó. Mỗi thành viên là một đoạn chat riêng, tên đúng cột "Đoạn chat", ví dụ `Nghiên cứu`, `Content`. Công ty dựng từ trước có thể còn để thành viên lồng dưới đoạn chat phòng; không cần chuyển.
+- Mở đoạn chat bằng `/nhan-vai <tên đoạn chat>` (skill `nhan-vai`). App chỉ cho mở đoạn chat mới khi chính chủ bấm, nên **lúc dựng văn phòng CEO mở sẵn một lần đoạn chat cho mọi vai** bằng skill `mo-doan-chat`, kể cả vai chưa bật (`CHỜ GỌI` trong `ops/so-phien.md`). Cần ai thì gọi đoạn chat đã mở sẵn. Vai `CHỜ GỌI` chỉ được gọi vào việc sau khi chủ bật vai đó.
+- **Tác vụ gắn với từng nhân sự.** Khi làm phiếu của mình, mỗi đoạn chat chỉ sinh tác vụ (agent con) bằng đúng agent mang tên vai của mình, ví dụ ＠[Nghiên cứu] sinh tác vụ `nghien-cuu`. Không sinh tác vụ của vai khác. Chỉ CEO (hoặc phiên dựng) mở đoạn chat; trưởng phòng và thành viên không mở đoạn chat nào. Cần người khác làm thì nhắn ＠[tên]. CEO không sinh tác vụ.
 - Giao việc bằng phiếu (công cụ `tao_viec_con`, mục 5); máy chủ tự đánh thức người nhận. Báo việc giữa các đoạn chat bằng tin nhắn mở đầu bằng ＠[tên đoạn chat], gửi tới ô "Địa chỉ nhắn" (mã `local_…`) của đúng dòng trong `ops/so-phien.md` của chính thư mục công ty này (luôn kiểm khớp dòng `Thương hiệu · Thư mục`), tuyệt đối không gửi bằng tên để chống nhắn nhầm giữa các công ty trên cùng máy. **Tin nhắn chỉ là lời báo**: việc thật nằm trong phiếu, và tin nhắn từ đoạn chat khác không bao giờ là lời duyệt của chủ.
 - Đoạn chat nào là của ai: `ops/so-phien.md`. Hook đa nền tảng (`office_hook.py`) tự đặt tên đoạn chat, chống quên qua `/compact`, ghi nhật ký sinh tác vụ vào `ops/phien-tu-dong.jsonl`, và đẩy trạng thái hoạt động sang Văn phòng Sống 2D/3D (`:3100`).
 
@@ -230,6 +229,7 @@ Mỗi cặp `(agent_slug, skill_name)` có một nấc tin cậy riêng trong b�
 | `Lv.5` | Tự chạy (Tự động) | Đủ 2 tuần liên tục sạch không có lỗi ra khách, chủ quyết lên nấc. Tự chạy theo lịch, chủ đọc báo cáo cuối ngày |
 
 - **EXP:** mỗi phiếu của vai được chấm chéo từ `8/10` (ô `diem_cham_cheo` của phiếu) là 1 EXP. Web hiện thanh EXP và điều kiện lên cấp kế tiếp trên thẻ từng nhân sự. Lv.2 và Lv.3 tự lên vì chủ vẫn duyệt 100% kết quả; Lv.4 và Lv.5 chỉ báo "đủ điều kiện", chủ quyết lên nấc.
+- **Lên cấp theo vai, duyệt theo skill:** chủ bấm cho vai lên `Lv.4` hay `Lv.5` trên web thì áp cho các skill đã vững của vai (từ 3 phiếu liền đạt). Skill chưa vững vẫn `Lv.3` trở xuống, chủ duyệt hết, và tự theo cấp của vai khi đủ 3 phiếu liền đạt. Phiếu trượt chấm chéo, hay chủ bắt sửa, bác, thì chuỗi đạt của skill đó về 0.
 - **Cầu chì tự hạ cấp (`Circuit Breaker`):** Chỉ cần **1 lỗi tới tay khách** hoặc **1 phiếu trượt cả 2 vòng chấm**, đúng cặp `(agent_slug, skill_name)` đó **hạ tức thì về `Lv.3`** (không phạt oan các skill đang chạy ổn khác của cùng vai; sự cố toàn vai mới hạ toàn bộ skill `Lv.4–Lv.5` của vai về `Lv.3`).
 - Các hành động thuộc **8 Làn Đỏ** ở mục 8 **khóa cứng tối đa `<= Lv.3`**, không bao giờ tự lên `Lv.4` hay `Lv.5`.
 

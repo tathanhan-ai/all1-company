@@ -53,7 +53,7 @@ Mục tiêu giống skill `phong-van-thuong-hieu`: hồ sơ doanh nghiệp đún
   **Lượt nhận lệnh (web đánh thức):**
   1. Chép lời chủ vào mục "Từ buổi phỏng vấn" của `wiki/san-pham.md`, `wiki/khach-hang.md`, `wiki/thuong-hieu.md` theo bảng "Sau khi làm xong" của skill `phong-van-thuong-hieu`.
   2. Lập danh sách đoạn chat sẽ mở theo bước 1 phần A của skill `mo-doan-chat`. **Không** gọi công cụ mở phiên ở lượt này.
-  3. `tra_loi_web(loai="tien_do")`: tóm tắt đã ghi gì, danh sách đoạn chat sẽ mở, và câu: "Bước cuối: trên Claude Desktop, trong đoạn chat CEO, bấm **Mở đội ngay**. App bắt buộc chủ bấm một lần để mở đoạn chat mới."
+  3. `tra_loi_web(loai="tien_do")`: tóm tắt đã ghi gì, sẽ mở sẵn mấy đoạn chat (ai vào việc ngay, ai chờ gọi), và câu: "Bước cuối: trên Claude Desktop, trong đoạn chat CEO, bấm **Mở đội ngay**. App bắt buộc chủ bấm một lần để mở đoạn chat mới."
   4. Kết thúc lượt bằng ô bước tiếp: câu hỏi "Mở đoạn chat cho đội vừa duyệt?", nút đầu "Mở đội ngay", `blocked=true`. Nhớ `inbox_id` của lệnh này.
 
   **Lượt chủ bấm "Mở đội ngay" (hoặc gõ yêu cầu mở đội):**

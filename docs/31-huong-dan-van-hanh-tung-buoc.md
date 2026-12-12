@@ -294,8 +294,8 @@ Sang bước 1.11.
 
 **2.3 Mở đội**
 - Ai: người cài đặt hoặc chủ shop, tại máy (đội đã được duyệt ở bước 2.2; đây chỉ là bước mở đoạn chat). Ở đâu: đoạn chat CEO trong Claude Desktop.
-- Làm: ô bước tiếp hỏi mở đoạn chat cho đội → bấm **Mở đội ngay**. App chỉ cho mở đoạn chat mới khi người ngồi máy bấm, web không làm thay được. App hỏi khi đặt bộ não đắt hơn (Opus): chủ shop quyết.
-- Đạt khi: thanh bên có CEO và các đoạn chat "Phòng …" ngang hàng, thành viên lồng dưới đoạn chat phòng; `ops/so-phien.md` có một dòng `ĐANG DÙNG` cho mỗi đoạn chat.
+- Làm: ô bước tiếp hỏi mở đoạn chat cho đội → bấm **Mở đội ngay**. Một lần bấm này CEO mở sẵn đoạn chat cho **mọi** nhân sự, kể cả vai chưa bật (ghi `CHỜ GỌI` trong `ops/so-phien.md`); bị app từ chối giữa chừng thì bấm lại, CEO mở nốt. Web lúc đầu chỉ hiện CEO, nhân sự khác hiện khi được giao việc lần đầu hoặc khi chủ shop bật. App chỉ cho mở đoạn chat mới khi người ngồi máy bấm, web không làm thay được. App hỏi khi đặt bộ não đắt hơn (Opus): chủ shop quyết.
+- Đạt khi: thanh bên có CEO, các đoạn chat "Phòng …" và từng nhân sự ngang hàng; `ops/so-phien.md` có một dòng cho mỗi vai, `ĐANG DÙNG` nếu đã bật, `CHỜ GỌI` nếu chưa.
 
 **2.4 Đường dự phòng: khởi tạo trong chat**
 - Chỉ dùng khi không làm được phỏng vấn web. Trong đoạn chat CEO gõ `/vanphong-ai:khoi-tao`. Skill `khoi-tao` dẫn 3 bước: khảo sát 6 lượt (skill `phong-van-thuong-hieu`), đội hình (skill `de-xuat-doi-hinh`), dựng văn phòng. Gõ lại lệnh này thì làm tiếp từ chỗ dừng.

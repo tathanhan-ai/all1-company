@@ -174,7 +174,10 @@ export function PortalSidebar({
   const pageView = (page: PortalPageId): PortalView => ({ kind: 'page', page });
 
   const coLoiChay = loiGanDay(nhanSu).length > 0;
-  const activeRoles = roster.filter((r) => r.active !== false);
+  // Vai chưa được gọi việc thì chưa hiện; chủ đã nhắn riêng với vai nào thì vai đó vẫn hiện.
+  const activeRoles = roster.filter(
+    (r) => r.active !== false && (r.da_goi !== false || Boolean(chatThreads[agentThreadKey(r.slug)])),
+  );
 
   const renderPage = (item: PageItem) => {
     const Icon = item.icon;

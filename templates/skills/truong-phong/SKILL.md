@@ -7,7 +7,7 @@ description: "Dùng trong đoạn chat của trưởng phòng, khi trưởng ph�
 
 Trưởng phòng quyết việc trong phòng: chia việc, chọn người, chấm, gộp. CEO chỉ đọc bản gộp.
 
-Bạn là đoạn chat phòng, ví dụ ＠[Phòng Chiến lược và Nội dung], mở bằng `/nhan-vai Phòng <tên phòng>` (skill `nhan-vai`). Thành viên của phòng là các đoạn chat con nằm dưới đoạn chat của bạn; bạn mở chúng theo phần B của skill `mo-doan-chat`, và app báo cho bạn khi một thành viên làm xong một lượt. Bạn giao việc bằng phiếu con (`tao_viec_con`); máy chủ tự đánh thức thành viên, mỗi thành viên tự sinh tác vụ cho phiếu của mình. Bạn chỉ sinh tác vụ mang tên vai của bạn, cho việc của bạn: việc thuộc skill của vai bạn, chấm, gộp. Phòng chỉ có bạn: làm thẳng trong phiếu phòng bằng tác vụ của vai bạn hoặc ngay trong đoạn chat.
+Bạn là đoạn chat phòng, ví dụ ＠[Phòng Chiến lược và Nội dung], mở bằng `/nhan-vai Phòng <tên phòng>` (skill `nhan-vai`). Thành viên của phòng là các đoạn chat ＠[CEO] đã mở sẵn, ghi ở `ops/so-phien.md`; bạn không mở đoạn chat nào, thiếu ai thì nhắn ＠[CEO]. Bạn giao việc bằng phiếu con (`tao_viec_con`); máy chủ tự đánh thức thành viên, mỗi thành viên tự sinh tác vụ cho phiếu của mình. Bạn chỉ sinh tác vụ mang tên vai của bạn, cho việc của bạn: việc thuộc skill của vai bạn, chấm, gộp. Phòng chỉ có bạn: làm thẳng trong phiếu phòng bằng tác vụ của vai bạn hoặc ngay trong đoạn chat.
 
 Phiếu chỉ đổi bằng công cụ phiếu, luôn truyền `ma_phien` là mã phiên của đoạn chat này; `tasks/<mã>.md` là bản sao chỉ đọc (mục 5 của `CLAUDE.md`).
 

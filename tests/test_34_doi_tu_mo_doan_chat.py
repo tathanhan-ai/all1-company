@@ -87,7 +87,6 @@ def test_opening_team_chats_in_the_company_folder_is_allowed(company: Path) -> N
     "extra",
     [
         {"title": "Phòng Marketing"},  # not a chat of the approved team
-        {"title": "Quảng cáo Facebook"},  # role is TẮT
         {"title": "Phòng Chiến lược và Nội dung"},  # already has a live chat: no silent duplicate
         {"title": "Nghiên cứu", "cwd": "C:/khac"},
         {"title": "Nghiên cứu", "use_worktree": True},
@@ -98,6 +97,11 @@ def test_opening_team_chats_in_the_company_folder_is_allowed(company: Path) -> N
 )
 def test_anything_outside_the_team_still_asks_the_owner(company: Path, extra: dict) -> None:
     assert _call(company, START, **extra) is None
+
+
+def test_role_not_turned_on_yet_can_be_opened_to_wait(company: Path) -> None:
+    """Chủ duyệt 12/12/2026: lúc dựng mở sẵn cả vai đang TẮT, để sau này gọi mà không phải bấm lại."""
+    assert _allowed(_call(company, START, title="Quảng cáo Facebook"))
 
 
 def test_archived_seat_can_be_reopened(company: Path) -> None:
