@@ -56,6 +56,9 @@ TUAN_MAU = (
     (6, "20:00", "video-hau-truong", "xanh", "video hậu trường/câu chuyện shop: FFmpeg từ ảnh/clip thật"),
 )
 
+# Công ty chỉ đăng reel (`"loai": "reel"` trong cau-hinh/lich-dang.json): mọi khung là video dọc, kể cả bài đỏ.
+_MAU_DO_REEL = (4, "20:00", "video-uu-dai", "do", "reel hàng về, ưu đãi, \"Nhắn tin cho shop\": video dọc, chữ có giá (đúng 1 bài mỗi tuần)")
+
 TEP_LICH_DANG = "cau-hinh/lich-dang.json"
 GIO_HOP_LE = 4  # "HH:MM"
 
@@ -65,7 +68,7 @@ def tuan_mau(root: Path) -> tuple[tuple[int, str, str, str, str], ...]:
 
     `{"gio": ["11:30", "20:00"], "ngay": [0, 1, 2, 3, 4, 5, 6]}` (0 = thứ Hai; bỏ "ngay" là cả tuần) cho mỗi ngày đã chọn
     một bài ở mỗi giờ. Loại bài xoay vòng theo tuần mẫu; đúng một bài đỏ (hàng về, ưu đãi) mỗi tuần, đặt ở khung đầu
-    của thứ Sáu nếu có. Chủ đổi tần suất (all1 12/12/2026: 2 bài mỗi ngày) thì đổi tệp này, không đổi mã.
+    của thứ Sáu nếu có. Thêm `"loai": "reel"` thì mọi bài là reel, không có bài ảnh hay bài chữ. Chủ đổi tần suất (all1 12/12/2026: 2 bài mỗi ngày) thì đổi tệp này, không đổi mã.
     """
     try:
         cfg = json.loads((Path(root) / TEP_LICH_DANG).read_text(encoding="utf-8"))
@@ -80,8 +83,9 @@ def tuan_mau(root: Path) -> tuple[tuple[int, str, str, str, str], ...]:
     ngay = sorted({int(d) for d in ngay if isinstance(d, int) and 0 <= d <= 6}) if isinstance(ngay, list) else []
     if not gio or not ngay:
         return TUAN_MAU
-    do = next(m for m in TUAN_MAU if m[3] == "do")
-    con_lai = [m for m in TUAN_MAU if m[3] != "do"]
+    chi_reel = cfg.get("loai") == "reel"
+    do = _MAU_DO_REEL if chi_reel else next(m for m in TUAN_MAU if m[3] == "do")
+    con_lai = [m for m in TUAN_MAU if m[3] != "do" and (not chi_reel or m[2].startswith("video-"))]
     khung = [(d, g) for d in ngay for g in gio]
     vi_tri_do = next((k for k, (d, _g) in enumerate(khung) if d == 4), len(khung) - 1)
     out: list[tuple[int, str, str, str, str]] = []
@@ -374,12 +378,12 @@ def _text_san_xuat(monday: date, thieu: dict[str, list[str]]) -> str:
 
 
 def _text_kiem_da_len(cho: list[dict[str, str]]) -> str:
-    ds = "; ".join(f"{c['ma_bai']} (ma_bam {c['ma_bam']})" for c in cho) or "chưa có bài nào ở trạng thái da_hen"
+    ds = "; ".join(f"{c['ma_bai']} (ma_bam {c['ma_bam']})" for c in cho)
     return (
         "Vai Đăng bài, bước kiem-da-len (chỉ đọc, không đăng, không sửa gì trên Facebook): mở Business Suite, đọc danh sách bài "
         "đã đăng của Trang. Bài nào trong danh sách dưới đây đã lên Trang thì ghi sổ bằng dang_bai_ghi_so với trang_thai da_len, "
         "ma_bai và ma_bam đúng như dưới, gio_dang là giờ đã lên, link là đường dẫn bài trên facebook.com. "
-        f"Bài đang chờ xác nhận: {ds}. Bài chưa thấy trên Trang thì không ghi gì. Trang hiện cảnh báo của Facebook thì dừng và gọi dang_bai_canh_bao."
+        f"Bài đã hẹn và đã tới giờ đăng, chờ xác nhận: {ds}. Bài chưa thấy trên Trang thì không ghi gì. Trang hiện cảnh báo của Facebook thì dừng và gọi dang_bai_canh_bao."
     )
 
 
@@ -527,6 +531,9 @@ def _kiem_da_len(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[s
     if khoa in kiem:
         return _kq("kiem-da-len", False, "đã xếp trong khung giờ này")
     cho = _kiem_cho(root, conn, now, now)
+    if not cho:
+        # Không gọi vai dậy để đọc một danh sách rỗng; chưa đánh dấu khung nên trong khung có bài tới giờ vẫn kiểm được.
+        return _kq("kiem-da-len", False, "chưa có bài đã hẹn nào tới giờ đăng")
     inbox_id = _xep(conn, _text_kiem_da_len(cho), "dang-bai", "kiem-da-len")
     kiem[khoa] = {"luc": now.isoformat(), "gui_lai": False, "da_bao": False}
     _ghi(root, st)
@@ -821,7 +828,7 @@ def _gac_buoc_tuan(root: Path, conn: sqlite3.Connection, now: datetime, st: dict
             root, st, f"lap-ke-hoach:{sau.isoformat()}",
             gui_lai_ke_hoach,
             f"Bước lập kế hoạch tuần {sau.isoformat()} quá hạn 12:00 thứ Sáu mà lô mới có {co_bai}/{can} bài "
-            f"hoạch trong {_lo_bai_rel(sau)}; đã gửi lại lệnh một lần.",
+            f"trong {_lo_bai_rel(sau)}; đã gửi lại lệnh một lần.",
             viec,
         )
     # gui-lo: trước 17:30 Chủ nhật phải gửi lô cho chủ.

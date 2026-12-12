@@ -682,7 +682,7 @@ def test_truc_ban_dinh_tuyen_lenh_vong_tuan() -> None:
     from ai_office import vong_tuan
 
     assert vong_tuan.TEXT_HEN_GIO.startswith("Vai Đăng bài")
-    assert vong_tuan._text_kiem_da_len([]).startswith("Vai Đăng bài")
+    assert vong_tuan._text_kiem_da_len([{"ma_bai": "T1214-01", "ma_bam": "x"}]).startswith("Vai Đăng bài")
     assert vong_tuan._text_lap_ke_hoach(date(2026, 12, 21)).startswith("Vai CEO, bước")
     assert vong_tuan._text_san_xuat(date(2026, 12, 21), {"T1221-01": ["a.jpg"]}).startswith("Vai CEO, bước")
     luat = (repo / "templates" / "LUAT-CHUNG.md").read_text(encoding="utf-8")

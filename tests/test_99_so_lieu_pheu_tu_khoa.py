@@ -194,6 +194,11 @@ def test_khung_tuan_theo_cau_hinh_cong_ty(tmp_path: Path) -> None:
     assert {(m[0], m[1]) for m in mau} == {(d, g) for d in range(7) for g in ("11:30", "20:00")}
     text = vong_tuan._text_lap_ke_hoach(date(2026, 12, 14), None, mau)
     assert "lập kế hoạch 14 bài" in text and "đúng 14 bài" in text and "T1214-14" in text
+    # all1 12/12/2026: mỗi ngày một reel lúc 20:00, không bài ảnh, không bài chữ.
+    (tmp_path / "cau-hinh" / "lich-dang.json").write_text(json.dumps({"gio": ["20:00"], "loai": "reel"}), encoding="utf-8")
+    reel = vong_tuan.tuan_mau(tmp_path)
+    assert [(m[0], m[1]) for m in reel] == [(d, "20:00") for d in range(7)]
+    assert all(m[2].startswith("video-") for m in reel) and [m[3] for m in reel].count("do") == 1
     (tmp_path / "cau-hinh" / "lich-dang.json").write_text("{hỏng", encoding="utf-8")
     assert vong_tuan.so_bai_tuan(tmp_path) == 6  # tệp hỏng: quay về tuần mẫu
 

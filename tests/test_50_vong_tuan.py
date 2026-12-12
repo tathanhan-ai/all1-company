@@ -548,9 +548,23 @@ def test_san_xuat_chua_co_lo_bai(tmp_path, gui):
     assert _chay(ws, "san-xuat", _vn(2026, 12, 19, 7, 0))["da_gui"] is False
 
 
-def test_kiem_da_len_mot_lan_moi_khung_moi_ngay(tmp_path, gui):
+def test_kiem_da_len_khong_co_bai_toi_gio_thi_im(tmp_path, gui, monkeypatch):
+    """Lệnh #273 all1 12/12/2026: báo "chưa có bài nào ở trạng thái da_hen" trong khi 4 bài đã hẹn, chỉ là chưa tới giờ."""
+    ws, _ = _ba_bai_5(tmp_path, 1)
+    conn = _db(ws)
+    b = load_week(ws, _vn(2026, 12, 14).date())[0]  # đăng 17/12 19:00
+    monkeypatch.setattr(so_duyet, "bay_gio", lambda: _vn(2026, 12, 16, 9, 0))
+    ghi_dang(conn, ma_bai=b.ma_bai, ma_bam=content_hash(ws, b), trang_thai="da_hen")
+    conn.close()
+    kq = _chay(ws, "kiem-da-len", _vn(2026, 12, 17, 18, 0))
+    assert kq["da_gui"] is False and "tới giờ đăng" in kq["ly_do"] and _hang_doi(ws) == []
+    assert _chay(ws, "kiem-da-len", _vn(2026, 12, 17, 21, 30))["da_gui"] is True  # cùng khung tối, nay đã tới giờ
+
+
+def test_kiem_da_len_mot_lan_moi_khung_moi_ngay(tmp_path, gui, monkeypatch):
     ws = tmp_path / "ws"
     ws.mkdir()
+    monkeypatch.setattr(vong_tuan, "_kiem_cho", lambda *a, **k: [{"ma_bai": "T1214-01", "ma_bam": "x"}])
     s = _vn(2026, 12, 16, 8, 30)
     assert _chay(ws, "kiem-da-len", s)["da_gui"] is True
     assert _chay(ws, "kiem-da-len", s + timedelta(minutes=1))["da_gui"] is False
