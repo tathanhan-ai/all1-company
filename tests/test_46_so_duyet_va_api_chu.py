@@ -796,6 +796,7 @@ def test_go_khoi_lich_mot_bai_bo_bai_va_giao_thang_dang_bai(client_factory):
     nd = conn.execute("SELECT vai, noi_dung FROM danh_thuc ORDER BY id DESC LIMIT 1").fetchone()
     assert nd[0] == "dang-bai" and "T1214-02" in nd[1] and 'trang_thai=\\"go_khoi_lich\\"' not in nd[1]
     assert 'trang_thai="go_khoi_lich"' in nd[1] and f"inbox_id={inbox_id}" in nd[1]
+    assert "Move to Drafts" in nd[1] and "Không chọn Delete post" in nd[1]  # gỡ về bản nháp, lấy lại được
     sau = _week(tc, TUAN)["bai"][1]
     assert sau["trang_thai"] == "bo" and sau["trang_thai_dang"] == "da_hen"
 
@@ -806,13 +807,13 @@ def test_go_khoi_lich_mot_bai_bo_bai_va_giao_thang_dang_bai(client_factory):
         "SELECT COUNT(*) FROM owner_approvals WHERE ma_bai = 'T1214-02' AND hanh_dong = 'bo'"
     ).fetchone()[0] == so_bo
 
-    # Đăng bài kiểm ý chủ từ sổ duyệt (không từ lời nhắn) trước khi xoá.
+    # Đăng bài kiểm ý chủ từ sổ duyệt (không từ lời nhắn) trước khi gỡ.
     from ai_office.dang_bai_cong_cu import dang_bai_go_kiem
 
     kiem = dang_bai_go_kiem(app.state.office_root, conn, "T1214-02", now=BAY_GIO)
     assert kiem["duoc_go"] is True and kiem["gio"] == "11" and kiem["phut"] == "30" and kiem["ngay"] == "16/12/2026"
     assert kiem["nguon"] == "web" and kiem["dong_dau"]
-    # Đăng bài xoá xong thì ghi được; bài hết đang hẹn và không gỡ lại được nữa.
+    # Đăng bài gỡ xong thì ghi được; bài hết đang hẹn và không gỡ lại được nữa.
     assert dang_bai_ghi_so(conn, "T1214-02", b["ma_bam"], "go_khoi_lich")["ok"] is True
     assert trang_thai_dang(conn, "T1214-02") == "go_khoi_lich"
     assert tc.post("/api/v5/chu/bai/T1214-02/go-khoi-lich").status_code == 409

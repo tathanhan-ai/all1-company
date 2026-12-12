@@ -317,7 +317,10 @@ def duyet_bai(ma_bai: str, req: DuyetBaiRequest, request: Request) -> dict[str, 
 
 
 def loi_go_mot_bai(bai: Any, ma_bam: str) -> str:
-    """Lệnh cho vai Đăng bài gỡ đúng một bài đã hẹn trên Facebook (chủ bấm Gỡ khỏi lịch trên web)."""
+    """Lệnh cho vai Đăng bài gỡ đúng một bài đã hẹn trên Facebook (chủ bấm Gỡ khỏi lịch trên web).
+
+    Gỡ là chuyển về bản nháp, không phải xoá (12/12/2026): xoá là vĩnh viễn nên Claude luôn dừng lại đòi chủ gõ xác nhận
+    trong đoạn chat, còn bản nháp thì lấy lại được mà bài vẫn rời lịch."""
     dong_dau = next((d.strip() for d in str(bai.chu_thich or "").splitlines() if d.strip()), "")[:80]
     return (
         f"Chủ bấm Gỡ khỏi lịch bài {bai.ma_bai} (hẹn {gio_bang_chu(bai.gio_dang)}) trên trang quản trị: "
@@ -327,9 +330,11 @@ def loi_go_mot_bai(bai: Any, ma_bam: str) -> str:
         + (f", chữ đầu: \"{dong_dau}\"" if dong_dau else "")
         + ". Chỉ gỡ bài này, không đụng bài hẹn nào khác.\n"
         f"3. Gọi dang_bai_go_kiem(ma_bai=\"{bai.ma_bai}\"): sổ duyệt cho biết chính chủ đã bấm Gỡ khỏi lịch bài này "
-        "(duoc_go). Chỉ khi duoc_go là true: mở menu của bài, chọn Xoá (Delete) rồi xác nhận. Thấy hai bài giống nhau "
-        "hoặc không chắc đúng bài thì dừng, báo lại bằng tra_loi_web và không xoá gì.\n"
-        f"4. Xoá xong: gọi dang_bai_ghi_so(ma_bai=\"{bai.ma_bai}\", ma_bam=\"{ma_bam}\", trang_thai=\"go_khoi_lich\"), "
+        "(duoc_go). Chỉ khi duoc_go là true: mở menu ... của bài, Manage post (Quản lý bài viết), chọn Move to Drafts "
+        "(Chuyển thành bản nháp). Không chọn Delete post: bản nháp lấy lại được nên không cần chủ xác nhận thêm, còn xoá "
+        "thì không. Không thấy mục Move to Drafts, thấy hai bài giống nhau hoặc không chắc đúng bài thì dừng, báo lại bằng "
+        "tra_loi_web và không bấm gì.\n"
+        f"4. Đọc lại thẻ Scheduled thấy bài không còn ở đó: gọi dang_bai_ghi_so(ma_bai=\"{bai.ma_bai}\", ma_bam=\"{ma_bam}\", trang_thai=\"go_khoi_lich\"), "
         "rồi báo chủ bằng tra_loi_web."
     )
 
@@ -338,8 +343,8 @@ def loi_go_mot_bai(bai: Any, ma_bam: str) -> str:
 def go_khoi_lich(ma_bai: str, request: Request) -> dict[str, Any]:
     """Chủ gỡ một bài đã hẹn trên Facebook (10/12/2026: trước đây phải nhắn tay và lệnh không tới Đăng bài).
 
-    Ghi "bỏ" vào sổ duyệt trước (gỡ xong thì vòng hẹn giờ không hẹn lại bài này), rồi giao thẳng vai Đăng bài xoá bài
-    trong Đã lên lịch. Đang tạm dừng thì mở thêm lượt gỡ bài 45 phút để hook cho bấm trên Chrome.
+    Ghi "bỏ" vào sổ duyệt trước (gỡ xong thì vòng hẹn giờ không hẹn lại bài này), rồi giao thẳng vai Đăng bài chuyển
+    bài trong Đã lên lịch về bản nháp. Đang tạm dừng thì mở thêm lượt gỡ bài 45 phút để hook cho bấm trên Chrome.
     """
     root = request.app.state.office_root
     conn = request.app.state.store.conn

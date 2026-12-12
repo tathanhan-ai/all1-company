@@ -228,7 +228,7 @@ MCP_TOOLS_V3: list[dict[str, Any]] = [
         "name": "dang_bai_ghi_so",
         "description": (
             "Vai Đăng bài: ghi kết quả vào sổ đăng bài. trang_thai: dang_hen (giữ chỗ ngay trước khi bấm Schedule), da_hen, da_len (kèm link facebook), loi hoặc gui_chu_tu_dang "
-            "(hai trạng thái sau cũng báo người cài đặt), go_khoi_lich (đã xoá bài hẹn khi chủ bấm Gỡ khỏi lịch). Chỉ ghi được cho bài chủ đã đồng ý đúng mã băm; chỉ vai Đăng bài gọi được."
+            "(hai trạng thái sau cũng báo người cài đặt), go_khoi_lich (đã chuyển bài hẹn về bản nháp khi chủ bấm Gỡ khỏi lịch). Chỉ ghi được cho bài chủ đã đồng ý đúng mã băm; chỉ vai Đăng bài gọi được."
         ),
         "inputSchema": {
             "type": "object",
