@@ -53,7 +53,9 @@ import { ActivityPage } from '@v2/features/activity/ActivityPage.js';
 import { AgentPageLive } from '@v2/features/agents/AgentPage.js';
 import { AgentsPage } from '@v2/features/agents/AgentsPage.js';
 import { dangChayVai, nhanSuHienCo } from '@v2/features/agents/nhanSu.js';
+import { CuaSoKyNang } from '@v2/features/approvals/CuaSoKyNang.js';
 import { CuaSoSoTay } from '@v2/features/approvals/CuaSoSoTay.js';
+import { chonKyNangBatLen, KHOA_KY_NANG_DE_SAU, kyNangChoDuyet } from '@v2/features/approvals/kyNangBatLen.js';
 import {
   chonDeXuatBatLen,
   deXuatChoDuyet,
@@ -65,8 +67,7 @@ import {
 } from '@v2/features/approvals/phanQuyet.js';
 import {
   chonSoTayBatLen,
-  docSoTayDeSau,
-  ghiSoTayDeSau,
+  KHOA_SO_TAY_DE_SAU,
   khoaSoTay,
   soTayChoXacNhan,
 } from '@v2/features/approvals/soTayBatLen.js';
@@ -123,6 +124,7 @@ import {
   type ViewportTier,
 } from '@v2/hooks/useAdaptiveViewport.js';
 import { usePhimTat } from '@v2/hooks/usePhimTat.js';
+import { docDeSau, ghiDeSau } from '@v2/lib/nhoDeSau.js';
 import { phimTatBat } from '@v2/lib/phimTat.js';
 import {
   breadcrumbsFor,
@@ -796,6 +798,7 @@ export function PortalV2App({
   const openTasksCount = (v4State?.tasks ?? []).filter((t) => t.status !== 'done').length;
   const pendingDecisionsCount = v4State?.pending_decisions_count ?? 0;
   const soTayCho = useMemo(() => soTayChoXacNhan(v4State?.wiki_status), [v4State?.wiki_status]);
+  const kyNangCho = useMemo(() => kyNangChoDuyet(skillProposals), [skillProposals]);
 
   // Hộp Giao việc mới: mở từ thanh bên, phím C, trang Phiếu việc và Mục tiêu.
   const [giaoViec, setGiaoViec] = useState<MauGiaoViec | null>(null);
@@ -868,14 +871,27 @@ export function PortalV2App({
     },
     canChuDs,
   );
+  // Đề xuất chỉnh kỹ năng rồi tới trang Sổ tay: hai loại không gấp, bật lên sau mọi cửa sổ khác.
+  const [kyNangDeSau, setKyNangDeSau] = useState<ReadonlySet<string>>(() =>
+    docDeSau(KHOA_KY_NANG_DE_SAU),
+  );
+  const datKyNangDeSau = (ds: ReadonlySet<string>): void => {
+    setKyNangDeSau(ds);
+    ghiDeSau(KHOA_KY_NANG_DE_SAU, ds);
+  };
+  const coCuaSoGap =
+    showOnboarding || Boolean(activeHeadQuestion || deXuatBatLen || cuaSoBai.bai || canChuBatLen);
+  const kyNangBatLen = chonKyNangBatLen(coCuaSoGap, kyNangDeSau, kyNangCho);
   // Trang Sổ tay chờ xác nhận: bật lên sau mọi cửa sổ khác; Để sau thì vẫn chờ ở Hộp thư.
-  const [soTayDeSau, setSoTayDeSau] = useState<ReadonlySet<string>>(() => docSoTayDeSau());
+  const [soTayDeSau, setSoTayDeSau] = useState<ReadonlySet<string>>(() =>
+    docDeSau(KHOA_SO_TAY_DE_SAU),
+  );
   const datSoTayDeSau = (ds: ReadonlySet<string>): void => {
     setSoTayDeSau(ds);
-    ghiSoTayDeSau(ds);
+    ghiDeSau(KHOA_SO_TAY_DE_SAU, ds);
   };
   const soTayBatLen = chonSoTayBatLen(
-    showOnboarding || Boolean(activeHeadQuestion || deXuatBatLen || cuaSoBai.bai || canChuBatLen),
+    coCuaSoGap || Boolean(kyNangBatLen),
     soTayDeSau,
     soTayCho,
   );
@@ -886,7 +902,7 @@ export function PortalV2App({
     lanDo: deXuatLanDo.length,
     cauHoi: mergedPendingQuestions.length,
     canChu: canChuDs.length,
-    soTay: soTayCho.length,
+    soTay: soTayCho.length + kyNangCho.length,
   });
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -1083,8 +1099,9 @@ export function PortalV2App({
               onOpenQuestionModal={() => setQuestionModalMinimized(false)}
               pendingDecisionsCount={pendingDecisionsCount + soTayCho.length}
               onOpenApprovals={() => {
-                if (soTayCho.length > 0) datSoTayDeSau(new Set());
-                if (moLanDoTuDauTrang(deXuatLanDo, soTayCho.length) === 'hop-thu') {
+                datSoTayDeSau(new Set());
+                datKyNangDeSau(new Set());
+                if (moLanDoTuDauTrang(deXuatLanDo, soTayCho.length + kyNangCho.length) === 'hop-thu') {
                   navigateSection('approvals');
                   return;
                 }
@@ -1333,6 +1350,21 @@ export function PortalV2App({
           ) : null}
         </CredenzaContent>
       </Credenza>
+
+      <CuaSoKyNang
+        deXuat={kyNangBatLen}
+        thuTu={kyNangBatLen ? kyNangCho.indexOf(kyNangBatLen) + 1 : 0}
+        tong={kyNangCho.length}
+        onXong={refreshSauGhi}
+        onDeSau={() => {
+          if (kyNangBatLen) datKyNangDeSau(new Set(kyNangDeSau).add(kyNangBatLen.proposal_code));
+        }}
+        onMoTaiLieu={() => {
+          if (!kyNangBatLen) return;
+          datKyNangDeSau(new Set(kyNangDeSau).add(kyNangBatLen.proposal_code));
+          handleOpenSkillDoc(kyNangBatLen.skill_slug);
+        }}
+      />
 
       <CuaSoSoTay
         trang={soTayBatLen}

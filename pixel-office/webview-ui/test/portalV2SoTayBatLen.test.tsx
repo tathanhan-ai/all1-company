@@ -4,11 +4,11 @@ import { SoTayBatLen } from '@v2/features/approvals/CuaSoSoTay.js';
 import { moLanDoTuDauTrang } from '@v2/features/approvals/phanQuyet.js';
 import {
   chonSoTayBatLen,
-  docSoTayDeSau,
   khoaSoTay,
   soTayChoXacNhan,
   xacNhanSoTay,
 } from '@v2/features/approvals/soTayBatLen.js';
+import { docDeSau } from '@v2/lib/nhoDeSau.js';
 import { soViecChoChu } from '@v2/lib/tieuDeTab.js';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -49,7 +49,7 @@ describe('trang Sổ tay chờ xác nhận bật lên', () => {
     expect(chonSoTayBatLen(false, deSau, cho)?.page_name).toBe('tuyen-noi-dung.md');
     const banMoi = [trang('khach-hang.md', { ma_ban: 'ban-2' })];
     expect(chonSoTayBatLen(false, deSau, banMoi)?.page_name).toBe('khach-hang.md');
-    expect(docSoTayDeSau({ getItem: () => '{hỏng' }).size).toBe(0);
+    expect(docDeSau('x', { getItem: () => '{hỏng' }).size).toBe(0);
   });
 
   it('nút đỏ đầu trang và số trên tab trình duyệt tính cả Sổ tay', () => {

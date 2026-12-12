@@ -56,6 +56,8 @@ import {
   useChoDuyet,
   usePhieuCoBai,
 } from '../chu/useMotChoDuyet.js';
+import { NoiDungDeXuatKyNang } from './CuaSoKyNang.js';
+import { kyNangChoDuyet } from './kyNangBatLen.js';
 import { deXuatChoDuyet, ghiPhanQuyet, type HanhDongPhanQuyet } from './phanQuyet.js';
 import { soTayChoXacNhan } from './soTayBatLen.js';
 
@@ -102,7 +104,7 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
   );
 
   const pendingSkillProposals = useMemo(
-    () => (ctx.skillProposals ?? []).filter((p) => p.status === 'pending'),
+    () => kyNangChoDuyet(ctx.skillProposals),
     [ctx.skillProposals],
   );
 
@@ -500,26 +502,7 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
                         </CardDescription>
                       </CardHeader>
                       <CardContent className="space-y-3 text-xs">
-                        <div className="grid gap-2.5 sm:grid-cols-2">
-                          <div className="rounded-lg border bg-muted/30 p-2.5">
-                            <div className="mb-1 font-semibold text-muted-foreground">
-                              Trước khi chỉnh
-                            </div>
-                            <p className="whitespace-pre-wrap text-foreground">
-                              {prop.before_markdown
-                                ? 'Đang dùng bản chuẩn riêng hiện tại của công ty.'
-                                : 'Chưa có lưu ý riêng cho công ty (đang dùng bản chuẩn gốc).'}
-                            </p>
-                          </div>
-                          <div className="rounded-lg border border-primary/30 bg-primary/8 p-2.5">
-                            <div className="mb-1 font-semibold text-primary">
-                              Sau khi thêm chuẩn riêng
-                            </div>
-                            <p className="font-medium whitespace-pre-wrap text-foreground">
-                              {prop.proposed_bullet}
-                            </p>
-                          </div>
-                        </div>
+                        <NoiDungDeXuatKyNang deXuat={prop} />
 
                         <div className="flex flex-wrap items-center gap-2">
                           <Button

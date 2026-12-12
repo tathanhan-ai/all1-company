@@ -55,33 +55,4 @@ export async function yeuCauVietLaiSoTay(
   return res.ok ? '' : cauLoi(res.status, res.data.detail);
 }
 
-const KHOA_DE_SAU = 'vn_v2_so_tay_de_sau';
-
-/** Trang chủ đã "Để sau" trong phiên trình duyệt này. Dữ liệu hỏng thì coi như rỗng (cùng khuôn với Làn Đỏ, bài). */
-export function docSoTayDeSau(kho: Pick<Storage, 'getItem'> | null = phienTrinhDuyet()): Set<string> {
-  try {
-    const ds: unknown = JSON.parse(kho?.getItem(KHOA_DE_SAU) ?? '[]');
-    return new Set(Array.isArray(ds) ? ds.filter((x): x is string => typeof x === 'string') : []);
-  } catch {
-    return new Set();
-  }
-}
-
-export function ghiSoTayDeSau(
-  ds: ReadonlySet<string>,
-  kho: Pick<Storage, 'setItem'> | null = phienTrinhDuyet(),
-): void {
-  try {
-    kho?.setItem(KHOA_DE_SAU, JSON.stringify([...ds]));
-  } catch {
-    /* hết chỗ hay bị chặn: chỉ mất phần nhớ */
-  }
-}
-
-function phienTrinhDuyet(): Storage | null {
-  try {
-    return typeof window !== 'undefined' ? window.sessionStorage : null;
-  } catch {
-    return null;
-  }
-}
+export const KHOA_SO_TAY_DE_SAU = 'vn_v2_so_tay_de_sau';
