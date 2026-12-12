@@ -12,6 +12,12 @@ Chỉ xoá hẳn (không qua Thùng rác, vì Thùng rác không trả lại ch�
    - mọi video của một dự án video ngoài công ty có video mới trong 24 giờ qua (`GIU_DU_AN_DANG_LAM_NGAY`, đang làm dở).
    Video trùng nội dung một bài đã lên Fanpage: xoá tệp, để lại `<tên>.da-dang.md` ghi link bài đã đăng. Bài đã lên mà
    chưa chép được link thì giữ tệp thêm, tới `CHO_LINK_NGAY` ngày mới xoá (vẫn để lại tệp ghi chú).
+   Dự án video ngoài công ty đã nghỉ (`GIU_DU_AN_DANG_LAM_NGAY` ngày không có video mới; chủ duyệt 12/12/2026) thì không
+   chờ đủ 3 ngày: xoá cảnh thô, bản nháp, âm thanh tạm của app (`cache/`), và bản cuối nào đã có bản y hệt trong thư mục
+   công ty. Bản cuối (video mới nhất trong `xuat/`) chưa có bản sao thì vẫn theo luật 3 ngày. Giữ nguyên cả dự án khi:
+   - tên dự án có trong phiếu đang mở, hay phiếu anh em cùng mã gốc với phiếu đang mở (`261212-07h` và `261212-07`):
+     cảnh chờ chủ duyệt có thể nằm im lâu mà tạo lại tốn tín dụng;
+   - có video của một bài chưa lên Fanpage (chờ duyệt hay đang hẹn).
 2. Bản chép hội thoại cũ `.claude/state/transcript_archives/`: mỗi phiên chỉ giữ bản mới nhất (bản sau chứa cả bản trước).
 3. Bản lưu trước nâng cấp `luu-tru/truoc-nang-cap-*`: giữ `GIU_BAN_NANG_CAP` bản mới nhất.
 4. Nhật ký chạy đã xoay vòng `nhat-ky/runtime/*.bak` cũ hơn `GIU_NHAT_KY_NGAY` ngày.
@@ -26,16 +32,18 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sqlite3
 import tempfile
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from . import so_duyet
 from .bai_tuan import BaiDang, _gio_vn, _sha_tep, load_week
+from .text_vn import nfc
 
 GIU_VIDEO_NGAY = 3
 GIU_DU_AN_DANG_LAM_NGAY = 1  # dự án video ngoài công ty có video mới trong 24 giờ: đang làm, chưa dọn
@@ -45,6 +53,8 @@ GIU_NHAT_KY_NGAY = 14
 GIU_TEMP_NGAY = 7
 TEMP_CHUA = ("claude", "claude/s")  # thư mục trong %TEMP% chứa nhiều phiên: xét từng mục con, không xét cả khối
 O_TRONG_TOI_THIEU_GB = 10
+DUOI_AM_THANH_TAM = frozenset({".wav", ".peaks", ".m4a", ".mp3", ".aac"})  # chỉ trong cache/ của dự án video
+_MA_GOC = re.compile(r"^\d{6}-\d{2}")
 DUOI_VIDEO = frozenset({".mp4", ".mov", ".webm", ".mkv", ".m4v", ".avi"})
 THU_MUC_VIDEO_NGOAI_MAC_DINH = ("Desktop/All1 VideoFlow",)
 TEP_CAU_HINH = "cau-hinh/don-dep.json"
@@ -249,7 +259,60 @@ def _ghi_chu_da_dang(tep: Path, sha: str, co: int, info: _DaDang, now: datetime)
     (tep.parent / f"{tep.name}{DUOI_GHI_CHU}").write_text(noi_dung, encoding="utf-8", newline="\n")
 
 
+def _sha_bai_chua_len(root: Path, conn: sqlite3.Connection, now: datetime) -> set[str]:
+    """sha256 video của bài chưa tới giờ đăng mà chủ chưa bỏ: dự án của nó còn có thể phải sửa."""
+    out: set[str] = set()
+    for b in _bai_dang_hien(root, conn, now):
+        row = conn.execute(
+            "SELECT hanh_dong FROM owner_approvals WHERE ma_bai = ? ORDER BY id DESC LIMIT 1", (b.ma_bai,)
+        ).fetchone()
+        if _gio_vn(b.gio_dang) <= now or (row is not None and str(row[0]) == "bo"):
+            continue
+        for rel in b.tep:
+            full = (Path(root) / rel).resolve()
+            sha = _sha_tep(full) if full.is_file() and full.suffix.lower() in DUOI_VIDEO else None
+            if sha:
+                out.add(sha)
+    return out
+
+
+def _chu_phieu_dang_mo(root: Path, chua_xong: set[str]) -> str:
+    """Toàn bộ chữ của phiếu đang mở và phiếu cùng mã gốc, kèm tệp chữ trong thanh-pham/ của chúng (chữ thường, NFC)."""
+    goc = {m.group(0) for ma in chua_xong if (m := _MA_GOC.match(ma))}
+    chu: list[str] = []
+    for g in goc:
+        tep = list((Path(root) / "tasks").glob(f"{g}*.md"))
+        for d in (Path(root) / "thanh-pham").glob(f"{g}*"):
+            if d.is_dir() and not d.is_symlink():
+                tep += [f for f in d.rglob("*") if f.suffix.lower() in (".md", ".json", ".txt")]
+        for f in tep:
+            try:
+                chu.append(f.read_text(encoding="utf-8", errors="ignore"))
+            except OSError:
+                continue
+    return nfc("\n".join(chu)).lower()
+
+
 # ---------- từng phần dọn ----------
+
+
+def _don_du_an_nghi(du_an: Path, cha: Path, tep: list[Path], sha_cong_ty: Callable[[Path], bool], kq: KetQua) -> set[Path]:
+    """Dọn một dự án video đã nghỉ; trả các tệp đã xử lý (đã xoá, hay sẽ xoá khi chạy thử)."""
+    video = [f for f in tep if f.suffix.lower() in DUOI_VIDEO and not f.is_symlink()]
+    xuat = [f for f in video if f.parent.name.lower() == "xuat"] or video
+    cuoi = max(xuat, key=lambda f: f.stat().st_mtime) if xuat else None
+    xong: set[Path] = set()
+    for f in video:
+        if f == cuoi and not sha_cong_ty(f):
+            kq.giu.append({"duong": str(f), "ly_do": f"bản cuối chưa có bản sao trong thư mục công ty, giữ {GIU_VIDEO_NGAY} ngày"})
+            continue
+        ly = "bản cuối đã có bản y hệt trong thư mục công ty" if f == cuoi else "cảnh thô, bản nháp của dự án đã nghỉ"
+        if _xoa(f, cha, kq, ly):
+            xong.add(f)
+    for f in tep:
+        if f.suffix.lower() in DUOI_AM_THANH_TAM and "cache" in f.relative_to(du_an).parts[:-1]:
+            _xoa(f, cha, kq, "âm thanh tạm của dự án đã nghỉ")
+    return xong
 
 
 def _don_video(root: Path, conn: sqlite3.Connection, now: datetime, kq: KetQua, home: Path | None) -> None:
@@ -271,6 +334,19 @@ def _don_video(root: Path, conn: sqlite3.Connection, now: datetime, kq: KetQua, 
                 if ma and ma in chua_xong:
                     continue
             ung.append((f, goc))
+    trong_cty: dict[int, list[Path]] = {}
+    for ten in ("thanh-pham", "campaigns"):
+        for f in (root / ten).rglob("*") if (root / ten).is_dir() else ():
+            if f.suffix.lower() in DUOI_VIDEO and f.is_file() and not f.is_symlink():
+                trong_cty.setdefault(f.stat().st_size, []).append(f)
+
+    def co_ban_sao(f: Path) -> bool:
+        ung_vien = trong_cty.get(f.stat().st_size, [])  # cùng cỡ mới băm, khỏi đọc cả kho video
+        sha = _sha_tep(f) if ung_vien else None
+        return sha is not None and any(_sha_tep(u) == sha for u in ung_vien)
+
+    chu_phieu = _chu_phieu_dang_mo(root, chua_xong)
+    chua_len = _sha_bai_chua_len(root, conn, now)
     for ngoai in thu_muc_video_ngoai(root, home):
         for du_an in [ngoai, *[d for d in ngoai.iterdir() if d.is_dir() and not d.is_symlink()]]:
             tep = [f for f in (du_an.glob("*") if du_an == ngoai else du_an.rglob("*")) if f.is_file()]
@@ -280,6 +356,15 @@ def _don_video(root: Path, conn: sqlite3.Connection, now: datetime, kq: KetQua, 
             ):
                 kq.giu.append({"duong": str(du_an), "ly_do": "dự án video đang làm (có video mới trong 24 giờ qua)"})
                 continue
+            if du_an != ngoai:
+                if nfc(du_an.name).lower() in chu_phieu:
+                    kq.giu.append({"duong": str(du_an), "ly_do": "dự án video thuộc phiếu đang mở"})
+                    continue
+                if any(f.suffix.lower() in DUOI_VIDEO and _sha_tep(f) in chua_len for f in tep):
+                    kq.giu.append({"duong": str(du_an), "ly_do": "dự án video có bài chưa lên Fanpage"})
+                    continue
+                xong = _don_du_an_nghi(du_an, ngoai, tep, co_ban_sao, kq)
+                tep = [f for f in tep if f not in xong]
             ung.extend((f, ngoai) for f in tep if f.suffix.lower() in DUOI_VIDEO and not f.is_symlink())
 
     for f, cha in ung:

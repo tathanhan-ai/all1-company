@@ -150,6 +150,51 @@ def test_du_an_video_ngoai_dang_lam_thi_giu_ca_du_an(ws) -> None:
     assert any("ND-09" in g["duong"] and "đang làm" in g["ly_do"] for g in kq["giu"])
 
 
+def _du_an(home: Path, ten: str, ngay: float = 1.5) -> dict[str, Path]:
+    d = home / "Desktop" / "All1 VideoFlow" / ten
+    return {
+        "canh": _tep(d / "flow-downloads" / "c01.mp4", f"{ten}-canh".encode(), ngay),
+        "nhap": _tep(d / "xuat" / "v1.mp4", f"{ten}-nhap".encode(), ngay),
+        "cuoi": _tep(d / "xuat" / "v2.mp4", f"{ten}-cuoi".encode(), ngay - 0.1),
+        "tieng": _tep(d / "cache" / "audio" / "a.wav", b"wav", ngay),
+        "nhac": _tep(d / "nhac-nen.mp3", b"mp3", ngay),
+        "canh_bao": _tep(d / "workspace.json", b"{}", 0.1),
+    }
+
+
+def test_du_an_nghi_hon_mot_ngay_chi_giu_ban_cuoi(ws) -> None:
+    """Chủ duyệt 12/12/2026: cảnh thô, bản nháp, âm thanh tạm chỉ giữ 1 ngày; bản cuối giữ 3 ngày."""
+    root, conn, home = ws
+    a, b = _du_an(home, "ND-03 Flow"), _du_an(home, "ND-04 Flow")
+    ban_sao = _tep(root / "thanh-pham" / "261214-01" / "final.mp4", b"ND-04 Flow-cuoi", 1.4)
+    kq = _chay(root, conn, home)
+    for d in (a, b):
+        assert not d["canh"].exists() and not d["nhap"].exists() and not d["tieng"].exists()
+        assert d["nhac"].exists() and d["canh_bao"].exists()  # nhạc nguồn và tệp dự án không đụng
+    assert a["cuoi"].exists()  # chưa có bản sao trong thư mục công ty: giữ đủ 3 ngày
+    assert not b["cuoi"].exists() and ban_sao.exists()  # có bản y hệt trong công ty: bỏ bản ngoài
+    assert kq["so_xoa"] == 7
+
+
+def test_du_an_nghi_thuoc_phieu_mo_hoac_bai_chua_len_thi_giu_nguyen(ws) -> None:
+    root, conn, home = ws
+    cha, anh_em, hen, bo = (_du_an(home, t) for t in ("REEL-A", "REEL-B", "REEL-C", "REEL-D"))
+    # 261223-05 đang mở; phiếu con 05a đã xong vẫn cùng mã gốc, cảnh của nó đang chờ chủ duyệt.
+    _tep(root / "tasks" / "261223-05.md", "Dự án reel-a".encode(), 1)
+    _tep(root / "thanh-pham" / "261223-05a" / "c01.json", '{"du_an": "REEL-B"}'.encode(), 1)
+    rel = {m: f"campaigns/tuan-{TUAN_NAY}/{m}/v.mp4" for m in ("T1221-01", "T1221-02")}
+    _tep(root / rel["T1221-01"], b"REEL-C-cuoi", 1)
+    _tep(root / rel["T1221-02"], b"REEL-D-cuoi", 1)
+    _lo(root, TUAN_NAY, [_bai(m, "2026-12-26T20:00:00+07:00", [r]) for m, r in rel.items()])
+    so_duyet.record(conn, ma_bai="T1221-02", ma_bam="x", hanh_dong="bo", ghi_chu="", giay_xem=0,
+                    da_xac_nhan_gia=False, nguon="web", now=NOW)
+    kq = _chay(root, conn, home)
+    for d in (cha, anh_em, hen):
+        assert all(p.exists() for p in d.values())
+    assert not bo["canh"].exists()  # chủ đã bỏ bài: không còn gì phải giữ
+    assert sum("phiếu đang mở" in g["ly_do"] for g in kq["giu"]) == 2
+
+
 def test_cau_hinh_doi_thu_muc_video_ngoai(ws) -> None:
     root, conn, home = ws
     (root / "cau-hinh").mkdir()
