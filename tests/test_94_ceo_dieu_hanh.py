@@ -516,3 +516,61 @@ def test_video_run_tran_theo_script(monkeypatch, tmp_path):
     assert da_goi["timeout"] == 120
     video_pipeline.run_autovideo_script("tao_giong.py", [], engine_root=REPO, timeout_sec=60)
     assert da_goi["timeout"] == 60
+
+
+# =========================================================================================================
+# 7. Người gác: phiếu đứng yên (all1 12/12/2026: việc xong từ 10/12 mà phiếu vẫn "Đang làm")
+# =========================================================================================================
+
+
+@pytest.fixture()
+def gac_yen(ops, tmp_path, monkeypatch):
+    monkeypatch.setattr(vong_tuan, "_mo_ops", lambda root, conn: contextlib.nullcontext(ops))
+
+    def chay(gio: float) -> list[str]:
+        st, viec = vong_tuan._doc(tmp_path), []
+        vong_tuan._gac_phieu_dung_yen(tmp_path, ops.conn, _sau(int(gio * 60)), st, viec)
+        return viec
+
+    return chay
+
+
+def _dang_lam(ops, **kw) -> str:
+    ma = _tao(ops, **kw)
+    ops.conn.execute("UPDATE office_tasks SET status = 'in_progress' WHERE task_code = ?", (ma,))
+    ops.conn.commit()
+    return ma
+
+
+def test_gac_nhac_phieu_dung_yen_roi_chuyen_ceo(ops, gac_yen):
+    ma = _dang_lam(ops)
+    assert gac_yen(23) == []
+    assert len(gac_yen(25)) == 1
+    loi = _loi(ops, "san-xuat", "phieu_dung_yen", ma)
+    assert len(loi) == 1 and "nộp kết quả" in loi[0]["noi_dung"] and "chờ gì" in loi[0]["noi_dung"]
+    assert gac_yen(30) == []  # mỗi ngày tối đa một lần
+    assert len(gac_yen(50)) == 1 and _loi(ops, "ceo", "phieu_dung_yen", ma) == []
+    assert "chuyển CEO" in gac_yen(75)[0]
+    assert len(_loi(ops, "ceo", "phieu_dung_yen", ma)) == 1
+    assert gac_yen(200) == []  # CEO chỉ được báo một lần
+
+
+def test_gac_phieu_dung_yen_bo_qua_cho_hop_le(ops, gac_yen):
+    han = _dang_lam(ops)
+    ops.conn.execute(
+        "UPDATE office_tasks SET deadline_str = ? WHERE task_code = ?", (_sau(60 * 60).strftime("%Y-%m-%d %H:%M"), han)
+    )
+    cha, con = _dang_lam(ops, tieu_de="Cha"), _dang_lam(ops, tieu_de="Con")
+    ops.conn.execute("UPDATE office_tasks SET parent_task_code = ? WHERE task_code = ?", (cha, con))
+    ops.conn.execute("UPDATE office_tasks SET status = 'awaiting_ceo' WHERE task_code = ?", (con,))
+    ops.conn.commit()
+    assert gac_yen(30) == []  # chưa tới hạn; còn việc con mở; chờ chủ duyệt
+    assert [han in v for v in gac_yen(61)] == [True]  # quá hạn thì nhắc
+
+
+def test_gac_phieu_cho_cham_thi_nhac_nguoi_cham(ops, gac_yen):
+    ma = _dang_lam(ops)
+    ops.conn.execute("UPDATE office_tasks SET status = 'review' WHERE task_code = ?", (ma,))
+    ops.conn.commit()
+    cham = _phieu(ops, ma)["reviewer_slug"]
+    assert gac_yen(25) and len(_loi(ops, cham, "phieu_dung_yen", ma)) == 1 and cham != "san-xuat"

@@ -61,6 +61,7 @@ LY_DO_SANG_LUOT: dict[str, str] = {
     "co_viec_ket": "co_viec_ket",
     "kiem_tin_khach": "kiem_tin_khach",
     "lich_tu_chay": "lich_tu_chay",
+    "phieu_dung_yen": "phieu_dung_yen",
 }
 NHAN_LY_DO: dict[str, str] = {
     "giao_viec": "Được giao việc",
@@ -72,6 +73,7 @@ NHAN_LY_DO: dict[str, str] = {
     "co_viec_ket": "Nhân viên báo Kẹt",
     "kiem_tin_khach": "Kiểm tin khách",
     "lich_tu_chay": "Lịch tự chạy",
+    "phieu_dung_yen": "Phiếu đứng yên",
     "chu_go": "Chủ gõ vào đoạn chat",
     "khac": "Khác",
 }
@@ -81,6 +83,7 @@ CAU_CHAY_NGAY = (
 )
 TRANG_THAI_DANH_THUC: tuple[str, ...] = ("moi", "cho", "qua_truc_ban", "chua_ai_nhan", "da_nhan", "bo")
 TOI_DA_MOI_LUOT = 10
+TRANG_THAI_CO_THE_DUNG_YEN = ("in_progress", "needs_revision", "review", "awaiting_ops")
 CHUA_AI_NHAN_CACH_S = 3600  # tối đa một tin "chưa ai nhận" cho người cài đặt mỗi vai mỗi giờ
 _KHONG_XET_CU = frozenset({"binh_luan_chu", "chay_ngay", "lich_tu_chay"})
 _DUONG_THEO_TRANG_THAI = {
@@ -350,6 +353,8 @@ def _da_cu(conn: sqlite3.Connection, ma: str | None, ly_do: str) -> bool:
         return True
     if ly_do == "co_viec_ket" and st != "blocked":
         return True  # phiếu đã hết Kẹt trước khi CEO nhận lời
+    if ly_do == "phieu_dung_yen" and st not in TRANG_THAI_CO_THE_DUNG_YEN:
+        return True
     return ly_do == "can_cham" and st != "review"
 
 

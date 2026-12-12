@@ -121,6 +121,7 @@ export interface LuotChay {
     | 'viec_con_xong'
     | 'het_bi_chan'
     | 'co_viec_ket'
+    | 'phieu_dung_yen'
     | 'kiem_tin_khach'
     | 'lich_tu_chay'
     | 'chay_ngay'

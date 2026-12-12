@@ -1003,6 +1003,88 @@ def _gac_ket_tam_thoi(root: Path, conn: sqlite3.Connection, now: datetime, st: d
                     _ghi(root, st)
 
 
+PHIEU_DUNG_YEN_GIO = 24  # phiếu đang làm, bị trả về hay chờ chấm mà chừng này giờ không ai ghi gì
+PHIEU_CHO_VAN_HANH_GIO = 72
+NHAC_DUNG_YEN_TOI_DA = 2  # nhắc người giữ phiếu chừng này lần (mỗi lần cách một ngày) rồi chuyển CEO
+
+
+def _han_vn(s: Any) -> datetime | None:
+    """Hạn phiếu dạng "2026-12-13 18:00" hay "2026-12-13" (hết ngày), giờ Việt Nam; "24h" và chữ khác thì None."""
+    chu = str(s or "").strip()
+    try:
+        t = datetime.fromisoformat(chu)
+    except ValueError:
+        return None
+    if len(chu) <= 10:
+        t = t.replace(hour=23, minute=59)
+    return _gio_vn(t)
+
+
+def _gac_phieu_dung_yen(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any], viec: list[str]) -> None:
+    """Phiếu đứng yên: vai làm xong mà quên nộp, hay đang chờ mà không ghi chờ gì, thì phiếu nằm ở "Đang làm" mãi (all1
+    12/12/2026: 261210-10b hẹn giờ xong từ 10/12 vẫn mở). Quá hạn im lặng thì đánh thức người giữ phiếu (người chấm nếu
+    phiếu chờ chấm), mỗi ngày tối đa một lần; nhắc đủ số lần vẫn im thì chuyển CEO một lần.
+
+    "Có động tĩnh" là đổi trạng thái, nộp, chấm hay bình luận; lượt chạy không tính (bị đánh thức rồi dừng không phải là
+    trả lời). Không nhắc phiếu chưa tới hạn, phiếu còn việc con đang mở, vai đang tạm dừng."""
+    from . import hang_viec
+
+    cho = ", ".join("?" for _ in hang_viec.TRANG_THAI_CO_THE_DUNG_YEN)
+    try:
+        rows = conn.execute(
+            f"""SELECT t.task_code, t.title, t.status, t.assignee_slug, t.reviewer_slug, t.deadline_str,
+                   MAX(t.created_at,
+                       COALESCE((SELECT MAX(h.tao_luc) FROM phieu_hoat_dong h
+                                  WHERE h.ma_phieu = t.task_code AND h.loai <> 'luot_chay'), ''),
+                       COALESCE((SELECT MAX(b.tao_luc) FROM phieu_binh_luan b WHERE b.ma_phieu = t.task_code), ''))
+                FROM office_tasks t
+               WHERE t.status IN ({cho})
+                 AND NOT EXISTS (SELECT 1 FROM office_tasks c WHERE c.parent_task_code = t.task_code
+                                 AND c.status NOT IN ('done', 'cancelled'))""",
+            hang_viec.TRANG_THAI_CO_THE_DUNG_YEN,
+        ).fetchall()
+    except sqlite3.Error:
+        return  # công ty chưa có bảng phiếu
+    dem = _muc(st, "phieu_dung_yen")
+    mo = {str(r[0]) for r in rows}
+    for cu in [k for k in dem if k not in mo]:
+        dem.pop(cu, None)  # phiếu đã xong, huỷ hay chuyển bước: quên đi
+    can_nhac = []
+    for ma, ten, tt, nguoi_lam, nguoi_cham, han, cuoi in rows:
+        luc, den_han = _luc_utc(cuoi), _han_vn(han)
+        gio = PHIEU_CHO_VAN_HANH_GIO if tt == "awaiting_ops" else PHIEU_DUNG_YEN_GIO
+        if luc is None or now - luc < timedelta(hours=gio) or (den_han is not None and den_han > now):
+            continue
+        m = dem.get(ma) if isinstance(dem.get(ma), dict) and dem[ma].get("moc") == cuoi else {"moc": cuoi, "lan": 0}
+        truoc = _luc_utc(m.get("luc"))
+        if truoc is not None and now - truoc < timedelta(hours=PHIEU_DUNG_YEN_GIO):
+            continue
+        vai = str((nguoi_cham if tt == "review" else nguoi_lam) or "")
+        if m.get("bao_ceo") or not vai or hang_viec.dang_tam_dung(conn, vai):
+            continue
+        can_nhac.append((str(ma), str(ten or ""), vai, int((now - luc).total_seconds() // 3600), m))
+    if not can_nhac:
+        return
+    with _mo_ops(root, conn) as ops:
+        for ma, ten, vai, gio_im, m in can_nhac:
+            sang_ceo = m["lan"] >= NHAC_DUNG_YEN_TOI_DA
+            if sang_ceo:
+                loi = (
+                    f"Phiếu {ma} \"{ten[:120]}\" (vai {vai}) đứng yên {gio_im} giờ, đã nhắc {m['lan']} lần không ai trả lời. "
+                    "Đọc phiếu rồi quyết: giao lại, huỷ, hoặc báo người cài đặt nếu đoạn chat của vai đó không chạy."
+                )
+            else:
+                loi = (
+                    f"Phiếu {ma} \"{ten[:120]}\" đứng yên {gio_im} giờ, không ai ghi gì. Đọc lại phiếu rồi chọn đúng một cách: "
+                    "việc đã xong thì nộp kết quả hoặc chấm ngay; còn làm thì làm tiếp; đang chờ ai hay chờ tới ngày nào thì "
+                    "bình luận rõ chờ gì, tới khi nào (chờ quá một ngày thì báo Kẹt kèm lý do); không cần nữa thì bình luận xin CEO huỷ."
+                )
+            hang_viec.danh_thuc(ops, hang_viec.TRUC_BAN_ROLE if sang_ceo else vai, ly_do="phieu_dung_yen", ma_phieu=ma, noi_dung=loi)
+            dem[ma] = {**m, "lan": m["lan"] + (0 if sang_ceo else 1), "luc": now.isoformat(), "bao_ceo": sang_ceo}
+            viec.append(f"phiếu {ma} đứng yên {gio_im} giờ: " + ("chuyển CEO" if sang_ceo else f"nhắc {vai}"))
+            _ghi(root, st)
+
+
 def _bao_loi_gac(root: Path, st: dict[str, Any], now: datetime, ten: str, exc: BaseException) -> None:
     khoa = f"gac/{ten}:{now.date().isoformat()}"
     try:
@@ -1109,6 +1191,7 @@ def _gac(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]
         ("hen-gio-sang", _gac_hen_gio_sang),
         ("bai-ket", _gac_bai_ket),
         ("ket-tam-thoi", _gac_ket_tam_thoi),
+        ("phieu-dung-yen", _gac_phieu_dung_yen),
         ("sao-luu", _gac_sao_luu),
         ("noi-chuoi", _gac_noi_chuoi),
     ):

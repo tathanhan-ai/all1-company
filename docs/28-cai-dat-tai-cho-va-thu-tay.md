@@ -201,6 +201,10 @@ Làm trên trình duyệt **ngay trên VPS** (Remote Desktop, mở web `127.0.0.
 
 Máy cài từ bản cũ: `cap-nhat.ps1` tự thêm tác vụ `AI-Office-TuXa`. Task `AI-Office-Tunnel` kiểu cũ (gửi link kèm mã) bị gỡ khi chạy `tu-xa.ps1 -Bat` hoặc `-Tat`.
 
+## Phiếu đứng yên (từ 5.3.43)
+
+Bước `gac` (30 phút một lần) tìm phiếu Đang làm, Bị trả về hay Chờ chấm mà quá 24 giờ không ai bình luận, nộp, chấm hay đổi trạng thái (Chờ vận hành: 72 giờ) rồi đánh thức người giữ phiếu: xong thì nộp, đang chờ thì ghi chờ gì tới khi nào. Mỗi phiếu tối đa một lần mỗi ngày; nhắc 2 lần vẫn im thì báo CEO một lần. Không nhắc phiếu chưa tới hạn, phiếu còn việc con mở, phiếu chờ chủ duyệt, vai đang tạm dừng.
+
 ## Nhịp quy trình tự động (từ 5.3.34)
 
 Theo báo cáo "Nhịp quy trình tự động Fanpage" (12/12/2026): **đo mỗi ngày, quyết mỗi tuần, chi tín dụng theo phiếu**.
