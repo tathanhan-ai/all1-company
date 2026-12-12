@@ -1,8 +1,8 @@
 // typescript ~5.9 / src/portal-v2/lib/tieuDeTab.ts / Số việc đang chờ chủ trên tiêu đề tab trình duyệt
 
 /** Tổng việc đang chờ chủ quyết: bài chờ Đồng ý, đề xuất Làn Đỏ, câu hỏi của AI, phiếu cần chủ. */
-export function soViecChoChu(d: { baiCho: number; lanDo: number; cauHoi: number; canChu: number }): number {
-  return Math.max(0, d.baiCho) + Math.max(0, d.lanDo) + Math.max(0, d.cauHoi) + Math.max(0, d.canChu);
+export function soViecChoChu(d: { baiCho: number; lanDo: number; cauHoi: number; canChu: number; soTay?: number }): number {
+  return Math.max(0, d.baiCho) + Math.max(0, d.lanDo) + Math.max(0, d.cauHoi) + Math.max(0, d.canChu) + Math.max(0, d.soTay ?? 0);
 }
 
 /** "(3) Tên trang" khi có việc chờ; bỏ số cũ nếu tiêu đề gốc đã có. */

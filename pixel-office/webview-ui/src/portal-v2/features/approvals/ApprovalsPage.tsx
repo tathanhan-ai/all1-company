@@ -5,7 +5,6 @@ import {
   postJson,
   requestWikiDraftApi,
   resolveSkillProposalApi,
-  resolveWikiContentState,
 } from '@v2/api/portalApi.js';
 import { DecisionResolverCard } from '@v2/components/decisions/DecisionResolverCard.js';
 import { RedLaneApprovalCard } from '@v2/components/decisions/RedLaneApprovalCard.js';
@@ -58,6 +57,7 @@ import {
   usePhieuCoBai,
 } from '../chu/useMotChoDuyet.js';
 import { deXuatChoDuyet, ghiPhanQuyet, type HanhDongPhanQuyet } from './phanQuyet.js';
+import { soTayChoXacNhan } from './soTayBatLen.js';
 
 const COACHING_DEPARTMENTS = [
   { slug: 'content', label: 'Đội Nội dung' },
@@ -97,10 +97,7 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
   const [reviseWikiNote, setReviseWikiNote] = useState('');
 
   const pendingWikiReviews = useMemo(
-    () =>
-      (ctx.v4State?.wiki_status ?? []).filter(
-        (w) => resolveWikiContentState(w) === 'pending_review',
-      ),
+    () => soTayChoXacNhan(ctx.v4State?.wiki_status),
     [ctx.v4State?.wiki_status],
   );
 

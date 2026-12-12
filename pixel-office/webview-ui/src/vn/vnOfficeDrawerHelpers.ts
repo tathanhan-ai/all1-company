@@ -130,6 +130,8 @@ export interface WikiPageStatusItem {
   is_living_log?: boolean;
   active_task_code?: string | null;
   content_state?: WikiContentState;
+  /** Mã bản nội dung (máy chủ cũ chưa gửi). */
+  ma_ban?: string;
 }
 
 export interface ModelEvalRecommendation {

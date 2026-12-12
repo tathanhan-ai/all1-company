@@ -37,10 +37,10 @@ export function chonDeXuatBatLen(
 
 /**
  * Nút Làn Đỏ trên thanh đầu trang: còn đề xuất chờ thì mở lại cửa sổ bật lên (bỏ hết "Thu gọn", đề xuất đầu tiên hiện
- * ngay), không còn đề xuất nào bật lên được (chỉ có trang wiki chờ xem) thì mới sang Hộp thư.
+ * ngay); không còn đề xuất mà có trang Sổ tay chờ xác nhận thì cửa sổ Sổ tay bật lên; không còn gì thì sang Hộp thư.
  */
-export function moLanDoTuDauTrang(ds: readonly DecisionItem[]): 'bat-len' | 'hop-thu' {
-  return ds.length > 0 ? 'bat-len' : 'hop-thu';
+export function moLanDoTuDauTrang(ds: readonly DecisionItem[], soTayCho = 0): 'bat-len' | 'hop-thu' {
+  return ds.length > 0 || soTayCho > 0 ? 'bat-len' : 'hop-thu';
 }
 
 /**

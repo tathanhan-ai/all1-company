@@ -328,3 +328,28 @@ def test_web_wiki_save_and_brand_survey_mask_phone_and_pass_safety_audit(
         ]
         assert phone_or_secret == []
 
+
+
+def test_duyet_so_tay_dung_ban_chu_da_xem(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """12/12/2026: cửa sổ Sổ tay gửi mã bản chủ vừa đọc; AI sửa trang giữa chừng thì không duyệt bản chủ chưa thấy."""
+    monkeypatch.setenv("AI_OFFICE_DISABLE_HTTP_PUSH", "1")
+    ws = tmp_path / "ws-ban"
+    _seed_template_wiki_dir(ws)
+    trang = ws / "wiki" / "khach-hang.md"
+    goc = "# Khách hàng\n\n- Trạng thái: CHƯA DUYỆT\n\n## Nhóm khách chính\n\nChủ shop nhỏ bán online, tự trả lời tin nhắn buổi tối.\n"
+    trang.write_text(goc, encoding="utf-8")
+    app = create_app(office_root=ws, enable_neural=False, seed_if_empty=False, roster_preset="modular_v5")
+    with TestClient(app) as client:
+        def trong_state() -> dict:
+            return next(w for w in client.get("/api/v4/state").json()["wiki_status"] if w["page_name"] == "khach-hang.md")
+
+        xem = client.get("/api/v4/wiki/page", params={"name": "khach-hang.md"}).json()
+        assert trong_state()["content_state"] == "pending_review" and trong_state()["ma_ban"] == xem["ma_ban"]
+        trang.write_text(goc + "\nThêm một nhóm khách mới.\n", encoding="utf-8")
+        than = {"page_name": "khach-hang.md", "approver": "CEO"}
+        cu = client.post("/api/v4/wiki/approve", json={**than, "ma_ban": xem["ma_ban"]})
+        assert cu.status_code == 409 and "bản mới" in cu.json()["detail"]
+        assert trong_state()["content_state"] == "pending_review" and trong_state()["ma_ban"] != xem["ma_ban"]
+        moi = trong_state()["ma_ban"]
+        assert client.post("/api/v4/wiki/approve", json={**than, "ma_ban": moi}).status_code == 200
+        assert trong_state()["content_state"] == "approved"

@@ -124,7 +124,7 @@ export async function answerPendingQuestionApi(
 export async function fetchWikiPageContent(
   pageName: string,
   fetchImpl: typeof fetch = fetch,
-): Promise<{ ok: boolean; page_name: string; owner_role: string; status: string; content: string } | null> {
+): Promise<{ ok: boolean; page_name: string; owner_role: string; status: string; content: string; ma_ban?: string } | null> {
   return getJson(
     `/api/v4/wiki/page?name=${encodeURIComponent(normalizeNfc(pageName))}`,
     fetchImpl,

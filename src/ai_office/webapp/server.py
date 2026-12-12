@@ -167,7 +167,9 @@ from ..wiki_sync import (
     count_active_desktop_sessions,
     has_substantive_wiki_content,
     ingest_canonical_wiki_page,
+    WikiDoiBan,
     list_canonical_wiki_status,
+    ma_ban_wiki,
     preseed_wiki_drafts_from_survey,
     resolve_effective_wiki_assignee,
     sanitize_wiki_content_for_safety_audit,
@@ -412,6 +414,7 @@ class WikiApproveRequest(BaseModel):
     page_name: str
     approver: str = "CEO"
     note: str = ""
+    ma_ban: str = ""  # bản chủ đã xem (GET /api/v4/wiki/page); trống thì không kiểm (máy khách cũ)
 
 
 class WikiSaveRequest(BaseModel):
@@ -1716,9 +1719,12 @@ def create_app(
                 req.page_name,
                 approver=req.approver,
                 note=req.note,
+                ma_ban=req.ma_ban,
             )
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except WikiDoiBan as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         enqueue_channel_notification(
@@ -1753,6 +1759,7 @@ def create_app(
             "status": _extract_approval_status(content_nfc),
             "has_substantive_content": has_substantive_wiki_content(canonical_name, content_nfc, root),
             "content": content_nfc,
+            "ma_ban": ma_ban_wiki(content_nfc),
         }
 
     @app.put("/api/v4/wiki/page")

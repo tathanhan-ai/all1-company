@@ -13,6 +13,7 @@ Maintains the strict boundary between:
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import re
 from pathlib import Path
 from typing import Any
@@ -628,6 +629,7 @@ def approve_canonical_wiki_page(
     *,
     approver: str = "CEO",
     note: str = "",
+    ma_ban: str = "",
 ) -> dict[str, Any]:
     """
     Approve one of the 13 canonical `wiki/*.md` pages:
@@ -647,6 +649,8 @@ def approve_canonical_wiki_page(
 
     owner_role = CANONICAL_WIKI_PAGES[canonical_name]
     normalized_text, _ = _read_markdown_nfc(page_path)
+    if ma_ban and ma_ban != ma_ban_wiki(normalized_text):
+        raise WikiDoiBan("Trang vừa được sửa sau khi anh/chị mở xem. Đây là bản mới, anh/chị xem lại rồi bấm nhé.")
     if not has_substantive_wiki_content(canonical_name, normalized_text, store.office_root):
         raise ValueError(
             f"Trang `{canonical_name}` hiện đang trống (chưa có dữ liệu thực tế). "
@@ -832,6 +836,15 @@ def preseed_wiki_drafts_from_survey(
     return seeded_pages
 
 
+class WikiDoiBan(ValueError):
+    """Trang wiki đã đổi nội dung sau khi chủ mở xem: không duyệt bản chủ chưa thấy."""
+
+
+def ma_ban_wiki(text_nfc: str) -> str:
+    """Mã bản của nội dung trang: web nhớ "Để sau" theo bản và gửi lại khi chủ xác nhận."""
+    return hashlib.sha256(text_nfc.encode("utf-8")).hexdigest()[:16]
+
+
 def list_canonical_wiki_status(
     office_root: Path | str,
     *,
@@ -895,6 +908,7 @@ def list_canonical_wiki_status(
                 "is_living_log": is_living,
                 "active_task_code": active_task,
                 "content_state": content_state,
+                "ma_ban": ma_ban_wiki(text_nfc),
             }
         )
     return statuses

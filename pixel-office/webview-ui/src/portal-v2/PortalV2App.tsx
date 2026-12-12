@@ -23,7 +23,6 @@ import {
   fetchV4State,
   fetchWorkflowRetrospective,
   fetchWorkspacesApi,
-  resolveWikiContentState,
   type SkillCatalogItem,
   type SkillOverlayProposalItem,
   switchWorkspaceApi,
@@ -54,6 +53,7 @@ import { ActivityPage } from '@v2/features/activity/ActivityPage.js';
 import { AgentPageLive } from '@v2/features/agents/AgentPage.js';
 import { AgentsPage } from '@v2/features/agents/AgentsPage.js';
 import { dangChayVai, nhanSuHienCo } from '@v2/features/agents/nhanSu.js';
+import { CuaSoSoTay } from '@v2/features/approvals/CuaSoSoTay.js';
 import {
   chonDeXuatBatLen,
   deXuatChoDuyet,
@@ -63,6 +63,13 @@ import {
   type HanhDongPhanQuyet,
   moLanDoTuDauTrang,
 } from '@v2/features/approvals/phanQuyet.js';
+import {
+  chonSoTayBatLen,
+  docSoTayDeSau,
+  ghiSoTayDeSau,
+  khoaSoTay,
+  soTayChoXacNhan,
+} from '@v2/features/approvals/soTayBatLen.js';
 import { TelegramPairCard } from '@v2/features/approvals/TelegramPairCard.js';
 import { VideoGallery } from '@v2/features/approvals/VideoGallery.js';
 import {
@@ -788,12 +795,7 @@ export function PortalV2App({
   const effectiveRoster = fullRoster.length > 0 ? fullRoster : (v4State?.roster ?? []);
   const openTasksCount = (v4State?.tasks ?? []).filter((t) => t.status !== 'done').length;
   const pendingDecisionsCount = v4State?.pending_decisions_count ?? 0;
-  const pendingWikiReviewCount = useMemo(
-    () =>
-      (v4State?.wiki_status ?? []).filter((w) => resolveWikiContentState(w) === 'pending_review')
-        .length,
-    [v4State?.wiki_status],
-  );
+  const soTayCho = useMemo(() => soTayChoXacNhan(v4State?.wiki_status), [v4State?.wiki_status]);
 
   // Hộp Giao việc mới: mở từ thanh bên, phím C, trang Phiếu việc và Mục tiêu.
   const [giaoViec, setGiaoViec] = useState<MauGiaoViec | null>(null);
@@ -866,6 +868,17 @@ export function PortalV2App({
     },
     canChuDs,
   );
+  // Trang Sổ tay chờ xác nhận: bật lên sau mọi cửa sổ khác; Để sau thì vẫn chờ ở Hộp thư.
+  const [soTayDeSau, setSoTayDeSau] = useState<ReadonlySet<string>>(() => docSoTayDeSau());
+  const datSoTayDeSau = (ds: ReadonlySet<string>): void => {
+    setSoTayDeSau(ds);
+    ghiSoTayDeSau(ds);
+  };
+  const soTayBatLen = chonSoTayBatLen(
+    showOnboarding || Boolean(activeHeadQuestion || deXuatBatLen || cuaSoBai.bai || canChuBatLen),
+    soTayDeSau,
+    soTayCho,
+  );
   // Tab trình duyệt báo số việc đang chờ chủ ("(3) …"), để chủ thấy cả khi đang ở tab khác.
   const tieuDeGoc = useRef(typeof document !== 'undefined' ? document.title : '');
   const tongChoChu = soViecChoChu({
@@ -873,6 +886,7 @@ export function PortalV2App({
     lanDo: deXuatLanDo.length,
     cauHoi: mergedPendingQuestions.length,
     canChu: canChuDs.length,
+    soTay: soTayCho.length,
   });
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -1067,9 +1081,10 @@ export function PortalV2App({
               onRefresh={() => void refreshAll()}
               pendingQuestionsCount={mergedPendingQuestions.length}
               onOpenQuestionModal={() => setQuestionModalMinimized(false)}
-              pendingDecisionsCount={pendingDecisionsCount + pendingWikiReviewCount}
+              pendingDecisionsCount={pendingDecisionsCount + soTayCho.length}
               onOpenApprovals={() => {
-                if (moLanDoTuDauTrang(deXuatLanDo) === 'hop-thu') {
+                if (soTayCho.length > 0) datSoTayDeSau(new Set());
+                if (moLanDoTuDauTrang(deXuatLanDo, soTayCho.length) === 'hop-thu') {
                   navigateSection('approvals');
                   return;
                 }
@@ -1318,6 +1333,21 @@ export function PortalV2App({
           ) : null}
         </CredenzaContent>
       </Credenza>
+
+      <CuaSoSoTay
+        trang={soTayBatLen}
+        thuTu={soTayBatLen ? soTayCho.indexOf(soTayBatLen) + 1 : 0}
+        tong={soTayCho.length}
+        onXong={refreshSauGhi}
+        onDeSau={() => {
+          if (soTayBatLen) datSoTayDeSau(new Set(soTayDeSau).add(khoaSoTay(soTayBatLen)));
+        }}
+        onMoTrang={() => {
+          if (!soTayBatLen) return;
+          datSoTayDeSau(new Set(soTayDeSau).add(khoaSoTay(soTayBatLen)));
+          handleOpenWikiDoc(soTayBatLen.page_name);
+        }}
+      />
 
       <TaoNhanhDialog
         loai={taoNhanh}

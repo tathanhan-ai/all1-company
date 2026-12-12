@@ -1,5 +1,4 @@
 // Hộp thư: phiếu chờ chủ duyệt + trang duyệt cũ (Làn Đỏ và câu hỏi) trong một màn.
-import { resolveWikiContentState } from '@v2/api/portalApi.js';
 import { lamMoiV6 } from '@v2/api/useV6.js';
 import { KhungTrang } from '@v2/components/layout/KhungTrang.js';
 import { OTrong } from '@v2/components/layout/OTrong.js';
@@ -10,6 +9,7 @@ import type { PortalV2Context } from '@v2/PortalV2App.js';
 
 import type { WikiPageStatusItem } from '../../../vn/vnOfficeDrawerHelpers.js';
 import { ApprovalsPage } from '../approvals/ApprovalsPage.js';
+import { soTayChoXacNhan } from '../approvals/soTayBatLen.js';
 import { TheCanChu } from '../canChu/TheCanChu.js';
 import { useHanhDongCanChu } from '../canChu/useHanhDongCanChu.js';
 
@@ -39,9 +39,7 @@ export function inboxCountOf(ctx: InboxCountSource): number {
   const awaiting = (st?.tasks ?? []).filter(
     (t) => t.status === 'awaiting_ceo' && !(t.decision_id && pendingIds.has(idKey(t.decision_id))),
   ).length;
-  const wiki = (st?.wiki_status ?? []).filter(
-    (w) => resolveWikiContentState(w) === 'pending_review',
-  ).length;
+  const wiki = soTayChoXacNhan(st?.wiki_status).length;
   return awaiting + pendingDecisions + wiki + ctx.pendingQuestions.length + (ctx.canChu?.length ?? 0);
 }
 
