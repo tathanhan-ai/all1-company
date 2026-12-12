@@ -228,3 +228,39 @@ def test_gac_doi_du_so_bai_theo_cau_hinh(root: Path, monkeypatch) -> None:
     finally:
         conn.close()
     assert "6/14 bài" in text
+
+
+def _lenh(root: Path) -> list[str]:
+    conn = sqlite3.connect(root / ".memory" / "office_brain.db")
+    try:
+        return [str(r[0]) for r in conn.execute("SELECT content_text FROM channel_outbox")]
+    finally:
+        conn.close()
+
+
+def test_cho_chu_chot_nhip_thi_khong_lap_ke_hoach(root: Path, monkeypatch) -> None:
+    """all1 12/12/2026: từ tuần 21/12 chủ "xem số liệu rồi quyết", máy không được tự sinh lệnh lập kế hoạch."""
+    import json
+
+    from ai_office import thong_bao
+
+    bao: list[str] = []
+    monkeypatch.setattr(thong_bao, "gui_nguoi_cai_dat", lambda text, *a, **k: bao.append(text) or True)
+    (root / "cau-hinh").mkdir()
+    tep = root / "cau-hinh" / "lich-dang.json"
+    tep.write_text(json.dumps({"gio": ["20:00"], "cho_chot_tu": "2026-12-21"}), encoding="utf-8")
+    assert not vong_tuan.cho_chot_nhip(root, date(2026, 12, 14))
+    assert vong_tuan.cho_chot_nhip(root, date(2026, 12, 21)) and vong_tuan.cho_chot_nhip(root, date(2026, 12, 28))
+
+    sau_lenh = lambda: [c for c in _lenh(root) if "lập kế hoạch 7 bài" in c]  # noqa: E731
+    kq = vong_tuan.chay(root, "lap-ke-hoach", datetime(2026, 12, 18, 7, 0, tzinfo=VN_TZ))
+    assert kq["da_gui"] is True and "chốt nhịp" in kq["ly_do"] and sau_lenh() == []
+    kq = vong_tuan.chay(root, "lap-ke-hoach", datetime(2026, 12, 18, 11, 0, tzinfo=VN_TZ))
+    assert kq["da_gui"] is False  # chỉ nhắc một lần
+    for gio in (13, 14):
+        vong_tuan.chay(root, "gac", datetime(2026, 12, 18, gio, 0, tzinfo=VN_TZ))
+    assert sau_lenh() == [] and sum("chưa chốt nhịp" in b for b in bao) == 1
+
+    tep.write_text(json.dumps({"gio": ["20:00"]}), encoding="utf-8")  # chủ đã chốt
+    assert vong_tuan.chay(root, "lap-ke-hoach", datetime(2026, 12, 18, 15, 0, tzinfo=VN_TZ))["da_gui"] is True
+    assert len(sau_lenh()) == 1

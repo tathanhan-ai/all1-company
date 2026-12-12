@@ -100,6 +100,16 @@ def tuan_mau(root: Path) -> tuple[tuple[int, str, str, str, str], ...]:
     return tuple(out)
 
 
+def cho_chot_nhip(root: Path, monday: date) -> bool:
+    """Tuần `monday` còn chờ chủ chốt nhịp đăng: `"cho_chot_tu": "2026-12-21"` trong cau-hinh/lich-dang.json giữ lại mọi
+    tuần từ ngày đó (all1 12/12/2026: chủ muốn xem số liệu rồi mới quyết). Chốt xong thì sửa nhịp và xoá khoá này."""
+    try:
+        cfg = json.loads((Path(root) / TEP_LICH_DANG).read_text(encoding="utf-8"))
+        return monday >= date.fromisoformat(str(cfg["cho_chot_tu"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def so_bai_tuan(root: Path) -> int:
     return len(tuan_mau(root))
 
@@ -351,6 +361,15 @@ def _text_lap_ke_hoach(
     )
 
 
+def _text_chot_nhip(monday: date) -> str:
+    return (
+        f"Vai CEO: tuần {monday.isoformat()} chưa lập kế hoạch bài Fanpage vì chủ chưa chốt nhịp đăng. Hỏi chủ bằng biểu mẫu: "
+        "mỗi tuần mấy bài, giờ nào, loại bài nào, kèm số liệu các bài đã lên và tín dụng đã dùng. Chủ trả lời rồi thì báo "
+        "người cài đặt sửa cau-hinh/lich-dang.json và bỏ khoá cho_chot_tu; máy sẽ gửi lệnh lập kế hoạch sau đó. "
+        "Chưa có câu trả lời thì không lập kế hoạch, không giao làm bài cho tuần này."
+    )
+
+
 def _tep_thieu(root: Path, bai: list[BaiDang]) -> dict[str, list[str]]:
     thieu: dict[str, list[str]] = {}
     for b in bai:
@@ -474,6 +493,14 @@ def _lap_ke_hoach(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[
     Xong khi lô tuần sau đủ số bài của `tuan_mau` (khung tuần của công ty); lượt bù nói rõ còn thiếu mấy bài.
     """
     monday = _tuan_sau(now)
+    if cho_chot_nhip(root, monday):
+        nhac = _muc(st, "nhac_chot_nhip")
+        if monday.isoformat() in nhac:
+            return _kq("lap-ke-hoach", False, "chờ chủ chốt nhịp đăng")
+        inbox_id = _xep(conn, _text_chot_nhip(monday), "ceo", "lap-ke-hoach")
+        nhac[monday.isoformat()] = now.isoformat(timespec="seconds")
+        _ghi(root, st)
+        return _kq("lap-ke-hoach", True, "đã nhắc CEO hỏi chủ chốt nhịp đăng, chưa lập kế hoạch", inbox_id)
     mau = tuan_mau(root)
     can = len(mau)
 
@@ -817,7 +844,13 @@ def _gac_buoc_tuan(root: Path, conn: sqlite3.Connection, now: datetime, st: dict
     co_bai = so_bai_ke_hoach(root, sau)
     mau = tuan_mau(root)
     can = len(mau)
-    if now >= t(thu_sau, 12) and co_bai < can:
+    cho_chot = cho_chot_nhip(root, sau)
+    if cho_chot and now >= t(thu_sau, 12):
+        _bao_mot_lan(
+            root, st, "bao_cho_chot_nhip", sau.isoformat(),
+            f"Tuần {sau.isoformat()} chưa lập kế hoạch bài vì chủ chưa chốt nhịp đăng (cho_chot_tu trong {TEP_LICH_DANG}).",
+        )
+    if now >= t(thu_sau, 12) and co_bai < can and not cho_chot:
         def gui_lai_ke_hoach() -> None:
             text = _text_lap_ke_hoach(sau, _bai_le_cua(root, sau), mau)
             if co_bai:
@@ -832,7 +865,7 @@ def _gac_buoc_tuan(root: Path, conn: sqlite3.Connection, now: datetime, st: dict
             viec,
         )
     # gui-lo: trước 17:30 Chủ nhật phải gửi lô cho chủ.
-    if now >= t(chu_nhat, 17, 30) and sau.isoformat() not in _ds(st, "gui_lo"):
+    if now >= t(chu_nhat, 17, 30) and sau.isoformat() not in _ds(st, "gui_lo") and (co_bai or not cho_chot):
         _gui_lai_roi_bao(
             root, st, f"gui-lo:{sau.isoformat()}",
             lambda: _gui_lo(root, conn, now, st),
