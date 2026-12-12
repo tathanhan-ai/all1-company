@@ -17,7 +17,9 @@ Chỉ xoá hẳn (không qua Thùng rác, vì Thùng rác không trả lại ch�
    công ty. Bản cuối (video mới nhất trong `xuat/`) chưa có bản sao thì vẫn theo luật 3 ngày. Giữ nguyên cả dự án khi:
    - tên dự án có trong phiếu đang mở, hay phiếu anh em cùng mã gốc với phiếu đang mở (`261212-07h` và `261212-07`):
      cảnh chờ chủ duyệt có thể nằm im lâu mà tạo lại tốn tín dụng;
-   - có video của một bài chưa lên Fanpage (chờ duyệt hay đang hẹn).
+   - có video của một bài chưa lên Fanpage và chưa hẹn (chờ duyệt, hay đã duyệt mà chưa vào lịch).
+   Bài đã hẹn trên Facebook thì video đã tải lên đó rồi (chủ duyệt 12/12/2026): dọn cảnh thô và bản nháp của dự án ngay, kể
+   cả khi phiếu còn mở, chỉ chừa bản đã hẹn; trừ khi dự án có video mới hơn lúc hẹn (đang sửa lại).
 2. Bản chép hội thoại cũ `.claude/state/transcript_archives/`: mỗi phiên chỉ giữ bản mới nhất (bản sau chứa cả bản trước).
 3. Bản lưu trước nâng cấp `luu-tru/truoc-nang-cap-*`: giữ `GIU_BAN_NANG_CAP` bản mới nhất.
 4. Nhật ký chạy đã xoay vòng `nhat-ky/runtime/*.bak` cũ hơn `GIU_NHAT_KY_NGAY` ngày.
@@ -259,9 +261,12 @@ def _ghi_chu_da_dang(tep: Path, sha: str, co: int, info: _DaDang, now: datetime)
     (tep.parent / f"{tep.name}{DUOI_GHI_CHU}").write_text(noi_dung, encoding="utf-8", newline="\n")
 
 
-def _sha_bai_chua_len(root: Path, conn: sqlite3.Connection, now: datetime) -> set[str]:
-    """sha256 video của bài chưa tới giờ đăng mà chủ chưa bỏ: dự án của nó còn có thể phải sửa."""
+def _sha_bai_chua_len(
+    root: Path, conn: sqlite3.Connection, now: datetime
+) -> tuple[set[str], dict[str, datetime]]:
+    """(sha256 video của bài chưa tới giờ đăng, chưa hẹn và chủ chưa bỏ; sha256 -> lúc hẹn của bài đang hẹn)."""
     out: set[str] = set()
+    hen: dict[str, datetime] = {}
     for b in _bai_dang_hien(root, conn, now):
         row = conn.execute(
             "SELECT hanh_dong FROM owner_approvals WHERE ma_bai = ? ORDER BY id DESC LIMIT 1", (b.ma_bai,)
@@ -271,9 +276,19 @@ def _sha_bai_chua_len(root: Path, conn: sqlite3.Connection, now: datetime) -> se
         for rel in b.tep:
             full = (Path(root) / rel).resolve()
             sha = _sha_tep(full) if full.is_file() and full.suffix.lower() in DUOI_VIDEO else None
-            if sha:
-                out.add(sha)
-    return out
+            if not sha:
+                continue
+            log = conn.execute(
+                "SELECT trang_thai, luc FROM fanpage_post_log WHERE ma_bai = ? ORDER BY id DESC LIMIT 1", (b.ma_bai,)
+            ).fetchone()
+            if log is not None and str(log[0]) == "da_hen":
+                try:
+                    hen[sha] = _gio_vn(datetime.fromisoformat(str(log[1])))
+                    continue
+                except ValueError:
+                    pass
+            out.add(sha)
+    return out, hen
 
 
 def _chu_phieu_dang_mo(root: Path, chua_xong: set[str]) -> str:
@@ -296,6 +311,30 @@ def _chu_phieu_dang_mo(root: Path, chua_xong: set[str]) -> str:
 # ---------- từng phần dọn ----------
 
 
+def _ban_da_hen(tep: list[Path], hen: dict[str, datetime], chua_len: set[str], now: datetime) -> Path | None:
+    """Bản video của bài đang hẹn nằm trong dự án, khi dự án không còn gì dở; None thì xét theo luật thường."""
+    video = [f for f in tep if f.suffix.lower() in DUOI_VIDEO and not f.is_symlink()]
+    ban: Path | None = None
+    luc_hen: datetime | None = None
+    for f in video if hen else ():
+        sha = _sha_tep(f)
+        if sha in chua_len:
+            return None  # dự án còn một bài khác chưa hẹn
+        if sha in hen and (luc_hen is None or hen[sha] > luc_hen):
+            ban, luc_hen = f, hen[sha]
+    if ban is None or luc_hen is None:
+        return None
+    if any(datetime.fromtimestamp(f.stat().st_mtime, tz=now.tzinfo) > luc_hen for f in video):
+        return None  # có video mới hơn lúc hẹn: đang sửa lại
+    return ban
+
+
+def _don_am_thanh_tam(du_an: Path, cha: Path, tep: list[Path], kq: KetQua, ly_do: str) -> None:
+    for f in tep:
+        if f.suffix.lower() in DUOI_AM_THANH_TAM and "cache" in f.relative_to(du_an).parts[:-1]:
+            _xoa(f, cha, kq, ly_do)
+
+
 def _don_du_an_nghi(du_an: Path, cha: Path, tep: list[Path], sha_cong_ty: Callable[[Path], bool], kq: KetQua) -> set[Path]:
     """Dọn một dự án video đã nghỉ; trả các tệp đã xử lý (đã xoá, hay sẽ xoá khi chạy thử)."""
     video = [f for f in tep if f.suffix.lower() in DUOI_VIDEO and not f.is_symlink()]
@@ -309,9 +348,7 @@ def _don_du_an_nghi(du_an: Path, cha: Path, tep: list[Path], sha_cong_ty: Callab
         ly = "bản cuối đã có bản y hệt trong thư mục công ty" if f == cuoi else "cảnh thô, bản nháp của dự án đã nghỉ"
         if _xoa(f, cha, kq, ly):
             xong.add(f)
-    for f in tep:
-        if f.suffix.lower() in DUOI_AM_THANH_TAM and "cache" in f.relative_to(du_an).parts[:-1]:
-            _xoa(f, cha, kq, "âm thanh tạm của dự án đã nghỉ")
+    _don_am_thanh_tam(du_an, cha, tep, kq, "âm thanh tạm của dự án đã nghỉ")
     return xong
 
 
@@ -346,10 +383,18 @@ def _don_video(root: Path, conn: sqlite3.Connection, now: datetime, kq: KetQua, 
         return sha is not None and any(_sha_tep(u) == sha for u in ung_vien)
 
     chu_phieu = _chu_phieu_dang_mo(root, chua_xong)
-    chua_len = _sha_bai_chua_len(root, conn, now)
+    chua_len, hen = _sha_bai_chua_len(root, conn, now)
     for ngoai in thu_muc_video_ngoai(root, home):
         for du_an in [ngoai, *[d for d in ngoai.iterdir() if d.is_dir() and not d.is_symlink()]]:
             tep = [f for f in (du_an.glob("*") if du_an == ngoai else du_an.rglob("*")) if f.is_file()]
+            ban_hen = _ban_da_hen(tep, hen, chua_len, now) if du_an != ngoai else None
+            if ban_hen is not None:
+                for f in tep:
+                    if f != ban_hen and f.suffix.lower() in DUOI_VIDEO and not f.is_symlink():
+                        _xoa(f, ngoai, kq, "cảnh thô, bản nháp của bài đã hẹn trên Facebook")
+                _don_am_thanh_tam(du_an, ngoai, tep, kq, "âm thanh tạm của bài đã hẹn trên Facebook")
+                kq.giu.append({"duong": str(ban_hen), "ly_do": "bản đã hẹn trên Facebook"})
+                continue
             # Chỉ xét video: app tự ghi lại ảnh bìa (cache/poster.jpg) và workspace.json cả khi không ai làm dự án.
             if du_an != ngoai and any(
                 f.suffix.lower() in DUOI_VIDEO and _tuoi(f, now) < timedelta(days=GIU_DU_AN_DANG_LAM_NGAY) for f in tep

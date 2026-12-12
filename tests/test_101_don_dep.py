@@ -195,6 +195,27 @@ def test_du_an_nghi_thuoc_phieu_mo_hoac_bai_chua_len_thi_giu_nguyen(ws) -> None:
     assert sum("phiếu đang mở" in g["ly_do"] for g in kq["giu"]) == 2
 
 
+def test_bai_da_hen_thi_don_ban_nhap_ngay_ca_khi_phieu_con_mo(ws) -> None:
+    """Chủ duyệt 12/12/2026: video đã lên lịch Facebook thì cảnh thô, bản nháp không cần nữa; chỉ chừa bản đã hẹn."""
+    root, conn, home = ws
+    hen, sua, chua = (_du_an(home, t, 0.3) for t in ("REEL-A", "REEL-B", "REEL-C"))  # đều mới làm trong ngày
+    _tep(root / "tasks" / "261223-05.md", b"REEL-A REEL-B REEL-C", 1)  # phiếu đang mở
+    rel = {m: f"campaigns/tuan-{TUAN_NAY}/{m}/v.mp4" for m in ("T1221-01", "T1221-02", "T1221-03")}
+    for (m, r), ten in zip(rel.items(), ("REEL-A", "REEL-B", "REEL-C")):
+        _tep(root / r, f"{ten}-cuoi".encode(), 0.2)
+    _lo(root, TUAN_NAY, [_bai(m, "2026-12-26T20:00:00+07:00", [r]) for m, r in rel.items()])
+    for m in ("T1221-01", "T1221-02"):
+        so_duyet.ghi_dang(conn, ma_bai=m, ma_bam="x", trang_thai="da_hen", gio_dang="2026-12-26T20:00")
+    conn.execute("UPDATE fanpage_post_log SET luc = ?", ((NOW - timedelta(days=0.1)).isoformat(),))
+    conn.commit()
+    _tep(home / "Desktop" / "All1 VideoFlow" / "REEL-B" / "xuat" / "v3.mp4", b"sua lai", 0.05)  # mới hơn lúc hẹn
+    _chay(root, conn, home)
+    assert hen["cuoi"].exists() and not hen["canh"].exists() and not hen["nhap"].exists() and not hen["tieng"].exists()
+    assert hen["nhac"].exists() and hen["canh_bao"].exists() and (root / rel["T1221-01"]).exists()
+    assert all(p.exists() for p in sua.values())  # đang sửa lại
+    assert all(p.exists() for p in chua.values())  # chưa hẹn
+
+
 def test_cau_hinh_doi_thu_muc_video_ngoai(ws) -> None:
     root, conn, home = ws
     (root / "cau-hinh").mkdir()
