@@ -349,7 +349,11 @@ def sinh_tep_sao(
         + f"\n- **Skill dùng:** {_mot_dong(_val(row, 'skill_name')) or 'Không có'}"
     )
     # Đầu vào
-    dong_vao = [_mot_dong(x) for x in _val(row, "dau_vao").split("\n") if x.strip()]
+    from .thu_vien_video import doc_chon, dong_dau_vao
+
+    chon = doc_chon(_val(row, "video_chon"))
+    dong_vao = [_mot_dong(x) for x in dong_dau_vao(chon)] if chon else []
+    dong_vao += [_mot_dong(x) for x in _val(row, "dau_vao").split("\n") if x.strip()]
     dau_vao = "\n".join(f"- {x}" for x in dong_vao) if dong_vao else "- Không có"
     # Phiếu con
     if viec_con:

@@ -29,6 +29,7 @@ import { nutMoDoanChat } from '../giao-viec/giaoViec.js';
 import { ngayGioVn } from '../phieu/locPhieu.js';
 import { fetchTaskFiles, type TaskFiles } from '../tasks/taskFilesApi.js';
 import { TaskFilesPanel } from '../tasks/TaskFilesPanel.js';
+import { VideoCuaPhieu } from '../thu-vien/VideoCuaPhieu.js';
 import { cauSauBinhLuan } from './binhLuan.js';
 import { BinhLuanTab } from './BinhLuanTab.js';
 import { dongHoatDong } from './hoatDong.js';
@@ -182,6 +183,8 @@ export function IssueDetailView({
           <p className='text-sm text-muted-foreground'>Chưa có mô tả.</p>
         )}
       </section>
+
+      {phieu ? <VideoCuaPhieu phieu={phieu} /> : null}
 
       <section data-testid='issue-doc' className='space-y-2'>
         <h3 className='text-sm font-semibold'>Kết quả</h3>

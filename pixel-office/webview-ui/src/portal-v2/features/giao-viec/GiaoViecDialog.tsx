@@ -16,13 +16,22 @@ import { Label } from '@v2/components/ui/label.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@v2/components/ui/select.js';
 import { Textarea } from '@v2/components/ui/textarea.js';
 import { cn } from '@v2/lib/utils.js';
-import { ChevronRight, Flame, Lightbulb, Loader2, ShieldAlert, Sparkles } from 'lucide-react';
+import { ChevronRight, Clapperboard, Flame, Lightbulb, Loader2, ShieldAlert, Sparkles } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import type { RosterRoleItem } from '../../../vn/vnOfficeDrawerHelpers.js';
 import { type DuAn, loiGhi, type NhanSu, taoPhieu } from '../../api/phieuApi.js';
-import { lamMoiV6 } from '../../api/useV6.js';
+import { lamMoiV6, useV6 } from '../../api/useV6.js';
 import { NHAN_TRANG_THAI } from '../phieu/trangThai.js';
+import { ChonVideo } from '../thu-vien/ChonVideo.js';
+import {
+  chonBanDau,
+  coVideo,
+  layThuVien,
+  loiChon,
+  THU_VIEN_RONG,
+  type ThuVien,
+} from '../thu-vien/thuVienApi.js';
 import {
   cauGoiY,
   cauSauKhiGiao,
@@ -66,11 +75,23 @@ export interface GiaoViecFormProps {
   duAn: readonly DuAn[];
   dangGui: boolean;
   loi: string | null;
+  /** Thư viện nhân vật, sản phẩm; null khi chưa đọc được. */
+  thuVien?: ThuVien | null;
   onGiao: () => void;
   onHuy: () => void;
 }
 
-export function GiaoViecForm({ form, onChange, roster, duAn, dangGui, loi, onGiao, onHuy }: GiaoViecFormProps) {
+export function GiaoViecForm({
+  form,
+  onChange,
+  roster,
+  duAn,
+  dangGui,
+  loi,
+  thuVien = null,
+  onGiao,
+  onHuy,
+}: GiaoViecFormProps) {
   const idNhap = useId();
   const idTuyChon = useId();
   const oNhap = useRef<HTMLTextAreaElement>(null);
@@ -79,7 +100,9 @@ export function GiaoViecForm({ form, onChange, roster, duAn, dangGui, loi, onGia
   const datSauDong = (k: keyof FormGiaoViec['sauDong'], v: string) =>
     onChange({ ...form, sauDong: { ...form.sauDong, [k]: v } });
   const nganSach = Number(form.sauDong.nganSach);
-  const duocGiao = coTheGiao(form) && !dangGui;
+  const loiVideo = form.video && thuVien ? loiChon(form.video, thuVien) : '';
+  const duocGiao = coTheGiao(form) && !dangGui && loiVideo === '';
+  const batVideo = () => onChange({ ...form, video: form.video ? null : chonBanDau(thuVien) });
   const goiY = cauGoiY(form.noiDung, form.han !== 'khong_gap' || sauDong);
   const tomTat = tomTatTuyChon(form, duAn);
   const vaiBat = roster.filter((r) => r.active);
@@ -196,7 +219,48 @@ export function GiaoViecForm({ form, onChange, roster, duAn, dangGui, loi, onGia
             <Flame className="size-3.5" aria-hidden="true" />
             Gấp
           </button>
+
+          <button
+            type="button"
+            aria-pressed={form.video !== null}
+            onClick={batVideo}
+            data-testid="giao-viec-video"
+            className={cn(
+              'inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+              form.video
+                ? 'border-primary bg-primary/10 font-medium text-foreground'
+                : 'border-input bg-background text-muted-foreground hover:bg-accent/60 hover:text-foreground dark:bg-input/20',
+            )}
+          >
+            <Clapperboard className="size-3.5" aria-hidden="true" />
+            Video AI
+          </button>
         </div>
+
+        {form.video ? (
+          <div className="space-y-3 rounded-xl border bg-muted/25 p-3.5" data-testid="giao-viec-chon-video">
+            <ChonVideo
+              thuVien={thuVien ?? THU_VIEN_RONG}
+              giaTri={form.video}
+              onChange={(video) => onChange({ ...form, video })}
+            />
+            <p className="text-sm text-muted-foreground">
+              Làm bằng Google Flow, tốn tín dụng. Đội gửi dự toán và chỉ chạy khi anh/chị duyệt.
+            </p>
+          </div>
+        ) : coVideo(form.noiDung) ? (
+          <p className="text-sm text-muted-foreground">
+            Việc này có video?{' '}
+            <button
+              type="button"
+              onClick={batVideo}
+              data-testid="giao-viec-moi-video"
+              className="font-medium text-primary hover:underline"
+            >
+              Chọn nhân vật, sản phẩm
+            </button>
+          </p>
+        ) : null}
 
         {laCeo && !sauDong ? (
           <label className="flex cursor-pointer items-start gap-2.5">
@@ -475,6 +539,7 @@ function NoiDung({
   const [form, datForm] = useState<FormGiaoViec>(() => formBanDau(roster, duAn, kho(), mau, phien()));
   const [dangGui, datDangGui] = useState(false);
   const [loi, datLoi] = useState<string | null>(null);
+  const thuVienKq = useV6('thu-vien', layThuVien, 30_000);
 
   // Bản nháp: đóng hộp rồi mở lại vẫn còn chữ đang gõ.
   useEffect(() => {
@@ -527,6 +592,7 @@ function NoiDung({
       duAn={duAn}
       dangGui={dangGui}
       loi={loi}
+      thuVien={thuVienKq?.trang === 'co' ? thuVienKq.data : null}
       onGiao={() => void giao()}
       onHuy={onClose}
     />

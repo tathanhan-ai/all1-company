@@ -59,6 +59,13 @@ describe('vnOfficeBridge: tải ảnh của chủ shop', () => {
     expect(seen).toEqual([{ bytes: 8 * 1024 * 1024, chu: TOKEN, url: '/api/v5/chu/anh' }]);
   });
 
+  it('ảnh thư viện nhân vật, sản phẩm cũng qua được', async () => {
+    const { app, seen } = await setup();
+    const res = await app.inject(gui('/api/v6/thu-vien/anh', 8 * 1024 * 1024));
+    expect(res.statusCode).toBe(200);
+    expect(seen).toEqual([{ bytes: 8 * 1024 * 1024, chu: TOKEN, url: '/api/v6/thu-vien/anh' }]);
+  });
+
   it('đường khác vẫn giữ giới hạn nhỏ', async () => {
     const { app, seen } = await setup();
     const res = await app.inject(gui('/api/v5/chu/tam-dung', 8 * 1024 * 1024));

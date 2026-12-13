@@ -78,6 +78,7 @@ def tao_phieu_cua_chu(
     ngan_sach_vnd: int = 0,
     can_chu_duyet: bool = False,
     hoi_lai: bool = False,
+    video: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     conn = ops.conn
     vai = ops._find_roster_row(nguoi_nhan)
@@ -110,6 +111,9 @@ def tao_phieu_cua_chu(
             raise ValueError(f"Không có mục tiêu id {muc_tieu_id}")
         goal_title = nfc(str(m["ten"] if hasattr(m, "keys") else m[0]))
 
+    from . import thu_vien_video
+
+    da_kiem = None if video is None else thu_vien_video.kiem_chon(conn, Path(ops.office_root), video)
     ticket_type = "con" if cha else "le"
     ma = _ma_phieu_con(ops, cha) if cha else ops._generate_task_code()
     nguoi_cham = ops._resolve_v5_reviewer(vai, ticket_type="le", delegator_row=None)
@@ -117,6 +121,10 @@ def tao_phieu_cua_chu(
     status = "not_started" if trang_thai == "todo" else "backlog"
     now = now_iso()
     slug = str(vai["slug"])
+    if da_kiem is not None:  # chép ảnh xong mới ghi phiếu: người nhận đọc tệp phiếu là có đủ ảnh
+        video_chon = thu_vien_video.ma_hoa(thu_vien_video.chup_cho_phieu(Path(ops.office_root), ma, da_kiem))
+    else:
+        video_chon = thu_vien_video.ke_thua(conn, [cha])
     with tac_gia(conn, "chu"):
         conn.execute(
             """
@@ -124,13 +132,14 @@ def tao_phieu_cua_chu(
                 task_code, goal_title, title, assignee_slug, reviewer_slug, delegated_by,
                 delegation_depth, depends_on_code, status, requires_ceo_approval, action_type,
                 deadline_str, budget_vnd, ticket_type, parent_task_code,
-                mo_ta, uu_tien, du_an_id, muc_tieu_id, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, 'chu', 1, NULL, ?, ?, 'standard_work', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                mo_ta, uu_tien, du_an_id, muc_tieu_id, video_chon, duong_dung, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, 'chu', 1, NULL, ?, ?, 'standard_work', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 ma, goal_title, ten, slug, nguoi_cham, status, can_duyet,
                 nfc(han), int(ngan_sach_vnd), ticket_type, cha,
-                nfc(mo_ta), uu_tien, du_an_id, muc_tieu_id, now, now,
+                nfc(mo_ta), uu_tien, du_an_id, muc_tieu_id, video_chon, None if da_kiem is None else "flow",
+                now, now,
             ),
         )
     ops._sync_tasks_markdown(ma=ma)  # bảng công việc và tệp sao của phiếu mới (và phiếu cha)

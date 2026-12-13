@@ -66,6 +66,8 @@ export interface OfficeTaskItem {
   draft_output?: string | null;
   blocked_reason?: string | null;
   review_fixes?: string[];
+  /** JSON nhân vật, sản phẩm chủ chọn cho video; '' là phiếu không có. */
+  video_chon?: string;
 }
 
 export interface DecisionItem {

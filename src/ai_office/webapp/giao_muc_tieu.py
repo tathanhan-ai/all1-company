@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
 from pydantic import BaseModel
 
+from .. import thu_vien_video
 from ..channel_outbox import build_ceo_copy_command, enqueue_channel_notification
+from ..phieu_tep import dong_bo_tep_phieu
 from ..text_vn import nfc
 
 logger = logging.getLogger(__name__)
@@ -40,7 +43,25 @@ def _danh_thuc_phieu_dang_lam(ops: Any, conn: Any, tasks: list[dict[str, Any]]) 
             logger.warning("Không đánh thức được người làm phiếu %s", ma, exc_info=True)
 
 
-def giao_muc_tieu_6_dong(ops: Any, conn: Any, req: SixLineGoalRequest) -> dict[str, Any]:
+def _gan_video(ops: Any, conn: Any, tasks: list[dict[str, Any]], da_kiem: dict[str, Any]) -> None:
+    """Mọi phiếu của mục tiêu dùng chung một lựa chọn; mã gốc là phiếu đầu tiên."""
+    cac_ma = [str(t["task_code"]) for t in tasks if t.get("task_code")]
+    if not cac_ma:
+        return
+    chon = thu_vien_video.ma_hoa(thu_vien_video.chup_cho_phieu(Path(ops.office_root), cac_ma[0], da_kiem))
+    conn.executemany("UPDATE office_tasks SET video_chon = ? WHERE task_code = ?", [(chon, ma) for ma in cac_ma])
+    conn.commit()
+    for ma in cac_ma:
+        try:
+            dong_bo_tep_phieu(ops, ma=ma)
+        except Exception:  # noqa: BLE001
+            logger.warning("Không sinh lại được tệp sao của phiếu %s", ma, exc_info=True)
+
+
+def giao_muc_tieu_6_dong(
+    ops: Any, conn: Any, req: SixLineGoalRequest, video: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    da_kiem = None if video is None else thu_vien_video.kiem_chon(conn, Path(ops.office_root), video)
     effective_preset = nfc(req.preset_type or "").strip()
     if not effective_preset:
         if ops.roster_preset == "modular_v5":
@@ -63,6 +84,8 @@ def giao_muc_tieu_6_dong(ops: Any, conn: Any, req: SixLineGoalRequest) -> dict[s
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not res.get("ok"):
         raise HTTPException(status_code=400, detail=res.get("error", "Invalid 6-line goal"))
+    if da_kiem is not None:
+        _gan_video(ops, conn, res.get("tasks_created") or [], da_kiem)
     _danh_thuc_phieu_dang_lam(ops, conn, res.get("tasks_created") or [])
     first_task = (res.get("tasks_created") or [{}])[0]
     first_code = str(first_task.get("task_code") or "")

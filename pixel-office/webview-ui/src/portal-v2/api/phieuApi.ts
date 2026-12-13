@@ -55,6 +55,24 @@ export interface PhieuDto {
   so_binh_luan: number;
   so_viec_con: number;
   dang_chay: boolean;
+  /** Nhân vật, sản phẩm chủ chọn cho video Flow; máy chủ bản cũ không trả khoá này. */
+  video?: VideoCuaPhieuDto | null;
+}
+
+export interface VideoCuaPhieuDto {
+  ma_goc: string;
+  ban: number;
+  nhan_vat: { id: number; nhan: string; ten: string; anh: string; mo_ta: string }[];
+  khong_nguoi: boolean;
+  san_pham: { id: number; ten: string; anh: string[] }[];
+  khong_san_pham: boolean;
+}
+
+export interface VideoBody {
+  nhan_vat: number[];
+  khong_nguoi: boolean;
+  san_pham: number[];
+  khong_san_pham: boolean;
 }
 
 export interface BinhLuan {
@@ -211,6 +229,8 @@ export interface TaoPhieuBody {
   han?: string;
   /** Chủ muốn CEO hỏi lại cho rõ trước khi chia việc. */
   hoi_lai?: boolean;
+  /** Video AI: nhân vật, sản phẩm chọn trong thư viện. */
+  video?: VideoBody;
 }
 export type KetQuaGiao =
   | { ok: true; loai: 'phieu'; phieu: PhieuDto }

@@ -26,7 +26,7 @@ export function kiemAnh(tep: readonly File[]): string {
   return '';
 }
 
-async function thanhBase64(tep: File): Promise<string> {
+export async function thanhBase64(tep: File): Promise<string> {
   const byte = new Uint8Array(await tep.arrayBuffer());
   let chuoi = '';
   // Từng khúc 32 KB: đưa cả triệu byte vào một lời gọi là tràn ngăn xếp.

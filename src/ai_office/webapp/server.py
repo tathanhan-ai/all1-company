@@ -121,6 +121,7 @@ from .nhan_su_routes import router as nhan_su_router
 from .phieu_routes import router as phieu_router
 from .lemo_opuscar_routes import router as lemo_opuscar_router
 from .telegram_routes import router as telegram_router
+from .thu_vien_routes import router as thu_vien_router
 from .tu_xa_routes import router as tu_xa_router
 from ..question_watch import (
     QUESTION_GET_PATH_RE,
@@ -799,7 +800,10 @@ def _seed_starter_memories_if_empty(store: OfficeMemoryStore) -> None:
 
 # telegram/cai hỏi máy chủ Telegram (mạng chậm thì tới 30 giây) và không đụng SQLite: giữ khoá thì cả web đứng theo.
 _LOCK_FREE_API_PATHS = frozenset(
-    {"/api/v5/truc-ban/su-kien", "/api/v5/video/tep", "/api/v5/phieu/tep", "/api/v5/telegram/cai"}
+    {
+        "/api/v5/truc-ban/su-kien", "/api/v5/video/tep", "/api/v5/phieu/tep", "/api/v5/telegram/cai",
+        "/api/v6/thu-vien/anh",  # tải và xem ảnh thư viện: chỉ đụng tệp
+    }
 )
 # GET only. A chat thread's SSE stream stays open for minutes and reads on its own connection.
 _LOCK_FREE_API_PATTERNS: tuple[re.Pattern[str], ...] = (re.compile(r"^/api/v5/chats/[^/]+/stream$"),)
@@ -1104,6 +1108,7 @@ def create_app(
 
         logging.getLogger(__name__).warning("Chưa tạo được khoá ký quảng cáo (%s)", type(exc).__name__)
     app.include_router(phieu_router)
+    app.include_router(thu_vien_router)
     app.include_router(nhan_su_router)
 
     def _lock_free(request: Request) -> bool:

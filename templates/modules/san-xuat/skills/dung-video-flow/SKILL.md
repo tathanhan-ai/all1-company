@@ -19,6 +19,12 @@ Nạp miễn phí, chạy thì tốn tín dụng Google Flow của chủ. Không
 
 Nhân vật do AI tạo, không giống người thật nào: chỉ dùng khi chủ đã cho phép (ghi trong phiếu, hoặc dòng "Nhân vật do AI tạo" ở mục 3 của `wiki/kenh-tai-nguyen.md`). Tên, mặt, giọng của người thật là Làn Đỏ `use_real_person_likeness_or_quote`: chỉ khi phiếu có lời duyệt và văn bản cho phép của người đó.
 
+Phiếu có dòng "Video AI (Flow): nhân vật và sản phẩm do chủ chọn trên web" ở mục "Đầu vào": chủ đã chọn và cho phép đúng những người, món đó (người thật thì dòng ghi lúc chủ xác nhận người đó đồng ý). Hook so kế hoạch sắp nạp với lựa chọn này:
+
+- `flow_set_plan` bị chặn khi sai ảnh, tên, `voice` của nhân vật hay sai thứ tự ảnh sản phẩm. Lời chặn ghi đúng chỗ sai: sửa `bang-canh-flow.json` theo mục "Đầu vào" rồi nạp lại. Ảnh nhân vật được thay bằng khung đầu đã đạt trong `flow-frames` của dự án khi `tta-flow` bảo.
+- `flow_run_plan`, `flow_redo_scene` bị chặn khi chưa nạp theo bản mới nhất, kể cả khi đã có lời duyệt tín dụng: chủ vừa đổi người hay món. Nạp lại, dự toán khác số đã duyệt thì xin duyệt lại.
+- Không tự thay người, món hay giọng. Muốn khác thì chủ bấm **Đổi** trên trang phiếu.
+
 ## Đầu vào bắt buộc
 
 | Cần có | Lấy ở đâu |

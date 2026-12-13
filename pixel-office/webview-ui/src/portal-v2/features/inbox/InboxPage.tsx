@@ -12,6 +12,7 @@ import { ApprovalsPage } from '../approvals/ApprovalsPage.js';
 import { soTayChoXacNhan } from '../approvals/soTayBatLen.js';
 import { TheCanChu } from '../canChu/TheCanChu.js';
 import { useHanhDongCanChu } from '../canChu/useHanhDongCanChu.js';
+import { VideoChoDuyet } from '../thu-vien/VideoCuaPhieu.js';
 
 interface InboxCountSource {
   v4State: {
@@ -111,6 +112,7 @@ export function InboxPage({ ctx }: { ctx: PortalV2Context }) {
                     {formatTaskStatusMeta(t.status).label}
                   </span>
                 </button>
+                {t.video_chon ? <VideoChoDuyet ma={t.task_code} /> : null}
                 <NutPhanQuyet
                   ma={t.task_code}
                   trangThaiGoc={t.status}

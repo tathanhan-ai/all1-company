@@ -37,6 +37,7 @@ from ..phieu_giao import (
 from ..phieu_kho import UU_TIEN, phieu_dto, tac_gia, thong_ke_14_ngay, trang_thai_hien_thi
 from ..phieu_tep import dong_bo_tep_phieu
 from ..text_vn import fold_vn, nfc
+from ..thu_vien_video import doi_chon_cua_phieu
 from .chu_routes import chi_chu
 from .giao_muc_tieu import SixLineGoalRequest, giao_muc_tieu_6_dong
 
@@ -44,6 +45,15 @@ router = APIRouter(prefix="/api/v6", tags=["phieu"])
 logger = logging.getLogger(__name__)
 
 TOI_DA_PHIEU = 500
+
+
+class VideoChonRequest(BaseModel):
+    """Nhân vật, sản phẩm chủ chọn trong thư viện cho video Flow. Không chọn và không bấm ô Không có: đội đề xuất."""
+
+    nhan_vat: list[int] = []
+    khong_nguoi: bool = False
+    san_pham: list[int] = []
+    khong_san_pham: bool = False
 
 
 class TaoPhieuRequest(BaseModel):
@@ -59,6 +69,7 @@ class TaoPhieuRequest(BaseModel):
     han: str = ""
     # Ô "CEO hỏi lại cho rõ trước khi làm": máy chủ ghi lời dặn đầu mô tả và `hoi_lai_truoc: có` trong tệp phiếu.
     hoi_lai: bool = False
+    video: VideoChonRequest | None = None
 
 
 class SuaPhieuRequest(BaseModel):
@@ -135,6 +146,7 @@ def _dtos(ops: Any, rows: list[Any]) -> list[dict[str, Any]]:
             so_binh_luan=bl.get(str(r["task_code"]), 0),
             so_viec_con=con.get(str(r["task_code"]), 0),
             dang_chay=str(r["task_code"]) in dang_chay,
+            office_root=ops.office_root,
         )
         for r in rows
     ]
@@ -197,13 +209,14 @@ def lay_phieu(request: Request, ma: str) -> dict[str, Any]:
 def tao_phieu(request: Request, req: TaoPhieuRequest) -> dict[str, Any]:
     ops = _ops(request)
     conn = ops.conn
+    video = None if req.video is None else req.video.model_dump()
     with _anh_xa_loi():
         if req.sau_dong is not None:
             if req.nguoi_nhan != "ceo":
                 raise ValueError("Giao kèm 6 dòng chỉ dành cho CEO")
             if req.hoi_lai:
                 raise ValueError("Mục tiêu 6 dòng đã đủ ý: bỏ ô CEO hỏi lại, hoặc giao việc thường")
-            res = giao_muc_tieu_6_dong(ops, conn, req.sau_dong)
+            res = giao_muc_tieu_6_dong(ops, conn, req.sau_dong, video=video)
             muc_tieu_id = muc_tieu_theo_goal_title(conn, req.sau_dong.muc_tieu)
             ma_phieu = [str(t["task_code"]) for t in res.get("tasks_created") or [] if t.get("task_code")]
             if muc_tieu_id is not None:
@@ -223,6 +236,7 @@ def tao_phieu(request: Request, req: TaoPhieuRequest) -> dict[str, Any]:
             trang_thai=req.trang_thai,
             han=req.han,
             hoi_lai=req.hoi_lai,
+            video=video,
         )
         return {"ok": True, "loai": "phieu", "phieu": _dto_mot(ops, kq["task_code"])}
 
@@ -281,6 +295,15 @@ def sua_phieu(request: Request, ma: str, req: SuaPhieuRequest) -> dict[str, Any]
             dong_bo_tep_phieu(ops, ma=ma)
         except Exception:  # noqa: BLE001
             logger.warning("Không sinh lại được tệp sao của phiếu %s", ma, exc_info=True)
+        return {"ok": True, "phieu": _dto_mot(ops, ma)}
+
+
+@router.put("/phieu/{ma}/video", dependencies=[Depends(chi_chu)])
+def doi_video(request: Request, ma: str, req: VideoChonRequest) -> dict[str, Any]:
+    """Chủ đổi nhân vật, sản phẩm của video đang làm; mọi phiếu chưa đóng của video đó nhận bản mới."""
+    ops = _ops(request)
+    with _anh_xa_loi():
+        doi_chon_cua_phieu(ops, ma, req.model_dump())
         return {"ok": True, "phieu": _dto_mot(ops, ma)}
 
 

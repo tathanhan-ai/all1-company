@@ -19,6 +19,7 @@ Media biến kịch bản đã duyệt thành bảng cảnh mà ứng dụng ALL
 | Cần có | Lấy ở đâu |
 |---|---|
 | Kịch bản đã duyệt, lời thoại đã qua `bien-tap-giong-that` | File ghi ở mục "Đầu vào" của phiếu; lời duyệt ở mục "Chủ duyệt" của phiếu kịch bản |
+| Nhân vật, giọng, sản phẩm chủ chọn trên web, khi phiếu có dòng "Video AI (Flow)" | Mục "Đầu vào" của phiếu; xem mục "Khi phiếu có lựa chọn của chủ". Có rồi thì không cần ba dòng ảnh và giọng dưới đây |
 | Ảnh chân dung từng nhân vật: người thật kèm văn bản cho phép dùng mặt (Làn Đỏ `use_real_person_likeness_or_quote`), hoặc nhân vật do AI tạo khi chủ đã cho phép | Thư mục ghi ở dòng "Ảnh và video gốc", mục 3 của `wiki/kenh-tai-nguyen.md`, hoặc `dau-vao/`. Lời cho phép nhân vật AI: phiếu, hoặc dòng "Nhân vật do AI tạo" cùng mục |
 | Ảnh sản phẩm, ảnh bối cảnh (tối đa 8) | Như trên |
 | Giọng miền (Bắc, Nam) | Dòng "Giọng đọc", mục 3 của `wiki/kenh-tai-nguyen.md` |
@@ -106,6 +107,18 @@ Hai file trong `thanh-pham/<mã việc>/`. `bang-canh-flow.md`:
 
 Phiếu có phân tích video mẫu: thêm các trường của mục dưới.
 
+## Khi phiếu có lựa chọn của chủ
+
+Chủ lưu nhân vật, sản phẩm ở trang **Nhân vật, sản phẩm** trên web và bấm chọn khi giao việc. Mục "Đầu vào" của phiếu khi đó có dòng "Video AI (Flow): nhân vật và sản phẩm do chủ chọn trên web", rồi mỗi nhân vật, sản phẩm một dòng. Ảnh đã chép riêng cho phiếu ở `dau-vao/video/<mã phiếu gốc>/b<bản>/`; đủ dữ liệu ở `thanh-phan.json` cùng thư mục.
+
+1. `characters`: đúng thứ tự NV1, NV2… của phiếu; `name` là tên, `image` là đường dẫn tuyệt đối của ảnh, `voice` là giọng ghi trên phiếu (không để `null`); `dialect` theo nhân vật nói chính.
+2. `productImages`: các ảnh SP1, SP2… đúng thứ tự phiếu, đứng đầu danh sách. Ảnh bối cảnh cần thêm thì xếp sau, tổng không quá 8.
+3. Kiểu tóc, trang phục ghi trên phiếu: dịch thành một câu tiếng Anh, chép y hệt vào mọi cảnh. Phiếu không ghi thì theo ảnh chân dung.
+4. "Lưu ý" của nhân vật, sản phẩm là yêu cầu của chủ: làm theo, trừ khi trái giới hạn của ứng dụng (ghi lại vào "Kết quả").
+5. Không có người: không để mặt người trong `imagePrompt` và `videoPrompt`. Vẫn cần lời thì lời đọc ngoài khung, gắn một nhân vật trong thư viện làm giọng. Không có sản phẩm: `productImages` để trống.
+6. Chủ để đội đề xuất, hoặc phiếu không có dòng này: lấy nhân vật mặc định và món khớp tên trong `dau-vao/thu-vien/MUC-LUC.md`, ghi lựa chọn vào "Kết quả" để chủ thấy. Thư viện trống: `KẸT`, ghi "mời chủ thêm ở trang Nhân vật, sản phẩm trên web".
+7. Có trong thư viện là chủ đã cho phép dùng; người thật thì dòng của phiếu ghi lúc chủ xác nhận người đó đồng ý. Không tự thay người hay món khác: muốn đổi thì chủ bấm **Đổi** trên trang phiếu. Có bình luận "Chủ đổi lựa chọn cho video": đọc lại mục "Đầu vào", làm lại phần ảnh và giọng.
+
 ## Khi phiếu có phân tích video mẫu
 
 Phiếu `lam-theo-video-mau` của Sản xuất video đã tách video mẫu thành các đoạn. Mục "Đầu vào" của phiếu bảng cảnh khi đó có thêm hai tệp trong thư mục thành phẩm của phiếu phân tích:
@@ -150,6 +163,7 @@ Chế độ ghi trong `phan-tich-mau.md` không khớp quyền ghi ở phiếu (
 |---|---|
 | 1 đến 15 cảnh, mỗi cảnh 8 hoặc 10 giây, có `imagePrompt` và `videoPrompt` trong giới hạn ký tự | Đúng đề |
 | Ghép `dialogue` (bỏ nhãn) ra đúng lời thoại của kịch bản đã duyệt; mọi dòng có nhãn `NV` | Đúng dữ kiện |
+| Phiếu có lựa chọn của chủ: `characters` và đầu `productImages` đúng ảnh, tên, giọng, thứ tự trên phiếu | Đúng đề |
 | Mỗi cảnh trong khoảng âm tiết, hoặc đã trả Content kèm đề xuất | Dùng được ngay |
 | Mọi ảnh có thật trên máy, có nguồn và quyền dùng; mặt người thật có văn bản cho phép; nhân vật AI có lời cho phép của chủ và không giống người thật nào | Đúng quyền hạn |
 | Prompt kết thúc bằng "no text"; nhân vật, trang phục, bối cảnh tả giống nhau mọi cảnh; màu theo bộ nhận diện | Đúng thương hiệu |

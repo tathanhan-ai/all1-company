@@ -118,6 +118,7 @@ import { AgentProperties } from '@v2/features/properties/AgentProperties.js';
 import { IssuePropertiesLive } from '@v2/features/properties/IssueProperties.js';
 import { RoutinesPage } from '@v2/features/routines/RoutinesPage.js';
 import { SkillsPage } from '@v2/features/skills/SkillsPage.js';
+import { ThuVienPage } from '@v2/features/thu-vien/ThuVienPage.js';
 import { CuaSoLenCap } from '@v2/features/workforce/CuaSoLenCap.js';
 import { choLenCap, KHOA_LEN_CAP_DE_SAU, khoaLenCap, moCuaSoLenCap } from '@v2/features/workforce/lenCap.js';
 import {
@@ -349,6 +350,8 @@ function renderPortalView(
             <VideoGallery />
           </KhungTrang>
         );
+      case 'thu-vien':
+        return <ThuVienPage />;
       case 'goals':
         return (
           <GoalsPage

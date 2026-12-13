@@ -1606,23 +1606,25 @@ export function registerVnOfficeBridgeRoutes(
 
     // Ảnh của chủ shop nặng hơn nhiều so với giới hạn chung (64 KB) nên đường này có giới hạn riêng.
     // Người lạ bị chặn trước khi máy chủ nhận cả thân yêu cầu.
-    proxyScope.route({
-      method: 'POST',
-      url: '/api/v5/chu/anh',
-      bodyLimit: MAX_OWNER_PHOTOS_BODY_SIZE,
-      onRequest: async (request: FastifyRequest, reply: FastifyReply) => {
-        const authCheck = verifyBridgeHttpPrivilege(
-          request,
-          request.raw.url ?? request.url,
-          serverToken,
-          effectiveAllowedHosts,
-        );
-        if (!authCheck.ok) {
-          return reply.code(authCheck.status).send({ ok: false, error: authCheck.error });
-        }
-      },
-      handler: chuyenTiep,
-    });
+    for (const url of ['/api/v5/chu/anh', '/api/v6/thu-vien/anh']) {
+      proxyScope.route({
+        method: 'POST',
+        url,
+        bodyLimit: MAX_OWNER_PHOTOS_BODY_SIZE,
+        onRequest: async (request: FastifyRequest, reply: FastifyReply) => {
+          const authCheck = verifyBridgeHttpPrivilege(
+            request,
+            request.raw.url ?? request.url,
+            serverToken,
+            effectiveAllowedHosts,
+          );
+          if (!authCheck.ok) {
+            return reply.code(authCheck.status).send({ ok: false, error: authCheck.error });
+          }
+        },
+        handler: chuyenTiep,
+      });
+    }
     proxyScope.route({
       method: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
       url: '/api/*',

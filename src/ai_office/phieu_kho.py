@@ -49,6 +49,8 @@ PHIEU_COT_MOI: tuple[tuple[str, str], ...] = (
     ("tu_cham_json", "TEXT NOT NULL DEFAULT ''"),
     ("gui_vai_ke_tiep", "TEXT NOT NULL DEFAULT ''"),
     ("dau_vao", "TEXT NOT NULL DEFAULT ''"),
+    # Nhân vật, sản phẩm chủ chọn cho video Flow (JSON, xem thu_vien_video); rỗng là phiếu không có lựa chọn.
+    ("video_chon", "TEXT NOT NULL DEFAULT ''"),
 )
 
 MOC_DA_CHUYEN = "chuyen_du_lieu_luc"
@@ -151,6 +153,9 @@ def ensure_phieu_schema(conn: sqlite3.Connection) -> None:
             (nfc("Khởi tạo công ty"), now_iso()),
         )
     conn.commit()
+    from .thu_vien_video import ensure_schema as ensure_thu_vien_schema
+
+    ensure_thu_vien_schema(conn)
     from .hang_viec import ensure_hang_viec_schema  # hang_viec nhập module này
 
     ensure_hang_viec_schema(conn)
@@ -265,8 +270,11 @@ def phieu_dto(
     so_binh_luan: int = 0,
     so_viec_con: int = 0,
     dang_chay: bool = False,
+    office_root: Any = None,
 ) -> dict[str, Any]:
     """Một dòng office_tasks thành JSON cho web (khoá tiếng Việt, không lộ cột nội bộ)."""
+    from .thu_vien_video import doc_chon, dto_chon
+
     ht = trang_thai_hien_thi(row)
     nhan = str(_get(row, "assignee_slug", "") or "")
     cham = str(_get(row, "reviewer_slug", "") or "")
@@ -307,6 +315,7 @@ def phieu_dto(
         "so_binh_luan": int(so_binh_luan),
         "so_viec_con": int(so_viec_con),
         "dang_chay": bool(dang_chay),
+        "video": dto_chon(office_root, doc_chon(_get(row, "video_chon", ""))),
     }
 
 

@@ -3019,6 +3019,28 @@ def handle_cong_cu_phieu(data: dict[str, Any], project_root: Path) -> dict[str, 
         return _chrome_quyet_dinh("deny", _PHIEU_LOI_HOOK)
 
 
+def handle_flow_dung_lua_chon(data: dict[str, Any], project_root: Path) -> dict[str, Any] | None:
+    """PreToolUse của `flow_set_plan`, `flow_run_plan`, `flow_redo_scene`: phiếu có nhân vật, sản phẩm chủ chọn trên web
+    thì ảnh và giọng sắp nạp phải khớp, và chỉ chạy bản đã nạp theo lựa chọn mới nhất. Phiếu không có lựa chọn: không chặn.
+
+    Chốt hướng dẫn như `handle_flow_can_skill`: lỗi thì để đi tiếp; lời duyệt tín dụng của chủ vẫn là chốt tiền."""
+    try:
+        from ai_office.thu_vien_video import chot_flow
+        from ai_office.work_flow import db_path_for
+
+        tham_so = data.get("tool_input")
+        loi = chot_flow(
+            Path(project_root),
+            db_path_for(project_root),
+            ten=str(data.get("tool_name") or "")[len(_TTA_TIEN_TO):],
+            sid=str(data.get("session_id") or "").strip(),
+            tham_so=tham_so if isinstance(tham_so, dict) else {},
+        )
+        return _chrome_quyet_dinh("deny", loi) if loi else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def handle_pre_tool_use(
     data: dict[str, Any],
     project_root: Path,
@@ -3075,7 +3097,7 @@ def handle_pre_tool_use(
     if tool_name == "Skill":
         ghi_da_goi_tta_flow(data, project_root)
     if la_cong_cu_flow_can_skill(tool_name):
-        chan_flow = handle_flow_can_skill(data, project_root)
+        chan_flow = handle_flow_can_skill(data, project_root) or handle_flow_dung_lua_chon(data, project_root)
         if chan_flow is not None:
             return chan_flow
     if tool_name in ("Bash", "PowerShell"):

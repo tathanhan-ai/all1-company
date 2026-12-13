@@ -30,6 +30,7 @@ from .memory_store import now_iso
 from .phieu_kho import UU_TIEN, ghi_hoat_dong, tac_gia, trang_thai_hien_thi
 from .phieu_tep import duong_tep_phieu
 from .text_vn import nfc
+from .thu_vien_video import ke_thua
 
 if TYPE_CHECKING:
     from .office_ops import OfficeOperationsEngine
@@ -761,6 +762,7 @@ def tao_viec_con(
     ngan_sach_vnd: int = 0,
     hanh_dong: str = "standard_work",
     duong_dung: str | None = None,
+    video_tu_phieu: str | None = None,
     ma_phien: str = "",
 ) -> dict[str, Any]:
     vai = _slug(vai)
@@ -785,6 +787,9 @@ def tao_viec_con(
     cha_row = _doc(ops, cha) if cha else None
     if cha and cha_row is None:
         return _loi(f"Không có phiếu cha {cha}")
+    nguon_video = _sach(video_tu_phieu) or None
+    if nguon_video and not ke_thua(conn, [nguon_video]):
+        return _loi(f"Phiếu {nguon_video} không có nhân vật, sản phẩm chủ chọn")
     if isinstance(dau_vao, str):
         dau_vao = [dau_vao]
     vao = "\n".join(_sach(x) for x in (dau_vao or []) if _sach(x))
@@ -815,7 +820,7 @@ def tao_viec_con(
     with tac_gia(conn, vai):
         conn.execute(
             "UPDATE office_tasks SET mo_ta = ?, uu_tien = ?, loai_viec = ?, duong_dung = ?, dau_vao = ?, "
-            "du_an_id = ?, muc_tieu_id = ?, updated_at = ? WHERE task_code = ?",
+            "du_an_id = ?, muc_tieu_id = ?, video_chon = ?, updated_at = ? WHERE task_code = ?",
             (
                 _sach(mo_ta),
                 up,
@@ -824,6 +829,7 @@ def tao_viec_con(
                 vao,
                 cha_row["du_an_id"] if cha_row is not None else None,
                 cha_row["muc_tieu_id"] if cha_row is not None else None,
+                ke_thua(conn, [nguon_video, cha, _sach(phu_thuoc)]),
                 now_iso(),
                 ma,
             ),
@@ -977,6 +983,11 @@ MCP_CONG_CU_PHIEU: list[dict[str, Any]] = [
             "ngan_sach_vnd": {"type": "integer", "minimum": 0, "default": 0},
             "hanh_dong": {"type": "string", "default": "standard_work"},
             "duong_dung": {"type": "string"},
+            "video_tu_phieu": {
+                "type": "string",
+                "description": "Mã phiếu có nhân vật, sản phẩm chủ chọn cho video. Phiếu cha hoặc phiếu phải xong "
+                "trước đã có lựa chọn thì phiếu mới tự nhận, không cần ghi",
+            },
         },
         ("tieu_de", "nguoi_nhan"),
     ),

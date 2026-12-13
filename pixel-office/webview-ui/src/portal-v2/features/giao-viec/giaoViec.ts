@@ -2,6 +2,7 @@
 import { normalizeNfc } from '../../../crm/crmApi.js';
 import type { RosterRoleItem } from '../../../vn/vnOfficeDrawerHelpers.js';
 import type { DuAn, KetQuaGiao, NhanSu, TaoPhieuBody, UuTien } from '../../api/phieuApi.js';
+import { type ChonVideoGiaTri, thanVideo } from '../thu-vien/thuVienApi.js';
 import { MAU_CAU, SAU_DONG_BAN_DAU } from './mauMucTieu.js';
 
 export interface MauGiaoViec {
@@ -43,6 +44,8 @@ export interface FormGiaoViec {
   phieuCha: string | null;
   trangThai: 'todo' | 'backlog';
   sauDongMo: boolean;
+  /** Chip "Video AI" bật: nhân vật, sản phẩm đã chọn; null là việc không chọn gì. */
+  video: ChonVideoGiaTri | null;
   sauDong: { han: string; nganSach: string; rangBuoc: string; xongKhi: string; canDuyet: string };
 }
 
@@ -100,6 +103,7 @@ export function formBanDau(
     phieuCha: mau?.phieuCha ?? null,
     trangThai: 'todo',
     sauDongMo: Boolean(mau?.moSauDong) && nguoiNhan === 'ceo',
+    video: null,
     sauDong: { ...SAU_DONG_BAN_DAU },
   };
 }
@@ -269,6 +273,7 @@ export function thanGiao(f: FormGiaoViec, now: Date = new Date()): TaoPhieuBody 
     phieu_cha: f.phieuCha,
     trang_thai: f.trangThai,
   };
+  if (f.video) than.video = thanVideo(f.video);
   if (laSauDong(f)) {
     than.mo_ta = '';
     than.sau_dong = {
