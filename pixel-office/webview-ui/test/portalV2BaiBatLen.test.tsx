@@ -31,9 +31,16 @@ import { LichTuanGon } from '@v2/features/chu/LichTuanGon.js';
 import { guiDuyet } from '@v2/features/chu/useDuyetBai.js';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const NOW = Date.parse('2026-12-10T09:00:00+07:00');
+// Thẻ bài so giờ đăng với đồng hồ thật: ghim đồng hồ theo NOW, nếu không qua 12/12/2026 bài mẫu thành "quá giờ đăng".
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 function bai(partial: Partial<BaiTuan> = {}): BaiTuan {
   return {

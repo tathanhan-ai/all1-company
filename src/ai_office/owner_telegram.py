@@ -15,6 +15,10 @@ Bot là một tiến trình riêng, **chỉ gọi API của máy chủ `:8080`**
 làm việc với công ty đang dùng. Token bot nằm ngoài thư mục công ty (`<AI_OFFICE_HOME>/secrets/telegram.json`),
 không bao giờ in ra log. Bot chỉ nghe đúng một tài khoản Telegram: tài khoản đã ghép bằng mã 6 số tạo trên web
 hoặc bằng lệnh `ai-office telegram ma-ghep` (mã sống 10 phút, sai 5 lần là huỷ).
+
+Cài trên web (13/12/2026): trang Cài đặt, thẻ Telegram. Chủ dán mã của @BotFather; `cai_bot` kiểm với Telegram, lưu,
+bật công tắc và tạo mã ghép. Tác vụ `AI-Office-Telegram` chạy `giu_bot` mãi: có mã và công tắc bật thì chạy bot, không
+thì nằm chờ, nên cài, đổi mã, bật, tắt đều không cần PowerShell. Nhịp sống ghi ở `state/telegram-nhip.json`.
 """
 
 from __future__ import annotations
@@ -24,6 +28,7 @@ import json
 import os
 import re
 import secrets
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -39,7 +44,11 @@ from .tunnel import read_standalone_token
 CHU_HEADER = "X-VanPhong-Chu"
 CONFIG_NAME = "telegram.json"
 STATE_NAME = "telegram-bot.json"
+NHIP_NAME = "telegram-nhip.json"
 TOKEN_RE = re.compile(r"^\d{5,15}:[A-Za-z0-9_-]{30,64}$")
+TOKEN_TRONG_TIN_RE = re.compile(r"(?<![A-Za-z0-9_-])\d{5,15}:[A-Za-z0-9_-]{30,64}(?![A-Za-z0-9_-])")
+NHIP_CHO_S = 3.0  # bot đang tắt hay chưa có mã: xem lại công tắc mỗi 3 giây
+NHIP_SONG_S = 120.0  # quá chừng này không có nhịp thì coi như tiến trình bot không chạy
 PAIR_TTL_S = 600
 PAIR_MAX_WRONG = 5
 CONFIRM_TTL_S = 300
@@ -96,6 +105,14 @@ def state_path(home: Path | None = None) -> Path:
     return _home(home) / "state" / STATE_NAME
 
 
+def nhip_path(home: Path | None = None) -> Path:
+    return _home(home) / "state" / NHIP_NAME
+
+
+def _bot_id(token: str) -> str:
+    return token.split(":", 1)[0] if ":" in token else ""
+
+
 def _read_json(path: Path) -> dict[str, Any]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -106,9 +123,17 @@ def _read_json(path: Path) -> dict[str, Any]:
 
 def _write_json(path: Path, data: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, path)
+    for lan in range(6):
+        try:
+            os.replace(tmp, path)
+            break
+        except PermissionError:  # Windows: web hoặc bot đang mở đọc đúng tệp này
+            if lan == 5:
+                tmp.unlink(missing_ok=True)
+                raise
+            time.sleep(0.05)
     if os.name != "nt":
         os.chmod(path, 0o600)
 
@@ -135,19 +160,72 @@ def set_token(token: str, bot_username: str, home: Path | None = None) -> dict[s
         keep = {k: cfg[k] for k in ("installer_chat_ids",) if k in cfg}
         cfg = {"token": clean, **keep}
     cfg["bot_username"] = str(bot_username or "").lstrip("@")
+    cfg["bat"] = True
     save_config(cfg, home)
     return public_status(home)
+
+
+def tim_token(text: str) -> str:
+    """Lấy mã bot trong chữ chủ dán vào: đúng mã, hoặc nguyên tin của @BotFather có mã bên trong. Không thấy: ''."""
+    thay = set(TOKEN_TRONG_TIN_RE.findall(str(text or "")))
+    return thay.pop() if len(thay) == 1 else ""
+
+
+def cai_bot(text: str, home: Path | None = None, *, tao_api: Callable[[str], Any] | None = None) -> dict[str, Any]:
+    """Cài bot từ một lần dán: tìm mã, hỏi Telegram, lưu, bật, và tạo mã ghép nếu chưa ghép ai.
+
+    Lỗi nào cũng là ValueError có câu cho chủ đọc, và chưa lưu gì.
+    """
+    token = tim_token(text)
+    if not token:
+        raise ValueError("Chưa thấy mã bot. Dán mã dạng 123456789:ABC... hoặc nguyên tin nhắn của @BotFather.")
+    api = (tao_api or TelegramApi)(token)
+    try:
+        me = api.call("getMe")
+        webhook = api.call("getWebhookInfo") or {}
+    except TelegramError as exc:
+        if "unauthorized" in str(exc).lower() or "not found" in str(exc).lower():
+            raise ValueError("Telegram không nhận mã này. Chép lại mã mới nhất trong @BotFather rồi dán lại.") from None
+        raise ValueError(f"Chưa hỏi được Telegram: {exc} Kiểm tra mạng rồi bấm lại.") from None
+    if webhook.get("url"):
+        raise ValueError("Bot này đang nối với một phần mềm khác. Tạo bot mới trong @BotFather (/newbot) rồi dán mã bot đó.")
+    status = set_token(token, str((me or {}).get("username") or ""), home)
+    if status["da_ghep"]:
+        return {"trang_thai": status, "ghep": None}
+    return {"trang_thai": status, "ghep": new_pair_code(home)}
+
+
+def dat_cong_tac(bat: bool, home: Path | None = None) -> dict[str, Any]:
+    cfg = load_config(home)
+    if bat and not cfg.get("token"):
+        raise ValueError("Chưa cài mã bot: dán mã của @BotFather trước khi bật.")
+    cfg["bat"] = bool(bat)
+    save_config(cfg, home)
+    return public_status(home)
+
+
+def dang_bat(cfg: dict[str, Any]) -> bool:
+    """Có mã và công tắc không tắt. Cấu hình cũ chưa có khoá `bat` thì coi là bật."""
+    return bool(cfg.get("token")) and cfg.get("bat", True) is True
 
 
 def new_pair_code(home: Path | None = None, *, now: float | None = None) -> dict[str, Any]:
     cfg = load_config(home)
     if not cfg.get("token"):
-        raise ValueError("Chưa cài token bot. Chạy: deploy\\windows-vps\\telegram.ps1 -CaiToken")
+        raise ValueError("Chưa cài mã bot: mở trang Cài đặt, thẻ Telegram, dán mã của @BotFather.")
     t = time.time() if now is None else now
     code = f"{secrets.randbelow(1_000_000):06d}"
     cfg["pair"] = {"code": code, "het_han": t + PAIR_TTL_S, "sai": 0}
     save_config(cfg, home)
-    return {"ma": code, "het_han": t + PAIR_TTL_S, "bot": cfg.get("bot_username", ""), "giay": PAIR_TTL_S}
+    bot = str(cfg.get("bot_username") or "")
+    return {
+        "ma": code,
+        "het_han": t + PAIR_TTL_S,
+        "bot": bot,
+        "giay": PAIR_TTL_S,
+        # Mở bằng điện thoại rồi bấm Bắt đầu: Telegram tự gửi `/start <mã>`, chủ không phải gõ gì.
+        "lien_ket": f"https://t.me/{bot}?start={code}" if bot else "",
+    }
 
 
 def public_status(home: Path | None = None, *, now: float | None = None) -> dict[str, Any]:
@@ -155,7 +233,17 @@ def public_status(home: Path | None = None, *, now: float | None = None) -> dict
     cfg = load_config(home)
     t = time.time() if now is None else now
     pair = cfg.get("pair") or {}
+    nhip = _read_json(nhip_path(home))
+    song = t - float(nhip.get("luc") or 0) < NHIP_SONG_S
+    bat = dang_bat(cfg)
+    # Nhịp của bot cũ không nói gì về bot vừa dán mã.
+    dung_bot = nhip.get("bot_id") == _bot_id(str(cfg.get("token") or ""))
+    viec = str(nhip.get("viec") or "") if song and bat and dung_bot else ""
     return {
+        "bat": bat,
+        "giu_song": song,
+        "dang_chay": viec == "chay",
+        "loi": str(nhip.get("loi") or "") if viec == "loi" else "",
         "da_co_token": bool(cfg.get("token")),
         "bot": cfg.get("bot_username", ""),
         "da_ghep": bool(cfg.get("owner_id")),
@@ -907,22 +995,75 @@ class OwnerBot:
 def build_bot(home: Path | None = None, *, office_url: str = DEFAULT_OFFICE_URL, log: Callable[[str], None] | None = None) -> OwnerBot:
     cfg = load_config(home)
     if not cfg.get("token"):
-        raise ValueError("Chưa cài token bot. Chạy: deploy\\windows-vps\\telegram.ps1 -CaiToken")
-    return OwnerBot(tg=TelegramApi(str(cfg["token"])), office=OfficeApi(office_url), home=home, log=log)
+        raise ValueError("Chưa cài mã bot: mở trang Cài đặt, thẻ Telegram, dán mã của @BotFather.")
+    bot = OwnerBot(tg=TelegramApi(str(cfg["token"])), office=OfficeApi(office_url), home=home, log=log)
+    # Số thứ tự tin (offset) và sổ thẻ đã gửi là của riêng từng bot: đổi bot mà giữ thì bot mới không nhận được tin nào.
+    bot_id = _bot_id(str(cfg["token"]))
+    if bot.state.get("bot_id") not in (None, bot_id):
+        bot.state.clear()
+    bot.state["bot_id"] = bot_id
+    return bot
 
 
-def run_forever(home: Path | None = None, *, office_url: str = DEFAULT_OFFICE_URL, log: Callable[[str], None] = print) -> None:
-    bot = build_bot(home, office_url=office_url, log=log)
-    delay = 2.0
-    while True:
+def giu_bot(
+    home: Path | None = None,
+    *,
+    office_url: str = DEFAULT_OFFICE_URL,
+    log: Callable[[str], None] = print,
+    dung: Callable[[], bool] = lambda: False,
+    ngu: Callable[[float], None] = time.sleep,
+    tao: Callable[..., OwnerBot] = build_bot,
+) -> int:
+    """Vòng chạy mãi của tác vụ `AI-Office-Telegram`: làm theo mã bot và công tắc trong trang Cài đặt."""
+    bot: OwnerBot | None = None
+    token = ""
+    cho = 2.0
+    nhip_cuoi: tuple[str, str, str] = ("", "", "")
+    nhip_luc = 0.0
+
+    def nhip(viec: str, loi: str = "") -> None:
+        nonlocal nhip_cuoi, nhip_luc
+        moi = (viec, loi, _bot_id(token))
+        if moi == nhip_cuoi and time.monotonic() - nhip_luc < NHIP_SONG_S / 4:
+            return
         try:
-            bot.poll_once()
-            delay = 2.0
-        except TelegramError as exc:
-            log(f"Telegram: {exc}")
-            time.sleep(delay)
-            delay = min(delay * 2, 120.0)
-        except OfficeError as exc:
-            log(str(exc))
-            time.sleep(delay)
-            delay = min(delay * 2, 60.0)
+            _write_json(nhip_path(home), {"luc": time.time(), "viec": viec, "loi": loi[:200], "bot_id": moi[2]})
+        except OSError:
+            return  # nhịp chỉ để hiện trên web, không được làm chết bot
+        nhip_cuoi, nhip_luc = moi, time.monotonic()
+
+    while not dung():
+        cfg = load_config(home)
+        if not dang_bat(cfg):
+            bot, token = None, ""
+            nhip("cho")
+            ngu(NHIP_CHO_S)
+            continue
+        lan_dau = bot is None or cfg["token"] != token
+        if lan_dau:
+            token = str(cfg["token"])
+            try:
+                bot = tao(home, office_url=office_url, log=log)
+            except ValueError:  # mã vừa bị gỡ giữa hai lần đọc
+                bot = None
+                ngu(NHIP_CHO_S)
+                continue
+            cho = 2.0
+            nhip("mo")
+        try:
+            bot.poll_once(timeout=0 if lan_dau else 25)
+            cho = 2.0
+            nhip("chay")
+        except (TelegramError, OfficeError) as exc:
+            log(f"{'Telegram: ' if isinstance(exc, TelegramError) else ''}{exc}")
+            nhip("loi", str(exc))
+            # Chờ từng nhịp ngắn: chủ dán mã mới hay bấm tắt thì làm theo ngay, không đợi hết quãng chờ.
+            con_lai = cho
+            while con_lai > 0 and not dung():
+                ngu(min(NHIP_CHO_S, con_lai))
+                con_lai -= NHIP_CHO_S
+                moi = load_config(home)
+                if not dang_bat(moi) or moi.get("token") != token:
+                    break
+            cho = min(cho * 2, 60.0)
+    return 0

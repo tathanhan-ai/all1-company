@@ -120,6 +120,7 @@ from .giao_muc_tieu import SixLineGoalRequest, giao_muc_tieu_6_dong
 from .nhan_su_routes import router as nhan_su_router
 from .phieu_routes import router as phieu_router
 from .lemo_opuscar_routes import router as lemo_opuscar_router
+from .telegram_routes import router as telegram_router
 from .tu_xa_routes import router as tu_xa_router
 from ..question_watch import (
     QUESTION_GET_PATH_RE,
@@ -796,7 +797,10 @@ def _seed_starter_memories_if_empty(store: OfficeMemoryStore) -> None:
     )
 
 
-_LOCK_FREE_API_PATHS = frozenset({"/api/v5/truc-ban/su-kien", "/api/v5/video/tep", "/api/v5/phieu/tep"})
+# telegram/cai hỏi máy chủ Telegram (mạng chậm thì tới 30 giây) và không đụng SQLite: giữ khoá thì cả web đứng theo.
+_LOCK_FREE_API_PATHS = frozenset(
+    {"/api/v5/truc-ban/su-kien", "/api/v5/video/tep", "/api/v5/phieu/tep", "/api/v5/telegram/cai"}
+)
 # GET only. A chat thread's SSE stream stays open for minutes and reads on its own connection.
 _LOCK_FREE_API_PATTERNS: tuple[re.Pattern[str], ...] = (re.compile(r"^/api/v5/chats/[^/]+/stream$"),)
 
@@ -1085,6 +1089,7 @@ def create_app(
     app.state.question_watch = question_watch
     # Nút cài kỹ năng phim phong cách Lemo-Opuscar theo từng công ty (docs/26 mục 12): chỉ cài khi chủ bấm Đồng ý.
     app.include_router(lemo_opuscar_router)
+    app.include_router(telegram_router)
     app.include_router(tu_xa_router)
     app.include_router(chu_router)
     app.include_router(quang_cao_router)
@@ -2479,21 +2484,6 @@ def create_app(
                 else "Trực ban chưa online: lệnh được xếp hàng và chạy khi Claude Desktop sẵn sàng."
             ),
         }
-
-    @app.get("/api/v5/telegram")
-    def api_v5_telegram_status() -> dict[str, Any]:
-        from ai_office.owner_telegram import public_status
-
-        return {"ok": True, **public_status()}
-
-    @app.post("/api/v5/telegram/ma-ghep")
-    def api_v5_telegram_pair_code() -> dict[str, Any]:
-        from ai_office.owner_telegram import new_pair_code
-
-        try:
-            return {"ok": True, **new_pair_code()}
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.get("/api/v5/phong-van")
     def api_v5_interview_state() -> dict[str, Any]:

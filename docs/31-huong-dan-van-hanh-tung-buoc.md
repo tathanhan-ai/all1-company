@@ -237,21 +237,17 @@ Sang bước 1.11.
 - Đạt khi: `tzutil /g` đúng; (nếu bật) khởi động lại, không đụng gì, 10 phút sau vào được màn hình làm việc.
 
 **1.15 Telegram: bot, kênh người cài đặt, ghép chủ shop**
-- Ai: người cài đặt làm lệnh; chủ shop chỉ gửi mã cho bot. Ở đâu: PowerShell thường và Telegram.
+- Ai: người cài đặt hoặc chủ shop. Ở đâu: web mở **ngay trên máy chủ** (qua tunnel thì chỉ xem được), điện thoại chủ shop.
 - Làm:
-  1. Có token bot từ @BotFather. Gõ token ẩn:
-     ```powershell
-     powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows-vps\telegram.ps1 -CaiToken
-     ```
-  2. Bật bot chạy nền (tác vụ `AI-Office-Telegram`):
-     ```powershell
-     powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows-vps\telegram.ps1 -Bat
-     ```
-  3. Kênh của bạn: mở bot, bấm `/start` một lần, rồi
+  1. Trên Telegram, nhắn @BotFather lệnh `/newbot`, đặt tên. Chép tin nhắn có mã bot.
+  2. Web → **Cài đặt** → thẻ **Bot Telegram**: dán mã (hoặc cả tin nhắn) vào ô **Mã bot**, bấm **Cài bot**. Máy hỏi Telegram, lưu mã ngoài thư mục công ty, bật bot và hiện mã QR.
+  3. Chủ shop quét mã QR bằng camera điện thoại, bấm **Bắt đầu** (Start). Thẻ đổi thành "Đang chạy". Mã ghép sống 10 phút; hết hạn thì bấm **Ghép điện thoại**.
+  4. Kênh của bạn: mở bot, bấm `/start` một lần, rồi
      ```powershell
      ai-office telegram nguoi-cai-dat --chat-id <chat id của bạn>
      ```
-  4. Ghép chủ shop: `ai-office telegram ma-ghep` (hoặc nút **Tạo mã ghép** ở **Hộp thư**). Mã 6 số sống 10 phút. Chủ shop tự nhắn `/start <mã>` cho bot trên điện thoại.
+  - Thẻ báo "Đang khởi động bot..." quá 2 phút: kiểm tác vụ `AI-Office-Telegram` (thiếu thì chạy `deploy\windows-vps\register-tasks.ps1 -ChiThieu` bằng PowerShell quản trị).
+  - Làm bằng dòng lệnh thay cho web: `deploy\windows-vps\telegram.ps1 -CaiToken`, `-Bat`, `-MaGhep`.
 - Đạt khi: chủ shop nhận tin thử, bấm vào mở đúng thẻ; bạn nhận tin thử ở kênh người cài đặt. Sau này đổi token bot thì mỗi người cài đặt phải `/start` lại bot mới.
 
 **1.16 Truy cập từ xa và link cho chủ shop**

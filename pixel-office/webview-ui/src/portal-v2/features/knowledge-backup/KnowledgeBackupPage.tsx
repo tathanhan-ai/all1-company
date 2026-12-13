@@ -19,6 +19,7 @@ import {
   WorkspaceFileTree,
 } from '@v2/components/file-tree/WorkspaceFileTree.js';
 import { ExecutiveMarkdownReader } from '@v2/components/markdown/ExecutiveMarkdownReader.js';
+import { TelegramCard } from '@v2/components/telegram/TelegramCard.js';
 import { TuXaCard } from '@v2/components/tu-xa/TuXaCard.js';
 import { Badge } from '@v2/components/ui/badge.js';
 import { Button } from '@v2/components/ui/button.js';
@@ -67,6 +68,7 @@ import {
   Pencil,
   RotateCcw,
   ShieldCheck,
+  Smartphone,
   Sparkles,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -91,7 +93,7 @@ export function KnowledgeBackupPage({
   initialSkillDetail = null,
 }: {
   ctx: PortalV2Context;
-  defaultTab?: 'wiki_tree' | 'backup_hub' | 'memory_sales' | 'tu_xa';
+  defaultTab?: 'wiki_tree' | 'backup_hub' | 'memory_sales' | 'tu_xa' | 'telegram';
   initialSkillDetail?: SkillDetailPayload | null;
 }) {
   const wikiPages = useMemo(
@@ -634,6 +636,10 @@ export function KnowledgeBackupPage({
             <TabsTrigger value="tu_xa" className="gap-1.5 text-xs">
               <Globe className="size-3.5" aria-hidden="true" />
               Truy cập từ xa
+            </TabsTrigger>
+            <TabsTrigger value="telegram" className="gap-1.5 text-xs">
+              <Smartphone className="size-3.5" aria-hidden="true" />
+              Bot Telegram
             </TabsTrigger>
           </TabsList>
 
@@ -1665,6 +1671,10 @@ export function KnowledgeBackupPage({
         {/* Tab 4: Truy cập từ xa qua Cloudflare Tunnel (bật tắt + mật khẩu đăng nhập) */}
         <TabsContent value="tu_xa" className="max-w-3xl">
           <TuXaCard />
+        </TabsContent>
+        {/* Tab 5: Bot Telegram của chủ (dán mã @BotFather, quét QR để ghép) */}
+        <TabsContent value="telegram" className="max-w-3xl">
+          <TelegramCard />
         </TabsContent>
       </Tabs>
     </div>

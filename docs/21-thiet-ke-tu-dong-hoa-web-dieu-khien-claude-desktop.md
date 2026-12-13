@@ -405,8 +405,11 @@ dự án về phương án lai (CLI cùng gói thuê bao cho phần cần trả 
   - BÁC BỎ: dừng việc liên quan.
 
 **Bot Telegram của chủ (`ai_office/owner_telegram.py`, lệnh `ai-office telegram …`, script `telegram.ps1`):**
+- **Cài trên web (từ 5.3.52):** trang Cài đặt, thẻ Bot Telegram. Chủ dán mã (hoặc cả tin nhắn) của @BotFather; `POST /api/v5/telegram/cai` hỏi `getMe`, từ chối bot đang có webhook của phần mềm khác, lưu, bật, trả mã ghép kèm liên kết `t.me/<bot>?start=<mã>` để hiện QR.
+  - Tác vụ `AI-Office-Telegram` luôn có trên máy (`register-tasks.ps1`, `cap-nhat.ps1` tự thêm) và chạy `giu_bot`: có mã và công tắc bật thì chạy bot, không thì nằm chờ. Nhịp sống ở `state/telegram-nhip.json`.
+  - Mọi đường đổi đòi mã chủ và bị cổng 3100 chặn khi đi qua tunnel, vì ai ghép được Telegram là duyệt thay chủ được.
 - **Chạy riêng:** bot là một tiến trình riêng, **chỉ gọi API `:8080`**, cùng đường ghi quyết định với web nên luôn làm việc với công ty đang dùng.
-  - Chạy bằng task `AI-Office-Telegram`: S4U khi có quyền quản trị (chạy khi máy khởi động), không thì Interactive. Tự chạy lại mỗi 1 phút khi lỗi.
+  - Chạy bằng task `AI-Office-Telegram`: S4U khi có quyền quản trị (chạy khi máy khởi động), không thì Interactive. Tiến trình chết thì task dựng lại trong 2 phút.
 - **Token:** lưu ở `<AI_OFFICE_HOME>\secrets\telegram.json`, ngoài thư mục công ty. Chủ tự gõ token, chữ không hiện ra (`telegram.ps1 -CaiToken`); Telegram `getMe` xác nhận token đúng mới lưu. Lỗi mạng không bao giờ in URL chứa token.
 - **Ghép tài khoản:**
   - Mã 6 số, sống 10 phút, tạo bằng nút "Tạo mã ghép" trên web (`POST /api/v5/telegram/ma-ghep`) hoặc `telegram.ps1 -MaGhep`. Chủ nhắn `/start <mã>` trong chat riêng.

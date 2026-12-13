@@ -219,6 +219,8 @@ describe('đăng nhập từ xa', () => {
         { method: 'POST', url: '/api/hooks/claude' },
         { method: 'POST', url: '/api/tu-xa/mat-khau' },
         { method: 'POST', url: '/api/v5/tu-xa/bat' },
+        { method: 'POST', url: '/api/v5/telegram/cai' },
+        { method: 'POST', url: '/api/v5/telegram/ma-ghep' },
         { method: 'POST', url: '/api/auth/session-cookie' },
       ] as const;
       for (const y of cam) {

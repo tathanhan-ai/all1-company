@@ -71,7 +71,6 @@ import {
   khoaSoTay,
   soTayChoXacNhan,
 } from '@v2/features/approvals/soTayBatLen.js';
-import { TelegramPairCard } from '@v2/features/approvals/TelegramPairCard.js';
 import { VideoGallery } from '@v2/features/approvals/VideoGallery.js';
 import {
   chonCanChuBatLen,
@@ -382,8 +381,6 @@ function renderPortalView(
       case 'settings':
         return (
           <KhungTrang tieuDe="Cài đặt" moTa="Bộ não công ty, sao lưu và kết nối">
-            {/* Ghép Telegram là cài đặt kết nối, không phải việc chờ duyệt: chuyển từ Hộp thư sang đây (10/12/2026). */}
-            <TelegramPairCard />
             <KnowledgeBackupPage
               key={ctx.theCaiDat ?? 'wiki_tree'}
               ctx={ctx}

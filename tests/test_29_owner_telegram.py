@@ -141,7 +141,10 @@ def test_token_and_status_never_expose_secrets(home: Path) -> None:
     with pytest.raises(ValueError):
         tg.new_pair_code(home)
     status = tg.set_token(TOKEN, "@vanphong_bot", home)
-    assert status == {"da_co_token": True, "bot": "vanphong_bot", "da_ghep": False, "ten_chu": "", "dang_cho_ghep": False}
+    assert status == {
+        "da_co_token": True, "bot": "vanphong_bot", "da_ghep": False, "ten_chu": "", "dang_cho_ghep": False,
+        "bat": True, "giu_song": False, "dang_chay": False, "loi": "",
+    }
     assert TOKEN not in json.dumps(status)
     code = tg.new_pair_code(home, now=10.0)
     assert len(code["ma"]) == 6 and code["ma"].isdigit()

@@ -55,8 +55,8 @@ const TIEN_TO_CHI_TREN_MAY = [
   '/api/auth/session-cookie',
   '/api/tu-xa/mat-khau',
 ];
-/** Đường chỉ đọc được qua mạng ngoài; đổi (POST...) thì chỉ trên máy: bật tắt tunnel, mã tunnel, cài cloudflared. */
-const TIEN_TO_DOI_CHI_TREN_MAY = ['/api/v5/tu-xa'];
+/** Đường chỉ đọc được qua mạng ngoài; đổi (POST...) thì chỉ trên máy: tunnel (bật tắt, mã, cloudflared), bot Telegram. */
+const TIEN_TO_DOI_CHI_TREN_MAY = ['/api/v5/tu-xa', '/api/v5/telegram'];
 
 export function thuMucAiOffice(env: NodeJS.ProcessEnv = process.env): string {
   const raw = (env['AI_OFFICE_HOME'] ?? '').trim();

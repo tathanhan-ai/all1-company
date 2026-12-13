@@ -170,7 +170,7 @@ def test_cap_nhat_tu_them_tac_vu_vong_tuan_con_thieu() -> None:
     vps = REPO_ROOT / "deploy" / "windows-vps"
     reg = (vps / "register-tasks.ps1").read_text(encoding="utf-8")
     assert "[switch]$ChiThieu" in reg
-    assert "$taskSpecs = @(@($vongTuanSpecs) + @($tuXaSpec) | Where-Object { $null -eq (Get-ScheduledTask -TaskName $_.Name" in reg
+    assert "$taskSpecs = @(@($vongTuanSpecs) + @($tuXaSpec) + @($telegramSpec) | Where-Object { $null -eq (Get-ScheduledTask -TaskName $_.Name" in reg
     cap = (vps / "cap-nhat.ps1").read_text(encoding="utf-8")
     assert "-File $regMoi -ChiThieu" in cap
     assert "if (-not $BoQuaDichVu -and -not $DryRun)" in cap

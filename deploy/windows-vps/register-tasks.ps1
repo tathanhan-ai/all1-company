@@ -11,6 +11,7 @@
     5. AI-Office-Daily-21h    (Báo cáo CEO 21:00 + Lv.5 tong-ket-21h)
     6. AI-Office-Daily-22h    (Đối soát doanh thu/ROI 22:00 + Lv.5 doi-soat-22h)
     7. AI-Office-Backup-03h   (Sao lưu nguyên tử SQLite & WAL checkpoint 03:00)
+    (Thêm: AI-Office-Telegram — bot Telegram của chủ, chạy hay nằm chờ theo thẻ Telegram trong trang Cài đặt web.)
     (Thêm: AI-Office-Ads — máy quảng cáo Meta chạy mãi, cùng kiểu logon-watch, cài đặt riêng không giới hạn thời gian.)
     8. AI-Office-Desktop      (Watchdog mỗi 2 phút trong phiên Windows của chủ: mở lại Claude Desktop, gọi Trực ban
                                vào ca sau khi app/máy khởi động lại; giữ web :8080/:3100 chạy, chết thì bật lại qua
@@ -99,6 +100,20 @@ $tuXaSpec = [pscustomobject]@{
     Arguments   = '-m ai_office.cli tunnel giu'
     SettingsKind = 'ads'
     Description = 'Truy cập từ xa: bật hoặc tắt Cloudflare Tunnel theo công tắc trong trang Cài đặt web (đăng nhập bằng mật khẩu).'
+}
+
+# Bot Telegram của chủ: chạy hay nằm chờ theo mã bot và công tắc trong trang Cài đặt (thẻ Telegram). Có quyền quản trị thì
+# chạy từ lúc máy khởi động, chưa ai đăng nhập cũng chạy, vì bot là nơi báo chủ "máy đang chờ đăng nhập Windows".
+$telegramSpec = [pscustomobject]@{
+    Name        = "$TaskPrefix-Telegram"
+    Schedule    = 'AtStartup + every 2 min'
+    TriggerKind = 'startup-watch'
+    At          = ''
+    Execute     = $pythonw
+    Arguments   = '-m ai_office.cli telegram chay'
+    SettingsKind = 'ads'
+    PrincipalKind = 's4u-neu-quan-tri'
+    Description = 'Bot Telegram của chủ: duyệt, chỉ đạo, báo trạng thái. Chạy hay nằm chờ theo thẻ Telegram trong trang Cài đặt web.'
 }
 
 function New-VongTuanSpec {
@@ -191,11 +206,12 @@ $taskSpecs = @(
     },
     $desktopSpec,
     $adsSpec,
-    $tuXaSpec
+    $tuXaSpec,
+    $telegramSpec
 ) + $vongTuanSpecs
 if ($ChiDesktop) { $taskSpecs = @($desktopSpec) }
 if ($ChiThieu) {
-    $taskSpecs = @(@($vongTuanSpecs) + @($tuXaSpec) | Where-Object { $null -eq (Get-ScheduledTask -TaskName $_.Name -ErrorAction SilentlyContinue) })
+    $taskSpecs = @(@($vongTuanSpecs) + @($tuXaSpec) + @($telegramSpec) | Where-Object { $null -eq (Get-ScheduledTask -TaskName $_.Name -ErrorAction SilentlyContinue) })
     if ($taskSpecs.Count -eq 0) {
         Write-Host '[chi-thieu] Máy đã có đủ tác vụ vòng tuần, không thêm gì.'
         exit 0
@@ -263,6 +279,9 @@ $adsSettings = New-ScheduledTaskSettingsSet `
     -ExecutionTimeLimit ([TimeSpan]::Zero) `
     -MultipleInstances IgnoreNew
 
+$laQuanTri = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$s4uPrincipal = New-ScheduledTaskPrincipal -UserId $UserId -LogonType S4U -RunLevel Limited
+
 $registered = 0
 foreach ($spec in $taskSpecs) {
     $taskPrincipal = $principal
@@ -274,6 +293,7 @@ foreach ($spec in $taskSpecs) {
         }
         $action = New-ScheduledTaskAction -Execute $spec.Execute -Argument $spec.Arguments -WorkingDirectory $aiHome
         $taskPrincipal = $interactivePrincipal
+        if ($laQuanTri -and $spec.PSObject.Properties['PrincipalKind'] -and $spec.PrincipalKind -eq 's4u-neu-quan-tri') { $taskPrincipal = $s4uPrincipal }
         $taskSettings = if ($spec.PSObject.Properties['SettingsKind'] -and $spec.SettingsKind -eq 'ads') { $adsSettings } else { $watchSettings }
     } else {
         $action = New-ScheduledTaskAction -Execute $psExe -Argument $spec.Arguments -WorkingDirectory $PSScriptRoot
@@ -305,6 +325,16 @@ foreach ($spec in $taskSpecs) {
         'daily-repeat1' {
             $trigger = New-ScheduledTaskTrigger -Daily -At $spec.At
             $trigger.Repetition = (New-ScheduledTaskTrigger -Once -At $spec.At -RepetitionInterval (New-TimeSpan -Minutes 1) -RepetitionDuration (New-TimeSpan -Minutes $spec.DurationMinutes)).Repetition
+        }
+        'startup-watch' {
+            $nowTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 2)
+            if ($laQuanTri) {
+                $dau = New-ScheduledTaskTrigger -AtStartup
+            } else {
+                $dau = New-ScheduledTaskTrigger -AtLogOn -User $UserId
+            }
+            $dau.Delay = 'PT1M'
+            $trigger = @($dau, $nowTrigger)
         }
         'logon-watch' {
             $trigger = New-ScheduledTaskTrigger -AtLogOn -User $UserId

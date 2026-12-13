@@ -659,8 +659,8 @@ def main(argv: list[str] | None = None) -> int:
     p_tg = sub.add_parser("telegram", help="Bot Telegram của chủ: cài token, ghép tài khoản, chạy bot (giai đoạn 5)")
     p_tg.add_argument(
         "viec",
-        choices=["cai-token", "ma-ghep", "trang-thai", "chay", "xoa", "nguoi-cai-dat"],
-        help="cai-token (gõ token ẩn), ma-ghep (mã 6 số sống 10 phút), trang-thai, chay (chạy bot), xoa (xoá token), nguoi-cai-dat (thêm kênh người cài đặt)",
+        choices=["cai-token", "ma-ghep", "trang-thai", "bat", "tat", "chay", "xoa", "nguoi-cai-dat"],
+        help="cai-token (gõ token ẩn), ma-ghep (mã 6 số sống 10 phút), trang-thai, bat / tat (công tắc như trong trang Cài đặt), chay (tác vụ AI-Office-Telegram: chạy mãi, theo mã bot và công tắc), xoa (xoá token), nguoi-cai-dat (thêm kênh người cài đặt)",
     )
     p_tg.add_argument("--chat-id", default=None, help="Với `nguoi-cai-dat`: chat id Telegram của người cài đặt")
     p_tg.add_argument("--xoa", action="store_true", help="Với `nguoi-cai-dat`: bỏ chat id này khỏi danh sách")
@@ -1330,19 +1330,23 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             print(f"Trong 10 phút, mở Telegram, nhắn cho @{code['bot']}:  /start {code['ma']}")
             return 0
+        if args.viec in ("bat", "tat"):
+            try:
+                tg.dat_cong_tac(args.viec == "bat")
+            except ValueError as exc:
+                print(str(exc))
+                return 1
+            print("Đã bật bot Telegram." if args.viec == "bat" else "Đã tắt bot Telegram (mã bot vẫn giữ).")
+            return 0
         if args.viec == "cai-token":
             import getpass
 
-            token = getpass.getpass("Dán token bot do @BotFather cấp (chữ không hiện ra), rồi nhấn Enter: ").strip()
-            if not tg.valid_token(token):
-                print("Token không đúng dạng <số>:<chuỗi>. Chưa lưu gì.")
-                return 1
+            token = getpass.getpass("Dán token bot do @BotFather cấp (chữ không hiện ra), rồi nhấn Enter: ")
             try:
-                me = tg.TelegramApi(token).call("getMe")
-            except tg.TelegramError as exc:
-                print(f"Telegram không nhận token này: {exc}. Chưa lưu gì.")
+                status = tg.cai_bot(token)["trang_thai"]
+            except ValueError as exc:
+                print(f"{exc} Chưa lưu gì.")
                 return 1
-            status = tg.set_token(token, str(me.get("username") or ""))
             print(f"Đã lưu token cho bot @{status['bot']} (ngoài thư mục công ty).")
             if not status["da_ghep"]:
                 print("Bước tiếp: trên web bấm 'Tạo mã ghép' hoặc chạy `ai-office telegram ma-ghep`, rồi nhắn /start <mã> cho bot.")
@@ -1370,12 +1374,8 @@ def main(argv: list[str] | None = None) -> int:
             tg.config_path().unlink(missing_ok=True)
             print("Đã xoá cấu hình bot Telegram.")
             return 0
-        try:
-            tg.run_forever(office_url=args.may_chu)
-        except ValueError as exc:
-            print(str(exc))
-            return 1
-        return 0
+        # pythonw (tác vụ AI-Office-Telegram) không có màn hình: print khi đó không làm gì.
+        return tg.giu_bot(office_url=args.may_chu)
 
     if args.cmd == "desktop-watch":
         from .desktop_watchdog import active_workspace, run_once

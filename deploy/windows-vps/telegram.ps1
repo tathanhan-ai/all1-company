@@ -8,13 +8,13 @@
     * gõ tin nhắn thường = chỉ đạo gửi Trực ban, câu trả lời của Trực ban được chuyển về Telegram;
     * được báo khi Trực ban cần chủ (chưa đăng nhập Windows, chưa nhận ca) và khi trực lại.
 
-  Các bước lần đầu:
+  Cách thường dùng: mở web ngay trên máy chủ, trang Cài đặt, thẻ Telegram, dán mã của @BotFather, quét mã QR. Không cần
+  script này. Script giữ lại cho người cài đặt làm bằng dòng lệnh:
     1. Trên Telegram, nhắn @BotFather lệnh /newbot, đặt tên, nhận token.
     2. Chạy script này với -CaiToken và dán token (chữ không hiện ra). Token lưu ở
        <AI_OFFICE_HOME>\secrets\telegram.json, ngoài thư mục công ty, không in ra log.
-    3. Chạy với -MaGhep (hoặc bấm "Tạo mã ghép" trên web), rồi nhắn /start <mã> cho bot trong 10 phút.
-       Từ đó bot chỉ nghe đúng tài khoản Telegram này.
-    4. Chạy với -Bat để đăng ký task AI-Office-Telegram (chạy nền, tự chạy lại khi lỗi hoặc máy khởi động lại).
+    3. Chạy với -Bat: bật công tắc và đăng ký task AI-Office-Telegram nếu máy chưa có.
+    4. Chạy với -MaGhep rồi nhắn /start <mã> cho bot trong 10 phút. Từ đó bot chỉ nghe đúng tài khoản Telegram này.
 
 .PARAMETER CaiToken
   Gõ token bot (ẩn). Telegram xác nhận token đúng mới lưu.
@@ -23,11 +23,11 @@
   In mã ghép 6 số (sống 10 phút).
 
 .PARAMETER Bat
-  Đăng ký và chạy ngay task AI-Office-Telegram. Có quyền quản trị: chạy cả khi chưa ai đăng nhập (S4U, khi máy
-  khởi động). Không có: chạy khi chủ đăng nhập Windows (Interactive).
+  Bật công tắc của bot, đăng ký task AI-Office-Telegram nếu chưa có, và chạy ngay. Nên mở PowerShell quản trị: khi đó bot
+  chạy cả lúc chưa ai đăng nhập Windows.
 
 .PARAMETER Tat
-  Dừng và gỡ task AI-Office-Telegram (giữ token; xoá hẳn: ai-office telegram xoa --xac-nhan).
+  Tắt công tắc của bot (giữ token và giữ task, để bật lại được trên web; xoá hẳn: ai-office telegram xoa --xac-nhan).
 
 .PARAMETER TrangThai
   Xem trạng thái (mặc định khi không truyền gì). Không in token.
@@ -59,8 +59,6 @@ if (-not $aiHome) {
 }
 $venvScripts = Join-Path $aiHome 'venv\Scripts'
 $python = Join-Path $venvScripts 'python.exe'
-$pythonw = Join-Path $venvScripts 'pythonw.exe'
-$botArgs = '-m ai_office.cli telegram chay'
 
 if ($Bat -and $Tat) {
     Write-Host 'LỖI: chọn một trong -Bat hoặc -Tat.'
@@ -81,11 +79,6 @@ function Invoke-AiOfficeTelegramCli([string[]]$CliArgs) {
     } finally {
         if ($null -ne $prev) { $env:PYTHONIOENCODING = $prev } else { Remove-Item Env:PYTHONIOENCODING -ErrorAction SilentlyContinue }
     }
-}
-
-function Test-LaQuanTri {
-    $id = [Security.Principal.WindowsIdentity]::GetCurrent()
-    return ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
 function Show-TrangThaiTelegram {
@@ -113,67 +106,27 @@ if ($MaGhep) {
 
 if ($Tat) {
     if ($DryRun) {
-        Write-Host ("[DRY-RUN] Sẽ dừng và gỡ task {0}. Token vẫn giữ." -f $TaskName)
+        Write-Host '[DRY-RUN] Sẽ tắt công tắc bot Telegram. Token và task vẫn giữ.'
         exit 0
     }
-    $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-    if ($null -eq $task) {
-        Write-Host ("Task {0} chưa đăng ký, không có gì để tắt." -f $TaskName)
-        exit 0
-    }
-    try { Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue } catch {}
-    Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
-    Write-Host ("Đã tắt bot Telegram (gỡ task {0}). Token vẫn giữ để bật lại bằng -Bat." -f $TaskName)
-    exit 0
+    exit (Invoke-AiOfficeTelegramCli @('tat'))
 }
 
 if ($Bat) {
-    $admin = Test-LaQuanTri
-    $userId = if ($env:USERDOMAIN) { "$env:USERDOMAIN\$env:USERNAME" } else { $env:USERNAME }
-    $kieu = if ($admin) { 'S4U (chạy cả khi chưa ai đăng nhập, bật khi máy khởi động)' } else { 'Interactive (chạy khi chủ đăng nhập Windows)' }
+    $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     if ($DryRun) {
-        Write-Host ("[DRY-RUN] Sẽ đăng ký task {0}: {1} {2}" -f $TaskName, $pythonw, $botArgs)
-        Write-Host ("[DRY-RUN] Tài khoản {0}, kiểu {1}; tự chạy lại mỗi 1 phút khi lỗi; chạy ngay sau khi đăng ký." -f $userId, $kieu)
+        Write-Host '[DRY-RUN] Sẽ bật công tắc bot Telegram.'
+        if ($null -eq $task) { Write-Host ("[DRY-RUN] Sẽ đăng ký task {0} (register-tasks.ps1 -ChiThieu)." -f $TaskName) }
+        Write-Host ("[DRY-RUN] Sẽ chạy task {0}." -f $TaskName)
         exit 0
     }
-    if (-not (Test-Path -LiteralPath $pythonw -PathType Leaf)) {
-        Write-Host ("LỖI: không thấy {0}. Cài môi trường Python trước (cai-dat.ps1 -Muc 1)." -f $pythonw)
-        exit 1
+    $ma = Invoke-AiOfficeTelegramCli @('bat')
+    if ($ma -ne 0) { exit $ma }
+    if ($null -eq $task) {
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'register-tasks.ps1') -ChiThieu | Out-Host
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
-    $status = $null
-    try {
-        $prev = $env:PYTHONIOENCODING
-        $env:PYTHONIOENCODING = 'utf-8'
-        $status = (& $python -m ai_office.cli telegram trang-thai) | ConvertFrom-Json
-        if ($null -ne $prev) { $env:PYTHONIOENCODING = $prev } else { Remove-Item Env:PYTHONIOENCODING -ErrorAction SilentlyContinue }
-    } catch {}
-    if ($null -eq $status -or -not $status.da_co_token) {
-        Write-Host 'Chưa cài token bot. Chạy trước: telegram.ps1 -CaiToken'
-        exit 1
-    }
-    $action = New-ScheduledTaskAction -Execute $pythonw -Argument $botArgs -WorkingDirectory $aiHome
-    $settings = New-ScheduledTaskSettingsSet `
-        -AllowStartIfOnBatteries `
-        -DontStopIfGoingOnBatteries `
-        -StartWhenAvailable `
-        -ExecutionTimeLimit ([TimeSpan]::Zero) `
-        -RestartCount 999 `
-        -RestartInterval (New-TimeSpan -Minutes 1) `
-        -MultipleInstances IgnoreNew
-    if ($admin) {
-        $principal = New-ScheduledTaskPrincipal -UserId $userId -LogonType S4U -RunLevel Limited
-        $trigger = New-ScheduledTaskTrigger -AtStartup
-    } else {
-        $principal = New-ScheduledTaskPrincipal -UserId $userId -LogonType Interactive -RunLevel Limited
-        $trigger = New-ScheduledTaskTrigger -AtLogOn -User $userId
-    }
-    Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Principal $principal `
-        -Description 'Bot Telegram của chủ Văn Phòng AI: duyệt Làn Đỏ, chỉ đạo Trực ban, báo trạng thái (docs/21).' -Force | Out-Null
     Start-ScheduledTask -TaskName $TaskName
-    Write-Host ("Đã bật bot Telegram (task {0}, kiểu {1})." -f $TaskName, $kieu)
-    if (-not $status.da_ghep) {
-        Write-Host 'Chưa ghép tài khoản: chạy telegram.ps1 -MaGhep (hoặc bấm "Tạo mã ghép" trên web), rồi nhắn /start <mã> cho bot.'
-    }
     exit 0
 }
 
