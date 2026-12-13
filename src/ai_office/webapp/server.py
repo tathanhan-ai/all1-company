@@ -120,6 +120,7 @@ from .giao_muc_tieu import SixLineGoalRequest, giao_muc_tieu_6_dong
 from .nhan_su_routes import router as nhan_su_router
 from .phieu_routes import router as phieu_router
 from .lemo_opuscar_routes import router as lemo_opuscar_router
+from .tao_nhan_vat_routes import router as tao_nhan_vat_router
 from .telegram_routes import router as telegram_router
 from .thu_vien_routes import router as thu_vien_router
 from .tu_xa_routes import router as tu_xa_router
@@ -803,6 +804,7 @@ _LOCK_FREE_API_PATHS = frozenset(
     {
         "/api/v5/truc-ban/su-kien", "/api/v5/video/tep", "/api/v5/phieu/tep", "/api/v5/telegram/cai",
         "/api/v6/thu-vien/anh",  # tải và xem ảnh thư viện: chỉ đụng tệp
+        "/api/v6/tao-nhan-vat/ma", "/api/v6/tao-nhan-vat/anh",  # chờ Google tới hơn một phút, không đụng SQLite
     }
 )
 # GET only. A chat thread's SSE stream stays open for minutes and reads on its own connection.
@@ -1109,6 +1111,7 @@ def create_app(
         logging.getLogger(__name__).warning("Chưa tạo được khoá ký quảng cáo (%s)", type(exc).__name__)
     app.include_router(phieu_router)
     app.include_router(thu_vien_router)
+    app.include_router(tao_nhan_vat_router)
     app.include_router(nhan_su_router)
 
     def _lock_free(request: Request) -> bool:

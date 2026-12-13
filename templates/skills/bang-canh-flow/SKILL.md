@@ -116,7 +116,7 @@ Chủ lưu nhân vật, sản phẩm ở trang **Nhân vật, sản phẩm** tr�
 3. Kiểu tóc, trang phục ghi trên phiếu: dịch thành một câu tiếng Anh, chép y hệt vào mọi cảnh. Phiếu không ghi thì theo ảnh chân dung.
 4. "Lưu ý" của nhân vật, sản phẩm là yêu cầu của chủ: làm theo, trừ khi trái giới hạn của ứng dụng (ghi lại vào "Kết quả").
 5. Không có người: không để mặt người trong `imagePrompt` và `videoPrompt`. Vẫn cần lời thì lời đọc ngoài khung, gắn một nhân vật trong thư viện làm giọng. Không có sản phẩm: `productImages` để trống.
-6. Chủ để đội đề xuất, hoặc phiếu không có dòng này: lấy nhân vật mặc định và món khớp tên trong `dau-vao/thu-vien/MUC-LUC.md`, ghi lựa chọn vào "Kết quả" để chủ thấy. Thư viện trống: `KẸT`, ghi "mời chủ thêm ở trang Nhân vật, sản phẩm trên web".
+6. Chủ để đội đề xuất, hoặc phiếu không có dòng này: lấy nhân vật mặc định và món khớp tên trong `dau-vao/thu-vien/MUC-LUC.md`, ghi lựa chọn vào "Kết quả" để chủ thấy. Thư viện trống: `KẸT`, ghi "mời chủ thêm ở trang Nhân vật, sản phẩm trên web (có nút Tạo bằng AI)".
 7. Có trong thư viện là chủ đã cho phép dùng; người thật thì dòng của phiếu ghi lúc chủ xác nhận người đó đồng ý. Không tự thay người hay món khác: muốn đổi thì chủ bấm **Đổi** trên trang phiếu. Có bình luận "Chủ đổi lựa chọn cho video": đọc lại mục "Đầu vào", làm lại phần ảnh và giọng.
 
 ## Khi phiếu có phân tích video mẫu

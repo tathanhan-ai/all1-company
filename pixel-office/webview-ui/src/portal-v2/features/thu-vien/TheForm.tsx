@@ -4,10 +4,11 @@ import { Checkbox } from '@v2/components/ui/checkbox.js';
 import { Input } from '@v2/components/ui/input.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@v2/components/ui/select.js';
 import { cn } from '@v2/lib/utils.js';
-import { ImagePlus, Loader2, X } from 'lucide-react';
+import { ImagePlus, Loader2, Sparkles, X } from 'lucide-react';
 import { type ReactNode, useId, useRef, useState } from 'react';
 
 import { lamMoiV6 } from '../../api/useV6.js';
+import { TaoAnhAi } from './TaoAnhAi.js';
 import {
   type AnhSanPham,
   type Gioi,
@@ -123,6 +124,7 @@ export function FormNhanVat({ thuVien, cu = null, onXong, onHuy }: FormNhanVatPr
   const [trangPhuc, datTrangPhuc] = useState(cu?.trang_phuc ?? '');
   const [ghiChu, datGhiChu] = useState(cu?.ghi_chu ?? '');
   const [giong, datGiong] = useState(cu?.giong ?? GIONG_TU_CHON);
+  const [moAi, datMoAi] = useState(false);
   const [macDinh, datMacDinh] = useState(cu?.mac_dinh ?? thuVien.nhan_vat.length === 0);
   const [ban, datBan] = useState<'' | 'anh' | 'luu'>('');
   const [loi, datLoi] = useState('');
@@ -137,7 +139,9 @@ export function FormNhanVat({ thuVien, cu = null, onXong, onHuy }: FormNhanVatPr
       return;
     }
     datAnh(kq.anh);
-    datChoPhep(false); // ảnh khác có thể là người khác: xác nhận lại
+    // Thay ảnh là có thể thay người (ảnh AI đổi sang ảnh người thật): hỏi lại loại và lời đồng ý.
+    datChoPhep(false);
+    if (anh) datLoai(null);
   };
 
   const luu = async (): Promise<void> => {
@@ -204,13 +208,25 @@ export function FormNhanVat({ thuVien, cu = null, onXong, onHuy }: FormNhanVatPr
             ) : (
               <>
                 <ImagePlus className="size-6" aria-hidden="true" />
-                Chọn ảnh chân dung
+                Chọn ảnh có sẵn
               </>
             )}
           </button>
           <p className="w-36 text-xs text-muted-foreground">
             {anh ? 'Bấm vào ảnh để đổi.' : 'Rõ mặt, đủ sáng, thấy kiểu tóc, mặc đúng đồ.'}
           </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-36"
+            aria-expanded={moAi}
+            onClick={() => datMoAi(!moAi)}
+            data-testid="thu-vien-tao-ai"
+          >
+            <Sparkles className="size-4" aria-hidden="true" />
+            Tạo bằng AI
+          </Button>
         </div>
         <div className="min-w-0 flex-1 space-y-3">
           <Truong nhan="Tên nhân vật">
@@ -261,6 +277,20 @@ export function FormNhanVat({ thuVien, cu = null, onXong, onHuy }: FormNhanVatPr
           />
         </div>
       </div>
+      {moAi ? (
+        <TaoAnhAi
+          gioi={gioi}
+          toc={toc}
+          trangPhuc={trangPhuc}
+          dangChon={anh?.tep ?? ''}
+          onChon={(a) => {
+            datAnh(a);
+            datLoai('ai');
+            datChoPhep(false);
+            datLoi('');
+          }}
+        />
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
         <Truong nhan="Kiểu tóc (không bắt buộc)">
           {(id) => (

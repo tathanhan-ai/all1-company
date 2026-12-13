@@ -3,6 +3,15 @@ import type { PhieuDto } from '@v2/api/phieuApi.js';
 import { formBanDau, thanGiao } from '@v2/features/giao-viec/giaoViec.js';
 import { GiaoViecForm } from '@v2/features/giao-viec/GiaoViecDialog.js';
 import { ChonVideo } from '@v2/features/thu-vien/ChonVideo.js';
+import { TaoAnhAi } from '@v2/features/thu-vien/TaoAnhAi.js';
+import {
+  datMaGoogle,
+  giaVnd,
+  layMoTa,
+  layTaoAnh,
+  taoAnhAi,
+  type TrangThaiTaoAnh,
+} from '@v2/features/thu-vien/taoAnhApi.js';
 import { FormNhanVat } from '@v2/features/thu-vien/TheForm.js';
 import {
   cauTomTat,
@@ -226,5 +235,68 @@ describe('Nhân vật, sản phẩm cho video', () => {
 
   it('trang mở từ link cũ không đổi', () => {
     expect(viewTuThe('?the=ket-qua')).toEqual({ kind: 'page', page: 'tuan-nay' });
+  });
+});
+
+describe('Tạo nhân vật bằng AI', () => {
+  const tt: TrangThaiTaoAnh = {
+    co_ma: true,
+    so_anh: 4,
+    gia_vnd: 3600,
+    con_lai_hom_nay: 40,
+    trang_tao_ma: 'https://aistudio.google.com/api-keys',
+    trang_gemini: 'https://gemini.google.com/app',
+  };
+  const ve = (banDau: TrangThaiTaoAnh, hostname = 'localhost') =>
+    renderToStaticMarkup(
+      <TaoAnhAi
+        gioi="nu"
+        toc=""
+        trangPhuc=""
+        dangChon=""
+        onChon={() => undefined}
+        banDau={banDau}
+        hostname={hostname}
+      />,
+    );
+  const du = { gioi: 'nu', tuoi: '26-35', mo_ta: 'cười hiền', toc: '', trang_phuc: '' } as const;
+
+  it('có mã: nút ghi rõ số ảnh và giá; hết lượt trong ngày thì khoá nút', () => {
+    expect(giaVnd(3600)).toBe('3.600đ');
+    const html = ve(tt);
+    expect(html).toContain('Tạo 4 ảnh (khoảng 3.600đ)');
+    expect(html).not.toContain('Dán mã Google');
+    expect(ve({ ...tt, con_lai_hom_nay: 3 })).toMatch(/<button[^>]*disabled=""[^>]*tao-anh-ai-nut/);
+  });
+
+  it('chưa có mã: hướng dẫn dán mã (che chữ) và lối miễn phí; qua mạng ngoài thì không cho dán', () => {
+    const html = ve({ ...tt, co_ma: false });
+    expect(html).toMatch(/<input[^>]*type="password"/);
+    expect(html).toContain('Chép mô tả');
+    expect(html).not.toContain('tao-anh-ai-nut');
+    const xa = ve({ ...tt, co_ma: false }, 'abc.trycloudflare.com');
+    expect(xa).not.toContain('type="password"');
+    expect(xa).toContain('ngay trên máy chủ');
+    expect(xa).toContain('Chép mô tả');
+  });
+
+  it('gọi đúng đường; lỗi trả câu của máy chủ', async () => {
+    const goi: string[] = [];
+    expect((await layTaoAnh(fetchGia(200, tt, goi)))?.co_ma).toBe(true);
+    expect(await datMaGoogle(' AIza ', fetchGia(200, tt, goi))).toMatchObject({ ok: true });
+    expect(await layMoTa(du, fetchGia(200, { mo_ta: 'Portrait' }, goi))).toEqual({ ok: true, moTa: 'Portrait' });
+    const anh = [{ tep: 'a.png', url: '/a' }];
+    expect(await taoAnhAi(du, fetchGia(200, { ...tt, anh }, goi))).toMatchObject({ ok: true, anh });
+    expect(goi.map((g) => g.split(' ').slice(0, 2).join(' '))).toEqual([
+      'GET /api/v6/tao-nhan-vat',
+      'POST /api/v6/tao-nhan-vat/ma',
+      'POST /api/v6/tao-nhan-vat/mo-ta',
+      'POST /api/v6/tao-nhan-vat/anh',
+    ]);
+    expect(goi[1]).toContain('{"ma":"AIza"}');
+    expect(await taoAnhAi(du, fetchGia(400, { detail: 'Chưa bật thanh toán' }))).toEqual({
+      ok: false,
+      loi: 'Chưa bật thanh toán',
+    });
   });
 });

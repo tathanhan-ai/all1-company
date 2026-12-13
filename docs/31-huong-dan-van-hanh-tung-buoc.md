@@ -398,7 +398,7 @@ Xem trạng thái dạng JSON bất cứ lúc nào: `ai-office videoflow trang-t
 
 | Bước | Ai | Ở đâu | Làm | Đạt khi |
 |---|---|---|---|---|
-| 5.4.0 | Chủ shop | Trang **Nhân vật, sản phẩm** (thanh bên, mục Công việc) | Thêm người sẽ lên hình (ảnh chân dung, giọng, miền) và món hàng (tối đa 8 ảnh); làm một lần | Thẻ có ảnh, người đầu tiên ghi Mặc định |
+| 5.4.0 | Chủ shop | Trang **Nhân vật, sản phẩm** (thanh bên, mục Công việc) | Thêm người sẽ lên hình (ảnh chân dung, giọng, miền) và món hàng (tối đa 8 ảnh); làm một lần. Chưa có ảnh người: bấm **Tạo bằng AI**; muốn tạo ngay trên web thì dán mã Google (aistudio.google.com/api-keys, bật thanh toán) một lần trên máy chủ, không thì bấm **Chép mô tả** rồi tạo trong ứng dụng Gemini | Thẻ có ảnh, người đầu tiên ghi Mặc định |
 | 5.4.1 | Chủ shop | **Giao việc mới** hoặc **Nhắn AI** | Giao CEO một video có người nói, nêu sản phẩm thật; bấm **Video AI** rồi chọn nhân vật, sản phẩm | CEO lập kế hoạch: Content viết kịch bản (`kich-ban-video-ngan`), Media làm bảng cảnh (`bang-canh-flow`), Sản xuất video nạp và chạy (`dung-video-flow`), phiếu ghi `duong_dung: flow` |
 | 5.4.2 | Chủ shop | Hộp thư | Cho phép dùng nhân vật do AI tạo (không giống người thật). Người thật là Làn Đỏ riêng | Phiếu ghi lời cho phép |
 | 5.4.3 | AI | Tác vụ con `san-xuat` | Nạp cảnh C01 (nạp không tốn tín dụng), đọc dự toán, ghi vào phiếu, đặt `CHỜ DUYỆT`: "Chạy C01 trên Google Flow, tối đa [N] tín dụng" | Phiếu hiện ở Hộp thư |
