@@ -5472,6 +5472,7 @@ class OfficeOperationsEngine:
         questions: list[dict[str, Any]],
         attachments: dict[str, Any] | None = None,
         nguoi_nhan: str = "chu",
+        ma_gui: str = "",
     ) -> dict[str, Any]:
         """`attachments`: files the asker showed the owner, already checked by `question_files.clean_attachments`.
         `nguoi_nhan`: "chu" (owner, counted in the owner's pending numbers) or "nguoi_cai_dat" (technical ask for the installer)."""
@@ -5481,14 +5482,15 @@ class OfficeOperationsEngine:
         clean_slug = resolve_canonical_slug(nfc(str(role_slug or "ceo")).strip() or "ceo")
         clean_title = nfc(str(role_title or "CEO")).strip() or "CEO"
         clean_questions = self._normalize_question_items(questions)
-        qid = f"q-{uuid.uuid4().hex[:12]}"
+        # Cùng `ma_gui` là cùng một lần hỏi được gửi lại: trả thẻ đã có, không tạo thẻ thứ hai.
+        qid = f"q-{ma_gui if re.fullmatch(r'[0-9a-f]{12}', ma_gui or '') else uuid.uuid4().hex[:12]}"
         now = now_iso()
         files_json = (
             json.dumps(attachments, ensure_ascii=False) if attachments and attachments.get("tep") else None
         )
         self.conn.execute(
             """
-            INSERT INTO office_questions (
+            INSERT OR IGNORE INTO office_questions (
                 question_id, session_id, role_slug, role_title,
                 questions_json, answers_json, status, created_at, resolved_at, attachments_json, nguoi_nhan
             ) VALUES (?, ?, ?, ?, ?, NULL, 'pending', ?, NULL, ?, ?)

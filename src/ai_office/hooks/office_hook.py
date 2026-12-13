@@ -1252,19 +1252,30 @@ def handle_ask_user_question_pre_tool(
         pass
 
     huong = _huong_cau_hoi(original_questions, role_title)
-    question_id = _enqueue_web_question(
-        origin,
-        {
-            "session_id": safe_sid,
-            "role_slug": role_slug,
-            "role_title": role_title,
-            "questions": original_questions,
-            **huong,
-            **_files_shown(data, project_root),
-        },
-    )
+    cau_hoi = {
+        "session_id": safe_sid,
+        "role_slug": role_slug,
+        "role_title": role_title,
+        "questions": original_questions,
+        "ma_gui": uuid.uuid4().hex[:12],
+        **huong,
+        **_files_shown(data, project_root),
+    }
+    bat_dau = time.monotonic()
+    question_id = _enqueue_web_question(origin, cau_hoi)
+    if not question_id and _web_asker(project_root, data) is not None:
+        # A chat of the team: nobody watches its window, so the box in Claude Desktop would stop it for hours (all1,
+        # 2026-12-13: CEO, 8 hours). The web may only be restarting or busy: keep trying before giving up.
+        while not question_id and time.monotonic() - bat_dau < QUESTION_RETRY_S:
+            time.sleep(QUESTION_RETRY_EVERY_S)
+            question_id = _enqueue_web_question(origin, cau_hoi)
     if not question_id:
+        _append_session_audit(
+            project_root,
+            {"ts": now_iso(), "event": "ask_user_question_khong_len_web", "session_id": safe_sid, "role": role_slug},
+        )
         return None
+    max_wait_sec -= time.monotonic() - bat_dau  # hook có tối đa 600 giây
     if huong:
         _bao_nguoi_cai_dat(original_questions, role_title)
 
@@ -1931,6 +1942,8 @@ QUESTION_DECIDE_YOURSELF = "claude_tu_quyet"
 QUESTION_EXPIRED = "het_han"
 QUESTION_DEFERRED = "cho_web"
 QUESTION_HTTP_TIMEOUT = 3.0
+QUESTION_RETRY_S = 60.0
+QUESTION_RETRY_EVERY_S = 2.0
 QUESTION_GIVE_UP_AFTER_ERRORS_S = 45.0
 QUESTION_DEFERRED_REASON = (
     "Chủ chưa trả lời câu hỏi này trên web. Câu hỏi vẫn nằm trên web (mã {question_id}); chủ trả lời lúc nào thì "

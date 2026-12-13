@@ -1,6 +1,6 @@
 """Đèn trạng thái ba màu ở đầu trang điện thoại của chủ shop.
 
-Thứ tự: tạm dừng -> Facebook yêu cầu kiểm tra -> máy văn phòng hỏng -> ALL1 WorkFlow đỏ -> có bài chờ (vàng) -> ALL1 WorkFlow vàng -> bài chưa chắc đã hẹn giờ (vàng) -> xanh.
+Thứ tự: tạm dừng -> Facebook yêu cầu kiểm tra -> CEO chờ chủ trả lời trong Claude Desktop -> máy văn phòng hỏng -> ALL1 WorkFlow đỏ -> có bài chờ (vàng) -> ALL1 WorkFlow vàng -> bài chưa chắc đã hẹn giờ (vàng) -> xanh.
 Mọi lỗi đọc tệp đều không làm hỏng đèn; riêng tệp cảnh báo Facebook hỏng thì coi là còn hạn (đóng khi nghi ngờ).
 """
 
@@ -15,6 +15,7 @@ from typing import Any
 from . import all1_workflow, so_duyet
 from .bai_tuan import _gio_vn, content_hash, content_hash_hien_thi, gio_bang_chu
 from .desktop_bridge import bridge_status
+from .desktop_notices import cau_hoi_dang_cho
 
 MAY_HONG_SAU_GIAY = 1800
 CANH_BAO_FACEBOOK_REL = ".memory/canh-bao-facebook.json"
@@ -59,6 +60,18 @@ def _may_hong(conn: sqlite3.Connection) -> bool:
         return False
     giay = st.get("seconds_since_seen")
     return giay is None or giay > MAY_HONG_SAU_GIAY
+
+
+def _ceo_cho_tra_loi(conn: sqlite3.Connection, root: Path, now: datetime) -> str | None:
+    """Giờ CEO bắt đầu đứng chờ chủ trả lời câu hỏi trong Claude Desktop ("15:06", "15:06 ngày 13/12"); không chờ: None."""
+    try:
+        cho = [c for c in cau_hoi_dang_cho(conn, root, now=now) if c["vai"] == "ceo"]
+        if not cho:
+            return None
+        luc = _gio_vn(datetime.fromisoformat(cho[0]["luc"].replace("Z", "+00:00")))
+    except Exception:  # noqa: BLE001
+        return None
+    return f"{luc:%H:%M}" + ("" if luc.date() == now.date() else f" ngày {luc:%d/%m}")
 
 
 def _bai_tiep_theo(conn: sqlite3.Connection, root: Path, now: datetime, *, hien_thi: bool = False):
@@ -120,6 +133,11 @@ def tinh_den(conn: sqlite3.Connection, root: Path, now: datetime, *, hien_thi: b
     if _canh_bao_facebook_con_han(root, now):
         cau = f"Đang tạm dừng đăng bài · Facebook đang yêu cầu kiểm tra tài khoản, {_da_bao(goi, xung_ho)}"
         return {"mau": "do", "cau": cau, "viec": None, "goi": goi}
+
+    cho_tu = _ceo_cho_tra_loi(conn, root, now)
+    if cho_tu is not None:
+        cau = f"CEO đang chờ anh/chị trả lời câu hỏi trong Claude Desktop từ {cho_tu}. Việc mới tạm dừng tới khi có trả lời"
+        return {"mau": "do", "cau": cau, "viec": None, "goi": None}
 
     if _may_hong(conn):
         cau = f"Đang tạm dừng đăng bài · máy văn phòng đang gặp sự cố, {_da_bao(goi, xung_ho)}"

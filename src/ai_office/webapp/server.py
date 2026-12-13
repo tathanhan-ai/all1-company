@@ -475,6 +475,7 @@ class QuestionEnqueueRequest(BaseModel):
     tep_kem: list[Any] = Field(default_factory=list)
     loi_kem: str = ""
     nguoi_nhan: str = "chu"  # "nguoi_cai_dat": technical ask, not counted in the owner's pending numbers
+    ma_gui: str = ""  # hook gửi lại cùng một câu hỏi (lần trước quá giờ): cùng mã thì không thành hai thẻ
 
 
 class QuestionAnswerRequest(BaseModel):
@@ -1983,6 +1984,7 @@ def create_app(
                 questions=req.questions,
                 attachments=clean_attachments(app.state.office_root, req.tep_kem, req.loi_kem),
                 nguoi_nhan=req.nguoi_nhan,
+                ma_gui=req.ma_gui,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -2628,10 +2630,12 @@ def create_app(
     @app.get("/api/v5/cho-chu")
     def api_v5_waiting_in_desktop() -> dict[str, Any]:
         """What still waits for the owner inside Claude Desktop (a dialog the web could not take)."""
-        from ai_office.desktop_notices import list_notices
+        from ai_office.desktop_notices import cau_hoi_dang_cho, list_notices
         from ai_office.desktop_watchdog import session_link
 
-        items = list_notices(app.state.store.conn, app.state.office_root)
+        items = cau_hoi_dang_cho(app.state.store.conn, app.state.office_root)
+        da_co = {i["session_id"] for i in items}
+        items += [n for n in list_notices(app.state.store.conn, app.state.office_root) if n["session_id"] not in da_co]
         for item in items:
             item["link"] = session_link(item["local_id"]) if item["local_id"] else ""
         return {"ok": True, "cho": items}
