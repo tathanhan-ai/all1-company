@@ -349,8 +349,8 @@ function renderPortalView(
         return <RoutinesPage ctx={ctx} />;
       case 'videos':
         return (
-          <KhungTrang tieuDe="Video đã dựng" moTa="Video đội đã dựng xong, xem ngay không cần mở máy chủ">
-            <VideoGallery />
+          <KhungTrang tieuDe="Video sắp đăng" moTa="Video của bài chờ duyệt, chờ hẹn giờ và đã hẹn giờ">
+            <VideoGallery onXemBai={ctx.lichTuan?.onXemBai} />
           </KhungTrang>
         );
       case 'thu-vien':

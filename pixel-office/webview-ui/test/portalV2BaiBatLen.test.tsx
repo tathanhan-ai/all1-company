@@ -459,7 +459,7 @@ describe('lịch theo ngày', () => {
     for (const ma of ['L2', 'L3', 'L4']) expect(dong(ma)).not.toContain('Xem & duyệt');
     expect(nut(html, 'Đồng ý')).toBeUndefined();
     // Video thu nhỏ: chỉ khung đầu, không tiếng, không nút điều khiển.
-    expect(html).toMatch(/<video[^>]*muted[^>]*preload="metadata"/);
+    expect(html).not.toContain("<video"); // dòng lịch chỉ dùng ảnh bìa, không tải video
     expect(html).not.toMatch(/<video[^>]*controls/);
     expect(html).toMatch(/<img[^>]*src="\/tep\/b\.jpg\?v=bam-1"/);
     expect(html).not.toMatch(/border-red-500(?!\/)/);

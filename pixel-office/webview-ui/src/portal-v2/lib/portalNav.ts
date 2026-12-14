@@ -30,7 +30,7 @@ export const PAGE_TITLES: Record<PortalPageId, string> = {
   'tuan-nay': 'Tuần này',
   issues: 'Phiếu việc',
   routines: 'Lịch tự chạy',
-  videos: 'Video đã dựng',
+  videos: 'Video sắp đăng',
   'thu-vien': 'Nhân vật, sản phẩm',
   goals: 'Mục tiêu',
   projects: 'Dự án',

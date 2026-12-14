@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import threading
 import unicodedata
 from collections import OrderedDict
@@ -194,13 +195,32 @@ def _resolve_inside(root: Path, rel: str) -> Path | None:
     return full
 
 
+# Tệp ghi chú đợt dọn đêm (`don_dep`) để lại cạnh video đã xoá, trong đó có sha256 của video.
+DUOI_GHI_CHU_DON = (".da-dang.md", ".da-xoa.md")
+_SHA_TRONG_GHI_CHU = re.compile(r"\bsha256 ([0-9a-f]{64})\b")
+
+
+def sha_da_don(full: Path) -> str | None:
+    """sha256 của video đã bị đợt dọn đêm xoá, đọc từ ghi chú để lại; không có ghi chú thì None."""
+    for duoi in DUOI_GHI_CHU_DON:
+        try:
+            khop = _SHA_TRONG_GHI_CHU.search(full.with_name(full.name + duoi).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if khop:
+            return khop.group(1)
+    return None
+
+
 def _content_hash(root: Path, bai: BaiDang, sha_tep: Callable[[Path], str | None]) -> str:
     h = hashlib.sha256()
     h.update(_sha(_nfc(bai.chu_thich).encode("utf-8")).encode("ascii"))
     h.update(b"\ngio_dang:" + _gio_vn(bai.gio_dang).isoformat().encode("ascii"))
     for rel in bai.tep:
         full = _resolve_inside(root, rel)
-        part = sha_tep(full) if full is not None and full.is_file() else None
+        # Video đã dọn thì lấy mã trong ghi chú: bài đã đăng hay đã bỏ giữ nguyên lời chủ, không bật lại thành chờ duyệt.
+        # Không đăng nhầm được: hẹn giờ vẫn đòi tệp có thật (`validate`, `bai_khop_duyet`).
+        part = None if full is None else sha_tep(full) if full.is_file() else sha_da_don(full)
         if part is None:
             part = f"THIEU:{rel}"
         h.update(b"\n" + part.encode("utf-8"))

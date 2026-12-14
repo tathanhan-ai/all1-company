@@ -87,7 +87,7 @@ interface PageItem {
 const WORK_ITEMS: readonly PageItem[] = [
   { page: 'issues', testId: 'sidebar-nav-issues', title: 'Phiếu việc', icon: KanbanSquare, badge: 'openTasksCount' },
   { page: 'routines', testId: 'sidebar-nav-routines', title: 'Lịch tự chạy', icon: CalendarClock, badge: '24/7' },
-  { page: 'videos', testId: 'sidebar-nav-videos', title: 'Video đã dựng', icon: Film },
+  { page: 'videos', testId: 'sidebar-nav-videos', title: 'Video sắp đăng', icon: Film },
   { page: 'thu-vien', testId: 'sidebar-nav-thu-vien', title: 'Nhân vật, sản phẩm', icon: Clapperboard },
   { page: 'goals', testId: 'sidebar-nav-goals', title: 'Mục tiêu', icon: Target },
   // Một dòng là đủ: danh sách dự án, tạo dự án và Khởi tạo công ty nằm trong trang Dự án (12/12/2026, chủ thấy khối cũ thừa).

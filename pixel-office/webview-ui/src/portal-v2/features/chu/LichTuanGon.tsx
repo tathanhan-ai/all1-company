@@ -1,4 +1,5 @@
 // typescript ~5.9 / src/portal-v2/features/chu/LichTuanGon.tsx / Bài của một ngày, kèm thanh chọn ngày: mỗi bài một dòng (màn hẹp thì nhãn và nút xuống hàng dưới), chỉ xem; nút mở cửa sổ duyệt bài
+import { AnhBia } from '@v2/components/files/AnhBia.js';
 import { Button } from '@v2/components/ui/button.js';
 import { cn } from '@v2/lib/utils.js';
 import { CalendarX2, Check, ChevronLeft, ChevronRight, ExternalLink, FileText, Play } from 'lucide-react';
@@ -61,7 +62,7 @@ function HuyHieu({ kieu, children }: { kieu: KieuTrangThai; children: ReactNode 
   );
 }
 
-/** Ảnh thu nhỏ 56px: ảnh đầu tiên, khung đầu của video (không tiếng, không nút), hoặc biểu tượng bài chữ. */
+/** Ảnh thu nhỏ 56px: ảnh đầu tiên, ảnh bìa của video (không tải video), hoặc biểu tượng bài chữ. */
 function AnhNho({ bai }: { bai: BaiTuan }) {
   const i = bai.tep.findIndex(xemDuocTep);
   const url = i >= 0 ? bai.tep_url[i] : undefined;
@@ -77,15 +78,7 @@ function AnhNho({ bai }: { bai: BaiTuan }) {
   if (laVideo(bai.tep[i] ?? '')) {
     return (
       <span className={khung}>
-        <video
-          src={`${src}#t=0.1`}
-          muted
-          playsInline
-          preload="metadata"
-          aria-hidden
-          tabIndex={-1}
-          className="size-full object-cover"
-        />
+        <AnhBia src={bai.bia_url?.[i]} className="size-full" />
         <span className="absolute inset-0 flex items-center justify-center">
           <span className="flex size-5 items-center justify-center rounded-full bg-black/55 text-white">
             <Play aria-hidden className="size-3 fill-current" />

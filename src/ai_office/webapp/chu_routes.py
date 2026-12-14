@@ -21,6 +21,7 @@ from .. import luot_hen_gio, rui_ro, so_duyet, thong_bao
 from ..bai_tuan import (
     BaiDang,
     _gio_vn,
+    _resolve_inside,
     cac_tuan_hien,
     content_hash,
     content_hash_hien_thi,
@@ -33,6 +34,7 @@ from ..bai_tuan import (
 from ..den_trang_thai import tinh_den
 from ..bridges.decision_writer import list_decisions
 from ..desktop_bridge import enqueue_web_instruction, gui_rieng_vai
+from ..video_gallery import la_video, url_bia
 
 TIEU_DE_CHU = "X-VanPhong-Chu"
 LOI_CHI_CHU = "Chỉ chủ shop bấm trên web mới duyệt được"
@@ -191,6 +193,8 @@ def _bai_json(root, conn, b: BaiDang, tuan: date) -> dict[str, Any]:
         "tu_rui_ro": rui_ro.tu_rui_ro(b.chu_thich),
         "gio_chu": gio_bang_chu(b.gio_dang),
         "tep_url": [_tep_url(p) for p in b.tep],
+        "tep_con": [(full := _resolve_inside(root, p)) is not None and full.is_file() for p in b.tep],
+        "bia_url": [url_bia(p) if la_video(p) else None for p in b.tep],
         "luc_dang": lan[0] if lan else None,
         "link_dang": lan[1] if lan else None,
         "can_xac_nhan_gia": can_xac_nhan_gia(b),

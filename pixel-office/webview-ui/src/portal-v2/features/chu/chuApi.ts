@@ -52,6 +52,10 @@ export interface BaiTuan {
   chu_thich: string;
   tep: string[];
   tep_url: string[];
+  /** Ảnh bìa nhẹ của tệp video (null với ảnh). */
+  bia_url?: (string | null)[];
+  /** Tệp còn trên máy chủ; video của bài đã đăng hay đã bỏ bị dọn mỗi đêm. */
+  tep_con?: boolean[];
   co_ai: boolean;
   /** Có người do AI tạo (bài luôn đỏ); máy chủ đã gửi sẵn trường này. */
   co_nguoi_ai?: boolean;

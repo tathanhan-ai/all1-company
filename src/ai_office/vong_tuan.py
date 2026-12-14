@@ -567,7 +567,7 @@ def _kiem_da_len(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[s
     return _kq("kiem-da-len", True, "đã xếp lệnh", inbox_id)
 
 
-def _lo_hop_le(root: Path, monday: date) -> tuple[list[BaiDang], str]:
+def _lo_hop_le(root: Path, monday: date, conn: sqlite3.Connection | None = None) -> tuple[list[BaiDang], str]:
     """(bài, "") khi lô tuần `monday` hợp lệ và có ít nhất 1 bài; (rỗng, lý do) nếu không."""
     if not (Path(root) / _lo_bai_rel(monday)).is_file():
         return [], f"thiếu {_lo_bai_rel(monday)}"
@@ -577,6 +577,8 @@ def _lo_hop_le(root: Path, monday: date) -> tuple[list[BaiDang], str]:
         return [], f"đọc không được ({exc.__class__.__name__}: {exc})"
     if not bai:
         return [], "lô không có bài nào"
+    if conn is not None:  # bài chủ đã bỏ thì video đã bị dọn: không phải lô hỏng
+        bai = [b for b in bai if so_duyet.trang_thai_bai(conn, b.ma_bai, content_hash(root, b)) != "bo"]
     loi = [f"{b.ma_bai}: {e}" for b in bai for e in validate(root, b)]
     if loi:
         return [], "; ".join(loi[:5])
@@ -588,7 +590,9 @@ def _gui_lo(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, A
     da = _ds(st, "gui_lo")
     if monday.isoformat() in da:
         return _kq("gui-lo", False, "đã gửi tuần này")
-    bai, ly_do = _lo_hop_le(root, monday)
+    bai, ly_do = _lo_hop_le(root, monday, conn)
+    if not bai and not ly_do:
+        return _kq("gui-lo", False, "chủ đã bỏ hết bài của lô")
     if not bai:
         thong_bao.gui_nguoi_cai_dat(f"Lô bài tuần {monday.isoformat()} bị thiếu hoặc hỏng, chưa gửi được cho chủ shop: {ly_do}.")
         return _kq("gui-lo", False, f"lô thiếu hoặc hỏng: {ly_do}")

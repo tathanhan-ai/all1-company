@@ -171,8 +171,15 @@ Giới hạn đã biết của giai đoạn A:
 
 VPS ít chỗ nên máy tự dọn lúc 03:30 mỗi đêm (tác vụ `AI-Office-DonDep`, bước `ai-office vong-tuan don-dep`). Xoá hẳn, không qua Thùng rác, và ghi sổ từng thứ đã xoá vào `nhat-ky/don-dep/<ngày>.md`:
 
-- Video (`.mp4 .mov .webm .mkv .m4v .avi`) cũ hơn 3 ngày trong `thanh-pham/`, `campaigns/` và thư mục dự án video ngoài công ty (mặc định `Desktop\All1 VideoFlow`; đổi trong `cau-hinh/don-dep.json`, khoá `thu_muc_video_ngoai`, đường tương đối tính từ thư mục người dùng). Video của bài đã lên Fanpage: xoá tệp, để lại `<tên>.da-dang.md` ghi link bài đã đăng. Luôn giữ: bài của tuần đang hiện và tuần sau, bài đang hẹn trên Facebook chưa lên, video trong `thanh-pham/<mã phiếu>/` khi phiếu chưa xong, dự án video có video mới trong 24 giờ qua, bài đã lên mà chưa chép được link (giữ tới 14 ngày).
-- Dự án trong thư mục video ngoài công ty đã nghỉ hơn 24 giờ (không có video mới; từ 5.3.45): xoá cảnh thô, bản nháp, âm thanh tạm trong `cache/`, và bản cuối nào đã có bản y hệt trong thư mục công ty; bản cuối khác vẫn giữ 3 ngày. Giữ nguyên dự án có tên trong phiếu đang mở (hay phiếu cùng mã gốc) và dự án có bài chưa lên Fanpage mà chưa hẹn. Bài đã hẹn trên Facebook thì dọn ngay cảnh thô, bản nháp của dự án, chỉ chừa bản đã hẹn (từ 5.3.46), trừ khi có video mới hơn lúc hẹn.
+- Video (`.mp4 .mov .webm .mkv .m4v .avi`) trong `thanh-pham/`, `campaigns/` và thư mục dự án video ngoài công ty (mặc định `Desktop\All1 VideoFlow`; đổi trong `cau-hinh/don-dep.json`, khoá `thu_muc_video_ngoai`, đường tương đối tính từ thư mục người dùng). Từ 5.3.58 xét theo số phận của bài, không theo tuổi tệp:
+  - Bài đã lên Fanpage và có link: xoá mọi bản ngay đêm đó, để lại `<tên>.da-dang.md` ghi link. Chưa chép được link: giữ tới 14 ngày.
+  - Bài chủ đã bỏ và không còn hẹn trên Facebook: xoá mọi bản ngay đêm đó.
+  - Bài đã hẹn: chỉ giữ tệp lô bài trỏ tới; bản sao, cảnh gốc, bản nháp (cùng tên gốc, hay cùng dự án video) bị xoá. Có bản mới hơn lúc hẹn là đang sửa lại: giữ.
+  - Bài chưa hẹn (chờ duyệt, chờ hẹn, đang sửa): giữ hết.
+  - Video không thuộc bài nào: giữ khi phiếu hay phiếu cùng mã gốc còn mở; phiếu đóng thì xoá, chừa video mới trong 24 giờ. Không rõ phiếu nào thì giữ 3 ngày. Video kèm câu hỏi chủ chưa trả lời: giữ.
+  - Dự án video ngoài công ty không có bài: giữ khi đang làm (video mới trong 24 giờ) hay có tên trong phiếu đang mở; còn lại xoá cảnh thô, bản nháp, âm thanh tạm trong `cache/`, bản cuối chưa có bản sao thì giữ 3 ngày.
+- Cất riêng một thư mục tới khi bài lên: thêm vào `cau-hinh/don-dep.json` khoá `giu_toi_khi_len`, ví dụ `{"giu_toi_khi_len": {"luu-tru/canh-goc-tet": ["T1214-18"]}}`. Chỉ nhận thư mục con của `luu-tru/`; mọi bài ghi ở đó đã lên hay đã bỏ thì thư mục bị xoá.
+- Ảnh bìa video của web (`.memory/anh-bia/`): quá 30 ngày thì bỏ.
 - Bản chép hội thoại `.claude/state/transcript_archives/`: mỗi phiên giữ bản mới nhất.
 - Bản lưu `luu-tru/truoc-nang-cap-*`: giữ 3 bản mới nhất (bản lưu nâng cấp không còn chép kho hội thoại).
 - Nhật ký `nhat-ky/runtime/*.bak` cũ hơn 14 ngày.

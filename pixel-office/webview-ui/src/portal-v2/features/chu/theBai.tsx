@@ -1,6 +1,7 @@
 // typescript ~5.9 / src/portal-v2/features/chu/theBai.tsx / Phần dùng chung của một bài chờ duyệt: đếm giây xem, đánh dấu giá/ngày, tô từ rủi ro, tình trạng đăng, nút Đồng ý
 // Các phần của cửa sổ duyệt bài (BaiBatLen); mọi chốt duyệt nằm ở đây.
 /* eslint-disable react-refresh/only-export-components */
+import { AnhBia } from '@v2/components/files/AnhBia.js';
 import { cn } from '@v2/lib/utils.js';
 import { Check } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
@@ -163,10 +164,18 @@ export function TepBai({ t, bai, gon = false }: { t: TheBai; bai: BaiTuan; gon?:
   return (
     <>
       {t.tepUrl.map((url, i) =>
-        !xemDuocTep(bai.tep[i] ?? '') ? null : laVideo(bai.tep[i] ?? '') ? (
+        !xemDuocTep(bai.tep[i] ?? '') ? null : laVideo(bai.tep[i] ?? '') && bai.tep_con?.[i] === false ? (
+          <figure key={url} className="space-y-1.5">
+            <AnhBia src={bai.bia_url?.[i]} className="aspect-[9/16] w-full rounded-lg" />
+            <figcaption className="text-sm text-muted-foreground">
+              Video đã dọn khỏi máy chủ{bai.link_dang ? ', mở link bài để xem' : ''}.
+            </figcaption>
+          </figure>
+        ) : laVideo(bai.tep[i] ?? '') ? (
           <video
             key={url}
             src={url}
+            poster={bai.bia_url?.[i] ?? undefined}
             controls
             playsInline
             preload="metadata"

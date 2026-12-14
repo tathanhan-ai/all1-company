@@ -804,7 +804,7 @@ def _seed_starter_memories_if_empty(store: OfficeMemoryStore) -> None:
 # telegram/cai hỏi máy chủ Telegram (mạng chậm thì tới 30 giây) và không đụng SQLite: giữ khoá thì cả web đứng theo.
 _LOCK_FREE_API_PATHS = frozenset(
     {
-        "/api/v5/truc-ban/su-kien", "/api/v5/video/tep", "/api/v5/phieu/tep", "/api/v5/telegram/cai",
+        "/api/v5/truc-ban/su-kien", "/api/v5/video/tep", "/api/v5/video/bia", "/api/v5/phieu/tep", "/api/v5/telegram/cai",
         "/api/v6/thu-vien/anh",  # tải và xem ảnh thư viện: chỉ đụng tệp
         "/api/v6/tao-nhan-vat/ma", "/api/v6/tao-nhan-vat/anh",  # chờ Google tới hơn một phút, không đụng SQLite
     }
@@ -2593,10 +2593,21 @@ def create_app(
 
     @app.get("/api/v5/video")
     def api_v5_videos() -> dict[str, Any]:
-        """Videos the team rendered (thanh-pham/, ban-giao/, campaigns/), newest first, each playable on the web."""
-        from ai_office.video_gallery import list_videos
+        """Video của các bài sắp đăng (chờ duyệt, chờ hẹn, đã hẹn), kèm ảnh bìa; video chỉ tải khi chủ bấm phát."""
+        from ai_office import so_duyet
+        from ai_office.video_gallery import video_sap_dang
 
-        return {"ok": True, "video": list_videos(app.state.office_root)}
+        return {"ok": True, "video": video_sap_dang(app.state.store.conn, app.state.office_root, so_duyet.bay_gio())}
+
+    @app.get("/api/v5/video/bia")
+    def api_v5_video_cover(duong: str) -> FileResponse:
+        """Ảnh bìa JPEG nhỏ của một video. Ngoài khoá API: lần đầu phải chạy ffmpeg."""
+        from ai_office.video_gallery import anh_bia
+
+        anh = anh_bia(app.state.office_root, duong)
+        if anh is None:
+            raise HTTPException(status_code=404, detail="Chưa có ảnh bìa")
+        return FileResponse(anh, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
 
     @app.get("/api/v5/video/tep")
     def api_v5_video_file(duong: str) -> FileResponse:
