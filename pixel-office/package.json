@@ -160,14 +160,15 @@
   },
   "dependencies": {
     "@fastify/cors": "^11.2.0",
-    "@fastify/static": "^10.1.2",
-    "@fastify/websocket": "^11.2.0",
+    "@fastify/static": "^10.1.12",
+    "@fastify/websocket": "^11.3.8",
     "fastify": "^5.8.5"
   },
   "overrides": {
     "jsonpath-plus": "^10.4.0",
     "brace-expansion": "^5.0.9",
-    "minimatch": "^10.1.1",
+    "minimatch": "^11.0.8",
+    "ws": "^8.23.2",
     "json-schema-migrate": {
       "ajv": "^6.15.0"
     },
