@@ -72,6 +72,7 @@ describe('portalNav', () => {
     expect(laLinkBaoBai('?the=tuan-nay')).toBe(true);
     expect(laLinkBaoBai('?token=x')).toBe(false);
     expect(viewTuThe('?the=ket-qua')).toEqual(tuanNay);
+    expect(viewTuThe('?the=hop-thu')).toEqual({ kind: 'page', page: 'inbox' });
     expect(viewTuThe('?the=nhan-ai&token=x')).toEqual({ kind: 'agent', roleSlug: 'ceo', the: 'tro_chuyen' });
     expect(viewTuThe('?token=x')).toBeNull();
     expect(resolveInitialSection('?the=tuan-nay')).toBe('departments');

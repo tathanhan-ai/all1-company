@@ -475,6 +475,16 @@ def test_gui_lo_du_bai_gui_chu_mot_lan(tmp_path, gui):
     assert kq2["da_gui"] is False and len(gui.chu) == 1
 
 
+def test_gui_lo_chi_dem_bai_con_cho(tmp_path, gui):
+    ws = _lo_tuan_sau(tmp_path)
+    conn = _db(ws)
+    for b in load_week(ws, _vn(2026, 12, 21).date())[:2]:
+        so_duyet.record(conn, ma_bai=b.ma_bai, ma_bam=content_hash(ws, b), hanh_dong="dong_y", ghi_chu="", giay_xem=9,
+                        da_xac_nhan_gia=False, nguon="web", now=CHU_NHAT)
+    _chay(ws, "gui-lo", CHU_NHAT)
+    assert gui.chu == [("Tuần 21–27/12 · 1 bài chờ anh/chị xem", "tuan-nay")]
+
+
 def test_gui_lo_thieu_hoac_hong_bao_nguoi_cai_dat(tmp_path, gui):
     ws = tmp_path / "ws"
     ws.mkdir()

@@ -1,6 +1,7 @@
 """Thẻ "Bot Telegram" trong trang Cài đặt (xem `ai_office.owner_telegram`).
 
 - `GET  /api/v5/telegram`          trạng thái (không có mã bot, không có số tài khoản Telegram của chủ).
+- `GET  /api/v5/telegram/viec-cho` mọi việc web đang chờ chủ (`viec_cho_chu`), cho bot báo lên điện thoại.
 - `POST /api/v5/telegram/cai`      `{"ma": "..."}`: mã bot hoặc nguyên tin của @BotFather; kiểm, lưu, bật, tạo mã ghép.
 - `POST /api/v5/telegram/bat`      `{"bat": true|false}`: công tắc; tác vụ AI-Office-Telegram làm theo.
 - `POST /api/v5/telegram/ma-ghep`  mã ghép 6 số và liên kết t.me, sống 10 phút.
@@ -18,6 +19,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from .. import owner_telegram as tg
+from .. import so_duyet
+from ..bridges.decision_writer import list_decisions
+from ..viec_cho_chu import viec_cho_chu
 from .chu_routes import chi_chu
 
 router = APIRouter(prefix="/api/v5/telegram", tags=["telegram"])
@@ -38,6 +42,21 @@ class BatRequest(BaseModel):
 @router.get("")
 def telegram_trang_thai(request: Request) -> dict[str, Any]:
     return {"ok": True, **tg.public_status(_home(request))}
+
+
+@router.get("/viec-cho")
+def telegram_viec_cho(request: Request) -> dict[str, Any]:
+    st = request.app.state
+    return {
+        "viec": viec_cho_chu(
+            st.ops,
+            st.office_root,
+            so_duyet.bay_gio(),
+            cau_hoi=st.cau_hoi_mo,
+            so_tay=st.trang_so_tay,
+            quyet_dinh=lambda: list_decisions(st.decisions_file),
+        )
+    }
 
 
 @router.post("/cai", dependencies=[Depends(chi_chu)])

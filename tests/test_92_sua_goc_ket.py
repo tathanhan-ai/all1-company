@@ -490,8 +490,8 @@ def test_bao_khong_ai_nhan_chua_ghep_telegram_thi_thu_lai(ops, tmp_path, monkeyp
     _tao(ops)
     _lui(ops, 6)
     goi: list[str] = []
-    monkeypatch.setattr(thong_bao, "gui_chu", lambda text, *a, **k: goi.append(text) or False)
-    assert hang_viec.bao_viec_khong_ai_nhan(ops.conn, tmp_path) == []  # mặc định đi qua thong_bao.gui_chu
+    monkeypatch.setattr(thong_bao, "gui_nguoi_cai_dat", lambda text, *a, **k: goi.append(text) or False)
+    assert hang_viec.bao_viec_khong_ai_nhan(ops.conn, tmp_path) == []  # mặc định: kênh người cài đặt
     assert len(goi) == 1
     tin, gui = _gui_gia()
     assert len(hang_viec.bao_viec_khong_ai_nhan(ops.conn, tmp_path, gui=gui)) == 1  # chưa đi thì lần sau thử lại
@@ -528,7 +528,7 @@ def test_watchdog_chay_buoc_bao(ops, tmp_path, monkeypatch):
     _tao(ops)
     _lui(ops, 6)
     tin, gui = _gui_gia()
-    monkeypatch.setattr(thong_bao, "gui_chu", lambda text, *a, **k: gui(text))
+    monkeypatch.setattr(thong_bao, "gui_nguoi_cai_dat", lambda text, *a, **k: gui(text))
     monkeypatch.setenv("AI_OFFICE_GAC_WEB", "0")
     monkeypatch.setattr(desktop_watchdog, "machine_status", lambda: {"gui": True, "desktop_chay": True})
     plan = desktop_watchdog.run_once(tmp_path, dry_run=True)

@@ -552,8 +552,8 @@ def bao_viec_khong_ai_nhan(
     """Người gác: lời đánh thức `chua_ai_nhan` quá `BAO_CHUA_AI_NHAN_SAU_S` mà vai không có waiter sống thì báo chủ
     MỘT lần cho mỗi lời (cột `bao_chu_luc`), kèm link mở đoạn chat lấy từ cột địa chỉ nhắn của sổ phiên.
 
-    `gui` mặc định là `thong_bao.gui_chu` (Telegram của chủ; chưa ghép thì trả False). Chỉ đánh dấu đã báo khi tin đã
-    đi, nên chưa ghép Telegram thì lần gác sau thử lại. Trả các lời vừa báo: `{"id", "vai", "ma_phieu", "link"}`.
+    `gui` mặc định là `thong_bao.gui_nguoi_cai_dat` (điện thoại của chủ chỉ nhận việc cần duyệt; web đã hiện việc chưa ai
+    nhận). Chỉ đánh dấu đã báo khi tin đã đi, nên chưa có kênh người cài đặt thì lần gác sau thử lại. Trả các lời vừa báo: `{"id", "vai", "ma_phieu", "link"}`.
     """
     try:
         if not _co_cot(conn, "danh_thuc", "id"):
@@ -615,7 +615,7 @@ def bao_viec_khong_ai_nhan(
             if gui is None:
                 from . import thong_bao
 
-                da_di = bool(thong_bao.gui_chu(cau_bao_khong_ai_nhan(ma, ten, link)))
+                da_di = bool(thong_bao.gui_nguoi_cai_dat(cau_bao_khong_ai_nhan(ma, ten, link)))
             else:
                 da_di = bool(gui(cau_bao_khong_ai_nhan(ma, ten, link)))
         except Exception:  # noqa: BLE001 - Telegram lỗi hay lời lẽ bị chặn: lần sau thử lại

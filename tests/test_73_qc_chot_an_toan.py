@@ -785,7 +785,7 @@ def test_telegram_duyet_xong_noi_se_thuc_hien_va_bao_ket_qua(bot_qc) -> None:
     assert "duyệt" in hoi["reply_markup"]["inline_keyboard"][0][0]["text"].lower() and "Đồng ý" not in hoi["text"]
     bot.handle_update(_cb(_nut(hoi, 0)))
     cuoi = fake_tg.sent()[-1]["text"]
-    assert "sẽ thực hiện" in cuoi and "em sẽ báo kết quả" in cuoi and "sẽ làm:" not in cuoi
+    assert "sẽ thực hiện" in cuoi and "Kết quả nằm trên trang web" in cuoi and "sẽ làm:" not in cuoi
     assert loi_ky_thuat(cuoi) == []
     assert _duyet(c, dn["ma"]) == [("dong_y", "telegram", dn["ma_bam"])]
 

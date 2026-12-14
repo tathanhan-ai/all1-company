@@ -1,6 +1,8 @@
 """Báo tin Telegram: tin thường cho chủ shop, tin kỹ thuật cho kênh người cài đặt.
 
-* `gui_chu`: tiếng Việt đời thường, có link tới trang điện thoại của chủ (không bao giờ kèm token).
+* `gui_chu`: tiếng Việt đời thường, có link tới trang điện thoại của chủ (không bao giờ kèm token). Chủ dặn 14/12/2026:
+  điện thoại chỉ nhận địa chỉ web mới (bot tự gửi) và việc cần duyệt, nên chỉ tin có `can_duyet=True` mới đi. Tin báo
+  trạng thái khác chỉ nằm trên web.
 * `gui_nguoi_cai_dat`: mọi lỗi kỹ thuật, chỉ gửi tới `installer_chat_ids`, không bao giờ tới chat của chủ.
 Chưa cấu hình hoặc Telegram lỗi thì trả `False`, không ném lỗi (trừ lỗi lời lẽ của `gui_chu`).
 """
@@ -58,7 +60,7 @@ def loi_ky_thuat(text: str) -> list[str]:
 
 def _base_url(cfg: dict[str, Any]) -> str:
     state = read_tunnel_state() or {}
-    base = str(state.get("public_url") or "").strip() or str(cfg.get("office_url") or "").strip() or DEFAULT_OFFICE_URL
+    base = ("" if state.get("stopped") else str(state.get("public_url") or "").strip()) or str(cfg.get("office_url") or "").strip() or DEFAULT_OFFICE_URL
     return base.rstrip("/")
 
 
@@ -66,11 +68,17 @@ def _api(cfg: dict[str, Any], api: Any) -> Any:
     return api if api is not None else TelegramApi(str(cfg.get("token") or ""))
 
 
-def gui_chu(text: str, the: str | None = None, *, api: Any = None, home: Path | None = None) -> bool:
-    """Gửi tin cho chủ shop. `the` thêm link `<địa chỉ>/?the=<the>` (không kèm token)."""
+def gui_chu(
+    text: str, the: str | None = None, *, can_duyet: bool = False, api: Any = None, home: Path | None = None
+) -> bool:
+    """Gửi tin cho chủ shop. `the` thêm link `<địa chỉ>/?the=<the>` (không kèm token).
+
+    Không có `can_duyet` thì không gửi gì và trả True: tin coi như đã xử lý xong, bên gọi không thử lại."""
     bad = loi_ky_thuat(text)
     if bad:
         raise ValueError(WORDING_ERROR)
+    if not can_duyet:
+        return True
     cfg = load_config(home)
     chat = cfg.get("owner_chat_id")
     if not cfg.get("token") or not chat:

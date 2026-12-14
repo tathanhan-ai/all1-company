@@ -2038,6 +2038,8 @@ def create_app(
         return phieu_cho + len(cho) + trang_cho + len(_open_questions())
 
     app.state.dem_hop_thu = _dem_hop_thu
+    app.state.cau_hoi_mo = _open_questions
+    app.state.trang_so_tay = _current_wiki_statuses
 
     @app.get("/api/v4/questions/pending")
     def api_v4_questions_pending() -> dict[str, Any]:

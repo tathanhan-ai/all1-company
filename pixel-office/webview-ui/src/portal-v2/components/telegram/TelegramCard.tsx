@@ -139,8 +139,8 @@ export function TelegramCard({
           </Badge>
         </div>
         <CardDescription className="text-xs">
-          Duyệt bài, giao việc cho CEO và nhận tin văn phòng trên điện thoại. Bot chỉ nghe đúng một
-          tài khoản Telegram là của anh/chị.
+          Bot chỉ nhắn khi địa chỉ web đổi hoặc có việc chờ anh/chị duyệt. Anh/chị cũng giao việc cho
+          CEO được ngay trong Telegram. Bot chỉ nghe đúng một tài khoản là của anh/chị.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">

@@ -8,8 +8,11 @@ Chủ vận hành từ điện thoại mà không cần mở web:
   lần hai; lời duyệt gửi `/api/v5/qc/de-nghi/{ma}` có chữ ký của chủ (`khoa.ky`), kèm đúng `ma_bam` chủ đã thấy.
   Thẻ khoá theo thư mục công ty cộng mã đề nghị; thẻ của công ty không đang mở trên `:8080` thì không ghi gì;
 * lệnh `/dungqc`, `/chaylaiqc`, `/tathetqc` (hai bước, có chữ ký) dừng, cho chạy lại, tắt hết quảng cáo;
-* gõ tin nhắn thường = "Chỉ đạo nhanh" gửi Trực ban, câu trả lời của Trực ban được chuyển về Telegram;
-* được báo khi Trực ban cần chủ (chưa đăng nhập Windows, chưa nhận ca, watchdog bó tay) và khi trực lại.
+* gõ tin nhắn thường = "Chỉ đạo nhanh" gửi Trực ban, câu trả lời cho đúng lệnh đó được chuyển về Telegram.
+
+Bot chỉ tự nhắn hai loại tin (chủ dặn 14/12/2026): địa chỉ web mới khi tunnel đổi link (`_sync_link`: ghim tin mới, xoá tin
+link cũ), và việc đang chờ chủ duyệt hay trả lời (thẻ Làn Đỏ, thẻ quảng cáo, và `_sync_viec_cho`: câu hỏi của nhân sự AI,
+bài Fanpage, Sổ tay, phiếu cần chủ…, cùng danh sách với web). Trạng thái, tiến độ, kết quả chỉ nằm trên web.
 
 Bot là một tiến trình riêng, **chỉ gọi API của máy chủ `:8080`** (cùng đường ghi quyết định với web), nên luôn
 làm việc với công ty đang dùng. Token bot nằm ngoài thư mục công ty (`<AI_OFFICE_HOME>/secrets/telegram.json`),
@@ -39,7 +42,7 @@ from pathlib import Path
 from typing import Any
 
 from .text_vn import nfc
-from .tunnel import read_standalone_token
+from .tunnel import read_standalone_token, read_tunnel_state
 
 CHU_HEADER = "X-VanPhong-Chu"
 CONFIG_NAME = "telegram.json"
@@ -58,13 +61,18 @@ MAX_MESSAGE_CHARS = 3500
 SYNC_EVERY_S = 10.0
 DEFAULT_OFFICE_URL = "http://127.0.0.1:8080"
 ACTOR = "CEO qua Telegram"
-# What the owner must do personally: told once, then again only after it changed.
-NEEDS_OWNER = frozenset({"can_dang_nhap", "chua_nhan_ca", "can_chu"})
+VIEC_CHO = "/api/v5/telegram/viec-cho"
+# Việc mới trên web để yên chừng này mới nhắn: chủ đang ngồi trước web thường trả lời xong trong vài chục giây.
+CHO_TRUOC_KHI_BAO_S = 45.0
+NHIP_VIEC_CHO_S = 30.0  # danh sách này đọc nhiều nguồn, thưa hơn nhịp đồng bộ chung cho web đỡ bận
+TOI_DA_DONG_VIEC = 8
 
 HELP_TEXT = (
     "Bot Văn Phòng AI của anh/chị.\n"
+    "Bot chỉ tự nhắn khi địa chỉ web đổi hoặc có việc chờ anh/chị duyệt.\n"
     "• Gõ tin nhắn bình thường = chỉ đạo gửi Trực ban (CEO). Trực ban trả lời sẽ hiện ở đây.\n"
-    "• /duyet: xem các đề xuất Làn Đỏ và việc quảng cáo đang chờ.\n"
+    "• /duyet: xem mọi việc đang chờ anh/chị.\n"
+    "• /web: địa chỉ web đang dùng.\n"
     "• /trangthai: Trực ban có đang trực không.\n"
     "• /huy: thôi gõ nội dung yêu cầu sửa.\n"
     "• /dungqc: dừng mọi việc văn phòng tự làm với quảng cáo (quảng cáo đang chạy vẫn chạy).\n"
@@ -458,6 +466,24 @@ def qc_card(item: dict[str, Any], thu_muc: str = "") -> tuple[str, dict[str, Any
     return text, keyboard
 
 
+def tin_viec_cho(viec: list[dict[str, Any]], *, moi: bool = True) -> str:
+    """Một tin gom các việc đang chờ chủ, xếp theo loại."""
+    from .viec_cho_chu import TEN_LOAI
+
+    dong = [f"🔔 {len(viec)} việc {'mới ' if moi else 'đang '}chờ anh/chị" if len(viec) > 1 else "🔔 Có việc chờ anh/chị"]
+    loai = ""
+    for v in viec[:TOI_DA_DONG_VIEC]:
+        if v.get("loai") != loai:
+            loai = str(v.get("loai"))
+            dong.append(f"\n{TEN_LOAI.get(loai, 'Việc khác')}")
+        dong.append(f"• {v.get('tieu_de', '')}")
+        if v.get("chi_tiet"):
+            dong.append(f"   {v['chi_tiet']}")
+    if len(viec) > TOI_DA_DONG_VIEC:
+        dong.append(f"\nvà {len(viec) - TOI_DA_DONG_VIEC} việc khác.")
+    return _short("\n".join(dong))
+
+
 class OwnerBot:
     """One bot for the machine; everything about the office goes through the `:8080` API."""
 
@@ -469,7 +495,9 @@ class OwnerBot:
         home: Path | None = None,
         clock: Callable[[], float] = time.time,
         log: Callable[[str], None] | None = None,
+        doc_tunnel: Callable[[], dict[str, Any] | None] = lambda: None,
     ) -> None:
+        self.doc_tunnel = doc_tunnel
         self.tg = tg
         self.office = office
         self.home = home
@@ -477,6 +505,7 @@ class OwnerBot:
         self.log = log or (lambda _m: None)
         self.state = _read_json(state_path(home))
         self._last_sync = 0.0
+        self._last_viec = 0.0
 
     # state ------------------------------------------------------------------------------------------
     def _save_state(self) -> None:
@@ -499,6 +528,16 @@ class OwnerBot:
         if keyboard:
             payload["reply_markup"] = keyboard
         return self.tg.call("sendMessage", payload)
+
+    def _dia_chi_web(self) -> str:
+        """Địa chỉ https đang vào được từ ngoài; rỗng khi tunnel tắt hay chưa nối xong."""
+        st = self.doc_tunnel() or {}
+        url = str(st.get("public_url") or "").strip().rstrip("/")
+        return url if url.startswith("https://") and st.get("connector_registered") and not st.get("stopped") else ""
+
+    def _nut_web(self) -> list[dict[str, str]]:
+        url = self._dia_chi_web()
+        return [{"text": "🌐 Mở web", "url": f"{url}/?the=hop-thu"}] if url else []
 
     def _drop_buttons(self, chat_id: int, message_id: int | None) -> None:
         if not message_id:
@@ -565,6 +604,9 @@ class OwnerBot:
             self._send_status()
         elif command == "/duyet":
             self._send_pending(resend=True)
+        elif command == "/web":
+            url = self._dia_chi_web()
+            self.send(f"🔗 Địa chỉ web đang dùng:\n{url}" if url else "Web chưa mở ra ngoài: chỉ vào được ngay trên máy văn phòng.")
         elif command in LENH_QC:
             self._hoi_lenh_qc(command)
         elif command == "/huy":
@@ -687,7 +729,7 @@ class OwnerBot:
             self._save_state()
             self.send(
                 f"Anh/chị chắc chắn duyệt?\n{item.get('cau', '')}\n\n"
-                "Bấm xác nhận thì sau 10 giây văn phòng sẽ thực hiện trên tài khoản quảng cáo, em sẽ báo kết quả.",
+                "Bấm xác nhận thì sau 10 giây văn phòng sẽ thực hiện trên tài khoản quảng cáo. Kết quả nằm trên trang web.",
                 {
                     "inline_keyboard": [
                         [
@@ -769,7 +811,7 @@ class OwnerBot:
         if hanh_dong == "dong_y":
             self.send(
                 f"Đã ghi anh/chị duyệt: {item.get('cau', '')}\n"
-                "Sau 10 giây văn phòng sẽ thực hiện, em sẽ báo kết quả."
+                "Sau 10 giây văn phòng sẽ thực hiện. Kết quả nằm trên trang web."
             )
         else:
             self.send(f"Đã bỏ đề nghị: {item.get('cau', '')}")
@@ -862,21 +904,24 @@ class OwnerBot:
             return
         thu_muc = str(tree.get("thu_muc") or "?")
         space = self._ws(thu_muc)
-        self._sync_decisions(space, decisions, resend=resend)
-        self._sync_qc_safe(space, resend=resend, thu_muc=thu_muc)
+        co = self._sync_decisions(space, decisions, resend=resend)
+        co = self._sync_qc_safe(space, resend=resend, thu_muc=thu_muc) or co
+        co = self._sync_viec_cho(space, resend=resend) or co
+        if resend and not co:
+            self.send("Không có việc nào đang chờ anh/chị.")
         self._save_state()
 
-    def _sync_decisions(self, space: dict[str, Any], decisions: list[dict[str, Any]], *, resend: bool) -> None:
+    def _sync_decisions(self, space: dict[str, Any], decisions: list[dict[str, Any]], *, resend: bool) -> bool:
         seen = set(space.get("da_gui", []))
         pending = [d for d in decisions if d.get("state") == "pending"]
         todo = pending if resend else [d for d in pending if str(d.get("decision_id")) not in seen]
-        if resend and not pending:
-            self.send("Không có đề xuất Làn Đỏ nào đang chờ.")
         cards = self.state.setdefault("the", {})
         for item in todo[:MAX_CARDS_PER_SYNC]:
             did = str(item.get("decision_id"))
             text, keyboard = decision_card(item)
             cards[_card_key(did)] = did
+            if nut := self._nut_web():  # hình, video của đề xuất chỉ xem được trên web
+                keyboard["inline_keyboard"].append(nut)
             self.send(text, keyboard)
         if len(todo) > MAX_CARDS_PER_SYNC:
             self.send(f"Còn {len(todo) - MAX_CARDS_PER_SYNC} đề xuất khác đang chờ. Gõ /duyet để xem lại.")
@@ -884,8 +929,9 @@ class OwnerBot:
         if len(cards) > 300:
             for old in list(cards)[:-300]:
                 cards.pop(old, None)
+        return bool(pending)
 
-    def _sync_qc(self, space: dict[str, Any], *, resend: bool, thu_muc: str) -> None:
+    def _sync_qc(self, space: dict[str, Any], *, resend: bool, thu_muc: str) -> bool:
         """Đề nghị quảng cáo chờ chủ: mỗi đề nghị một thẻ (một lần; `/duyet` gửi lại). Thẻ nhớ đúng `ma_bam` chủ thấy
         và thư mục công ty của nó (khoá thẻ = thư mục + mã)."""
         pending = [d for d in self.office.get(QC_CHO_DUYET).get("de_nghi", []) if isinstance(d, dict) and d.get("ma")]
@@ -909,13 +955,60 @@ class OwnerBot:
         if len(cards) > 300:
             for old in list(cards)[:-300]:
                 cards.pop(old, None)
+        return bool(pending)
 
-    def _sync_qc_safe(self, space: dict[str, Any], *, resend: bool, thu_muc: str) -> None:
+    def _sync_qc_safe(self, space: dict[str, Any], *, resend: bool, thu_muc: str) -> bool:
         # Máy chủ cũ chưa có phòng quảng cáo, hay tạm lỗi: không cản các việc đồng bộ khác.
         try:
-            self._sync_qc(space, resend=resend, thu_muc=thu_muc)
+            return self._sync_qc(space, resend=resend, thu_muc=thu_muc)
         except OfficeError as exc:
             self.log(f"Chưa đồng bộ được việc quảng cáo: {exc}")
+            return False
+
+    def _sync_viec_cho(self, space: dict[str, Any], *, resend: bool = False) -> bool:
+        """Mọi việc khác web đang chờ chủ: gom một tin, mỗi việc báo một lần; sửa lại thì khoá đổi nên báo lại."""
+        try:
+            viec = [v for v in self.office.get(VIEC_CHO).get("viec", []) if isinstance(v, dict) and v.get("khoa")]
+        except OfficeError as exc:
+            self.log(f"Chưa đọc được việc chờ chủ: {exc}")
+            return False
+        da_bao = set(space.get("viec_da_bao", []))
+        now = self.clock()
+        truoc = space.get("viec_thay") or {}
+        moi = [v for v in viec if v["khoa"] not in da_bao]
+        thay = {v["khoa"]: float(truoc.get(v["khoa"], now)) for v in moi}
+        gui = viec if resend else moi if any(now - t >= CHO_TRUOC_KHI_BAO_S for t in thay.values()) else []
+        if gui:
+            nut = self._nut_web()
+            self.send(tin_viec_cho(gui, moi=not resend), {"inline_keyboard": [nut]} if nut else None)
+            space["viec_da_bao"] = (
+                [k for k in space.get("viec_da_bao", []) if k not in {v["khoa"] for v in gui}] + [v["khoa"] for v in gui]
+            )[-500:]
+            thay = {}
+        space["viec_thay"] = thay
+        return bool(viec)
+
+    def _sync_link(self) -> None:
+        """Địa chỉ web đổi: gửi và ghim tin mới, xoá tin địa chỉ cũ để khỏi bấm nhầm link chết."""
+        url = self._dia_chi_web()
+        cu = self.state.get("link") or {}
+        chat = self._owner_chat()
+        if not url or chat is None or url == cu.get("url"):
+            return
+        kq = self.send(
+            f"🔗 Địa chỉ web mới nhất:\n{url}\n\nĐăng nhập bằng mật khẩu truy cập từ xa."
+            + (" Địa chỉ cũ không còn dùng được." if cu.get("url") else "")
+        )
+        ma = kq.get("message_id") if isinstance(kq, dict) else None
+        self.state["link"] = {"url": url, "tin": ma}
+        self._save_state()
+        for viec, tin in (("pinChatMessage", ma), ("deleteMessage", cu.get("tin"))):
+            if not tin:
+                continue
+            try:
+                self.tg.call(viec, {"chat_id": chat, "message_id": tin, **({"disable_notification": True} if tin == ma else {})})
+            except TelegramError:
+                pass  # tin quá 48 giờ thì Telegram không cho xoá; link mới vẫn đã ghim
 
     def _sync_replies(self, space: dict[str, Any]) -> None:
         if "tra_loi_cuoi" not in space:
@@ -936,22 +1029,10 @@ class OwnerBot:
         for reply in replies:
             space["tra_loi_cuoi"] = int(reply["id"])
             kind = str(reply.get("kind"))
-            if reply.get("inbox_id") in mine or kind == "de_xuat":
-                label = {"de_xuat": "Đề xuất", "loi": "Lỗi", "tien_do": "Tiến độ", "hoan_tat": "Xong"}.get(kind, "Trả lời")
+            if reply.get("inbox_id") in mine and kind != "tien_do":
+                label = {"de_xuat": "Đề xuất", "loi": "Lỗi", "hoan_tat": "Xong"}.get(kind, "Trả lời")
                 ref = f" #{reply['inbox_id']}" if reply.get("inbox_id") else ""
                 self.send(f"Trực ban · {label}{ref}:\n{reply.get('content', '')}")
-
-    def _sync_connection(self, space: dict[str, Any], tree: dict[str, Any]) -> None:
-        conn = tree.get("ket_noi") or {}
-        viec = str(conn.get("viec") or "")
-        if not viec:
-            return
-        before = str(space.get("viec_cuoi") or "")
-        if viec in NEEDS_OWNER and viec != before:
-            self.send(f"⚠️ {conn.get('ghi_chu', '')}")
-        elif viec == "on" and before and before != "on":
-            self.send("✅ Trực ban đã trực lại.")
-        space["viec_cuoi"] = viec
 
     def sync(self, *, force: bool = False) -> None:
         if self._owner_chat() is None:
@@ -960,14 +1041,17 @@ class OwnerBot:
         if not force and now - self._last_sync < SYNC_EVERY_S:
             return
         self._last_sync = now
+        self._sync_link()  # không qua :8080: web vừa đổi địa chỉ thì máy chủ có khi còn đang lên
         try:
             tree = self.office.get("/api/v5/cay-phien")
             thu_muc = str(tree.get("thu_muc") or "?")
             space = self._ws(thu_muc)
             self._sync_decisions(space, self.office.get("/api/decisions").get("decisions", []), resend=False)
             self._sync_qc_safe(space, resend=False, thu_muc=thu_muc)
+            if force or now - self._last_viec >= NHIP_VIEC_CHO_S:
+                self._last_viec = now
+                self._sync_viec_cho(space)
             self._sync_replies(space)
-            self._sync_connection(space, tree)
         except OfficeError as exc:
             self.log(f"Chưa đồng bộ được: {exc}")
         finally:
@@ -996,7 +1080,7 @@ def build_bot(home: Path | None = None, *, office_url: str = DEFAULT_OFFICE_URL,
     cfg = load_config(home)
     if not cfg.get("token"):
         raise ValueError("Chưa cài mã bot: mở trang Cài đặt, thẻ Telegram, dán mã của @BotFather.")
-    bot = OwnerBot(tg=TelegramApi(str(cfg["token"])), office=OfficeApi(office_url), home=home, log=log)
+    bot = OwnerBot(tg=TelegramApi(str(cfg["token"])), office=OfficeApi(office_url), home=home, log=log, doc_tunnel=read_tunnel_state)
     # Số thứ tự tin (offset) và sổ thẻ đã gửi là của riêng từng bot: đổi bot mà giữ thì bot mới không nhận được tin nào.
     bot_id = _bot_id(str(cfg["token"]))
     if bot.state.get("bot_id") not in (None, bot_id):

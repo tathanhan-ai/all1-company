@@ -592,7 +592,11 @@ def _gui_lo(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, A
     if not bai:
         thong_bao.gui_nguoi_cai_dat(f"Lô bài tuần {monday.isoformat()} bị thiếu hoặc hỏng, chưa gửi được cho chủ shop: {ly_do}.")
         return _kq("gui-lo", False, f"lô thiếu hoặc hỏng: {ly_do}")
-    ok = thong_bao.gui_chu(f"Tuần {_khoang_tuan(monday)} · {len(bai)} bài chờ anh/chị xem", the="tuan-nay")
+    # Bài của lô có khi đã được duyệt từ giữa tuần: chỉ đếm bài còn chờ, hết bài chờ thì khỏi nhắn.
+    cho = sum(1 for b in bai if so_duyet.trang_thai_bai(conn, b.ma_bai, content_hash(root, b)) == "cho")
+    ok = not cho or thong_bao.gui_chu(
+        f"Tuần {_khoang_tuan(monday)} · {cho} bài chờ anh/chị xem", the="tuan-nay", can_duyet=True
+    )
     if not ok:
         return _kq("gui-lo", False, "chưa gửi được tin Telegram")
     da.append(monday.isoformat())
@@ -697,7 +701,7 @@ def _nhac(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any
         if khoa in da or so_duyet.trang_thai_bai(conn, b.ma_bai, ma_bam) != "cho":
             continue
         text = f"Bài {gio_bang_chu(gio)} chưa được anh/chị đồng ý. Nếu chưa bấm, bài này sẽ không đăng."
-        if thong_bao.gui_chu(text, the="tuan-nay"):
+        if thong_bao.gui_chu(text, the="tuan-nay", can_duyet=True):
             da.append(khoa)
             gui += 1
             _ghi(root, st)

@@ -158,13 +158,15 @@ export function breadcrumbsFor(view: PortalView, lookup: CrumbLookup): Crumb[] {
 export const DESKTOP_MIN_WIDTH = 1024;
 
 /**
- * Link trong tin nhắn (`?the=`) mở trang nào của bảng điều khiển: `nhan-ai` là trò chuyện với CEO, `ket-qua` là Tuần này.
+ * Link trong tin nhắn (`?the=`) mở trang nào của bảng điều khiển: `nhan-ai` là trò chuyện với CEO, `ket-qua` là Tuần này,
+ * `hop-thu` (tin Telegram báo có việc chờ duyệt) là Hộp thư.
  * `tuan-nay` (tin báo có bài chờ) vào trang đầu như thường: cửa sổ duyệt bài tự bật lên ngay ở đó (xem laLinkBaoBai).
  * Điện thoại và máy tính dùng chung một khung, không có trang riêng cho màn hẹp.
  */
 export function viewTuThe(search: string): PortalView | null {
   const the = new URLSearchParams(search).get('the');
   if (the === 'nhan-ai') return { kind: 'agent', roleSlug: 'ceo', the: 'tro_chuyen' };
+  if (the === 'hop-thu') return page('inbox');
   return the === 'ket-qua' ? page('tuan-nay') : null;
 }
 

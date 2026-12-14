@@ -50,6 +50,7 @@ class FakeOffice:
         self.verdicts: list[dict[str, Any]] = []
         self.ket_noi: dict[str, Any] = {"viec": "on", "ghi_chu": "Trực ban đang trực."}
         self.online = True
+        self.viec: list[dict[str, Any]] = []
 
     def get(self, path: str) -> dict[str, Any]:
         if path == "/api/decisions":
@@ -64,6 +65,8 @@ class FakeOffice:
         if path.startswith("/api/v5/truc-ban/tra-loi"):
             after = int(path.split("after_id=")[1].split("&")[0])
             return {"tra_loi": [r for r in self.replies if r["id"] > after]}
+        if path == tg.VIEC_CHO:
+            return {"viec": [dict(v) for v in self.viec]}
         if path == "/api/v5/qc/cho-duyet":  # thẻ quảng cáo (Task 14): test_73
             return {"de_nghi": []}
         raise AssertionError(path)
@@ -205,12 +208,13 @@ def test_strangers_are_ignored_and_owner_text_becomes_an_instruction(home: Path)
     office.replies += [
         {"id": 2, "inbox_id": 101, "kind": "hoan_tat", "content": "Doanh thu tuần: [THIẾU DỮ LIỆU THẬT]"},
         {"id": 3, "inbox_id": 56, "kind": "de_xuat", "content": "Đề xuất từ phòng Quảng cáo"},
+        {"id": 4, "inbox_id": 101, "kind": "tien_do", "content": "Đang gom số"},
     ]
     before = len(fake_tg.sent())
     bot.sync(force=True)
     texts = [p["text"] for p in fake_tg.sent()[before:]]
     assert any("#101" in t and "THIẾU DỮ LIỆU THẬT" in t for t in texts)
-    assert any("Đề xuất" in t for t in texts)
+    assert len(texts) == 1  # chỉ câu trả lời cho lệnh chủ gõ ở đây: không tiến độ, không tin của việc khác
     assert not any("việc của web" in t for t in texts)  # web's own threads stay on the web
 
     bot.handle_update(_msg("/trangthai"))
@@ -305,22 +309,84 @@ def test_revise_takes_the_next_message_as_note_and_reject_is_one_tap(home: Path)
     assert len(office.verdicts) == 2 and office.instructions[-1]["noi_dung"] == "Làm báo cáo"
 
 
-def test_owner_is_told_when_the_truc_ban_needs_them_and_when_it_is_back(home: Path) -> None:
+def test_status_changes_stay_on_the_web(home: Path) -> None:
     _paired(home)
     bot, fake_tg, office, _ = _bot(home)
-    bot.sync(force=True)
+    for viec in ("on", "can_dang_nhap", "chua_nhan_ca", "can_chu", "on"):
+        office.ket_noi = {"viec": viec, "ghi_chu": "Cần đăng nhập Remote Desktop 1 lần."}
+        bot.sync(force=True)
     assert fake_tg.sent() == []
-    office.ket_noi = {"viec": "goi_lai", "ghi_chu": "Watchdog đang gọi Trực ban."}
+
+
+def _viec(khoa: str, loai: str = "cau_hoi", **them: str) -> dict[str, Any]:
+    return {"khoa": khoa, "loai": loai, "tieu_de": f"việc {khoa}", "chi_tiet": "", **them}
+
+
+def test_waiting_work_is_told_once_after_a_short_wait(home: Path) -> None:
+    _paired(home)
+    bot, fake_tg, office, clock = _bot(home)
+    office.viec = [_viec("a", chi_tiet="Chọn: Sửa / Gỡ bài"), _viec("b", "so_tay")]
     bot.sync(force=True)
-    assert fake_tg.sent() == []  # the watchdog handles it, no need to bother the owner
-    office.ket_noi = {"viec": "can_dang_nhap", "ghi_chu": "Cần đăng nhập Remote Desktop 1 lần."}
+    assert fake_tg.sent() == []  # chủ có khi đang trả lời trên web
+    office.viec.pop()  # trả lời xong trên web: không nhắn nữa
+    clock.t += tg.CHO_TRUOC_KHI_BAO_S
+    office.viec.append(_viec("c", "bai"))  # việc tới sau đi chung một tin
     bot.sync(force=True)
     bot.sync(force=True)
-    warnings = [p["text"] for p in fake_tg.sent() if "Remote Desktop" in p["text"]]
-    assert len(warnings) == 1
-    office.ket_noi = {"viec": "on", "ghi_chu": "Trực ban đang trực."}
+    (tin,) = fake_tg.sent()
+    assert "2 việc mới chờ anh/chị" in tin["text"] and "Chọn: Sửa / Gỡ bài" in tin["text"]
+    assert "Nhân sự AI hỏi" in tin["text"] and "Bài Fanpage" in tin["text"] and "việc b" not in tin["text"]
+    assert "reply_markup" not in tin  # web chưa mở ra ngoài thì không có link để bấm
+    # Đổi nội dung là đổi khoá: báo lại đúng việc đó.
+    office.viec[1] = _viec("c2", "bai")
     bot.sync(force=True)
-    assert "Trực ban đã trực lại" in fake_tg.sent()[-1]["text"]
+    clock.t += tg.CHO_TRUOC_KHI_BAO_S
+    bot.sync(force=True)
+    assert "việc c2" in fake_tg.sent()[-1]["text"] and "việc a" not in fake_tg.sent()[-1]["text"]
+    bot.handle_update(_msg("/duyet"))
+    assert "việc a" in fake_tg.sent()[-1]["text"] and "2 việc đang chờ" in fake_tg.sent()[-1]["text"]
+    office.viec = []
+    bot.handle_update(_msg("/duyet"))
+    assert fake_tg.sent()[-1]["text"] == "Không có việc nào đang chờ anh/chị."
+
+
+def test_long_waiting_list_fits_one_message(home: Path) -> None:
+    _paired(home)
+    bot, fake_tg, office, _ = _bot(home)
+    office.viec = [_viec(str(i)) for i in range(20)]
+    bot.handle_update(_msg("/duyet"))
+    text = fake_tg.sent()[-1]["text"]
+    assert text.count("•") == tg.TOI_DA_DONG_VIEC and "và 12 việc khác" in text
+
+
+def test_newest_web_address_is_pinned_and_replaces_the_old_one(home: Path) -> None:
+    _paired(home)
+    bot, fake_tg, office, _ = _bot(home)
+    tunnel: dict[str, Any] = {"public_url": "https://a.trycloudflare.com", "connector_registered": False}
+    bot.doc_tunnel = lambda: tunnel
+    bot.sync(force=True)
+    assert fake_tg.calls == []  # chưa nối xong: link chưa vào được
+    tunnel["connector_registered"] = True
+    bot.sync(force=True)
+    bot.sync(force=True)
+    (tin,) = fake_tg.sent()
+    assert "https://a.trycloudflare.com" in tin["text"] and "token" not in tin["text"]
+    cu = bot.state["link"]["tin"]
+    assert ("pinChatMessage", {"chat_id": OWNER, "message_id": cu, "disable_notification": True}) in fake_tg.calls
+    tunnel["public_url"] = "https://b.trycloudflare.com"
+    bot.sync(force=True)
+    assert "https://b.trycloudflare.com" in fake_tg.sent()[-1]["text"]
+    assert ("deleteMessage", {"chat_id": OWNER, "message_id": cu}) in fake_tg.calls
+    office.decisions.append(dict(DECISION))
+    bot.sync(force=True)  # thẻ duyệt có nút mở đúng địa chỉ mới
+    nut = fake_tg.sent()[-1]["reply_markup"]["inline_keyboard"]
+    assert len(nut[0]) == 3 and nut[1][0]["url"] == "https://b.trycloudflare.com/?the=hop-thu"
+    bot.handle_update(_msg("/web"))
+    assert "https://b.trycloudflare.com" in fake_tg.sent()[-1]["text"]
+    tunnel["stopped"] = True
+    truoc = len(fake_tg.sent())
+    bot.sync(force=True)
+    assert len(fake_tg.sent()) == truoc
 
 
 def test_unpaired_bot_sends_nothing_and_poll_advances_offset(home: Path) -> None:
@@ -392,6 +458,7 @@ def test_verdict_on_web_or_telegram_is_queued_for_the_truc_ban(tmp_path: Path, m
 
         status = client.get("/api/v5/telegram").json()
         assert status["da_co_token"] is False
+        assert isinstance(client.get(tg.VIEC_CHO).json()["viec"], list)
         assert client.post("/api/v5/telegram/ma-ghep").status_code == 400
         tg.set_token(TOKEN, "vanphong_bot")
         code = client.post("/api/v5/telegram/ma-ghep").json()

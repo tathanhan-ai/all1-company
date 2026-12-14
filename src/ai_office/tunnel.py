@@ -654,7 +654,7 @@ def run_tunnel_supervisor(
                 sepay_webhook_url=wh_url,
                 env=e,
                 http_post=http_post,
-                owner_fallback=env is None,
+                owner_fallback=False,  # bot đã ghép tự gửi địa chỉ mới (`owner_telegram._sync_link`), gửi ở đây là hai tin
             )
             if notify_res["errors"]:
                 sys.stderr.write(

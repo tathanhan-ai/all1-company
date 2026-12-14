@@ -46,7 +46,7 @@ def _cfg(home: Path, **extra: Any) -> None:
 def test_gui_chu_sends_to_owner_with_link(home: Path) -> None:
     _cfg(home)
     api = Fake()
-    assert thong_bao.gui_chu("Em đã soạn xong bài tuần này, anh/chị xem giúp em.", "tuan-nay", api=api, home=home)
+    assert thong_bao.gui_chu("Em đã soạn xong bài tuần này, anh/chị xem giúp em.", "tuan-nay", can_duyet=True, api=api, home=home)
     assert api.chats() == [OWNER]
     text = api.calls[0][1]["text"]
     assert text.endswith("?the=tuan-nay")
@@ -56,11 +56,11 @@ def test_gui_chu_sends_to_owner_with_link(home: Path) -> None:
 def test_link_prefers_tunnel_then_config(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _cfg(home, office_url="https://cfg.example")
     api = Fake()
-    thong_bao.gui_chu("Em chào anh/chị", "a", api=api, home=home)
+    thong_bao.gui_chu("Em chào anh/chị", "a", can_duyet=True, api=api, home=home)
     assert api.calls[0][1]["text"].endswith("https://cfg.example/?the=a")
     monkeypatch.setattr(thong_bao, "read_tunnel_state", lambda *a, **k: {"public_url": "https://t.example/"})
     api2 = Fake()
-    thong_bao.gui_chu("Em chào anh/chị", "a", api=api2, home=home)
+    thong_bao.gui_chu("Em chào anh/chị", "a", can_duyet=True, api=api2, home=home)
     assert api2.calls[0][1]["text"].endswith("https://t.example/?the=a")
 
 
@@ -68,7 +68,7 @@ def test_no_token_in_link(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _cfg(home)
     monkeypatch.setattr(thong_bao, "read_tunnel_state", lambda *a, **k: {"public_url": "https://t.example", "token": "SECRETX"})
     api = Fake()
-    thong_bao.gui_chu("Em chào anh/chị", "a", api=api, home=home)
+    thong_bao.gui_chu("Em chào anh/chị", "a", can_duyet=True, api=api, home=home)
     text = api.calls[0][1]["text"]
     assert "token=" not in text and "SECRETX" not in text and TOKEN not in text
 
@@ -76,27 +76,35 @@ def test_no_token_in_link(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def test_gui_chu_without_the_has_no_link(home: Path) -> None:
     _cfg(home)
     api = Fake()
-    assert thong_bao.gui_chu("Em chào anh/chị", api=api, home=home)
+    assert thong_bao.gui_chu("Em chào anh/chị", can_duyet=True, api=api, home=home)
     assert "?the=" not in api.calls[0][1]["text"]
+
+
+def test_tin_khong_can_duyet_khong_toi_dien_thoai_chu(home: Path) -> None:
+    """Chủ dặn 14/12/2026: điện thoại chỉ nhận địa chỉ web mới và việc cần duyệt. Bên gọi coi như đã xong, không gửi lại."""
+    _cfg(home)
+    api = Fake()
+    assert thong_bao.gui_chu("Mọi thứ ổn.", "tuan-nay", api=api, home=home) is True
+    assert api.calls == []
 
 
 def test_gui_chu_rejects_technical(home: Path) -> None:
     _cfg(home)
     api = Fake()
     with pytest.raises(ValueError, match="tin kỹ thuật đi kênh người cài đặt"):
-        thong_bao.gui_chu("Anh/chị mở PowerShell giúp em", api=api, home=home)
+        thong_bao.gui_chu("Anh/chị mở PowerShell giúp em", can_duyet=True, api=api, home=home)
     assert api.calls == []
 
 
 def test_not_configured_returns_false(home: Path) -> None:
     api = Fake()
-    assert thong_bao.gui_chu("Em chào anh/chị", api=api, home=home) is False
+    assert thong_bao.gui_chu("Em chào anh/chị", can_duyet=True, api=api, home=home) is False
     assert thong_bao.gui_nguoi_cai_dat("lỗi", api=api, home=home) is False
     tg.save_config({"token": TOKEN}, home)
-    assert thong_bao.gui_chu("Em chào anh/chị", api=api, home=home) is False
+    assert thong_bao.gui_chu("Em chào anh/chị", can_duyet=True, api=api, home=home) is False
     assert thong_bao.gui_nguoi_cai_dat("lỗi", api=api, home=home) is False
     tg.save_config({"owner_chat_id": OWNER, "installer_chat_ids": [INSTALLER]}, home)
-    assert thong_bao.gui_chu("Em chào anh/chị", api=api, home=home) is False
+    assert thong_bao.gui_chu("Em chào anh/chị", can_duyet=True, api=api, home=home) is False
     assert thong_bao.gui_nguoi_cai_dat("lỗi", api=api, home=home) is False
     assert api.calls == []
 
@@ -104,7 +112,7 @@ def test_not_configured_returns_false(home: Path) -> None:
 def test_telegram_error_returns_false(home: Path) -> None:
     _cfg(home)
     bad = Fake(fail=True)
-    assert thong_bao.gui_chu("Em chào anh/chị", api=bad, home=home) is False
+    assert thong_bao.gui_chu("Em chào anh/chị", can_duyet=True, api=bad, home=home) is False
     assert thong_bao.gui_nguoi_cai_dat("lỗi", api=bad, home=home) is False
 
 
@@ -136,7 +144,7 @@ def test_installer_partial_success(home: Path) -> None:
 def test_message_length_capped(home: Path) -> None:
     _cfg(home)
     api = Fake()
-    thong_bao.gui_chu("Em " + "a" * 9000, "t", api=api, home=home)
+    thong_bao.gui_chu("Em " + "a" * 9000, "t", can_duyet=True, api=api, home=home)
     thong_bao.gui_nguoi_cai_dat("b" * 9000, api=api, home=home)
     assert all(len(p["text"]) <= tg.MAX_MESSAGE_CHARS for _, p in api.calls)
 

@@ -253,7 +253,7 @@ Sang bước 1.11.
 **1.16 Truy cập từ xa và link cho chủ shop**
 - Ai: người cài đặt; chủ shop mở link trên điện thoại của mình. Ở đâu: PowerShell thường.
 - Làm:
-  1. Cài và bật tunnel (tác vụ `AI-Office-Tunnel`). Làm **sau** bước 1.15: khi tunnel chạy, bot tự gửi link kèm mã vào Telegram đã ghép của chủ shop.
+  1. Cài và bật tunnel (tác vụ `AI-Office-Tunnel`). Làm **sau** bước 1.15: khi tunnel chạy, bot tự gửi và ghim địa chỉ web vào Telegram đã ghép của chủ shop (không kèm mã, vào bằng mật khẩu truy cập từ xa); địa chỉ đổi thì bot gửi lại.
      ```powershell
      powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows-vps\tu-xa.ps1 -CaiDat
      powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows-vps\tu-xa.ps1 -Bat

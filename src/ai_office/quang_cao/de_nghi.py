@@ -548,7 +548,7 @@ def bao_ket_cuc(conn: sqlite3.Connection, now: datetime) -> list[str]:
     if chu_duyet:
         phan.append(
             "Việc chủ đã duyệt:\n" + _gom([_cau_cho_ceo(conn, h) for h in chu_duyet])
-            + "\nChủ cũng nhận tin ngắn qua Telegram (nếu đã ghép). Nói lại với chủ đúng kết quả này bằng lời thường; "
+            + "\nĐiện thoại của chủ không nhận tin kết quả. Nói lại với chủ đúng kết quả này bằng lời thường; "
             "việc chưa làm được thì không nói là đã làm."
         )
     if so_doi:
