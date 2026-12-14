@@ -88,6 +88,7 @@ describe('Answering Claude questions on the web', () => {
   it('keeps the card, and says so, when the answer did not reach the server', () => {
     expect(daXongCauHoi({ ok: true, status: 200 })).toBe(true);
     expect(daXongCauHoi({ ok: false, status: 404 })).toBe(true);
+    expect(daXongCauHoi({ ok: false, status: 409 })).toBe(true); // vừa trả lời trên Telegram
     expect(daXongCauHoi({ ok: false, status: 0 })).toBe(false);
     expect(daXongCauHoi({ ok: false, status: 503 })).toBe(false);
     const the = (guiHong: boolean) =>

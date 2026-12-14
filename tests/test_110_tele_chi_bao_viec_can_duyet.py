@@ -46,7 +46,9 @@ def test_cau_hoi_va_xin_quyen(ops) -> None:
     _hoi(ops, _cau("Bài 01/12 xử lý thế nào?", "", "Sửa", "Gỡ bài"), _cau("Còn bài kia?"))
     _hoi(ops, _cau("Media xin chạy lệnh trên máy: dựng clip\nffmpeg -i bi-mat.mp4", "Xin quyền", "Cho phép một lần", "Từ chối"))
     quyen, hoi = _lay(ops, cau_hoi=ops.list_open_questions())
-    assert quyen["loai"] == "xin_quyen" and "dựng clip" in quyen["tieu_de"] and "ffmpeg" not in json.dumps(quyen)
+    assert quyen["loai"] == "xin_quyen" and "dựng clip" in quyen["tieu_de"] and "ffmpeg" not in quyen["tieu_de"]
+    assert "ffmpeg" in quyen["cau_hoi"]["questions"][0]["question"]  # thẻ xin quyền phải hiện nguyên văn lệnh
+    assert len(hoi["cau_hoi"]["questions"]) == 2
     assert hoi["tieu_de"] == "CEO: Bài 01/12 xử lý thế nào? (và 1 câu nữa)" and hoi["chi_tiet"] == "Chọn: Sửa / Gỡ bài"
 
 

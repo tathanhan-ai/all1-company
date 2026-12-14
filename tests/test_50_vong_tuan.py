@@ -705,6 +705,21 @@ def test_c2_ban_cu_da_hen_thi_ban_sua_khong_duoc_hen_them(tmp_path, gui):
     assert k["duoc_dang"] is False and "da_hen" in k["ly_do"]
 
 
+def test_moi_gio_mot_bai_go_bai_cu_thi_bai_thay_tu_vao_lich(tmp_path, gui):
+    """all1 14/12/2026: bản sửa trùng giờ bản cũ chủ chưa gỡ; máy mở lượt và gửi lệnh hẹn lặp mãi."""
+    posts = [_bai(f"T1214-0{i}", "2026-12-17T20:00:00+07:00") for i in (1, 2, 3)]
+    ws = _ws(tmp_path, posts)
+    conn = _db(ws)
+    bam = {p["ma_bai"]: _dong_y(ws, conn, p["ma_bai"]) for p in posts}
+    ghi_dang(conn, ma_bai="T1214-01", ma_bam=bam["T1214-01"], trang_thai="da_hen")
+    assert _chay(ws, "hen-gio")["da_gui"] is False and doc_luot(ws, NOW) is None
+    ghi_dang(conn, ma_bai="T1214-01", ma_bam=bam["T1214-01"], trang_thai="go_khoi_lich")
+    record(conn, ma_bai="T1214-01", ma_bam=bam["T1214-01"], hanh_dong="bo", ghi_chu="", giay_xem=0, da_xac_nhan_gia=False,
+           nguon="web", now=NOW)
+    assert _chay(ws, "hen-gio", NOW + timedelta(minutes=30))["so_bai"] == 1  # hai bài cùng giờ cũng chỉ một bài vào lượt
+    assert [b["ma_bai"] for b in doc_luot(ws, NOW + timedelta(minutes=30))["bai"]] == ["T1214-02"]
+
+
 def test_c2_go_khoi_lich_roi_duyet_lai_thi_hen_duoc(tmp_path, gui):
     ws, posts = _ba_bai_5(tmp_path, 1)
     conn = _db(ws)

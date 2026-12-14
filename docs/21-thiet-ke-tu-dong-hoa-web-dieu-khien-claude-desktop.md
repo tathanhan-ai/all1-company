@@ -424,7 +424,7 @@ dự án về phương án lai (CLI cùng gói thuê bao cho phần cần trả 
 - **Bot tự nhắn gì (từ 5.3.57, chủ dặn 14/12/2026):** chỉ địa chỉ web mới (`_sync_link`) và việc chờ chủ (thẻ Làn Đỏ, thẻ
   quảng cáo, `_sync_viec_cho` đọc `GET /api/v5/telegram/viec-cho`, module `viec_cho_chu.py`). `thong_bao.gui_chu` chỉ gửi khi
   bên gọi ghi `can_duyet=True`; tin khác không đi. Thêm loại việc chờ chủ trên web thì thêm vào `viec_cho_chu` để điện thoại
-  cũng báo.
+  cũng báo. Câu hỏi của nhân sự AI mỗi câu một thẻ trả lời được ngay (`telegram_cau_hoi.py`, từ 5.3.60), gửi trong khoảng 15 giây.
 - **Chỉ đạo:** tin nhắn thường là "Chỉ đạo nhanh" (`/api/v5/truc-ban/lenh`, `nguon: telegram`). Câu trả lời của Trực ban cho các lệnh từ Telegram, cùng mọi `de_xuat`, được chuyển về Telegram.
 - **Báo trạng thái:** báo một lần khi `ket_noi` chuyển sang `can_dang_nhap`, `chua_nhan_ca` hoặc `can_chu`, và báo "Trực ban đã trực lại". Các bước watchdog tự lo thì không báo. `/trangthai` xem nhanh.
 

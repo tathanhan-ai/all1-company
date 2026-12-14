@@ -618,11 +618,24 @@ def _bao_mot_lan(root: Path, st: dict[str, Any], khoa_ds: str, khoa: str, text: 
         _ghi(root, st)
 
 
+def _gio_da_co_bai(conn: sqlite3.Connection, cac_bai: list[BaiDang]) -> dict[datetime, str]:
+    """Giờ đăng -> mã bài đã nằm trong lịch Facebook (hay đang hẹn dở) ở đúng giờ đó."""
+    return {
+        _gio_vn(b.gio_dang): b.ma_bai for b in cac_bai if so_duyet.trang_thai_dang(conn, b.ma_bai) in so_duyet.TRANG_THAI_DANG_HEN
+    }
+
+
 def _bai_hen_gio(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> list[tuple[datetime, dict[str, Any]]]:
     ung: list[tuple[datetime, dict[str, Any]]] = []
-    for b in so_duyet.bai_hai_tuan(root, now):
+    cac_bai = so_duyet.bai_hai_tuan(root, now)
+    da_co = _gio_da_co_bai(conn, cac_bai)
+    for b in cac_bai:
         gio = _gio_vn(b.gio_dang)
         if gio < now + timedelta(minutes=CACH_GIO_DANG_PHUT):
+            continue
+        # Mỗi giờ một bài (all1 14/12/2026: bản sửa của một reel trùng giờ bản cũ chủ chưa gỡ, máy gửi lệnh hẹn lặp mãi).
+        # Chủ gỡ bài đang giữ giờ đó thì bài này tự vào lượt sau.
+        if da_co.get(gio, b.ma_bai) != b.ma_bai:
             continue
         ma_bam = content_hash(root, b)  # băm thật: lượt hẹn giờ là chốt an toàn, không dùng bộ nhớ đệm hiển thị
         duyet = so_duyet.trang_thai_bai(conn, b.ma_bai, ma_bam) == "dong_y"
@@ -665,6 +678,7 @@ def _bai_hen_gio(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[s
             khop, _ly_do = dang_bai_cong_cu.bai_khop_duyet(root, conn, muc, now)
             if khop is not None:
                 ung.append((gio, muc))
+                da_co[gio] = b.ma_bai
     ung.sort(key=lambda x: x[0])
     return ung
 
@@ -923,8 +937,10 @@ def _gac_hen_gio_sang(root: Path, conn: sqlite3.Connection, now: datetime, st: d
     if now < now.replace(hour=GIO_KIEM_HEN, minute=0, second=0, microsecond=0):
         return
     thieu: list[str] = []
-    for b in so_duyet.bai_hai_tuan(root, now):
-        if _gio_vn(b.gio_dang).date() != now.date():
+    cac_bai = so_duyet.bai_hai_tuan(root, now)
+    da_co = _gio_da_co_bai(conn, cac_bai)
+    for b in cac_bai:
+        if _gio_vn(b.gio_dang).date() != now.date() or da_co.get(_gio_vn(b.gio_dang), b.ma_bai) != b.ma_bai:
             continue
         if so_duyet.trang_thai_bai(conn, b.ma_bai, content_hash(root, b)) != "dong_y":
             continue

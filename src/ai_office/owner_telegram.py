@@ -12,7 +12,7 @@ Chủ vận hành từ điện thoại mà không cần mở web:
 
 Bot chỉ tự nhắn hai loại tin (chủ dặn 14/12/2026): địa chỉ web mới khi tunnel đổi link (`_sync_link`: ghim tin mới, xoá tin
 link cũ), và việc đang chờ chủ duyệt hay trả lời (thẻ Làn Đỏ, thẻ quảng cáo, và `_sync_viec_cho`: câu hỏi của nhân sự AI,
-bài Fanpage, Sổ tay, phiếu cần chủ…, cùng danh sách với web). Trạng thái, tiến độ, kết quả chỉ nằm trên web.
+bài Fanpage, Sổ tay, phiếu cần chủ…, cùng danh sách với web; câu hỏi thì bấm trả lời ngay, xem `telegram_cau_hoi`). Trạng thái, tiến độ, kết quả chỉ nằm trên web.
 
 Bot là một tiến trình riêng, **chỉ gọi API của máy chủ `:8080`** (cùng đường ghi quyết định với web), nên luôn
 làm việc với công ty đang dùng. Token bot nằm ngoài thư mục công ty (`<AI_OFFICE_HOME>/secrets/telegram.json`),
@@ -41,6 +41,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from . import telegram_cau_hoi as tch
 from .text_vn import nfc
 from .tunnel import read_standalone_token, read_tunnel_state
 
@@ -62,9 +63,11 @@ SYNC_EVERY_S = 10.0
 DEFAULT_OFFICE_URL = "http://127.0.0.1:8080"
 ACTOR = "CEO qua Telegram"
 VIEC_CHO = "/api/v5/telegram/viec-cho"
-# Việc mới trên web để yên chừng này mới nhắn: chủ đang ngồi trước web thường trả lời xong trong vài chục giây.
-CHO_TRUOC_KHI_BAO_S = 45.0
-NHIP_VIEC_CHO_S = 30.0  # danh sách này đọc nhiều nguồn, thưa hơn nhịp đồng bộ chung cho web đỡ bận
+# Việc không ai đang đợi (bài tuần, Sổ tay…) để yên chừng này mới nhắn, cho các việc tới liền nhau đi chung một tin. Việc có
+# người đang đợi thì nhắn ngay: 14/12/2026 bot chờ 45 giây cho mọi việc nên câu hỏi chủ trả lời sau 78 giây không hề được báo.
+CHO_GOM_TIN_S = 20.0
+LOAI_BAO_NGAY = frozenset({"xin_quyen", "cau_hoi", "o_may", "can_chu"})
+NGHE_S = 5  # mỗi lần nghe Telegram: ngắn để việc mới trên web tới điện thoại trong khoảng 15 giây
 TOI_DA_DONG_VIEC = 8
 
 HELP_TEXT = (
@@ -505,7 +508,6 @@ class OwnerBot:
         self.log = log or (lambda _m: None)
         self.state = _read_json(state_path(home))
         self._last_sync = 0.0
-        self._last_viec = 0.0
 
     # state ------------------------------------------------------------------------------------------
     def _save_state(self) -> None:
@@ -637,9 +639,12 @@ class OwnerBot:
         except TelegramError:
             pass
         bits = str(cb.get("data") or "").split(":")
-        if len(bits) != 3 or bits[0] not in ("d", "q", "k"):
+        if len(bits) != 3 or bits[0] not in ("d", "q", "k", "h"):
             return
         action, key = bits[1], bits[2]
+        if bits[0] == "h":
+            self._handle_cau_hoi(action, key)
+            return
         chat_id = int(chat.get("id") or 0)
         card_msg = message.get("message_id")
         if bits[0] == "k":
@@ -819,6 +824,13 @@ class OwnerBot:
     def _apply_note(self, text: str) -> None:
         note = self.state.pop("cho_ghi_chu", {})
         self._save_state()
+        if note.get("cau_hoi"):
+            the = self.state.get("cau_hoi", {}).get(note["cau_hoi"])
+            if the is None or not tch.go_y_khac(the, int(note["cau"]), text):
+                self.send("Câu hỏi này không còn chờ nên em chưa ghi gì.")
+                return
+            self._ve_lai(the, gui_moi=True)  # thẻ cũ nằm trên dòng chủ vừa gõ: gửi thẻ mới cho dễ thấy
+            return
         self._apply_verdict(note["id"], "revise", text, card_msg=note.get("the"), chat_id=self._owner_chat())
 
     def _apply_verdict(
@@ -965,28 +977,125 @@ class OwnerBot:
             self.log(f"Chưa đồng bộ được việc quảng cáo: {exc}")
             return False
 
+    # câu hỏi của nhân sự AI: trả lời ngay trong Telegram ------------------------------------------------
+    def _ve_lai(self, the: dict[str, Any], *, gui_moi: bool = False) -> None:
+        text, ban_phim = tch.ve(the, self._nut_web())
+        if gui_moi or not the.get("tin"):
+            cu = the.get("tin")
+            kq = self.send(text, ban_phim)
+            the["tin"] = kq.get("message_id") if isinstance(kq, dict) else None
+            self._save_state()
+            self._drop_buttons(self._owner_chat() or 0, cu)
+            return
+        self._save_state()
+        self._sua_tin(the, text, ban_phim)
+
+    def _sua_tin(self, the: dict[str, Any], text: str, ban_phim: dict[str, Any] | None = None) -> None:
+        if not the.get("tin"):
+            return
+        try:
+            self.tg.call("editMessageText", {
+                "chat_id": self._owner_chat(), "message_id": the["tin"], "text": _short(text),
+                "disable_web_page_preview": True, "reply_markup": ban_phim or {"inline_keyboard": []},
+            })
+        except TelegramError:
+            pass  # chữ không đổi, hay tin đã bị xoá
+
+    def _dong_the(self, key: str, loi_ket: str) -> None:
+        the = self.state.get("cau_hoi", {}).pop(key, None)
+        self._save_state()
+        if the is not None:
+            cau = tch._chu(the["cau"][0]["question"])[:300]
+            self._sua_tin(the, f"{loi_ket}\n\n{the['ten']}: {cau}")
+
+    def _cau_con_mo(self, ma: str) -> bool:
+        """Câu hỏi còn chờ chủ không; máy chủ không trả lời thì ném OfficeError (chưa biết), câu không còn thì False."""
+        try:
+            q = self.office.get(tch.duong_cau_hoi(ma)).get("question") or {}
+        except OfficeError as exc:
+            if exc.status == 404:
+                return False
+            raise
+        return str(q.get("status")) in tch.CAU_CON_MO
+
+    def _handle_cau_hoi(self, viec: str, ma: str) -> None:
+        the = self.state.get("cau_hoi", {}).get(ma)
+        if the is None:
+            self.send("Câu hỏi này không còn chờ. Gõ /duyet để xem việc đang chờ.")
+            return
+        kq = tch.bam(the, viec)
+        if kq == "ve":
+            self._ve_lai(the)
+        elif kq.startswith("go:"):
+            self.state["cho_ghi_chu"] = {"cau_hoi": ma, "cau": int(kq[3:]), "het_han": self.clock() + NOTE_TTL_S}
+            self._save_state()
+            self.send("Anh/chị gõ câu trả lời (gõ /huy để thôi).")
+        elif kq == "gui":
+            try:
+                if not self._cau_con_mo(the["id"]):
+                    self._dong_the(ma, "✔️ Câu này đã được trả lời ở nơi khác, em không gửi thêm.")
+                    return
+                tra_loi = tch.cac_tra_loi(the)
+                self.office.post(tch.duong_cau_hoi(the["id"]) + "/answer", {"action": "answer", "answers": tra_loi})
+            except OfficeError as exc:
+                self.send(f"Em chưa gửi được câu trả lời: {exc} Lựa chọn vẫn còn, anh/chị bấm Gửi lại giúp em.")
+                return
+            chon = "\n".join(f"→ {tch._chu(v)[:600]}" for v in tra_loi.values())
+            self._dong_the(ma, f"✅ Đã gửi câu trả lời\n{chon}")
+
+    def _sync_cau_hoi(self, viec: list[dict[str, Any]], *, da_bao: set[str], resend: bool) -> list[str]:
+        """Mỗi câu hỏi một thẻ. Trả các khoá vừa gửi; thẻ của câu đã trả lời ở web thì đóng."""
+        so = self.state.setdefault("cau_hoi", {})
+        mo = {str(v["cau_hoi"]["question_id"]).removeprefix("q-"): v for v in viec}
+        for ma in [m for m in so if m not in mo]:
+            try:
+                if not self._cau_con_mo(so[ma]["id"]):
+                    self._dong_the(ma, "✔️ Câu này đã được trả lời trên web hoặc không còn chờ.")
+            except OfficeError:
+                continue
+        gui = []
+        for ma, v in mo.items():
+            if v["khoa"] in da_bao and not resend:
+                continue
+            the = so.get(ma) or tch.the_moi(v["cau_hoi"])
+            so[ma] = the
+            self._ve_lai(the, gui_moi=True)
+            gui.append(v["khoa"])
+        for cu in list(so)[: -tch.GIU_THE]:
+            so.pop(cu, None)
+        return gui
+
     def _sync_viec_cho(self, space: dict[str, Any], *, resend: bool = False) -> bool:
-        """Mọi việc khác web đang chờ chủ: gom một tin, mỗi việc báo một lần; sửa lại thì khoá đổi nên báo lại."""
+        """Mọi việc khác web đang chờ chủ: câu hỏi mỗi câu một thẻ bấm được, còn lại gom một tin. Mỗi việc báo một lần; sửa
+        lại thì khoá đổi nên báo lại."""
         try:
             viec = [v for v in self.office.get(VIEC_CHO).get("viec", []) if isinstance(v, dict) and v.get("khoa")]
         except OfficeError as exc:
             self.log(f"Chưa đọc được việc chờ chủ: {exc}")
             return False
         da_bao = set(space.get("viec_da_bao", []))
+        co_viec = bool(viec)
+        hoi = [v for v in viec if isinstance(v.get("cau_hoi"), dict) and v["cau_hoi"].get("questions")]
+        self._nho_da_bao(space, self._sync_cau_hoi(hoi, da_bao=da_bao, resend=resend))
+        viec = [v for v in viec if v not in hoi]
         now = self.clock()
         truoc = space.get("viec_thay") or {}
         moi = [v for v in viec if v["khoa"] not in da_bao]
         thay = {v["khoa"]: float(truoc.get(v["khoa"], now)) for v in moi}
-        gui = viec if resend else moi if any(now - t >= CHO_TRUOC_KHI_BAO_S for t in thay.values()) else []
+        gap = any(v.get("loai") in LOAI_BAO_NGAY for v in moi)
+        gui = viec if resend else moi if gap or any(now - t >= CHO_GOM_TIN_S for t in thay.values()) else []
         if gui:
             nut = self._nut_web()
             self.send(tin_viec_cho(gui, moi=not resend), {"inline_keyboard": [nut]} if nut else None)
-            space["viec_da_bao"] = (
-                [k for k in space.get("viec_da_bao", []) if k not in {v["khoa"] for v in gui}] + [v["khoa"] for v in gui]
-            )[-500:]
+            self._nho_da_bao(space, [v["khoa"] for v in gui])
             thay = {}
         space["viec_thay"] = thay
-        return bool(viec)
+        return co_viec
+
+    @staticmethod
+    def _nho_da_bao(space: dict[str, Any], khoa: list[str]) -> None:
+        if khoa:
+            space["viec_da_bao"] = ([k for k in space.get("viec_da_bao", []) if k not in khoa] + khoa)[-500:]
 
     def _sync_link(self) -> None:
         """Địa chỉ web đổi: gửi và ghim tin mới, xoá tin địa chỉ cũ để khỏi bấm nhầm link chết."""
@@ -1048,9 +1157,7 @@ class OwnerBot:
             space = self._ws(thu_muc)
             self._sync_decisions(space, self.office.get("/api/decisions").get("decisions", []), resend=False)
             self._sync_qc_safe(space, resend=False, thu_muc=thu_muc)
-            if force or now - self._last_viec >= NHIP_VIEC_CHO_S:
-                self._last_viec = now
-                self._sync_viec_cho(space)
+            self._sync_viec_cho(space)
             self._sync_replies(space)
         except OfficeError as exc:
             self.log(f"Chưa đồng bộ được: {exc}")
@@ -1135,7 +1242,7 @@ def giu_bot(
             cho = 2.0
             nhip("mo")
         try:
-            bot.poll_once(timeout=0 if lan_dau else 25)
+            bot.poll_once(timeout=0 if lan_dau else NGHE_S)
             cho = 2.0
             nhip("chay")
         except (TelegramError, OfficeError) as exc:

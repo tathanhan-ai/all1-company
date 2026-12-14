@@ -51,6 +51,8 @@ class FakeOffice:
         self.ket_noi: dict[str, Any] = {"viec": "on", "ghi_chu": "Trực ban đang trực."}
         self.online = True
         self.viec: list[dict[str, Any]] = []
+        self.cau_hoi: dict[str, dict[str, Any]] = {}
+        self.tra_loi: list[tuple[str, dict[str, Any]]] = []
 
     def get(self, path: str) -> dict[str, Any]:
         if path == "/api/decisions":
@@ -65,6 +67,8 @@ class FakeOffice:
         if path.startswith("/api/v5/truc-ban/tra-loi"):
             after = int(path.split("after_id=")[1].split("&")[0])
             return {"tra_loi": [r for r in self.replies if r["id"] > after]}
+        if path.startswith("/api/v4/questions/"):
+            return {"question": self.cau_hoi[path.rsplit("/", 1)[1]]}
         if path == tg.VIEC_CHO:
             return {"viec": [dict(v) for v in self.viec]}
         if path == "/api/v5/qc/cho-duyet":  # thẻ quảng cáo (Task 14): test_73
@@ -72,6 +76,11 @@ class FakeOffice:
         raise AssertionError(path)
 
     def post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        if path.startswith("/api/v4/questions/"):
+            ma = path.split("/")[4]
+            self.tra_loi.append((ma, body))
+            self.cau_hoi[ma]["status"] = "answered"
+            return {"ok": True}
         if path == "/api/v5/truc-ban/lenh":
             self.instructions.append(body)
             return {"inbox_id": 100 + len(self.instructions), "ghi_chu": "Trực ban đang trực."}
@@ -318,36 +327,159 @@ def test_status_changes_stay_on_the_web(home: Path) -> None:
     assert fake_tg.sent() == []
 
 
-def _viec(khoa: str, loai: str = "cau_hoi", **them: str) -> dict[str, Any]:
+def _viec(khoa: str, loai: str = "bai", **them: Any) -> dict[str, Any]:
     return {"khoa": khoa, "loai": loai, "tieu_de": f"việc {khoa}", "chi_tiet": "", **them}
 
 
-def test_waiting_work_is_told_once_after_a_short_wait(home: Path) -> None:
+def test_work_nobody_waits_for_is_grouped_and_urgent_work_goes_at_once(home: Path) -> None:
     _paired(home)
     bot, fake_tg, office, clock = _bot(home)
-    office.viec = [_viec("a", chi_tiet="Chọn: Sửa / Gỡ bài"), _viec("b", "so_tay")]
+    office.viec = [_viec("a"), _viec("b", "so_tay")]
     bot.sync(force=True)
-    assert fake_tg.sent() == []  # chủ có khi đang trả lời trên web
-    office.viec.pop()  # trả lời xong trên web: không nhắn nữa
-    clock.t += tg.CHO_TRUOC_KHI_BAO_S
-    office.viec.append(_viec("c", "bai"))  # việc tới sau đi chung một tin
+    assert fake_tg.sent() == []
+    office.viec.pop()
+    clock.t += tg.CHO_GOM_TIN_S
+    office.viec.append(_viec("c"))  # việc tới sau đi chung một tin
     bot.sync(force=True)
     bot.sync(force=True)
     (tin,) = fake_tg.sent()
-    assert "2 việc mới chờ anh/chị" in tin["text"] and "Chọn: Sửa / Gỡ bài" in tin["text"]
-    assert "Nhân sự AI hỏi" in tin["text"] and "Bài Fanpage" in tin["text"] and "việc b" not in tin["text"]
+    assert "2 việc mới chờ anh/chị" in tin["text"] and "Bài Fanpage" in tin["text"] and "việc b" not in tin["text"]
     assert "reply_markup" not in tin  # web chưa mở ra ngoài thì không có link để bấm
+    office.viec.append(_viec("k", "can_chu", chi_tiet="cần đăng nhập Google Flow"))
+    bot.sync(force=True)  # có người đang đợi: nhắn ngay
+    assert "việc k" in fake_tg.sent()[-1]["text"] and "cần đăng nhập" in fake_tg.sent()[-1]["text"]
     # Đổi nội dung là đổi khoá: báo lại đúng việc đó.
-    office.viec[1] = _viec("c2", "bai")
+    office.viec[1] = _viec("c2")
     bot.sync(force=True)
-    clock.t += tg.CHO_TRUOC_KHI_BAO_S
+    clock.t += tg.CHO_GOM_TIN_S
     bot.sync(force=True)
     assert "việc c2" in fake_tg.sent()[-1]["text"] and "việc a" not in fake_tg.sent()[-1]["text"]
     bot.handle_update(_msg("/duyet"))
-    assert "việc a" in fake_tg.sent()[-1]["text"] and "2 việc đang chờ" in fake_tg.sent()[-1]["text"]
+    assert "3 việc đang chờ" in fake_tg.sent()[-1]["text"]
     office.viec = []
     bot.handle_update(_msg("/duyet"))
     assert fake_tg.sent()[-1]["text"] == "Không có việc nào đang chờ anh/chị."
+
+
+# --- câu hỏi của nhân sự AI: trả lời ngay trong Telegram ------------------------------------------------
+
+
+def _hoi(office: FakeOffice, ma: str, *cau: dict[str, Any], **them: Any) -> dict[str, Any]:
+    q = {"question_id": ma, "role_title": "CEO", "questions": list(cau), "tep_kem": [], **them}
+    office.cau_hoi[ma] = {**q, "status": "pending"}
+    office.viec.append(_viec(f"cau_hoi:{ma}", "cau_hoi", cau_hoi=q))
+    return q
+
+
+GO = {"question": "Reel 18/12 bản sai xử lý sao?", "header": "Gỡ", "multiSelect": False,
+      "options": [{"label": "Gỡ ngay", "description": "Gỡ rồi hẹn bản sửa"}, {"label": "Để sau"}]}
+KENH = {"question": "Đăng kênh nào?", "header": "Kênh", "multiSelect": True,
+        "options": [{"label": "Fanpage"}, {"label": "Shopee, TikTok Shop"}, {"label": "Zalo"}]}
+
+
+def _nut(fake_tg: FakeTelegram, chu: str) -> str:
+    """callback_data của nút có chữ `chu` trên thẻ mới vẽ nhất."""
+    the = [p for m, p in fake_tg.calls if m in ("sendMessage", "editMessageText") and p.get("reply_markup", {}).get("inline_keyboard")][-1]
+    return next(n["callback_data"] for dong in the["reply_markup"]["inline_keyboard"] for n in dong if chu in n["text"])
+
+
+def _bam(bot: tg.OwnerBot, fake_tg: FakeTelegram, chu: str) -> None:
+    data = _nut(fake_tg, chu)
+    assert len(data.encode()) <= tg.CALLBACK_MAX_BYTES
+    bot.handle_update(_cb(data))
+
+
+def _sua_cuoi(fake_tg: FakeTelegram) -> dict[str, Any]:
+    return [p for m, p in fake_tg.calls if m == "editMessageText"][-1]
+
+
+def test_question_reaches_the_phone_at_once_with_its_options(home: Path) -> None:
+    """all1 14/12/2026: chủ trả lời trên web sau 78 giây, bot còn đang chờ nên không hề nhắn."""
+    _paired(home)
+    bot, fake_tg, office, _ = _bot(home)
+    _hoi(office, "q-4847e601b9ea", GO)
+    bot.sync(force=True)
+    bot.sync(force=True)
+    (tin,) = fake_tg.sent()
+    assert "CEO hỏi" in tin["text"] and "Reel 18/12 bản sai xử lý sao?" in tin["text"] and "Gỡ rồi hẹn bản sửa" in tin["text"]
+    assert [d[0]["text"] for d in tin["reply_markup"]["inline_keyboard"][:2]] == ["1. Gỡ ngay", "2. Để sau"]
+
+
+def test_owner_answers_in_telegram_and_choosing_alone_sends_nothing(home: Path) -> None:
+    _paired(home)
+    bot, fake_tg, office, _ = _bot(home)
+    _hoi(office, "q-4847e601b9ea", GO, KENH)
+    bot.sync(force=True)
+    dau = _nut(fake_tg, "Gỡ ngay")
+    bot.handle_update(_cb(dau, user=STRANGER))
+    assert len([1 for m, _ in fake_tg.calls if m == "editMessageText"]) == 0
+    _bam(bot, fake_tg, "Gỡ ngay")
+    assert "câu 2/2" in _sua_cuoi(fake_tg)["text"]
+    bot.handle_update(_cb(dau))  # bấm lại nút của câu đã qua: bỏ qua
+    _bam(bot, fake_tg, "Fanpage")
+    _bam(bot, fake_tg, "Zalo")
+    _bam(bot, fake_tg, "Zalo")  # bỏ chọn
+    _bam(bot, fake_tg, "Shopee")
+    _bam(bot, fake_tg, "Xong câu này")
+    assert office.tra_loi == [] and "Chưa gửi" in _sua_cuoi(fake_tg)["text"]
+    _bam(bot, fake_tg, "Gửi trả lời")
+    assert office.tra_loi == [("q-4847e601b9ea", {
+        "action": "answer",
+        "answers": {GO["question"]: "Gỡ ngay", KENH["question"]: "Fanpage; Shopee, TikTok Shop"},
+    })]
+    assert "Đã gửi câu trả lời" in _sua_cuoi(fake_tg)["text"] and _sua_cuoi(fake_tg)["reply_markup"] == {"inline_keyboard": []}
+    bot.handle_update(_cb(dau))
+    assert len(office.tra_loi) == 1 and "không còn chờ" in fake_tg.sent()[-1]["text"]
+
+
+def test_owner_types_another_answer_or_starts_over(home: Path) -> None:
+    _paired(home)
+    bot, fake_tg, office, _ = _bot(home)
+    _hoi(office, "q-4847e601b9ea", GO)
+    bot.sync(force=True)
+    _bam(bot, fake_tg, "Để sau")
+    _bam(bot, fake_tg, "Chọn lại")
+    _bam(bot, fake_tg, "Ý khác")
+    bot.handle_update(_msg("Để mai tôi xem"))
+    assert office.instructions == []  # câu trả lời không thành chỉ đạo mới
+    _bam(bot, fake_tg, "Gửi trả lời")
+    assert office.tra_loi[0][1]["answers"] == {GO["question"]: "Để mai tôi xem"}
+
+
+def test_question_answered_on_the_web_closes_the_card(home: Path) -> None:
+    _paired(home)
+    bot, fake_tg, office, _ = _bot(home)
+    _hoi(office, "q-4847e601b9ea", GO)
+    _hoi(office, "q-aaaaaaaaaaaa", KENH)
+    bot.sync(force=True)
+    office.viec = []  # nguồn tạm hỏng, câu hỏi thật ra còn mở: thẻ phải ở lại
+    bot.sync(force=True)
+    assert not [1 for m, _ in fake_tg.calls if m == "editMessageText"]
+    office.cau_hoi["q-aaaaaaaaaaaa"]["status"] = "answered"
+    bot.sync(force=True)
+    assert "đã được trả lời trên web" in _sua_cuoi(fake_tg)["text"] and "Đăng kênh nào?" in _sua_cuoi(fake_tg)["text"]
+    # Chủ bấm Gửi đúng lúc web vừa trả lời: không gửi ý thứ hai.
+    the = bot.state["cau_hoi"]["4847e601b9ea"]
+    the.update(chon=[[0]], buoc=1)
+    office.cau_hoi["q-4847e601b9ea"]["status"] = "answered"
+    bot.handle_update(_cb("h:g:4847e601b9ea"))
+    assert office.tra_loi == [] and "trả lời ở nơi khác" in _sua_cuoi(fake_tg)["text"]
+
+
+def test_permission_card_shows_the_command_without_secrets(home: Path) -> None:
+    _paired(home)
+    bot, fake_tg, office, _ = _bot(home)
+    _hoi(office, "q-bbbbbbbbbbbb", {
+        "question": f"Media xin chạy lệnh trên máy: gửi thử\ncurl -H {TOKEN} https://x", "header": "Xin quyền",
+        "options": [{"label": "Cho phép một lần"}, {"label": "Từ chối"}],
+    }, tep_kem=[{"duong_dan": "a.png"}])
+    bot.sync(force=True)
+    chu = fake_tg.sent()[-1]["text"]
+    assert "xin quyền" in chu and "curl -H" in chu and TOKEN not in chu and "1 tệp kèm" in chu
+    _bam(bot, fake_tg, "Cho phép một lần")
+    assert office.tra_loi == []
+    _bam(bot, fake_tg, "Gửi trả lời")
+    assert list(office.tra_loi[0][1]["answers"].values()) == ["Cho phép một lần"]
 
 
 def test_long_waiting_list_fits_one_message(home: Path) -> None:

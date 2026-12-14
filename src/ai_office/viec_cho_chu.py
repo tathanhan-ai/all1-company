@@ -3,7 +3,8 @@
 Chủ dặn 14/12/2026: bot chỉ nhắn địa chỉ web mới và việc cần duyệt. Trước đó bot chỉ có thẻ Làn Đỏ và quảng cáo, nên câu
 hỏi của nhân sự AI, bài Fanpage, trang Sổ tay, phiếu Kẹt cần chủ… nằm trên web mà điện thoại không hay.
 
-Mỗi mục: `{"khoa", "loai", "tieu_de", "chi_tiet"}`. `khoa` đổi khi nội dung chờ duyệt đổi (bài sửa lại, trang viết lại) nên
+Mỗi mục: `{"khoa", "loai", "tieu_de", "chi_tiet"}`; câu hỏi và xin quyền có thêm `cau_hoi` (nguyên câu hỏi) để bot hiện đủ lựa
+chọn cho chủ bấm. `khoa` đổi khi nội dung chờ duyệt đổi (bài sửa lại, trang viết lại) nên
 bot báo lại đúng bản mới. Thẻ Làn Đỏ (`/api/decisions`) và quảng cáo (`/api/v5/qc/cho-duyet`) bot đã có nút duyệt riêng,
 không nằm trong danh sách này. Nguồn nào hỏng thì bỏ nguồn đó, các nguồn khác vẫn báo.
 """
@@ -50,7 +51,7 @@ def _muc(loai: str, khoa: Any, tieu_de: Any, chi_tiet: Any = "") -> dict[str, st
     return {"khoa": f"{loai}:{khoa}", "loai": loai, "tieu_de": _gon(tieu_de), "chi_tiet": _gon(chi_tiet)}
 
 
-def _cau_hoi(ds: Iterable[dict[str, Any]]) -> list[dict[str, str]]:
+def _cau_hoi(ds: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     ra = []
     for q in ds:
         cau = [c for c in q.get("questions") or [] if isinstance(c, dict)]
@@ -60,12 +61,17 @@ def _cau_hoi(ds: Iterable[dict[str, Any]]) -> list[dict[str, str]]:
         ten = q.get("role_title") or q.get("role_slug") or "Nhân sự AI"
         if cau[0].get("header") == _DAU_XIN_QUYEN:
             # Chỉ dòng đầu: phần dưới là nguyên văn lệnh, xem và bấm trên web.
-            ra.append(_muc("xin_quyen", q["question_id"], dau.split("\n", 1)[0]))
+            ra.append({**_muc("xin_quyen", q["question_id"], dau.split("\n", 1)[0]), "cau_hoi": _de_bam(q)})
             continue
         them = f" (và {len(cau) - 1} câu nữa)" if len(cau) > 1 else ""
         chon = " / ".join(str(o.get("label")) for o in cau[0].get("options") or [] if isinstance(o, dict) and o.get("label"))
-        ra.append(_muc("cau_hoi", q["question_id"], f"{ten}: {_gon(dau, 190)}{them}", f"Chọn: {chon}" if chon else ""))
+        muc = _muc("cau_hoi", q["question_id"], f"{ten}: {_gon(dau, 190)}{them}", f"Chọn: {chon}" if chon else "")
+        ra.append({**muc, "cau_hoi": _de_bam(q)})
     return ra
+
+
+def _de_bam(q: dict[str, Any]) -> dict[str, Any]:
+    return {k: q.get(k) for k in ("question_id", "role_title", "questions", "tep_kem")}
 
 
 def _bai(conn: sqlite3.Connection, root: Path, now: datetime) -> list[dict[str, str]]:

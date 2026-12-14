@@ -2082,9 +2082,13 @@ def create_app(
     def api_v4_question_answer(question_id: str, req: QuestionAnswerRequest, request: Request) -> dict[str, Any]:
         # Chuyển trạng thái của hệ thống (hook báo cho_web / het_han) không phải lời chủ: không đòi mã.
         # Mọi lựa chọn của chủ (trả lời, để Claude tự quyết, giao Claude, bỏ qua) thì đòi.
-        if nfc(str(req.action or "")).strip().lower() not in {QUESTION_DEFERRED, QUESTION_EXPIRED}:
+        action_cua_chu = nfc(str(req.action or "")).strip().lower() not in {QUESTION_DEFERRED, QUESTION_EXPIRED}
+        if action_cua_chu:
             kiem_chu(request)
         before = ops_engine.get_question(question_id)
+        if before is not None and before["status"] == "answered" and action_cua_chu:
+            # Web và Telegram cùng mở một câu hỏi: lời trả lời trước thắng, không gửi nhân sự AI hai ý.
+            raise HTTPException(status_code=409, detail="Câu hỏi này đã được trả lời rồi")
         try:
             q = ops_engine.resolve_question(
                 question_id,

@@ -157,7 +157,7 @@ def test_giu_bot_lam_theo_ma_va_cong_tac(tmp_path: Path) -> None:
         bots,
     )
     assert [b.ten for b in bots] == [MA, MA_2, MA_2]
-    assert bots[0].cho == [0, 25]  # lượt đầu hỏi ngay để web biết bot sống, sau đó mới chờ dài
+    assert bots[0].cho == [0, tg.NGHE_S]  # lượt đầu hỏi ngay để web biết bot sống, sau đó mới chờ dài
     assert [(t["giu_song"], t["dang_chay"]) for t in thay] == [(True, False), (True, True), (True, False)]
 
 

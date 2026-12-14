@@ -255,6 +255,16 @@ def test_bo_qua_hay_tra_loi_o_may_cung_khong_mo_hop(ops, monkeypatch: pytest.Mon
     assert chu in _ly_do(_goi_hook(_ws(ops), SID))
 
 
+def test_web_va_telegram_cung_tra_loi_thi_loi_truoc_thang(tmp_path: Path) -> None:
+    from ai_office.webapp.server import create_app
+
+    with TestClient(create_app(office_root=tmp_path, enable_neural=False, seed_if_empty=False)) as tc:
+        q = tc.post("/api/v4/questions/enqueue", json={"session_id": SID, "questions": CAU}).json()["question"]["question_id"]
+        tra = lambda v: tc.post(f"/api/v4/questions/{q}/answer", json={"action": "answer", "answers": {CAU[0]["question"]: v}})  # noqa: E731
+        assert tra("Sửa").status_code == 200 and tra("Gỡ bài").status_code == 409
+        assert tc.get(f"/api/v4/questions/{q}").json()["question"]["answers"] == {CAU[0]["question"]: "Sửa"}
+
+
 def test_hook_im_thi_web_giu_cau_cua_doi(tmp_path: Path) -> None:
     """Hook bị app dừng: câu của đội ở lại trên web, câu của người ngoài thì gỡ (chỉ hộp ở máy trả lời được)."""
     from ai_office.webapp.server import create_app
