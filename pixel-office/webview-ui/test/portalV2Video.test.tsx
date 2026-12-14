@@ -27,7 +27,7 @@ describe('Video sắp đăng', () => {
     expect(formatSize(2048)).toBe('2 KB');
     const html = renderToStaticMarkup(
       <VideoGalleryView
-        videos={[VIDEO, { ...VIDEO, ma_bai: 'T1214-20', trang_thai: 'cho_duyet' }]}
+        kho={{ sapDang: [VIDEO, { ...VIDEO, ma_bai: 'T1214-20', trang_thai: 'cho_duyet' }], chuaXep: [] }}
         onXemBai={() => {}}
       />,
     );
@@ -39,14 +39,36 @@ describe('Video sắp đăng', () => {
     expect(html).toContain('Chờ anh/chị duyệt');
     expect(html).toContain('22.1 MB');
     expect(html).toContain('Xem &amp; duyệt');
-    expect(renderToStaticMarkup(<VideoGalleryView videos={[]} />)).toContain('Chưa có video nào sắp đăng');
-    expect(renderToStaticMarkup(<VideoGalleryView videos={null} />)).toContain('Chưa đọc được danh sách video');
+    expect(renderToStaticMarkup(<VideoGalleryView kho={{ sapDang: [], chuaXep: [] }} />)).toContain('Chưa có video nào sắp đăng');
+    expect(renderToStaticMarkup(<VideoGalleryView kho={null} />)).toContain('Chưa đọc được danh sách video');
+  });
+
+  it('video đã duyệt chưa xếp lịch đứng riêng, có nút Bỏ; bỏ rồi vẫn giữ lại được', () => {
+    const chua: VideoItem = {
+      ...VIDEO,
+      ma_bai: '',
+      gio_chu: '',
+      phieu: '261211-12',
+      tieu_de: 'Báo giá lúc nửa đêm',
+      trang_thai: 'chua_xep',
+    };
+    const ve = (v: VideoItem) =>
+      renderToStaticMarkup(
+        <VideoGalleryView kho={{ sapDang: [VIDEO], chuaXep: [v] }} onXemBai={() => {}} onBo={async () => ''} />,
+      );
+    const html = ve(chua);
+    expect(html).toContain('Đã duyệt, chưa xếp lịch (1)');
+    expect(html).toContain('Phiếu 261211-12');
+    expect(html.match(/Bỏ…/g)).toHaveLength(1); // video của bài sắp đăng không có nút Bỏ
+    expect(html.match(/Xem bài/g)).toHaveLength(1);
+    expect(ve({ ...chua, trang_thai: 'se_xoa' })).toContain('Giữ lại');
+    expect(renderToStaticMarkup(<VideoGalleryView kho={{ sapDang: [VIDEO], chuaXep: [] }} />)).not.toContain('chưa xếp lịch');
   });
 
   it('bấm phát thì chỉ video đó được tải, phát ngay trong trang cả trên iPhone', () => {
     const html = renderToStaticMarkup(
       <VideoGalleryView
-        videos={[VIDEO, { ...VIDEO, ma_bai: 'T1214-20' }]}
+        kho={{ sapDang: [VIDEO, { ...VIDEO, ma_bai: 'T1214-20' }], chuaXep: [] }}
         phatBanDau={`${VIDEO.ma_bai}:${VIDEO.duong_dan}`}
       />,
     );

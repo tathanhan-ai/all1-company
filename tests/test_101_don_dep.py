@@ -350,6 +350,110 @@ def test_video_thu_cho_phieu_dong_va_cau_hoi_dang_mo(ws) -> None:
     assert hoi.exists() and con.exists() and vua.exists() and not xong.exists()
 
 
+def _phieu(conn: sqlite3.Connection, ma: str, trang_thai: str, ket_qua: str = "") -> None:
+    cot = {r[1] for r in conn.execute("PRAGMA table_info(office_tasks)")}
+    for c in {"title", "draft_output"} - cot:
+        conn.execute(f"ALTER TABLE office_tasks ADD COLUMN {c} TEXT")
+    conn.execute("INSERT INTO office_tasks (task_code, status, title, draft_output) VALUES (?, ?, ?, ?)",
+                 (ma, trang_thai, f"Việc {ma}", ket_qua))
+    conn.commit()
+
+
+def test_video_da_duyet_chua_dang_thi_giu(ws) -> None:
+    """all1 14/12/2026: reel "Báo giá lúc nửa đêm" chủ duyệt, phiếu đóng, chưa đăng; đợt dọn xoá mất cả hai bản."""
+    root, conn, home = ws
+    _phieu(conn, "261211-12", "done", "Bản xem: thanh-pham/261211-12/final-bao-gia.mp4 (21,2 giây). Chưa đăng.")
+    _phieu(conn, "261211-12e", "done", "Cảnh thử: canh1-thu.mp4")
+    _phieu(conn, "261211-12b", "cancelled", "thanh-pham/261211-12b/final.mp4")
+    d = root / "thanh-pham" / "261211-12"
+    duyet = _tep(d / "final-bao-gia.mp4", b"bao gia", 40)
+    cu, thu = _tep(d / "final.mp4", b"ban cu", 40), _tep(d / "canh1-thu.mp4", b"canh", 40)
+    huy = _tep(root / "thanh-pham" / "261211-12b" / "final.mp4", b"huy", 40)
+    flow = _tep(home / "Desktop" / "All1 VideoFlow" / "ND-09 nua dem" / "xuat" / "final-bao-gia.mp4", b"bao gia", 40)
+    gui = _tep(root / "thanh-pham" / "tep-gui-chu" / "1234abcd-final-bao-gia.mp4", b"bao gia", 40)
+    kq = _chay(root, conn, home)
+    assert duyet.exists() and not any(f.exists() for f in (cu, thu, huy, flow, gui))
+    assert any("đã duyệt (phiếu 261211-12)" in g["ly_do"] for g in kq["giu"])
+    _chay(root, conn, home)
+    assert duyet.exists()
+
+
+def test_video_da_duyet_chi_co_trong_du_an_ngoai_cung_giu(ws) -> None:
+    root, conn, home = ws
+    _phieu(conn, "261211-12", "done", r"C:\Users\A\Desktop\All1 VideoFlow\ND-09 nua dem\xuat\final-bao-gia.mp4")
+    d = home / "Desktop" / "All1 VideoFlow" / "ND-09 nua dem"
+    duyet, canh = _tep(d / "xuat" / "final-bao-gia.mp4", b"bao gia", 40), _tep(d / "flow-downloads" / "c01.mp4", b"c", 40)
+    moi_hon = _tep(d / "xuat" / "thu-nhac.mp4", b"thu", 39)
+    _chay(root, conn, home)
+    assert duyet.exists() and not canh.exists() and not moi_hon.exists()
+
+
+def test_ket_qua_khong_neu_ten_thi_giu_ban_moi_nhat_khong_phai_nhap(ws) -> None:
+    root, conn, home = ws
+    _phieu(conn, "261211-12", "done", "Xong, đã gửi chủ xem.")
+    d = root / "thanh-pham" / "261211-12"
+    cu, moi, thu = _tep(d / "v1.mp4", b"1", 9), _tep(d / "v2.mp4", b"2", 8), _tep(d / "reel-ghep-thu.mp4", b"3", 7)
+    _chay(root, conn, home)
+    assert moi.exists() and not cu.exists() and not thu.exists()
+
+
+def test_nhieu_phien_ban_da_duyet_chi_giu_ban_moi_nhat(ws) -> None:
+    root, conn, home = ws
+    _phieu(conn, "261211-12", "done", "final.mp4")
+    _phieu(conn, "261211-12a", "done", "final-v2.mp4")
+    _phieu(conn, "261211-12c", "done", "final-v10.mp4, final-bao-gia.mp4")
+    d = root / "thanh-pham" / "261211-12"
+    v1, v2, v10, khac = (_tep(d / t, t.encode(), 9) for t in ("final.mp4", "final-v2.mp4", "final-v10.mp4", "final-bao-gia.mp4"))
+    _chay(root, conn, home)
+    assert v10.exists() and khac.exists() and not v1.exists() and not v2.exists()
+
+
+def test_ban_duyet_cu_cua_bai_da_hen_thi_don_ban_lam_sau_thi_giu(ws) -> None:
+    root, conn, home = ws
+    _phieu(conn, "261211-12", "done", "nd05-v2.mp4")
+    _phieu(conn, "261211-14", "done", "nd05-v5.mp4")
+    cu = _tep(root / "thanh-pham" / "261211-12" / "nd05-v2.mp4", b"v2", 9)
+    sau = _tep(root / "thanh-pham" / "261211-14" / "nd05-v5.mp4", b"v5", 1.5)
+    _bai_reel(root, ("T1221-01", "nd05-v4.mp4", b"v4"))
+    _hen(conn, "T1221-01", truoc_ngay=2)
+    _chay(root, conn, home)
+    assert sau.exists() and not cu.exists()
+
+
+def test_video_da_duyet_dang_xong_thi_xoa_chu_bo_thi_xoa(ws) -> None:
+    from ai_office.video_da_duyet import ghi_bo
+
+    root, conn, home = ws
+    _phieu(conn, "261211-12", "done", "reel-a.mp4, reel-b.mp4")
+    d = root / "thanh-pham" / "261211-12"
+    a, b = _tep(d / "reel-a.mp4", b"A", 9), _tep(d / "reel-b.mp4", b"B", 9)
+    (lo,) = _bai_reel(root, ("T1221-01", "reel-a.mp4", b"A"), gio="2026-12-23T20:00:00+07:00")
+    _hen(conn, "T1221-01", "da_len", "https://fb.com/1")
+    _chay(root, conn, home)
+    assert not a.exists() and not lo.exists() and b.exists()
+    sot = _tep(d / "reel-a.mp4", b"A", 9)  # bản sao còn sót của bài đã đăng, video trong lô đã dọn
+    sha = don_dep._sha_tep(b)
+    ghi_bo(conn, sha, "x", True, NOW)
+    ghi_bo(conn, sha, "x", False, NOW)  # đổi ý
+    _chay(root, conn, home)
+    assert b.exists() and not sot.exists()
+    ghi_bo(conn, sha, "x", True, NOW)
+    _chay(root, conn, home)
+    assert not b.exists()
+
+
+@pytest.mark.parametrize(
+    ("ten", "nhap"),
+    [("canh1-thu.mp4", True), ("reel-1612-c02-c03.mp4", True), ("reel-1612-ghep-thu-2.mp4", True), ("reel-1912-3canh.mp4", True),
+     ("nd09-tho.mp4", True), ("nhap.mp4", True), ("final-bao-gia.mp4", False), ("reel-1812-v3.mp4", False),
+     ("thuc-don-tet.mp4", False), ("canh-tranh.mp4", True), ("final.mp4", False)],
+)
+def test_nhan_ra_ban_nhap(ten: str, nhap: bool) -> None:
+    from ai_office.video_da_duyet import la_ban_nhap
+
+    assert la_ban_nhap(ten) is nhap
+
+
 def test_thu_muc_cat_rieng_giu_toi_khi_moi_bai_len(ws) -> None:
     root, conn, home = ws
     _bai_reel(root, ("T1221-01", "reel-1.mp4", b"1"), ("T1221-02", "reel-2.mp4", b"2"))

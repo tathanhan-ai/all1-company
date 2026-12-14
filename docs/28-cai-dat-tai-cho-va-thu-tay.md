@@ -176,7 +176,8 @@ VPS ít chỗ nên máy tự dọn lúc 03:30 mỗi đêm (tác vụ `AI-Office-
   - Bài chủ đã bỏ và không còn hẹn trên Facebook: xoá mọi bản ngay đêm đó.
   - Bài đã hẹn: chỉ giữ tệp lô bài trỏ tới; bản sao, cảnh gốc, bản nháp (cùng tên gốc, hay cùng dự án video) bị xoá. Có bản mới hơn lúc hẹn là đang sửa lại: giữ.
   - Bài chưa hẹn (chờ duyệt, chờ hẹn, đang sửa): giữ hết.
-  - Video không thuộc bài nào: giữ khi phiếu hay phiếu cùng mã gốc còn mở; phiếu đóng thì xoá, chừa video mới trong 24 giờ. Không rõ phiếu nào thì giữ 3 ngày. Video kèm câu hỏi chủ chưa trả lời: giữ.
+  - Video đã duyệt mà chưa xếp vào bài nào (phiếu `done`, kết quả nộp nêu tên tệp; từ 5.3.59): giữ một bản tới khi đăng hay chủ bấm Bỏ ở trang Video sắp đăng.
+  - Video khác không thuộc bài nào: giữ khi phiếu hay phiếu cùng mã gốc còn mở; phiếu đóng thì xoá, chừa video mới trong 24 giờ. Không rõ phiếu nào thì giữ 3 ngày. Video kèm câu hỏi chủ chưa trả lời: giữ.
   - Dự án video ngoài công ty không có bài: giữ khi đang làm (video mới trong 24 giờ) hay có tên trong phiếu đang mở; còn lại xoá cảnh thô, bản nháp, âm thanh tạm trong `cache/`, bản cuối chưa có bản sao thì giữ 3 ngày.
 - Cất riêng một thư mục tới khi bài lên: thêm vào `cau-hinh/don-dep.json` khoá `giu_toi_khi_len`, ví dụ `{"giu_toi_khi_len": {"luu-tru/canh-goc-tet": ["T1214-18"]}}`. Chỉ nhận thư mục con của `luu-tru/`; mọi bài ghi ở đó đã lên hay đã bỏ thì thư mục bị xoá.
 - Ảnh bìa video của web (`.memory/anh-bia/`): quá 30 ngày thì bỏ.

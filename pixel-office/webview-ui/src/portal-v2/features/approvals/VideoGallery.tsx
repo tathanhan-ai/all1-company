@@ -7,20 +7,71 @@ import { Card } from '@v2/components/ui/card.js';
 import { Play, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
-import { fetchVideos, formatSize, NHAN_VIDEO, type VideoItem } from './videoApi.js';
+import { boVideo, fetchVideos, formatSize, type KhoVideo, NHAN_VIDEO, type VideoItem } from './videoApi.js';
 
 const khoaCua = (v: VideoItem): string => `${v.ma_bai}:${v.duong_dan}`;
+
+/** Bỏ một video chưa xếp lịch: bấm một lần hỏi lại. Đêm đó mới xoá nên trước lúc ấy vẫn giữ lại được. */
+function NutBoVideo({ video, onBo }: { video: VideoItem; onBo: (duong: string, bo: boolean) => Promise<string> }) {
+  const [hoi, setHoi] = useState(false);
+  const [dangGui, setDangGui] = useState(false);
+  const [loi, setLoi] = useState('');
+  const daBo = video.trang_thai === 'se_xoa';
+  const gui = async (bo: boolean) => {
+    setDangGui(true);
+    setLoi(await onBo(video.duong_dan, bo));
+    setDangGui(false);
+    setHoi(false);
+  };
+  return (
+    <div className="mt-auto space-y-1.5">
+      {hoi ? (
+        <>
+          <p role="status" className="text-xs font-medium text-destructive">
+            Chưa bỏ. Bỏ thì đêm nay máy xoá hẳn video này.
+          </p>
+          <div className="flex gap-1.5">
+            <Button type="button" size="sm" variant="destructive" className="flex-1" disabled={dangGui} onClick={() => void gui(true)}>
+              Bỏ video
+            </Button>
+            <Button type="button" size="sm" variant="ghost" disabled={dangGui} onClick={() => setHoi(false)}>
+              Thôi
+            </Button>
+          </div>
+        </>
+      ) : (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="w-full"
+          disabled={dangGui}
+          onClick={() => (daBo ? void gui(false) : setHoi(true))}
+        >
+          {daBo ? 'Giữ lại' : 'Bỏ…'}
+        </Button>
+      )}
+      {loi ? (
+        <p role="alert" className="text-xs text-destructive">
+          {loi}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 export function VideoCard({
   video,
   dangPhat = false,
   onPhat,
   onXemBai,
+  onBo,
 }: {
   video: VideoItem;
   dangPhat?: boolean;
   onPhat?: () => void;
   onXemBai?: (maBai: string) => void;
+  onBo?: (duong: string, bo: boolean) => Promise<string>;
 }) {
   const choDuyet = video.trang_thai === 'cho_duyet';
   return (
@@ -40,7 +91,7 @@ export function VideoCard({
         <button
           type="button"
           onClick={onPhat}
-          aria-label={`Phát video bài ${video.gio_chu}`}
+          aria-label={`Phát video ${video.gio_chu || video.tieu_de}`}
           className="group relative block w-full overflow-hidden rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <AnhBia src={video.bia} className="aspect-[9/16] w-full" />
@@ -57,11 +108,11 @@ export function VideoCard({
         </Badge>
         <span className="text-xs text-muted-foreground tabular-nums">{formatSize(video.kich_thuoc)}</span>
       </div>
-      <p className="text-sm font-semibold">{video.gio_chu}</p>
+      <p className="text-sm font-semibold">{video.gio_chu || `Phiếu ${video.phieu}`}</p>
       <p className="line-clamp-2 text-xs text-muted-foreground" title={video.tieu_de}>
         {video.tieu_de || 'Bài chưa có chữ'}
       </p>
-      {onXemBai ? (
+      {onXemBai && video.ma_bai ? (
         <Button
           type="button"
           size="sm"
@@ -72,25 +123,40 @@ export function VideoCard({
           {choDuyet ? 'Xem & duyệt' : 'Xem bài'}
         </Button>
       ) : null}
+      {onBo && !video.ma_bai ? <NutBoVideo video={video} onBo={onBo} /> : null}
     </Card>
   );
 }
 
+const LUOI = 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5';
+
 export function VideoGalleryView({
-  videos,
+  kho,
   loading = false,
   onRefresh,
   onXemBai,
+  onBo,
   phatBanDau = null,
 }: {
-  videos: readonly VideoItem[] | null;
+  kho: KhoVideo | null;
   loading?: boolean;
   onRefresh?: () => void;
   onXemBai?: (maBai: string) => void;
+  onBo?: (duong: string, bo: boolean) => Promise<string>;
   phatBanDau?: string | null;
 }) {
   // Mỗi lúc một video: bấm video khác thì video đang phát trở lại thành ảnh bìa và ngừng tải.
   const [phat, setPhat] = useState<string | null>(phatBanDau);
+  const the = (v: VideoItem) => (
+    <VideoCard
+      key={khoaCua(v)}
+      video={v}
+      dangPhat={phat === khoaCua(v)}
+      onPhat={() => setPhat(khoaCua(v))}
+      onXemBai={onXemBai}
+      onBo={onBo}
+    />
+  );
   return (
     <div className="space-y-3" data-testid="v2-video-gallery">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -104,34 +170,35 @@ export function VideoGalleryView({
           </Button>
         ) : null}
       </div>
-      {videos === null ? (
+      {kho === null ? (
         <p className="text-xs text-muted-foreground">Chưa đọc được danh sách video.</p>
-      ) : videos.length === 0 ? (
+      ) : kho.sapDang.length === 0 ? (
         <OTrong>{loading ? 'Đang tải…' : 'Chưa có video nào sắp đăng. Bài có video được xếp lịch thì video hiện ở đây.'}</OTrong>
       ) : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          {videos.map((v) => (
-            <VideoCard
-              key={khoaCua(v)}
-              video={v}
-              dangPhat={phat === khoaCua(v)}
-              onPhat={() => setPhat(khoaCua(v))}
-              onXemBai={onXemBai}
-            />
-          ))}
-        </div>
+        <div className={LUOI}>{kho.sapDang.map(the)}</div>
       )}
+      {kho && kho.chuaXep.length > 0 ? (
+        <section className="space-y-3 pt-3" data-testid="v2-video-chua-xep">
+          <div>
+            <h3 className="text-sm font-semibold">{`Đã duyệt, chưa xếp lịch (${kho.chuaXep.length})`}</h3>
+            <p className="text-xs text-muted-foreground">
+              Máy giữ các video này tới khi đăng. Không dùng nữa thì bấm Bỏ, đêm đó máy xoá.
+            </p>
+          </div>
+          <div className={LUOI}>{kho.chuaXep.map(the)}</div>
+        </section>
+      ) : null}
     </div>
   );
 }
 
 export function VideoGallery({ onXemBai }: { onXemBai?: (maBai: string) => void }) {
-  const [videos, setVideos] = useState<VideoItem[] | null>([]);
+  const [kho, setKho] = useState<KhoVideo | null>({ sapDang: [], chuaXep: [] });
   const [loading, setLoading] = useState(true);
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setVideos(await fetchVideos());
+      setKho(await fetchVideos());
     } finally {
       setLoading(false);
     }
@@ -139,5 +206,17 @@ export function VideoGallery({ onXemBai }: { onXemBai?: (maBai: string) => void 
   useEffect(() => {
     void load();
   }, [load]);
-  return <VideoGalleryView videos={videos} loading={loading} onRefresh={() => void load()} onXemBai={onXemBai} />;
+  return (
+    <VideoGalleryView
+      kho={kho}
+      loading={loading}
+      onRefresh={() => void load()}
+      onXemBai={onXemBai}
+      onBo={async (duong, bo) => {
+        const loi = await boVideo(duong, bo);
+        if (!loi) await load();
+        return loi;
+      }}
+    />
+  );
 }

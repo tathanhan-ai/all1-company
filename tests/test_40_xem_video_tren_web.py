@@ -151,3 +151,38 @@ def test_api_anh_bia_va_phat_co_tua(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         assert client.get("/api/v5/video/bia", params={"duong": "../ops/bots.md"}).status_code == 404
         (b,) = client.get("/api/v5/chu/tuan-nay").json()["bai"]
         assert b["bia_url"] == [v["bia"]] and b["tep_con"] == [True]
+
+
+def test_video_da_duyet_chua_xep_hien_rieng_va_chu_bo_duoc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from ai_office.webapp.server import create_app
+
+    monkeypatch.setenv("AI_OFFICE_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("AI_OFFICE_DISABLE_HTTP_PUSH", "1")
+    monkeypatch.setattr(so_duyet, "bay_gio", lambda: NOW)
+    ws = tmp_path / "vd"
+    _lo(ws, ("T1", "2026-12-18T20:00", "a.mp4"))
+    d = ws / "thanh-pham" / "261211-12"
+    d.mkdir(parents=True)
+    (d / "final-bao-gia.mp4").write_bytes(b"bao gia")
+    (d / "canh1-thu.mp4").write_bytes(b"thu")
+    (d / "a.mp4").write_bytes(b"T1" * 100)  # đã xếp vào bài T1
+    with TestClient(create_app(office_root=ws, enable_neural=False, roster_preset="modular_v5", chu_secret="ma-chu")) as client:
+        conn = client.app.state.store.conn
+        conn.execute(
+            "INSERT INTO office_tasks (task_code, goal_title, title, assignee_slug, reviewer_slug, status, draft_output, created_at, "
+            "updated_at) VALUES ('261211-12', 'm', 'Reel báo giá', 'media', 'leader', 'done', 'final-bao-gia.mp4 và a.mp4', 'x', 'x')"
+        )
+        conn.commit()
+        lay = lambda: client.get("/api/v5/video").json()  # noqa: E731
+        (v,) = lay()["chua_xep"]
+        assert (v["phieu"], v["tieu_de"], v["trang_thai"]) == ("261211-12", "Reel báo giá", "chua_xep")
+        assert [x["ma_bai"] for x in lay()["video"]] == ["T1"]
+        than = {"duong": v["duong_dan"], "bo": True}
+        assert client.post("/api/v5/chu/video-bo", json=than).status_code == 403  # chỉ chủ
+        chu = {"X-VanPhong-Chu": "ma-chu"}
+        assert client.post("/api/v5/chu/video-bo", json=than, headers=chu).status_code == 200
+        assert lay()["chua_xep"][0]["trang_thai"] == "se_xoa"
+        client.post("/api/v5/chu/video-bo", json={**than, "bo": False}, headers=chu)
+        assert lay()["chua_xep"][0]["trang_thai"] == "chua_xep"
+        rel_bai = lay()["video"][0]["duong_dan"]
+        assert client.post("/api/v5/chu/video-bo", json={"duong": rel_bai, "bo": True}, headers=chu).status_code == 409

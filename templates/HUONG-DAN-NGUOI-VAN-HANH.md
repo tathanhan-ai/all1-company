@@ -40,7 +40,10 @@ Máy tự dọn video lúc 03:30 mỗi đêm để VPS không đầy ổ, xoá h
 - Bài đã lên Fanpage và có link: xoá mọi bản ngay đêm đó, để lại tệp `<tên>.da-dang.md` ghi link. Muốn xem lại thì mở link.
 - Bài đã bỏ: xoá mọi bản ngay đêm đó.
 - Bài đã hẹn giờ: chỉ giữ đúng bản sẽ đăng; cảnh gốc, bản nháp, bản sao bị xoá.
-- Bài chưa hẹn: giữ hết. Video thử: giữ tới khi phiếu đóng (video mới trong 24 giờ thì chưa xoá).
+- Bài chưa hẹn: giữ hết.
+- Video đã duyệt mà chưa xếp vào bài nào: giữ tới khi đăng, hay tới khi chủ bấm Bỏ ở trang Video sắp đăng. Máy nhận ra nhờ kết quả
+  nộp của phiếu nêu đúng tên tệp, nên khi nộp phải ghi tên tệp.
+- Cảnh thử, bản nháp của phiếu đã đóng: xoá (video mới trong 24 giờ thì chưa xoá).
 
 Video cần giữ lâu thì chép ra máy khác trước khi hẹn giờ hay đóng phiếu. Danh sách đã xoá nằm ở `nhat-ky/don-dep/`.
 

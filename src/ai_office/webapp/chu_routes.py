@@ -11,6 +11,7 @@ import hmac
 import logging
 import re
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
@@ -22,6 +23,7 @@ from ..bai_tuan import (
     BaiDang,
     _gio_vn,
     _resolve_inside,
+    _sha_tep,
     cac_tuan_hien,
     content_hash,
     content_hash_hien_thi,
@@ -34,7 +36,8 @@ from ..bai_tuan import (
 from ..den_trang_thai import tinh_den
 from ..bridges.decision_writer import list_decisions
 from ..desktop_bridge import enqueue_web_instruction, gui_rieng_vai
-from ..video_gallery import la_video, url_bia
+from ..video_da_duyet import ghi_bo
+from ..video_gallery import la_video, url_bia, video_chua_xep
 
 TIEU_DE_CHU = "X-VanPhong-Chu"
 LOI_CHI_CHU = "Chỉ chủ shop bấm trên web mới duyệt được"
@@ -98,6 +101,11 @@ class DuyetBaiRequest(BaseModel):
     giay_xem: int = 0
     da_xac_nhan_gia: bool = False
     tuan: str = ""
+
+
+class BoVideoRequest(BaseModel):
+    duong: str
+    bo: bool
 
 
 class TamDungRequest(BaseModel):
@@ -381,6 +389,21 @@ def go_khoi_lich(ma_bai: str, request: Request) -> dict[str, Any]:
     )
     gui_rieng_vai(conn, "dang-bai", inbox_id, text)
     return {"ok": True, "ma_bai": ma_bai, "inbox_id": inbox_id}
+
+
+@router.post("/video-bo", dependencies=[Depends(chi_chu)])
+def bo_video(req: BoVideoRequest, request: Request) -> dict[str, Any]:
+    """Chủ bỏ một video đã duyệt mà chưa xếp vào bài nào (đợt dọn đêm xoá), hay đổi ý giữ lại."""
+    root = request.app.state.office_root
+    conn = request.app.state.store.conn
+    gio = so_duyet.bay_gio()
+    if req.duong not in {v["duong_dan"] for v in video_chua_xep(conn, root, gio)}:
+        raise HTTPException(status_code=409, detail="Video này không còn chờ xếp lịch, anh/chị tải lại trang giúp em")
+    sha = _sha_tep((Path(root) / req.duong).resolve())
+    if sha is None:
+        raise HTTPException(status_code=404, detail="Không đọc được video này")
+    ghi_bo(conn, sha, req.duong, req.bo, gio)
+    return {"ok": True}
 
 
 def _bao_go_bai_dang_hen(request: Request) -> None:

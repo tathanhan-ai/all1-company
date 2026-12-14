@@ -2595,9 +2595,10 @@ def create_app(
     def api_v5_videos() -> dict[str, Any]:
         """Video của các bài sắp đăng (chờ duyệt, chờ hẹn, đã hẹn), kèm ảnh bìa; video chỉ tải khi chủ bấm phát."""
         from ai_office import so_duyet
-        from ai_office.video_gallery import video_sap_dang
+        from ai_office.video_gallery import video_chua_xep, video_sap_dang
 
-        return {"ok": True, "video": video_sap_dang(app.state.store.conn, app.state.office_root, so_duyet.bay_gio())}
+        dau = (app.state.store.conn, app.state.office_root, so_duyet.bay_gio())
+        return {"ok": True, "video": video_sap_dang(*dau), "chua_xep": video_chua_xep(*dau)}
 
     @app.get("/api/v5/video/bia")
     def api_v5_video_cover(duong: str) -> FileResponse:

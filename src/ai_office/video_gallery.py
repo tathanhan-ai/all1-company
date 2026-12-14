@@ -83,6 +83,48 @@ def video_sap_dang(conn: sqlite3.Connection, root: Path, now: datetime) -> list[
     return ra
 
 
+def video_chua_xep(conn: sqlite3.Connection, root: Path, now: datetime) -> list[dict[str, Any]]:
+    """Video đã duyệt mà chưa nằm trong bài nào: giữ tới khi đăng hay chủ bấm Bỏ. Mới trước."""
+    from .bai_tuan import _sha_tep_nho
+    from .don_dep import _bai_moi_tuan, _resolve_inside, sha_da_don
+    from .video_da_duyet import da_bo, video_da_duyet
+
+    root = Path(root).resolve()
+    tep = [f for f in sorted((root / "thanh-pham").rglob("*"), key=lambda p: (len(p.parts), str(p))) if la_video(f.name) and f.is_file()]
+    duyet = video_da_duyet(root, conn, tep)
+    if not duyet:
+        return []
+    cua_bai: set[str | None] = set()
+    for b in _bai_moi_tuan(root):
+        for rel in b.tep:
+            if la_video(rel) and (full := _resolve_inside(root, rel)) is not None:
+                cua_bai.add(_sha_tep_nho(full) if full.is_file() else sha_da_don(full))
+    bo = da_bo(conn)
+    ra: list[dict[str, Any]] = []
+    da_co: set[str] = set()
+    for f in tep:
+        if f not in duyet or (sha := _sha_tep_nho(f)) is None or sha in cua_bai or sha in da_co:
+            continue
+        da_co.add(sha)
+        rel, st = f.relative_to(root).as_posix(), f.stat()
+        ra.append(
+            {
+                "ma_bai": "",
+                "phieu": duyet[f].phieu,
+                "gio_dang": "",
+                "gio_chu": "",
+                "luc": datetime.fromtimestamp(st.st_mtime, tz=now.tzinfo).isoformat(timespec="seconds"),
+                "tieu_de": duyet[f].tieu_de,
+                "trang_thai": "se_xoa" if sha in bo else "chua_xep",
+                "duong_dan": rel,
+                "kich_thuoc": st.st_size,
+                "url": url_video(rel),
+                "bia": url_bia(rel),
+            }
+        )
+    return sorted(ra, key=lambda v: v["luc"], reverse=True)
+
+
 def resolve_video(root: Path, rel: str) -> tuple[Path, str] | None:
     """The file to stream and its media type, or None when `rel` is not a video inside the allowed folders."""
     target = _trong_cho_phep(root, rel)

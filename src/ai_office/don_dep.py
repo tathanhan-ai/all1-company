@@ -12,7 +12,9 @@ Chỉ xoá hẳn (không qua Thùng rác, vì Thùng rác không trả lại ch�
    - bài đã hẹn giờ: chỉ giữ đúng tệp lô bài trỏ tới; bản sao, cảnh gốc, bản nháp xoá ngay đêm đó. Có bản mới hơn lúc hẹn
      là đang sửa lại: giữ;
    - bài chưa hẹn (chờ duyệt, chờ hẹn, đang sửa): giữ hết, kể cả bản sao và bản nháp cùng tên gốc;
-   - video không thuộc bài nào: giữ khi phiếu (hay phiếu cùng mã gốc) còn mở; phiếu đóng thì xoá, chừa video mới trong
+   - video đã duyệt mà chưa xếp vào bài nào (kết quả nộp của phiếu đã xong nêu tên, xem `video_da_duyet`): giữ một bản tới khi
+     bài lên hay chủ bấm Bỏ trên trang Video;
+   - video khác không thuộc bài nào: giữ khi phiếu (hay phiếu cùng mã gốc) còn mở; phiếu đóng thì xoá, chừa video mới trong
      24 giờ. Không rõ của phiếu nào thì giữ `GIU_VIDEO_NGAY` ngày. Video đính kèm câu hỏi chủ chưa trả lời: giữ.
    Bản nháp nhận ra bài của nó qua tên gốc (`_goc_ten`: `reel-1612-ghep-thu-2` và `reel-1612` cùng gốc).
    Dự án video ngoài công ty: có video của bài đã hẹn, đã lên hay đã bỏ thì dọn cả dự án; dự án khác đang làm (video mới trong
@@ -44,8 +46,9 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import so_duyet
-from .bai_tuan import BaiDang, _gio_vn, _resolve_inside, _sha_tep, content_hash, load_week
+from .bai_tuan import BaiDang, _gio_vn, _resolve_inside, _sha_tep, content_hash, load_week, sha_da_don
 from .text_vn import nfc
+from .video_da_duyet import da_bo, video_da_duyet
 from .video_gallery import don_anh_bia
 
 GIU_VIDEO_NGAY = 3
@@ -223,7 +226,10 @@ def _bai_video(root: Path, conn: sqlite3.Connection, now: datetime) -> list[_Bai
         tep: dict[Path, str] = {}
         for rel in b.tep:
             full = _resolve_inside(root, rel)
-            if full is not None and full.suffix.lower() in DUOI_VIDEO and full.is_file() and (sha := _sha_tep(full)):
+            if full is None or full.suffix.lower() not in DUOI_VIDEO:
+                continue
+            # Tệp đã dọn: nhớ mã cũ để bản sao còn sót vẫn nhận ra bài của nó.
+            if sha := _sha_tep(full) if full.is_file() else sha_da_don(full):
                 tep[full] = sha
         ten = [Path(rel) for rel in b.tep if Path(rel).suffix.lower() in DUOI_VIDEO]
         if not ten:
@@ -364,13 +370,17 @@ def _don_am_thanh_tam(du_an: Path, cha: Path, tep: list[Path], kq: KetQua, ly_do
             _xoa(f, cha, kq, ly_do)
 
 
-def _don_du_an_nghi(du_an: Path, cha: Path, tep: list[Path], sha_cong_ty: Callable[[Path], bool], kq: KetQua) -> set[Path]:
+def _don_du_an_nghi(
+    du_an: Path, cha: Path, tep: list[Path], sha_cong_ty: Callable[[Path], bool], kq: KetQua, giu: set[Path] = frozenset()
+) -> set[Path]:
     """Dọn một dự án video đã nghỉ; trả các tệp đã xử lý (đã xoá, hay sẽ xoá khi chạy thử)."""
     video = [f for f in tep if f.suffix.lower() in DUOI_VIDEO and not f.is_symlink()]
     xuat = [f for f in video if f.parent.name.lower() == "xuat"] or video
     cuoi = max(xuat, key=lambda f: f.stat().st_mtime) if xuat else None
     xong: set[Path] = set()
     for f in video:
+        if f in giu and not sha_cong_ty(f):
+            continue  # video đã duyệt chưa có bản trong công ty: xét ở `_don_video`
         if f == cuoi and not sha_cong_ty(f):
             kq.giu.append({"duong": str(f), "ly_do": f"bản cuối chưa có bản sao trong thư mục công ty, giữ {GIU_VIDEO_NGAY} ngày"})
             continue
@@ -403,7 +413,12 @@ def _don_video(root: Path, conn: sqlite3.Connection, now: datetime, kq: KetQua, 
                 trong_cty.add(sha)
 
     chu_phieu = _chu_phieu_dang_mo(root, chua_xong)
-    for ngoai in thu_muc_video_ngoai(root, home):
+    cac_ngoai = thu_muc_video_ngoai(root, home)
+    video_ngoai = [
+        f for d in cac_ngoai for f in d.rglob("*") if f.suffix.lower() in DUOI_VIDEO and f.is_file() and not f.is_symlink()
+    ]
+    duyet = video_da_duyet(root, conn, [*(u[0] for u in ung), *video_ngoai])
+    for ngoai in cac_ngoai:
         for du_an in [ngoai, *sorted(d for d in ngoai.iterdir() if d.is_dir() and not d.is_symlink())]:
             tep = [f for f in (du_an.glob("*") if du_an == ngoai else du_an.rglob("*")) if f.is_file()]
             video = {f: sha for f in tep if f.suffix.lower() in DUOI_VIDEO and not f.is_symlink() and (sha := _sha_tep(f))}
@@ -426,17 +441,41 @@ def _don_video(root: Path, conn: sqlite3.Connection, now: datetime, kq: KetQua, 
                 if any(b.loai == "song" for sha in video.values() for b in theo_sha.get(sha, ())):
                     kq.giu.append({"duong": str(du_an), "ly_do": "dự án video có bài chưa lên Fanpage"})
                     continue
-                da_xu_ly = _don_du_an_nghi(du_an, ngoai, tep, lambda f: video.get(f) in trong_cty, kq)
+                da_xu_ly = _don_du_an_nghi(du_an, ngoai, tep, lambda f: video.get(f) in trong_cty, kq, set(duyet))
                 video = {f: sha for f, sha in video.items() if f not in da_xu_ly}
             ung.extend((f, ngoai, sha) for f, sha in video.items())
 
+    bo = da_bo(conn)
+    giu_duyet: dict[str, Path] = {}  # sha256 -> bản được giữ của video đã duyệt chưa đăng; ưu tiên bản trong công ty
+    for f, _cha, sha in sorted(ung, key=lambda u: (not _trong(u[0], root), len(u[0].parts), str(u[0]))):
+        if f in duyet and sha not in theo_sha and sha not in bo and not _ban_cu_cua_bai(f, bai, now):
+            giu_duyet.setdefault(sha, f)
     for f, cha, sha in ung:
         cua = theo_sha.get(sha, [])
         if cua:
             _don_ban_cua_bai(f, cha, sha, cua, kq, now)
+        elif sha in bo:
+            _xoa(f, cha, kq, "chủ đã bỏ video này trên trang Video")
+        elif giu_duyet.get(sha) == f:
+            kq.giu.append({"duong": str(f), "ly_do": f"video đã duyệt (phiếu {duyet[f].phieu}), chưa đăng"})
+        elif sha in giu_duyet:
+            if _tuoi(f, now) >= timedelta(days=GIU_DU_AN_DANG_LAM_NGAY) and f.resolve() not in dang_hoi:
+                _xoa(f, cha, kq, f"bản sao của video đã duyệt ({giu_duyet[sha].name})")
         else:
             _don_video_le(f, cha, root, bai, goc_mo, co_phieu, dang_hoi, kq, now)
     _don_cat_rieng(root, bai, kq)
+
+
+def _ban_cu_cua_bai(f: Path, bai: list[_BaiVideo], now: datetime) -> str:
+    """`f` cùng tên gốc với video của các bài đã hẹn, đã lên hay đã bỏ, và có từ trước mốc đó: cảnh gốc, bản nháp, bản cũ của
+    bài. Trả lý do xoá, rỗng nếu không phải."""
+    cua = [b for b in bai if (g := _goc_ten(f.name)) and g in b.goc]
+    if not cua or any(b.loai not in _SO_PHAN_XONG for b in cua):
+        return ""
+    moc = max((b.moc for b in cua if b.moc is not None), default=None)
+    if moc is None or now - _tuoi(f, now) > moc:
+        return ""
+    return f"cảnh gốc, bản nháp của {_SO_PHAN_XONG[cua[-1].loai]} ({cua[-1].ma_bai})"
 
 
 def _don_ban_cua_bai(f: Path, cha: Path, sha: str, cua: list[_BaiVideo], kq: KetQua, now: datetime) -> None:
@@ -484,11 +523,9 @@ def _don_video_le(
     if any(b.loai == "song" for b in cua):
         kq.giu.append({"duong": str(f), "ly_do": f"bản nháp của bài {next(b for b in cua if b.loai == 'song').ma_bai} chưa hẹn giờ"})
         return
-    if cua and all(b.loai in _SO_PHAN_XONG for b in cua):
-        moc = max((b.moc for b in cua if b.moc is not None), default=None)
-        if moc is not None and now - tuoi <= moc:
-            _xoa(f, cha, kq, f"cảnh gốc, bản nháp của {_SO_PHAN_XONG[cua[-1].loai]} ({cua[-1].ma_bai})")
-            return
+    if ly_do := _ban_cu_cua_bai(f, bai, now):
+        _xoa(f, cha, kq, ly_do)
+        return
     phan = f.relative_to(cha).parts
     ma = phan[0].lower() if cha == root / "thanh-pham" and len(phan) > 1 else ""
     goc = m.group(0) if (m := _MA_GOC.match(ma)) else ""
