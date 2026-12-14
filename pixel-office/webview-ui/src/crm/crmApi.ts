@@ -121,6 +121,11 @@ export async function answerPendingQuestionApi(
   );
 }
 
+/** Câu trả lời đã tới nơi, hoặc câu hỏi không còn (404): cất thẻ. Gửi hỏng thì thẻ phải ở lại để chủ gửi lại. */
+export function daXongCauHoi(res: { ok: boolean; status: number }): boolean {
+  return res.ok || res.status === 404;
+}
+
 export async function fetchWikiPageContent(
   pageName: string,
   fetchImpl: typeof fetch = fetch,

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { VnPendingQuestionBatch } from '../hooks/useExtensionMessages.js';
 import {
   answerPendingQuestionApi,
+  daXongCauHoi,
   fetchFullRoster,
   fetchOverviewData,
   fetchV4State,
@@ -199,9 +200,10 @@ export function CrmAppShell({
   ) => {
     setSubmittingQuestion(true);
     try {
-      await answerPendingQuestionApi(questionId, action, answers);
+      if (daXongCauHoi(await answerPendingQuestionApi(questionId, action, answers))) {
+        setLocalResolvedIds((prev) => (prev.has(questionId) ? prev : new Set(prev).add(questionId)));
+      }
     } finally {
-      setLocalResolvedIds((prev) => (prev.has(questionId) ? prev : new Set(prev).add(questionId)));
       setSubmittingQuestion(false);
       await refreshAll();
     }

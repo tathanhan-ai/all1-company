@@ -2,7 +2,7 @@
 import { Button } from '@v2/components/ui/button.js';
 import { cn } from '@v2/lib/utils.js';
 import { CalendarX2, Check, ChevronLeft, ChevronRight, ExternalLink, FileText, Play } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import {
   baiConHien,
@@ -106,11 +106,7 @@ function NutGo({ bai, onGo }: { bai: BaiTuan; onGo: (maBai: string) => Promise<s
   const [hoi, setHoi] = useState(false);
   const [dangGui, setDangGui] = useState(false);
   const [loi, setLoi] = useState('');
-  useEffect(() => {
-    if (!hoi) return;
-    const hen = setTimeout(() => setHoi(false), 8000);
-    return () => clearTimeout(hen);
-  }, [hoi]);
+  // Câu hỏi lại đứng yên tới khi chủ chọn: tự tắt sau vài giây thì trông như đã gỡ xong (all1, 14/12/2026).
   if (!hoi) {
     return (
       <div className="flex flex-1 flex-col gap-1 @4xl/main:flex-none @4xl/main:items-end">
@@ -138,7 +134,9 @@ function NutGo({ bai, onGo }: { bai: BaiTuan; onGo: (maBai: string) => Promise<s
       className="flex w-full flex-wrap items-center gap-1.5 @4xl/main:w-auto @4xl/main:shrink-0"
       data-testid={`lich-go-hoi-${bai.ma_bai}`}
     >
-      <span className="text-sm text-muted-foreground">Bài này sẽ không lên Facebook.</span>
+      <span role="status" className="text-sm font-medium text-destructive">
+        Chưa gỡ. Bấm &quot;Gỡ bài này&quot; để bài không lên Facebook.
+      </span>
       <Button
         type="button"
         variant="destructive"
@@ -152,7 +150,7 @@ function NutGo({ bai, onGo }: { bai: BaiTuan; onGo: (maBai: string) => Promise<s
         }}
         data-testid={`lich-go-xac-nhan-${bai.ma_bai}`}
       >
-        Gỡ bài này
+        {dangGui ? 'Đang gửi…' : 'Gỡ bài này'}
       </Button>
       <Button type="button" variant="ghost" onClick={() => setHoi(false)}>
         Thôi

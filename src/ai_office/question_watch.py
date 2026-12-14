@@ -10,11 +10,15 @@ riêng nó và bắt chủ ra máy trả lời lần nữa. Lần cài tay 2026-
 * Câu của đoạn chat Trực ban (CEO) chờ quá lâu thì hook không mở hộp hỏi của Desktop mà để câu ở trạng thái
   `cho_web`: câu vẫn nằm trên web, chủ trả lời lúc nào thì câu trả lời đi tới CEO như một lệnh web
   (`deferred_answer_instruction`), qua hàng đợi Trực ban.
+* Câu của đoạn chat trong đội (`tra_loi_sau`) không bao giờ rơi về hộp hỏi của Claude Desktop. Web bận hay tắt (all1
+  13/12/2026: máy bận, web trả lời mất 5 giây, hook chỉ chờ 3 giây, CEO đứng từ 15:06 tới sáng hôm sau) thì hook ghi
+  thẳng câu hỏi vào kho bằng `ghi_thang`, `hoan_sang_web`; web đọc cùng kho nên hiện thẻ hỏi ngay khi rảnh.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
 import sqlite3
 import threading
@@ -85,6 +89,106 @@ def read_question(db_path: str, question_id: str) -> dict[str, Any] | None:
         return OfficeOperationsEngine._row_to_question_dict(row) if row is not None else None
     finally:
         conn.close()
+
+
+GHI_THANG_CHO_S = 10.0
+
+
+def _mo_kho(db_path: Any) -> sqlite3.Connection | None:
+    from pathlib import Path
+
+    if not Path(str(db_path)).is_file():
+        return None  # chưa có công ty ở đây: không tự tạo kho rỗng
+    conn = sqlite3.connect(str(db_path), timeout=GHI_THANG_CHO_S)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def ghi_thang(db_path: Any, payload: dict[str, Any], *, attachments: dict[str, Any] | None = None) -> str | None:
+    """Ghi thẳng một câu hỏi của đội vào kho, không qua web; trả mã câu hỏi, None khi kho không nhận.
+
+    Cùng `ma_gui` với lần gửi qua web nên lần gửi đó có tới muộn cũng không thành thẻ thứ hai."""
+    from .office_ops import OfficeOperationsEngine
+    from .memory_store import now_iso
+
+    qid = f"q-{payload['ma_gui']}"
+    cau = OfficeOperationsEngine._normalize_question_items(payload.get("questions") or [])
+    try:
+        conn = _mo_kho(db_path)
+        if conn is None:
+            return None
+        try:
+            gia_tri = {
+                "question_id": qid,
+                "session_id": str(payload.get("session_id") or "default"),
+                "role_slug": str(payload.get("role_slug") or "ceo"),
+                "role_title": nfc(str(payload.get("role_title") or "CEO")),
+                "questions_json": json.dumps(cau, ensure_ascii=False),
+                "status": QUESTION_PENDING,
+                "created_at": now_iso(),
+                "attachments_json": json.dumps(attachments, ensure_ascii=False) if (attachments or {}).get("tep") else None,
+                "nguoi_nhan": str(payload.get("nguoi_nhan") or "chu"),
+                "tra_loi_sau": 1,
+            }
+            co = {str(r[1]) for r in conn.execute("PRAGMA table_info(office_questions)").fetchall()}
+            cot = [c for c in gia_tri if c in co]  # kho của bản cũ hơn có thể thiếu cột mới
+            conn.execute(
+                f"INSERT OR IGNORE INTO office_questions ({', '.join(cot)}) VALUES ({', '.join('?' * len(cot))})",
+                [gia_tri[c] for c in cot],
+            )
+            conn.commit()
+            return qid
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return None
+
+
+def hoan_sang_web(db_path: Any, question_id: str) -> dict[str, Any] | None:
+    """Người hỏi thôi chờ: câu còn mở chuyển sang `cho_web`. Trả câu hỏi như kho đang giữ (có khi chủ vừa trả lời
+    xong), None khi kho không đọc được hay không có câu này."""
+    from .office_ops import OfficeOperationsEngine
+
+    try:
+        conn = _mo_kho(db_path)
+        if conn is None:
+            return None
+        try:
+            conn.execute(
+                "UPDATE office_questions SET status = ? WHERE question_id = ? AND status IN (?, 'het_han')",
+                (QUESTION_DEFERRED, question_id, QUESTION_PENDING),
+            )
+            conn.commit()
+            row = conn.execute("SELECT * FROM office_questions WHERE question_id = ?", (question_id,)).fetchone()
+            return OfficeOperationsEngine._row_to_question_dict(row) if row is not None else None
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return None
+
+
+def cau_vua_hoi(db_path: Any, session_id: str, questions: list[Any], *, trong_s: float = 1800.0) -> dict[str, Any] | None:
+    """Thẻ mới nhất của đúng bộ câu hỏi này, đoạn chat này, trong nửa giờ qua."""
+    from .office_ops import OfficeOperationsEngine
+
+    chu = [nfc(str(q.get("question") or "")).strip() for q in questions if isinstance(q, dict)]
+    try:
+        conn = _mo_kho(db_path)
+        if conn is None:
+            return None
+        try:
+            for row in conn.execute(
+                "SELECT * FROM office_questions WHERE session_id = ? ORDER BY created_at DESC LIMIT 5", (session_id,)
+            ).fetchall():
+                q = OfficeOperationsEngine._row_to_question_dict(row)
+                if [str(x.get("question") or "") for x in q["questions"]] != chu:
+                    continue
+                return q if time.time() - (_epoch(q["created_at"]) or 0.0) <= trong_s else None
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        pass
+    return None
 
 
 def with_listening(questions: list[dict[str, Any]], watch: QuestionWatch, *, now: float | None = None) -> list[dict[str, Any]]:

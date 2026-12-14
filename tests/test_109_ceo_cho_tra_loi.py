@@ -1,7 +1,8 @@
 """CEO đứng chờ câu hỏi không lên được web (all1 13/12/2026: 15:06 tới nửa đêm, web chỉ báo "máy gặp sự cố").
 
 * Web đọc bản ghi phiên nên thấy câu hỏi đang chờ dù hook không báo; đèn nói đúng CEO chờ gì, từ lúc nào.
-* Đoạn chat của đội gửi câu hỏi lên web hỏng thì gửi lại trong 60 giây, cùng mã nên không thành hai thẻ.
+* Câu hỏi của đội không bao giờ rơi về hộp hỏi của Claude Desktop (14/12/2026): web bận thì hook ghi thẳng vào kho,
+  hết giờ chờ thì câu ở lại trên web, và `PermissionRequest` chặn nốt lần hook chính bị dừng giữa chừng.
 """
 from __future__ import annotations
 
@@ -161,7 +162,7 @@ def web_chap_chon(monkeypatch: pytest.MonkeyPatch):
         return gui
 
     monkeypatch.setattr(office_hook, "QUESTION_RETRY_EVERY_S", 0.01)
-    monkeypatch.setattr(office_hook, "QUESTION_RETRY_S", 0.3)
+    monkeypatch.setattr(office_hook, "QUESTION_RETRY_S", 1.0)
     monkeypatch.setattr(
         office_hook, "_wait_on_web_question",
         lambda *_a, **_k: ("final", {"status": "answered", "answers": {CAU[0]["question"]: "Sửa"}}),
@@ -177,12 +178,142 @@ def test_ceo_gui_lai_toi_khi_web_nhan(tmp_path: Path, web_chap_chon) -> None:
     assert len(gui) == 4 and len({g["ma_gui"] for g in gui}) == 1
 
 
-def test_web_tat_han_thi_moi_mo_hop_o_may(tmp_path: Path, web_chap_chon) -> None:
+def _ly_do(out: dict[str, Any]) -> str:
+    assert out["hookSpecificOutput"]["permissionDecision"] == "deny"  # không mở hộp trong Claude Desktop
+    return out["hookSpecificOutput"]["permissionDecisionReason"]
+
+
+def test_web_va_kho_deu_khong_nhan_thi_noi_ro_chua_toi_chu(tmp_path: Path, web_chap_chon) -> None:
     write_truc_ban_state(tmp_path, {"session_id": SID})
     gui = web_chap_chon(10**6)
-    assert _goi_hook(tmp_path, SID) is None and len(gui) > 2
+    assert "CHƯA tới được chủ" in _ly_do(_goi_hook(tmp_path, SID)) and len(gui) >= 2
     gui.clear()
     assert _goi_hook(tmp_path, "phien-cua-nguoi-ngoai") is None and len(gui) == 1  # chủ đang ngồi ở máy: mở hộp ngay
+
+
+# --- Không đường nào rơi về hộp trong Claude Desktop ---------------------------------------------------------------
+
+
+def _ws(ops: Any) -> Path:
+    return Path(ops.office_root)
+
+
+@pytest.fixture()
+def web_im(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Web không trả lời (máy bận, đang khởi động lại): cổng đóng, hook sớm thôi chờ."""
+    monkeypatch.setattr(office_hook, "QUESTION_TEAM_GIVE_UP_S", 0.2)
+
+
+def test_web_tat_thi_cau_hoi_vao_thang_kho_va_tra_loi_duoc_tren_web(ops, web_im) -> None:
+    from ai_office.webapp.server import create_app
+
+    ly_do = _ly_do(_goi_hook(_ws(ops), SID))
+    (q,) = ops.list_open_questions()
+    assert q["status"] == "cho_web" and q["tra_loi_sau"] and q["role_slug"] == "ceo" and q["question_id"] in ly_do
+    assert [o["label"] for o in q["questions"][0]["options"]] == ["Sửa", "Gỡ bài"]
+    ops.store.close()
+    with TestClient(create_app(office_root=_ws(ops), enable_neural=False, seed_if_empty=False)) as tc:
+        (the,) = tc.get("/api/v4/questions/pending").json()["questions"]
+        assert the["question_id"] == q["question_id"] and the["cach_nhan"] == "truc_ban"
+        out = tc.post(
+            f"/api/v4/questions/{q['question_id']}/answer", json={"action": "answer", "answers": {CAU[0]["question"]: "Gỡ bài"}}
+        ).json()
+        assert out["ok"] and out["inbox_id"]  # tới CEO như lệnh web
+        assert tc.get("/api/v4/questions/pending").json()["questions"] == []
+
+
+def test_phong_cua_doi_chua_co_dia_chi_cung_khong_mo_hop(ops, web_im, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "ai_office.work_flow.chat_of_session", lambda _r, _s: {"vai": "media", "ten": "Phòng Hình ảnh", "local_id": ""}
+    )
+    _ly_do(_goi_hook(_ws(ops), "phien-media"))
+    (q,) = ops.list_open_questions()
+    assert (q["role_slug"], q["role_title"], q["status"]) == ("media", "Phòng Hình ảnh", "cho_web")
+
+
+def test_truc_ban_tam_dung_van_hoi_tren_web(ops, web_im) -> None:
+    write_truc_ban_state(_ws(ops), {"session_id": SID, "paused": True})
+    _ly_do(_goi_hook(_ws(ops), SID))
+    assert len(ops.list_open_questions()) == 1
+
+
+def test_chu_tra_loi_dung_luc_hook_thoi_cho(ops, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Web im, hook thôi chờ, nhưng kho đã có câu trả lời: trả lời luôn, không để rơi."""
+
+    def cho(url: str, **_k: Any) -> tuple[str, None]:
+        ops.resolve_question(url.rsplit("/", 1)[1], action="answer", answers={CAU[0]["question"]: "Sửa"})
+        return "unreachable", None
+
+    monkeypatch.setattr(office_hook, "_wait_on_web_question", cho)
+    out = _goi_hook(_ws(ops), SID)
+    assert out["hookSpecificOutput"]["updatedInput"]["answers"] == {CAU[0]["question"]: "Sửa"}
+
+
+@pytest.mark.parametrize(("trang_thai", "chu"), [("skip", "Chủ bỏ qua"), ("delegate_to_claude", "ngay trong đoạn chat này")])
+def test_bo_qua_hay_tra_loi_o_may_cung_khong_mo_hop(ops, monkeypatch: pytest.MonkeyPatch, trang_thai: str, chu: str) -> None:
+    monkeypatch.setattr(office_hook, "_wait_on_web_question", lambda *_a, **_k: ("final", {"status": trang_thai}))
+    assert chu in _ly_do(_goi_hook(_ws(ops), SID))
+
+
+def test_hook_im_thi_web_giu_cau_cua_doi(tmp_path: Path) -> None:
+    """Hook bị app dừng: câu của đội ở lại trên web, câu của người ngoài thì gỡ (chỉ hộp ở máy trả lời được)."""
+    from ai_office.webapp.server import create_app
+
+    with TestClient(create_app(office_root=tmp_path, enable_neural=False, seed_if_empty=False)) as tc:
+        goi = {"session_id": SID, "role_slug": "ceo", "role_title": "CEO", "questions": CAU}
+        a = tc.post("/api/v4/questions/enqueue", json={**goi, "tra_loi_sau": True}).json()["question"]["question_id"]
+        b = tc.post("/api/v4/questions/enqueue", json=goi).json()["question"]["question_id"]
+        tc.app.state.question_watch.started_at = 0
+        tc.app.state.ops.conn.execute("UPDATE office_questions SET created_at = '2026-12-13T08:06:32Z'")
+        (con,) = tc.get("/api/v4/questions/pending").json()["questions"]
+        assert con["question_id"] == a and con["status"] == "cho_web" and con["nghe"]
+        assert tc.get(f"/api/v4/questions/{b}").json()["question"]["status"] == "het_han"
+
+
+def _luoi(root: Path, sid: str = SID) -> Any:
+    return office_hook.handle_permission_request(
+        {"hook_event_name": "PermissionRequest", "session_id": sid, "tool_name": "AskUserQuestion", "tool_input": {"questions": CAU}},
+        root, core_url="http://127.0.0.1:9",
+    )
+
+
+def test_luoi_thu_hai_chan_hop_sap_ve(ops) -> None:
+    root = _ws(ops)
+    assert _luoi(root, "phien-cua-nguoi-ngoai") is None
+    # Hook chính chưa kịp gửi gì: lưới tự đưa câu hỏi lên web.
+    d = _luoi(root)["hookSpecificOutput"]["decision"]
+    (q,) = ops.list_open_questions()
+    assert d["behavior"] == "deny" and q["question_id"] in d["message"] and q["status"] == "cho_web"
+    # Đã có thẻ thì dùng thẻ đó, kể cả thẻ web vừa gỡ.
+    ops.resolve_question(q["question_id"], action="het_han")
+    _luoi(root)
+    assert [x["question_id"] for x in ops.list_open_questions()] == [q["question_id"]]
+    # Chủ vừa trả lời: câu trả lời tới đoạn chat luôn.
+    ops.resolve_question(q["question_id"], action="answer", answers={CAU[0]["question"]: "Gỡ bài"})
+    assert "→ Gỡ bài" in _luoi(root)["hookSpecificOutput"]["decision"]["message"]
+
+
+def test_hook_chinh_hong_giua_chung(ops, monkeypatch: pytest.MonkeyPatch) -> None:
+    def hong(*_a: Any, **_k: Any) -> None:
+        raise RuntimeError("hỏng")
+
+    monkeypatch.setattr(office_hook, "handle_ask_user_question_pre_tool", hong)
+    out = office_hook.process_hook_event(
+        {"hook_event_name": "PreToolUse", "session_id": SID, "tool_name": "AskUserQuestion", "tool_input": {"questions": CAU}},
+        _ws(ops), core_url="http://127.0.0.1:9",
+    )
+    _ly_do(out)
+    assert len(ops.list_open_questions()) == 1
+
+
+def test_hook_xong_truoc_khi_app_dung_no() -> None:
+    import inspect
+
+    from ai_office.question_watch import WATCH_STALE_S
+
+    cho = inspect.signature(office_hook.handle_ask_user_question_pre_tool).parameters["max_wait_sec"].default
+    assert cho + 3 * office_hook.QUESTION_HTTP_TIMEOUT + 10 + 30 < 600  # 12/12/2026: chờ 580 giây, app dừng hook ở 600
+    assert office_hook.QUESTION_TEAM_GIVE_UP_S < WATCH_STALE_S
 
 
 def test_gui_lai_cung_ma_khong_thanh_hai_the(ops) -> None:

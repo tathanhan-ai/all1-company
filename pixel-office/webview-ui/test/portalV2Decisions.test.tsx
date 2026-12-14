@@ -22,6 +22,7 @@ import { TeamOpenNotice } from '@v2/components/org-chart/TeamOpenBanner.js';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
+import { daXongCauHoi } from '../src/crm/crmApi.js';
 import type { VnPendingQuestionBatch } from '../src/hooks/useExtensionMessages.js';
 import type { TrustLevelProgress } from '../src/vn/vnOfficeDrawerHelpers.js';
 
@@ -82,6 +83,19 @@ describe('Answering Claude questions on the web', () => {
     expect(html).toContain('role="radio"');
     expect(html).toContain('Đã trả lời 1/2');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-testid="v2-submit-question-answer"/);
+  });
+
+  it('keeps the card, and says so, when the answer did not reach the server', () => {
+    expect(daXongCauHoi({ ok: true, status: 200 })).toBe(true);
+    expect(daXongCauHoi({ ok: false, status: 404 })).toBe(true);
+    expect(daXongCauHoi({ ok: false, status: 0 })).toBe(false);
+    expect(daXongCauHoi({ ok: false, status: 503 })).toBe(false);
+    const the = (guiHong: boolean) =>
+      renderToStaticMarkup(
+        <DecisionResolverCard batch={BATCH} guiHong={guiHong} onSubmit={() => {}} onDelegateToClaude={() => {}} />,
+      );
+    expect(the(true)).toContain('Chưa gửi được câu trả lời');
+    expect(the(false)).not.toContain('Chưa gửi được câu trả lời');
   });
 
   it('keeps the send button outside the scrolling questions (phones)', () => {

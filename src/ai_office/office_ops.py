@@ -724,6 +724,8 @@ class OfficeOperationsEngine:
             self.conn.execute("ALTER TABLE office_questions ADD COLUMN attachments_json TEXT")
         if "nguoi_nhan" not in existing_question_cols:  # who answers: 'chu' (owner) or 'nguoi_cai_dat' (installer)
             self.conn.execute("ALTER TABLE office_questions ADD COLUMN nguoi_nhan TEXT DEFAULT 'chu'")
+        if "tra_loi_sau" not in existing_question_cols:  # 1: người hỏi thôi chờ thì câu vẫn ở trên web (cho_web)
+            self.conn.execute("ALTER TABLE office_questions ADD COLUMN tra_loi_sau INTEGER NOT NULL DEFAULT 0")
         existing_skill_cols = {
             str(r[1]) for r in self.conn.execute("PRAGMA table_info(skill_trust_levels)").fetchall()
         }
@@ -5461,6 +5463,7 @@ class OfficeOperationsEngine:
             "tep_kem": files,
             "loi_kem": caption,
             "nguoi_nhan": (row["nguoi_nhan"] if "nguoi_nhan" in row.keys() else None) or "chu",
+            "tra_loi_sau": bool(row["tra_loi_sau"]) if "tra_loi_sau" in row.keys() else False,
         }
 
     def enqueue_question(
@@ -5473,6 +5476,7 @@ class OfficeOperationsEngine:
         attachments: dict[str, Any] | None = None,
         nguoi_nhan: str = "chu",
         ma_gui: str = "",
+        tra_loi_sau: bool = False,
     ) -> dict[str, Any]:
         """`attachments`: files the asker showed the owner, already checked by `question_files.clean_attachments`.
         `nguoi_nhan`: "chu" (owner, counted in the owner's pending numbers) or "nguoi_cai_dat" (technical ask for the installer)."""
@@ -5492,8 +5496,9 @@ class OfficeOperationsEngine:
             """
             INSERT OR IGNORE INTO office_questions (
                 question_id, session_id, role_slug, role_title,
-                questions_json, answers_json, status, created_at, resolved_at, attachments_json, nguoi_nhan
-            ) VALUES (?, ?, ?, ?, ?, NULL, 'pending', ?, NULL, ?, ?)
+                questions_json, answers_json, status, created_at, resolved_at, attachments_json, nguoi_nhan,
+                tra_loi_sau
+            ) VALUES (?, ?, ?, ?, ?, NULL, 'pending', ?, NULL, ?, ?, ?)
             """,
             (
                 qid,
@@ -5504,6 +5509,7 @@ class OfficeOperationsEngine:
                 now,
                 files_json,
                 nguoi_nhan,
+                int(bool(tra_loi_sau)),
             ),
         )
         self.conn.commit()

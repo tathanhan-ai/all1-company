@@ -24,6 +24,8 @@ import { QuestionAttachments } from './QuestionAttachments.js';
 export interface DecisionResolverCardProps {
   batch: VnPendingQuestionBatch;
   busy?: boolean;
+  /** Lần gửi vừa rồi không tới máy chủ: thẻ ở lại, lựa chọn còn nguyên, chủ bấm gửi lại. */
+  guiHong?: boolean;
   /** Extra classes for the card; in a modal, cap its height so the questions scroll and the buttons stay. */
   className?: string;
   onSubmit: (questionId: string, answers: Record<string, string>) => void;
@@ -40,6 +42,7 @@ export interface DecisionResolverCardProps {
 export function DecisionResolverCard({
   batch,
   busy = false,
+  guiHong = false,
   className,
   onSubmit,
   onDelegateToClaude,
@@ -242,6 +245,11 @@ export function DecisionResolverCard({
       </div>
 
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-4 py-3 sm:px-5">
+        {guiHong && !busy ? (
+          <p role="alert" className="w-full text-xs font-medium text-destructive">
+            Chưa gửi được câu trả lời. Lựa chọn của bạn vẫn còn, bấm Gửi trả lời để gửi lại.
+          </p>
+        ) : null}
         {appDialog ? (
           onAnswerInDesktop ? (
             <Button

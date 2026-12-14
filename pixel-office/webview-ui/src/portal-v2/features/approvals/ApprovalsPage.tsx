@@ -332,6 +332,7 @@ export function ApprovalsPage({ ctx }: { ctx: PortalV2Context }) {
                     key={batch.question_id}
                     batch={batch}
                     busy={busy}
+                    guiHong={ctx.cauTraLoiHong === batch.question_id}
                     onSubmit={(qid, ans) => void ctx.onAnswerQuestion(qid, 'answer', ans)}
                     onDelegateToClaude={(qid) =>
                       void ctx.onAnswerQuestion(qid, 'claude_tu_quyet', {})

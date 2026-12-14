@@ -982,6 +982,27 @@ def _web_asker(project_root: Path, data: dict[str, Any]) -> dict[str, str] | Non
     return {"vai": chat["vai"], "ten": chat.get("ten") or chat["vai"], "local_id": chat["local_id"]}
 
 
+def _doan_chat_doi(project_root: Path, data: dict[str, Any]) -> dict[str, str] | None:
+    """Mọi đoạn chat của đội (có trong sổ phiên, hoặc là Trực ban kể cả lúc tạm dừng). Không ai ngồi nhìn cửa sổ của
+    chúng, nên câu hỏi chỉ được hỏi trên web. None: đoạn chat của người ngồi ở máy, hộp của Claude Desktop là đúng chỗ."""
+    asker = _web_asker(project_root, data)
+    if asker is not None:
+        return asker
+    sid = str(data.get("session_id") or "").strip()
+    try:
+        from ai_office.desktop_bridge import read_truc_ban_state
+        from ai_office.work_flow import chat_of_session
+
+        if sid and read_truc_ban_state(project_root).get("session_id") == sid:
+            return {"vai": "ceo", "ten": "CEO", "local_id": ""}
+        chat = chat_of_session(project_root, sid)
+    except Exception:  # noqa: BLE001
+        return None
+    if not chat.get("vai"):
+        return None
+    return {"vai": chat["vai"], "ten": chat.get("ten") or chat["vai"], "local_id": chat.get("local_id") or ""}
+
+
 def _huong_cau_hoi(questions: list[Any], role_title: str) -> dict[str, str]:
     """Technical asks never go to the owner: mark the question for the installer.
     Returns the payload fields to add (empty for a normal question). Never raises."""
@@ -1066,6 +1087,7 @@ def mirror_wrap_up_to_web(data: dict[str, Any], project_root: Path, *, core_url:
                     "role_slug": asker["vai"],
                     "role_title": asker["ten"],
                     "questions": [question],
+                    "tra_loi_sau": True,
                     **huong,
                     **_files_shown(data, project_root),
                 },
@@ -1219,12 +1241,15 @@ def handle_ask_user_question_pre_tool(
     *,
     core_url: str | None = None,
     poll_interval_sec: float = 0.35,
-    max_wait_sec: float = 580.0,
+    max_wait_sec: float = 540.0,
 ) -> dict[str, Any] | None:
     """
     Intercept `AskUserQuestion` in Claude Desktop App (`PreToolUse`), forward to Web CRM (`:8080`),
     wait for the owner's answer on Web, and return `hookSpecificOutput.updatedInput.answers`.
-    Fails open (`return None` in < 350ms) when `:8080` is offline or when owner clicks Delegate/Skip.
+
+    A chat of the team never falls back to Claude Desktop's own box: nobody watches its window, and that box stops the
+    chat for hours. Whatever goes wrong, the answer is "the question waits on the web". Any other chat fails open
+    (`return None` in < 350ms) when `:8080` is offline or when the owner clicks Delegate/Skip.
     """
     if core_url is None and os.environ.get("AI_OFFICE_DISABLE_HTTP_PUSH") == "1":
         return None
@@ -1252,29 +1277,33 @@ def handle_ask_user_question_pre_tool(
         pass
 
     huong = _huong_cau_hoi(original_questions, role_title)
+    doi = _doan_chat_doi(project_root, data)
+    kho = project_root / ".memory" / "office_brain.db"
     cau_hoi = {
         "session_id": safe_sid,
         "role_slug": role_slug,
         "role_title": role_title,
         "questions": original_questions,
         "ma_gui": uuid.uuid4().hex[:12],
+        "tra_loi_sau": doi is not None,
         **huong,
         **_files_shown(data, project_root),
     }
     bat_dau = time.monotonic()
     question_id = _enqueue_web_question(origin, cau_hoi)
-    if not question_id and _web_asker(project_root, data) is not None:
-        # A chat of the team: nobody watches its window, so the box in Claude Desktop would stop it for hours (all1,
-        # 2026-12-13: CEO, 8 hours). The web may only be restarting or busy: keep trying before giving up.
+    if not question_id and doi is not None:
+        # The web is busy or restarting (all1, 2026-12-13: 5 seconds for one answer): write the question straight into
+        # the database the web reads. Both refusing is rare (database locked): keep trying.
+        question_id = _ghi_cau_hoi_thang(project_root, cau_hoi)
         while not question_id and time.monotonic() - bat_dau < QUESTION_RETRY_S:
             time.sleep(QUESTION_RETRY_EVERY_S)
-            question_id = _enqueue_web_question(origin, cau_hoi)
+            question_id = _enqueue_web_question(origin, cau_hoi) or _ghi_cau_hoi_thang(project_root, cau_hoi)
     if not question_id:
         _append_session_audit(
             project_root,
             {"ts": now_iso(), "event": "ask_user_question_khong_len_web", "session_id": safe_sid, "role": role_slug},
         )
-        return None
+        return _tu_choi_hop_hoi("PreToolUse", QUESTION_NOT_STORED_REASON) if doi is not None else None
     max_wait_sec -= time.monotonic() - bat_dau  # hook có tối đa 600 giây
     if huong:
         _bao_nguoi_cai_dat(original_questions, role_title)
@@ -1291,7 +1320,26 @@ def handle_ask_user_question_pre_tool(
     )
 
     question_url = f"{origin}/api/v4/questions/{urllib.parse.quote(question_id, safe='')}"
-    outcome, current = _wait_on_web_question(question_url, max_wait_sec=max_wait_sec, poll_interval_sec=poll_interval_sec)
+    outcome, current = _wait_on_web_question(
+        question_url,
+        max_wait_sec=max_wait_sec,
+        poll_interval_sec=poll_interval_sec,
+        **({"thoi_khi_loi_s": QUESTION_TEAM_GIVE_UP_S, "dung_khi_cho_web": True} if doi is not None else {}),
+    )
+    if doi is not None and (outcome != "final" or current is None or str(current.get("status") or "") in _CAU_CON_MO):
+        # Nobody answered in time, the web went quiet, or it stopped counting on this hook: leave the question on the
+        # web. The owner may have answered at that very moment: then the answer goes back right here.
+        da_hoan = _post_question_action(question_url, QUESTION_DEFERRED) if outcome == "timeout" else None
+        current = None if da_hoan == QUESTION_DEFERRED else _hoan_sang_web(kho, question_id)
+        if current is None and outcome == "gone":  # đổi công ty, thay kho: câu hỏi không còn ở đâu cả
+            return _tu_choi_hop_hoi("PreToolUse", QUESTION_NOT_STORED_REASON)
+        if current is None or str(current.get("status") or "") in _CAU_CON_MO:
+            _append_session_audit(
+                project_root,
+                {"ts": now_iso(), "event": "ask_user_question_deferred", "session_id": safe_sid, "question_id": question_id},
+            )
+            return _tu_choi_hop_hoi("PreToolUse", _ly_do_cho_web(doi, question_id))
+        outcome = "final"
     if outcome == "final" and current is not None:
         status = str(current.get("status") or "")
         if status == "answered":
@@ -1310,32 +1358,108 @@ def handle_ask_user_question_pre_tool(
                 if isinstance(q, dict) and str(q.get("question") or "").strip()
             }
             return _answered_on_web(original_questions, answers, "Chủ doanh nghiệp giao Claude tự quyết trên Trang Quản Trị Web CRM")
+        if doi is not None:  # "Bỏ qua", "Trả lời trên Claude": said to the chat, without a box that would stop it
+            return _tu_choi_hop_hoi("PreToolUse", _ly_do_da_xong(status))
         # "delegate_to_claude" ("Trả lời trên Claude"), "skip", "het_han" -> fail open to the native dialog
         return None
     if outcome != "timeout":
         return None  # the question is gone, or the web stayed unreachable: Claude Desktop's own box
 
-    asker = _web_asker(project_root, data)
-    if asker is not None:
-        # The CEO is the Trực ban: its Stop hook takes web instructions. A chat of the team gets the answer through
-        # the CEO. Either way the question stays on the web instead of Claude Desktop's own box on the VPS.
-        if _post_question_action(question_url, QUESTION_DEFERRED) == QUESTION_DEFERRED:
-            _append_session_audit(
-                project_root,
-                {"ts": now_iso(), "event": "ask_user_question_deferred", "session_id": safe_sid, "question_id": question_id},
-            )
-            reason = QUESTION_DEFERRED_REASON if asker["vai"] == "ceo" else QUESTION_RELAYED_REASON
-            return {
-                "hookSpecificOutput": {
-                    "hookEventName": "PreToolUse",
-                    "permissionDecision": "deny",
-                    "permissionDecisionReason": nfc(reason.format(question_id=question_id)),
-                }
-            }
-
     # Stopped waiting: from now on only Claude Desktop's own question box can answer, so take the question off the web.
     _post_question_action(question_url, QUESTION_EXPIRED)
     return None
+
+
+_CAU_CON_MO = ("pending", "cho_web", "het_han")
+
+
+def _ghi_cau_hoi_thang(project_root: Path, cau_hoi: dict[str, Any]) -> str | None:
+    """Câu hỏi của đội vào thẳng kho khi web không nhận. Không bao giờ ném lỗi."""
+    try:
+        from ai_office.question_files import clean_attachments
+        from ai_office.question_watch import ghi_thang
+
+        kem = clean_attachments(project_root, cau_hoi["tep_kem"], cau_hoi.get("loi_kem") or "") if cau_hoi.get("tep_kem") else None
+        return ghi_thang(project_root / ".memory" / "office_brain.db", cau_hoi, attachments=kem)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _hoan_sang_web(kho: Path, question_id: str) -> dict[str, Any] | None:
+    try:
+        from ai_office.question_watch import hoan_sang_web
+
+        return hoan_sang_web(kho, question_id)
+    except Exception:  # noqa: BLE001 - web tự chuyển câu của đội sang `cho_web` khi thấy hook im
+        return None
+
+
+def _tu_choi_hop_hoi(su_kien: str, ly_do: str) -> dict[str, Any]:
+    """Không mở hộp hỏi của Claude Desktop; `ly_do` nói cho đoạn chat biết câu hỏi đang ở đâu."""
+    ly_do = nfc(ly_do)
+    if su_kien == "PermissionRequest":
+        return {"hookSpecificOutput": {"hookEventName": su_kien, "decision": {"behavior": "deny", "message": ly_do}}}
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": su_kien,
+            "permissionDecision": "deny",
+            "permissionDecisionReason": ly_do,
+        }
+    }
+
+
+def _ly_do_cho_web(doi: dict[str, str], question_id: str) -> str:
+    return (QUESTION_DEFERRED_REASON if doi["vai"] == "ceo" else QUESTION_RELAYED_REASON).format(question_id=question_id)
+
+
+def _ly_do_da_xong(status: str) -> str:
+    return QUESTION_IN_CHAT_REASON if status == "delegate_to_claude" else QUESTION_SKIPPED_REASON
+
+
+def luoi_hop_hoi(data: dict[str, Any], project_root: Path, *, core_url: str | None = None) -> dict[str, Any] | None:
+    """`PermissionRequest` của AskUserQuestion: Claude Desktop sắp vẽ hộp hỏi, nghĩa là hook PreToolUse đã không chặn được
+    (bị app dừng vì quá giờ, hỏng giữa chừng). Đoạn chat của đội thì chặn ở đây: câu hỏi nằm trên web, không chờ nữa."""
+    if core_url is None and os.environ.get("AI_OFFICE_DISABLE_HTTP_PUSH") == "1":
+        return None
+    doi = _doan_chat_doi(project_root, data)
+    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    questions = tool_input.get("questions")
+    if doi is None or not isinstance(questions, list) or not questions:
+        return None
+    su_kien = "PreToolUse" if data.get("hook_event_name") == "PreToolUse" else "PermissionRequest"
+    kho = project_root / ".memory" / "office_brain.db"
+    safe_sid = sanitize_session_id(data.get("session_id"))
+    from ai_office.question_watch import cau_vua_hoi
+
+    cu = cau_vua_hoi(kho, safe_sid, questions)
+    qid = str(cu["question_id"]) if cu else _ghi_cau_hoi_thang(
+        project_root,
+        {
+            "session_id": safe_sid,
+            "role_slug": doi["vai"],
+            "role_title": doi["ten"],
+            "questions": questions,
+            "ma_gui": uuid.uuid4().hex[:12],
+            **_huong_cau_hoi(questions, doi["ten"]),
+            **_files_shown(data, project_root),
+        },
+    )
+    q = _hoan_sang_web(kho, qid) if qid else None
+    _append_session_audit(
+        project_root,
+        {"ts": now_iso(), "event": "ask_user_question_luoi", "session_id": safe_sid, "role": doi["vai"], "question_id": qid or ""},
+    )
+    if q is None:
+        return _tu_choi_hop_hoi(su_kien, QUESTION_NOT_STORED_REASON)
+    status = str(q.get("status") or "")
+    if status in _CAU_CON_MO:
+        return _tu_choi_hop_hoi(su_kien, _ly_do_cho_web(doi, str(qid)))
+    if status == "answered":
+        dong = "\n".join(f"- {k}\n  → {v}" for k, v in (q.get("answers") or {}).items())
+        return _tu_choi_hop_hoi(su_kien, f"Chủ đã trả lời trên web, làm tiếp theo câu trả lời này:\n{dong}")
+    if status == QUESTION_DECIDE_YOURSELF:
+        return _tu_choi_hop_hoi(su_kien, DECIDE_YOURSELF_ANSWER)
+    return _tu_choi_hop_hoi(su_kien, _ly_do_da_xong(status))
 
 
 # --- Hộp xin quyền của Claude Desktop lên web --------------------------------------------------------------
@@ -1349,7 +1473,7 @@ PERMISSION_DENY = "Từ chối"
 PLAN_ALLOW = "Duyệt kế hoạch"
 PLAN_DENY = "Chưa duyệt, sửa lại"
 PLAN_TOOL = "ExitPlanMode"
-# AskUserQuestion's dialog is the question itself; it goes to the web through PreToolUse.
+# AskUserQuestion's dialog is the question itself; it goes to the web through PreToolUse (`luoi_hop_hoi` catches the rest).
 PERMISSION_SKIP_TOOLS = frozenset({"AskUserQuestion"})
 _SHELL_TOOLS = frozenset({"Bash", "PowerShell"})
 # Công cụ khác cũng chạy lệnh shell (Monitor: mỗi dòng in ra là một sự kiện): qua cùng các chốt chuỗi của shell,
@@ -1419,7 +1543,9 @@ def handle_permission_request(
 ) -> dict[str, Any] | None:
     """`PermissionRequest`: ask the owner on the web; None lets Claude Desktop show its own dialog."""
     tool_name = str(data.get("tool_name") or "")
-    if not tool_name or tool_name in PERMISSION_SKIP_TOOLS:
+    if tool_name in PERMISSION_SKIP_TOOLS:
+        return luoi_hop_hoi(data, project_root, core_url=core_url)
+    if not tool_name:
         return None
     tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     from ai_office.hooks.cho_chu import protected_write_path
@@ -1858,10 +1984,17 @@ def _enqueue_web_question(origin: str, payload: dict[str, Any]) -> str | None:
 
 
 def _wait_on_web_question(
-    question_url: str, *, max_wait_sec: float, poll_interval_sec: float
+    question_url: str,
+    *,
+    max_wait_sec: float,
+    poll_interval_sec: float,
+    thoi_khi_loi_s: float | None = None,
+    dung_khi_cho_web: bool = False,
 ) -> tuple[str, dict[str, Any] | None]:
     """Wait for the owner on the web. ("final", question) once it leaves `pending`/`cho_web`; ("timeout", None)
-    at the deadline; ("gone", None) when it vanished; ("unreachable", None) after errors for too long."""
+    at the deadline; ("gone", None) when it vanished; ("unreachable", None) after errors for too long.
+    `dung_khi_cho_web`: `cho_web` is final too (the web gave up on this hook and will deliver the answer itself)."""
+    thoi_khi_loi_s = QUESTION_GIVE_UP_AFTER_ERRORS_S if thoi_khi_loi_s is None else thoi_khi_loi_s
     deadline = time.monotonic() + max(0.2, float(max_wait_sec))
     interval = max(0.02, float(poll_interval_sec))
     poll_url = f"{question_url}?cho=1"  # tells the web someone still waits for this answer
@@ -1881,14 +2014,15 @@ def _wait_on_web_question(
         if poll_body is None:
             # One slow answer used to drop the owner's web answer on the floor (docs/22, 2026-12-07).
             failing_since = failing_since or time.monotonic()
-            if time.monotonic() - failing_since > QUESTION_GIVE_UP_AFTER_ERRORS_S:
+            if time.monotonic() - failing_since > thoi_khi_loi_s:
                 return "unreachable", None
             time.sleep(min(2.0, interval * 4))
             continue
         current = poll_body.get("question") if isinstance(poll_body, dict) else None
         if not isinstance(current, dict):
             return "gone", None
-        if str(current.get("status") or "pending") in ("pending", QUESTION_DEFERRED):
+        status = str(current.get("status") or "pending")
+        if status == "pending" or (status == QUESTION_DEFERRED and not dung_khi_cho_web):
             time.sleep(interval)
             continue
         return "final", current
@@ -1945,6 +2079,17 @@ QUESTION_HTTP_TIMEOUT = 3.0
 QUESTION_RETRY_S = 60.0
 QUESTION_RETRY_EVERY_S = 2.0
 QUESTION_GIVE_UP_AFTER_ERRORS_S = 45.0
+# Câu của đội: web im chừng này thì hook thôi chờ, để câu lại trên web. Phải dưới `question_watch.WATCH_STALE_S`.
+QUESTION_TEAM_GIVE_UP_S = 20.0
+QUESTION_NOT_STORED_REASON = (
+    "Câu hỏi này CHƯA tới được chủ: web và kho dữ liệu đều chưa nhận. Đừng tự quyết thay chủ. Ghi câu hỏi vào bình "
+    "luận của phiếu đang làm, làm tiếp phần không phụ thuộc câu này, rồi gọi lại AskUserQuestion sau vài phút."
+)
+QUESTION_SKIPPED_REASON = "Chủ bỏ qua câu hỏi này trên web: giữ nguyên hiện trạng, đừng hỏi lại câu này."
+QUESTION_IN_CHAT_REASON = (
+    "Chủ muốn trả lời ngay trong đoạn chat này. Viết câu hỏi và các lựa chọn bằng chữ, đánh số, rồi dừng lượt để chủ "
+    "gõ trả lời. Đừng gọi lại AskUserQuestion cho câu này."
+)
 QUESTION_DEFERRED_REASON = (
     "Chủ chưa trả lời câu hỏi này trên web. Câu hỏi vẫn nằm trên web (mã {question_id}); chủ trả lời lúc nào thì "
     "câu trả lời tới đoạn chat này như một lệnh mới từ web. Đừng tự quyết thay chủ và đừng hỏi lại bằng "
@@ -3078,12 +3223,15 @@ def handle_pre_tool_use(
     if chan_duyet is not None:
         return chan_duyet
     if tool_name == "AskUserQuestion":
-        return handle_ask_user_question_pre_tool(
-            data,
-            project_root,
-            state_dir,
-            core_url=core_url,
-        )
+        try:
+            return handle_ask_user_question_pre_tool(
+                data,
+                project_root,
+                state_dir,
+                core_url=core_url,
+            )
+        except Exception:  # noqa: BLE001 - hook hỏng giữa chừng: đoạn chat của đội vẫn không được đứng ở hộp hỏi
+            return luoi_hop_hoi({**data, "hook_event_name": "PreToolUse"}, project_root, core_url=core_url)
     if tool_name in TEAM_SESSION_TOOLS:
         try:
             decision = handle_team_session_tool(data, project_root, state_dir)

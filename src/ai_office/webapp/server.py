@@ -475,6 +475,7 @@ class QuestionEnqueueRequest(BaseModel):
     tep_kem: list[Any] = Field(default_factory=list)
     loi_kem: str = ""
     nguoi_nhan: str = "chu"  # "nguoi_cai_dat": technical ask, not counted in the owner's pending numbers
+    tra_loi_sau: bool = False  # câu của đoạn chat trong đội: hook thôi chờ thì câu vẫn ở trên web
     ma_gui: str = ""  # hook gửi lại cùng một câu hỏi (lần trước quá giờ): cùng mã thì không thành hai thẻ
 
 
@@ -1985,6 +1986,7 @@ def create_app(
                 attachments=clean_attachments(app.state.office_root, req.tep_kem, req.loi_kem),
                 nguoi_nhan=req.nguoi_nhan,
                 ma_gui=req.ma_gui,
+                tra_loi_sau=req.tra_loi_sau,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -2001,9 +2003,15 @@ def create_app(
 
     def _open_questions() -> list[dict[str, Any]]:
         """Questions the owner can still answer. A pending one whose hook went quiet is taken off the web:
-        only Claude Desktop's own box can answer it now, so an answer here would be lost."""
+        only Claude Desktop's own box can answer it now, so an answer here would be lost. A question of the team
+        (`tra_loi_sau`) stays: its answer travels as a web instruction instead."""
         questions = ops_engine.list_open_questions()
         stale = set(stale_question_ids(questions, question_watch))
+        for i, q in enumerate(questions):
+            if q["question_id"] in stale and q.get("tra_loi_sau"):
+                stale.discard(q["question_id"])
+                questions[i] = ops_engine.resolve_question(q["question_id"], action=QUESTION_DEFERRED)
+                _push_question_sync("pending", questions[i])
         for qid in stale:
             try:
                 _push_question_sync("resolved", ops_engine.resolve_question(qid, action=QUESTION_EXPIRED))

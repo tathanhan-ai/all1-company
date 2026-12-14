@@ -15,6 +15,7 @@ import {
 } from '@v2/api/phieuApi.js';
 import {
   answerPendingQuestionApi,
+  daXongCauHoi,
   fetchBackupHubStatus,
   fetchFullRoster,
   fetchOverviewData,
@@ -242,6 +243,8 @@ export interface PortalV2Context {
   onOpenGoal?: (id: number) => void;
   /** Mở hộp tạo nhanh một dự án hoặc một mục tiêu. */
   onTaoNhanh?: (loai: LoaiTaoNhanh) => void;
+  /** Mã câu hỏi vừa gửi trả lời mà không tới được máy chủ. */
+  cauTraLoiHong?: string | null;
   onAnswerQuestion: (
     questionId: string,
     action: 'answer' | 'delegate_to_claude' | 'claude_tu_quyet' | 'skip',
@@ -525,6 +528,7 @@ export function PortalV2App({
   const [loading, setLoading] = useState(false);
   const [switchingCompany, setSwitchingCompany] = useState(false);
   const [submittingQuestion, setSubmittingQuestion] = useState(false);
+  const [traLoiHong, setTraLoiHong] = useState<string | null>(null);
   const [questionModalMinimized, setQuestionModalMinimized] = useState(false);
   // Cửa sổ bật lên Làn Đỏ: đề xuất chủ đã Thu gọn (nhớ trong phiên tab), đang ghi, câu báo của lần ghi lỗi.
   const [lanDoThuGon, setLanDoThuGon] = useState<ReadonlySet<string>>(() => docLanDoThuGon());
@@ -733,12 +737,16 @@ export function PortalV2App({
       answers: Record<string, string>,
     ) => {
       setSubmittingQuestion(true);
+      setTraLoiHong(null);
       try {
-        await answerPendingQuestionApi(questionId, action, answers);
+        if (daXongCauHoi(await answerPendingQuestionApi(questionId, action, answers))) {
+          setLocalResolvedIds((prev) =>
+            prev.has(questionId) ? prev : new Set(prev).add(questionId),
+          );
+        } else {
+          setTraLoiHong(questionId);
+        }
       } finally {
-        setLocalResolvedIds((prev) =>
-          prev.has(questionId) ? prev : new Set(prev).add(questionId),
-        );
         setSubmittingQuestion(false);
         await refreshAll();
       }
@@ -989,6 +997,7 @@ export function PortalV2App({
     },
     onOpenAgentChat: (slug) => navigate({ kind: 'agent', roleSlug: slug, the: 'tro_chuyen' }),
     onAnswerQuestion: handleAnswerQuestion,
+    cauTraLoiHong: traLoiHong,
     onNewIssue: moGiaoViec,
     nhanSu: nhanSuV6,
     canChu: canChuDs,
@@ -1284,6 +1293,7 @@ export function PortalV2App({
               className="max-h-[84dvh] rounded-none border-0 sm:rounded-xl"
               batch={activeHeadQuestion}
               busy={submittingQuestion}
+              guiHong={traLoiHong === activeHeadQuestion.question_id}
               onSubmit={(qid, ans) => void handleAnswerQuestion(qid, 'answer', ans)}
               onDelegateToClaude={(qid) =>
                 void handleAnswerQuestion(qid, 'claude_tu_quyet', {})

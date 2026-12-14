@@ -97,7 +97,11 @@ export function SoTayBatLen({
           </p>
         ) : null}
         {noiDung ? (
-          <ExecutiveMarkdownReader markdown={noiDung.chu} documentPath={`wiki/${trang.page_name}`} />
+          <ExecutiveMarkdownReader
+            markdown={noiDung.chu}
+            documentPath={`wiki/${trang.page_name}`}
+            className="max-h-none" // cả hộp đã cuộn: không thêm thanh cuộn thứ hai bên trong
+          />
         ) : (
           <p className="text-sm text-muted-foreground">Em đang tải nội dung trang…</p>
         )}
@@ -176,7 +180,7 @@ export function CuaSoSoTay({
         if (!open && trang) con.onDeSau();
       }}
     >
-      <CredenzaContent className="gap-0 overflow-hidden p-0 sm:max-w-2xl" showCloseButton={false}>
+      <CredenzaContent className="gap-0 overflow-hidden p-0 sm:max-w-2xl lg:max-w-5xl" showCloseButton={false}>
         <CredenzaHeader className="sr-only">
           <CredenzaTitle>Trang Sổ tay chờ anh/chị xác nhận</CredenzaTitle>
           <CredenzaDescription>

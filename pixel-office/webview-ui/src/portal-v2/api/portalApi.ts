@@ -4,6 +4,7 @@ import type { WorkspaceSummaryItem } from '@v2/components/layout/CompanySwitcher
 import {
   answerPendingQuestionApi,
   buildStandaloneAuthHeaders,
+  daXongCauHoi,
   fetchBackupHubStatus,
   fetchFullRoster,
   fetchOverviewData,
@@ -21,6 +22,7 @@ import type { WikiContentState, WikiPageStatusItem } from '../../vn/vnOfficeDraw
 export {
   answerPendingQuestionApi,
   buildStandaloneAuthHeaders,
+  daXongCauHoi,
   fetchBackupHubStatus,
   fetchFullRoster,
   fetchOverviewData,

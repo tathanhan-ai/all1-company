@@ -8,7 +8,7 @@ các hộp riêng của app Claude Desktop. Mỗi dòng: chỗ chờ, đường 
 
 | Chỗ chờ trong Claude Desktop | Hook | Trên web | Không trả lời kịp |
 |---|---|---|---|
-| Câu hỏi nhiều lựa chọn (`AskUserQuestion`), kể cả câu chọn nhiều đáp án | `PreToolUse` `AskUserQuestion` | Thẻ "Xin ý kiến Chủ doanh nghiệp"; ô vuông cho câu chọn nhiều | Đoạn chat CEO trực ban: câu ở lại trên web (`cho_web`), trả lời lúc nào thì tới CEO như lệnh mới. Đoạn chat phòng, thành viên có trong sổ đội (có vai và mã đoạn chat): câu cũng ở lại; câu trả lời tới CEO, CEO nhắn lại đoạn chat đó bằng `SendMessage` và làm rõ nếu cần; nút "Giao CEO xử lý" thay cho "Giao quyền Claude tự quyết". Đoạn chat ngoài sổ: sau 580 giây app tự hỏi, thẻ rời web |
+| Câu hỏi nhiều lựa chọn (`AskUserQuestion`), kể cả câu chọn nhiều đáp án | `PreToolUse` `AskUserQuestion` | Thẻ "Xin ý kiến Chủ doanh nghiệp"; ô vuông cho câu chọn nhiều | Đoạn chat CEO trực ban: câu ở lại trên web (`cho_web`), trả lời lúc nào thì tới CEO như lệnh mới. Đoạn chat phòng, thành viên có trong sổ đội (có vai và mã đoạn chat): câu cũng ở lại; câu trả lời tới CEO, CEO nhắn lại đoạn chat đó bằng `SendMessage` và làm rõ nếu cần; nút "Giao CEO xử lý" thay cho "Giao quyền Claude tự quyết". Web bận hay tắt: hook ghi thẳng câu hỏi vào kho (`question_watch.ghi_thang`), đoạn chat của đội không bao giờ mở hộp của app. Đoạn chat ngoài sổ: sau 540 giây app tự hỏi, thẻ rời web |
 | Hộp "bước tiếp" cuối lượt (câu hỏi + nút) | `PostToolUse` `mcp__ccd_turn__wrap_up` | Thẻ "Hỏi bước tiếp"; bấm thì tới CEO như lệnh; hộp của đoạn chat phòng, thành viên thì CEO chuyển tới đoạn chat đó | Thẻ ở lại; chủ bấm hay gõ trong chính đoạn chat đó ở Desktop thì thẻ tự đóng. Đoạn chat CEO trực ban và đoạn chat có trong sổ đội |
 | "Cho phép Claude chạy lệnh / sửa tệp / dùng công cụ?" | `PermissionRequest` `*` | Thẻ "Claude Desktop xin quyền": ai xin, việc gì, câu lệnh nguyên văn; Cho phép một lần / Từ chối (kèm ghi chú); không chọn sẵn | Sau 580 giây app tự hỏi, thẻ rời web |
 | Duyệt kế hoạch (`ExitPlanMode`) | `PermissionRequest` | Cùng thẻ trên, có nội dung kế hoạch; Duyệt kế hoạch / Chưa duyệt, sửa lại | Như trên |
@@ -47,6 +47,8 @@ Trực ban và sơ đồ luồng việc.
 * Câu hỏi trên web dùng chung bảng `office_questions` và luồng chờ `_wait_on_web_question` (hỏi trạng thái ngoài khoá
   API, chịu lỗi tạm 45 giây). Dải đỏ: `src/ai_office/desktop_notices.py`, `GET /api/v5/cho-chu`,
   `webview-ui/src/portal-v2/components/decisions/DesktopWaitBanner.tsx`.
+* Câu hỏi của đội (`tra_loi_sau`): `_doan_chat_doi` nhận ra đoạn chat, `hoan_sang_web` để câu lại trên web, `luoi_hop_hoi` chặn ở
+  `PermissionRequest` khi hook chính bị dừng giữa chừng; hook im quá 30 giây thì web tự chuyển câu sang `cho_web`.
 * Cài đặt công ty: `workspace_manager._build_claude_settings`; `upgrade-company` thêm các nhóm hook còn thiếu cho công ty cũ.
 * Tệp kèm: hình, video, giọng đọc đã gửi chủ bằng `SendUserFile` trong lượt hiện lên thẻ hỏi và hộp bước tiếp
   (`src/ai_office/question_files.py`, `GET /api/v4/questions/{mã}/tep/{số}`, `QuestionAttachments.tsx`).
