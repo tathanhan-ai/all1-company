@@ -32,6 +32,7 @@ import {
   PTY_HOST_SCRIPT,
   TERMINAL_DISABLED_BY_FLAG_REASON,
 } from './constants.js';
+import { DoanChatCuaVai } from './doanChatCuaVai.js';
 import { FileStateAdapter } from './fileStateAdapter.js';
 import {
   claudeProvider,
@@ -479,9 +480,11 @@ async function main(): Promise<void> {
     };
 
     const effectiveAllowedHosts = [...args.allowedHosts, ...resolveEnvAllowedHosts()];
+    const doanChatCuaVai = new DoanChatCuaVai(store);
     const config = await server.start({
       store,
       runtime,
+      doanChatCuaVai,
       embedded: false,
       host: args.host,
       port: args.port,
@@ -495,6 +498,7 @@ async function main(): Promise<void> {
       rotateToken: args.rotateToken,
     });
     currentConfig = { port: config.port, token: config.token };
+    doanChatCuaVai.batDau(pythonBaseUrl);
     if (args.rotateToken) {
       console.log(
         '[Pixel Agents] Server token rotated: URLs carrying the old token no longer grant access. Open the new URL below on each device.',

@@ -23,6 +23,7 @@ import {
 } from './constants.js';
 import { applyReportedContext } from './contextUsage.js';
 import { dangKyDangNhapTuXa, docTenMienTunnel, thuMucAiOffice } from './dangNhapTuXa.js';
+import { DoanChatCuaVai } from './doanChatCuaVai.js';
 import { hookProviderById } from './providers/index.js';
 import { registerTerminalRoutes } from './terminal/terminalRoutes.js';
 import type { TerminalSessions } from './terminal/terminalSessions.js';
@@ -94,6 +95,8 @@ export interface HttpServerOptions {
   /** Khoá đăng nhập cho yêu cầu từ xa. Mặc định bật ở standalone. Chỉ tắt trong bài kiểm của các lớp bên dưới
    *  (Host cho phép, mã trên WebSocket), vốn được viết cho kiểu chạy sau proxy bằng mã. */
   khoaTuXa?: boolean;
+  /** Chuyển hoạt động của đoạn chat sang nhân vật của vai. Mặc định chưa có bảng vai: đoạn chat chỉ bị ẩn khi đã có đội hình. */
+  doanChatCuaVai?: DoanChatCuaVai;
 }
 
 /** Result of createHttpServer(). */
@@ -315,6 +318,7 @@ function registerWebSocketRoute(
   options: HttpServerOptions,
   allowedHostnames: ReadonlySet<string>,
 ): void {
+  const doanChat = options.doanChatCuaVai ?? new DoanChatCuaVai(options.store);
   app.get('/ws', { websocket: true }, (socket, request) => {
     // CONNECTION gate. Embedded (VS Code) requires the Bearer token. Standalone
     // requires a same-origin handshake instead (isAllowedWebSocketOrigin), so a
@@ -363,20 +367,24 @@ function registerWebSocketRoute(
     }
 
     const { store } = options;
+    const gui = (message: Record<string, unknown>): void => {
+      const tin = doanChat.chieu(message);
+      if (tin) safeSend(socket, tin);
+    };
 
     // Pipe store events to WebSocket client
     const onAgentAdded = (id: number, agent: AgentState) => {
-      safeSend(socket, agentCreatedMessage(id, agent));
+      gui(agentCreatedMessage(id, agent));
     };
 
     const onAgentRemoved = (id: number) => {
-      safeSend(socket, { type: 'agentClosed', id });
+      gui({ type: 'agentClosed', id });
     };
 
     const onBroadcast = (message: Record<string, unknown>) => {
       // The operator's account usage is not for read-only viewers.
       if (!privileged && PRIVILEGED_BROADCAST_TYPES.has(String(message.type))) return;
-      safeSend(socket, message);
+      gui(message);
     };
 
     store.on('agentAdded', onAgentAdded);
@@ -390,7 +398,7 @@ function registerWebSocketRoute(
         if (!options.embedded && msg.type) {
           console.log('[Pixel Agents] WS client message:', msg.type);
         }
-        handleClientMessage(msg, (m) => safeSend(socket, m), {
+        handleClientMessage(msg, gui, {
           store,
           runtime: options.runtime,
           cache: options.assetCache ?? null,

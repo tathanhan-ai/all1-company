@@ -18,6 +18,7 @@ import {
   SERVER_REGISTRY_PROTOCOL_VERSION,
   SERVERS_DIR,
 } from './constants.js';
+import type { DoanChatCuaVai } from './doanChatCuaVai.js';
 import { createHttpServer } from './httpServer.js';
 import type { ServerConfig, StandaloneAccess } from './serverConfig.js';
 import { isServerConfig, isServerTarget, sameStandaloneAccess } from './serverConfig.js';
@@ -84,6 +85,8 @@ export class PixelAgentsServer {
     rotateToken?: boolean;
     /** Khoá đăng nhập cho yêu cầu từ xa (dangNhapTuXa). Mặc định bật ở standalone; chỉ bài kiểm của lớp bên dưới tắt. */
     khoaTuXa?: boolean;
+    /** Bảng đoạn chat nào của vai nào (standalone; xem doanChatCuaVai). */
+    doanChatCuaVai?: DoanChatCuaVai;
   }): Promise<ServerConfig> {
     const embedded = options?.embedded ?? true;
     const wantsSpa = !embedded;
@@ -151,6 +154,7 @@ export class PixelAgentsServer {
       packageRoot: options?.packageRoot,
       allowedHosts: standalone?.allowedHosts,
       khoaTuXa: options?.khoaTuXa,
+      doanChatCuaVai: options?.doanChatCuaVai,
     });
 
     this.app = app;
