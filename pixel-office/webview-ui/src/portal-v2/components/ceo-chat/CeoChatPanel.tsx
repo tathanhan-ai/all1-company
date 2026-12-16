@@ -19,6 +19,7 @@ import {
   CEO_CHAT_PIN_PX,
   CEO_CHAT_POLL_MS,
   CEO_CHAT_PRESETS,
+  CEO_CHAT_TOP_PX,
   type CeoChatItem,
   cleanSystemText,
   fetchCeoChatPage,
@@ -295,6 +296,7 @@ export function CeoChatPanel({
           onScroll={(e) => {
             const el = e.currentTarget;
             pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < CEO_CHAT_PIN_PX;
+            if (el.scrollTop < CEO_CHAT_TOP_PX) void loadOlder();
           }}
           className="max-h-[50dvh] min-h-40 space-y-2 overflow-y-auto rounded-lg border bg-muted/20 p-2"
           data-testid="ceo-chat-list"
@@ -402,6 +404,7 @@ export function CeoChatPanel({
           onScroll={(e) => {
             const el = e.currentTarget;
             pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < CEO_CHAT_PIN_PX;
+            if (el.scrollTop < CEO_CHAT_TOP_PX) void loadOlder();
           }}
           className="h-72 space-y-2 overflow-y-auto rounded-lg border bg-muted/20 p-3"
           data-testid="ceo-chat-list"

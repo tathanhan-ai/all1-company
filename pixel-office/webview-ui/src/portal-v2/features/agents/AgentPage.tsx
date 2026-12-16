@@ -26,6 +26,7 @@ import { BonBieuDo } from '../../components/phieu/BieuDo14Ngay.js';
 import { IssueRow } from '../../components/phieu/IssueRow.js';
 import { AgentChatView } from '../chat/AgentChatView.js';
 import type { ChatThread } from '../chat/chatApi.js';
+import { DoanChatVai } from '../chat/DoanChatVai.js';
 import { ngayGioVn } from '../phieu/locPhieu.js';
 import {
   cauChayNgay,
@@ -229,7 +230,17 @@ export function AgentPage({
           {slug === 'ceo' ? (
             <CeoChatPanel onOpenApprovals={onOpenApprovals ?? (() => undefined)} />
           ) : (
-            <AgentChatView roleSlug={slug} role={role} thread={thread} />
+            <div className='space-y-3'>
+              <DoanChatVai key={slug} slug={slug} ten={ten} phong={nhanSu?.phong ?? role?.department_name} />
+              {thread?.last_message_at ? (
+                <details className='rounded-lg border border-border px-3 py-2 text-sm'>
+                  <summary className='cursor-pointer'>Tin nhắn cũ trên web (hai làn)</summary>
+                  <div className='pt-3'>
+                    <AgentChatView roleSlug={slug} role={role} thread={thread} />
+                  </div>
+                </details>
+              ) : null}
+            </div>
           )}
         </TabsContent>
       </Tabs>

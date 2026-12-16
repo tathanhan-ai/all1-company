@@ -35,6 +35,8 @@ export const CEO_CHAT_PAGE_SIZE = 30;
 export const CEO_CHAT_POLL_MS = 4000;
 /** Distance from the bottom (px) under which new messages keep the view pinned to the end. */
 export const CEO_CHAT_PIN_PX = 80;
+/** Scrolling this close to the top loads the next page of older messages. */
+export const CEO_CHAT_TOP_PX = 120;
 /** A burst of new messages is read in at most this many pages per poll. */
 export const MAX_NEWER_ROUNDS = 5;
 

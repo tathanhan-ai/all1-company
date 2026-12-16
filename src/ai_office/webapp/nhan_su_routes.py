@@ -6,6 +6,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
+from ..doan_chat_vai import TRANG_MAC_DINH, doan_chat_vai, nhan_vai
 from ..hang_viec import CAU_CHAY_NGAY, dang_tam_dung, dat_tam_dung, danh_thuc
 from ..luot_chay import don_luot_bi_ngat, liet_ke_luot
 from ..nhan_su import lay_nhan_su, liet_ke_nhan_su, tong_quan
@@ -18,6 +19,10 @@ router = APIRouter(prefix="/api/v6", tags=["nhan-su"])
 
 class TamDungRequest(BaseModel):
     tam_dung: bool
+
+
+class NhanVaiRequest(BaseModel):
+    noi_dung: str
 
 
 def _nhan_su_hoac_404(ops: Any, slug: str) -> dict[str, Any]:
@@ -77,6 +82,39 @@ def chay_ngay(request: Request, slug: str) -> dict[str, Any]:
         # Nút "Mở đoạn chat" trên web: đường mở app trên máy (claude://…/epitaxy/<local_…>), không phải bí mật.
         "link_mo_doan_chat": ns.get("link_doan_chat") if duong == "chua_ai_nhan" else None,
     }
+
+
+@router.get("/nhan-su/{slug}/doan-chat")
+def doan_chat(
+    request: Request,
+    slug: str,
+    phien: str | None = None,
+    truoc: int | None = None,
+    sau: int | None = None,
+    gioi_han: int = TRANG_MAC_DINH,
+) -> dict[str, Any]:
+    """Đoạn chat Claude Desktop của vai: lời chủ, lời đồng nghiệp và câu trả lời cuối mỗi lượt."""
+    ops = _ops(request)
+    ns = _nhan_su_hoac_404(ops, slug)
+    return {
+        "ok": True,
+        **doan_chat_vai(ops, ops.office_root, ns["slug"], phien=phien, truoc=truoc, sau=sau, gioi_han=gioi_han),
+    }
+
+
+@router.post("/nhan-su/{slug}/nhan", dependencies=[Depends(chi_chu)])
+def nhan(request: Request, slug: str, req: NhanVaiRequest) -> dict[str, Any]:
+    """Chủ nhắn thẳng vào đoạn chat của vai. Vai chưa mở thì tin nằm chờ, Trực ban chuyển giúp."""
+    ops = _ops(request)
+    ns = _nhan_su_hoac_404(ops, slug)
+    row = ops._find_roster_row(ns["slug"])
+    if row is None or int(row["active"]) == 0:
+        raise HTTPException(status_code=400, detail="Nhân sự đang tắt")
+    if dang_tam_dung(ops.conn, ns["slug"]):
+        raise HTTPException(status_code=409, detail="Nhân sự đang tạm dừng. Bấm Bỏ tạm dừng rồi nhắn lại.")
+    with _anh_xa_loi():
+        kq = nhan_vai(ops, ns["slug"], req.noi_dung)
+    return {"ok": True, "da_gui": kq["duong"] in ("vai", "truc_ban"), "duong": kq["duong"]}
 
 
 @router.get("/luot-chay")
