@@ -18,6 +18,16 @@ Mục này do CEO ghi, chép lời chủ.
 |---|---|---|---|---|---|---|
 | chưa có dữ liệu | | | | | | |
 
+## 1b. Dữ kiện để trả lời khách
+
+Ngành nào khách cũng hỏi những điều này trước khi quyết. Điền đủ thì AI tự trả lời được, không phải hỏi chủ từng câu.
+
+- Câu hỏi then chốt (khách trả lời xong là chọn giúp được ngay, ví dụ mấy người ăn, bé mấy tuổi, chiều cao cân nặng, bao nhiêu người dùng): chưa có dữ liệu
+
+| Sản phẩm, dịch vụ | Các lựa chọn đang có | Chọn theo gì | Điều khách hay hỏi thêm (thành phần, thời lượng, chất liệu) | Giá đã gồm gì, chưa gồm gì | Cập nhật |
+|---|---|---|---|---|---|
+| chưa có dữ liệu | | | | | |
+
 ## 2. Chính sách
 
 | Chính sách | Nội dung nguyên văn | Cập nhật | Nguồn |
@@ -26,6 +36,9 @@ Mục này do CEO ghi, chép lời chủ.
 | Đổi trả | chưa có dữ liệu | | |
 | Bảo hành | chưa có dữ liệu | | |
 | Thanh toán | chưa có dữ liệu | | |
+| Xem, thử trước khi trả tiền | chưa có dữ liệu | | |
+| Đổi ý, huỷ, không nhận: khách mất phí gì | chưa có dữ liệu | | |
+| Mua nhiều, đi đông, đăng ký dài: giảm bao nhiêu | chưa có dữ liệu | | |
 
 ## 3. Khuyến mãi đang chạy
 

@@ -24,6 +24,14 @@ Gỡ bằng dữ kiện và bằng chứng thật. Khách vẫn nói không thì
 
 Thiếu dòng đầu: đặt phiếu `KẸT`, ghi cần báo cáo hội thoại hoặc file tin nhắn của kỳ nào, dừng. Trang bằng chứng chưa có dòng nào dùng được: vẫn làm, ô bằng chứng ghi `chưa có dữ liệu`.
 
+## Nỗi lo khác với lời từ chối
+
+"Không biết có hợp với mình không", "lỡ bận thì có mất tiền cọc không" là **nỗi lo của người đang muốn mua**. Đây là lúc dễ chốt nhất hoặc dễ mất nhất.
+
+- Gỡ đúng điều khách lo, bằng đúng một dữ kiện. Không nhân tiện kể thêm ưu điểm khác.
+- Không xin số điện thoại, địa chỉ trong cùng tin gỡ lo. Chờ khách trả lời đã.
+- Nỗi lo nào cũng xoay quanh bốn điều: có hợp với tôi không, có đúng như quảng cáo không, không ưng thì sao, có tốn thêm gì không. Bảng nỗi lo của từng ngành nằm ở `.claude/skills/tra-loi-khach-all1/theo-nganh/`. Bốn điều này phải có sẵn câu trả lời trong FAQ trước khi bán; thiếu thì ghi câu hỏi cho chủ.
+
 ## Các bước
 
 1. Lấy tối đa 7 lời từ chối gặp nhiều nhất. Chép NGUYÊN VĂN một câu tiêu biểu của khách cho mỗi lời, kèm số lần gặp, tên file, khoảng ngày. Nguồn là file tin nhắn thì tự đếm; nguồn là báo cáo thì chép số của báo cáo.

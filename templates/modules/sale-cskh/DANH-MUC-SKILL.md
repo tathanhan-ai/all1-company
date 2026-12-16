@@ -8,6 +8,7 @@ Vai này lo khâu trả lời khách: kịch bản tư vấn, bộ câu hỏi th
 - Tên người vận hành ALL1 Chat, ghi ở mục 4 của `wiki/kenh-tai-nguyen.md`.
 - Hai tuần tin nhắn gần nhất, đã che tên, số điện thoại, địa chỉ: `dau-vao/<YYYY-MM-DD>-tin-nhan-<kênh>.md`.
 - Chủ cho biết ai nhận khiếu nại và khi nào phải chuyển người thật.
+- Mục 1b và mục 2 của `wiki/san-pham.md`: câu hỏi then chốt, các lựa chọn, chọn theo gì, giá đã gồm gì, đổi ý hay huỷ thì mất phí gì. Thiếu phần này thì AI phải hỏi chủ liên tục và khách phải chờ.
 
 ## kich-ban-tu-van-chot-don
 
@@ -17,7 +18,7 @@ Vai này lo khâu trả lời khách: kịch bản tư vấn, bộ câu hỏi th
 - **Các bước chính:**
   - Viết 6 chặng, mỗi chặng có câu mẫu: chào, hỏi nhu cầu, gợi ý tối đa 2 sản phẩm, trả lời câu hỏi, chốt đơn, chuyển người thật.
   - Câu có dữ kiện: chép nguyên văn từ FAQ đã duyệt hoặc trang sản phẩm, ghi nguồn. Tin mở đầu của ALL1 Chat nói rõ đây là trợ lý tự động.
-  - Chỉ chốt khi khách hỏi cách đặt, cách thanh toán hoặc xin giao. Hỏi giá, hỏi còn hàng là đang tìm hiểu.
+  - Chỉ chốt khi khách hỏi cách đặt, cách thanh toán, xin giao, hoặc đã trả lời câu hỏi then chốt và hết lo. Hỏi giá, hỏi còn hàng là đang tìm hiểu.
 - **Danh sách kiểm:**
 
   | Kiểm | Trục |
@@ -132,6 +133,32 @@ Vai này lo khâu trả lời khách: kịch bản tư vấn, bộ câu hỏi th
 3. `chuyen-khieu-nai`: việc không được sai, luyện bằng một khiếu nại cũ.
 4. `kich-ban-tu-van-chot-don`: khi FAQ đã đủ câu hay gặp.
 5. `xu-ly-phan-doi`: khi đã có số lần gặp từ báo cáo hội thoại.
+6. `cham-khach-im-lang`: khi việc trả lời khách đang nhắn đã đều tay.
+7. `chung-cat-hoi-thoai`: sau 2 đến 4 tuần trực tin, khi có từ 30 khách mới, rồi mỗi tháng một lần.
+
+## cham-khach-im-lang
+
+- **Dùng khi:** nhiều khách hỏi giá rồi im, cần bộ câu nhắc để chủ duyệt một lần; hoặc chủ đã duyệt và đang kiểm tin khách.
+- **Đầu vào:** `wiki/san-pham.md` (mục 1, 1b, 2, 3), `wiki/thuong-hieu.md`, `wiki/bang-chung.md`.
+- **Đầu ra:** `thanh-pham/<mã việc>/cham-khach-im-lang.md`; chủ duyệt rồi thì chép vào mục "Câu nhắc khách im lặng đã duyệt" của `wiki/faq-da-duyet.md`.
+- **Các bước chính:**
+  - Chia khách im thành 3 nhóm theo chỗ dừng: chưa trả lời câu hỏi then chốt, chưa cho thông tin để chốt, mới cho một phần.
+  - Mỗi câu một ý mới. Nhịp lấy theo ngành, nhiều nhất 3 lần; trước 21:00, đếm lại từ tin gần nhất của bên mình.
+  - Khách trả lời thì thôi nhắc, quay về `tra-loi-khach-all1`.
+- **Luật cứng:**
+  - Chủ chưa duyệt thì không nhắc khách nào.
+  - Dừng khi khách nói không, đã có đơn, đủ 3 lần, hoặc quá 24 giờ từ tin cuối của khách.
+  - Không bịa khan hiếm, không kể khổ xin mua giúp.
+
+## chung-cat-hoi-thoai
+
+- **Dùng khi:** công ty đã trực tin 2 đến 4 tuần và muốn cách trả lời khách hợp với chính mình, không dừng ở gợi ý chung của ngành.
+- **Đầu vào:** tin nhắn của kỳ (file trong `dau-vao/` hoặc ALL1 Chat, chỉ đọc), từ 30 khách mới.
+- **Đầu ra:** `thanh-pham/<mã việc>/chung-cat-hoi-thoai.md`; chủ duyệt rồi mới ghi vào `wiki/` và `rieng-cong-ty.md`.
+- **Các bước chính:** 10 lượt đọc, mỗi lượt soi một chuyện: kiểm kê, phễu, câu mở lời, lần chốt, lần mất, nỗi lo, lỗi, nhắc khách im, lọc, phản chứng.
+- **Luật cứng:**
+  - Điều nào cũng có số lần thấy và số lần ngược lại; ít số thì ghi "nhận định".
+  - Không ghi thông tin nhận dạng khách. Không sửa phần chung của bộ khung.
 
 ## tra-loi-khach-all1
 

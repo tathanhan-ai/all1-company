@@ -150,7 +150,7 @@ def test_claude_plugin_manifests_valid_and_expose_only_9_global_skills() -> None
         p.parent.name for p in (REPO_ROOT / "templates" / "modules").glob("*/skills/*/SKILL.md")
     }
     assert len(all_core_non_av) == 46  # +bang-canh-flow (docs/26), +xay-kenh-tu-so-0, +thu-so-lieu-fanpage, +pheu-va-tu-khoa
-    assert len(all_module_skills) == 49  # +hen-gio-business-suite (vai dang-bai, Task 5), +lam-theo-video-mau, +tra-loi-khach-all1
+    assert len(all_module_skills) == 51  # +hen-gio-business-suite (vai dang-bai, Task 5), +lam-theo-video-mau, +tra-loi-khach-all1, +cham-khach-im-lang
     # Only `xuat-tai-lieu` intentionally exists in both core & lifecycle; all other 39 core + 45 module stay scoped
     assert (all_core_non_av - {"xuat-tai-lieu"}).isdisjoint(exposed)
     assert all_module_skills.isdisjoint(exposed)

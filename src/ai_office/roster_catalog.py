@@ -498,6 +498,8 @@ SIXTEEN_CANONICAL_ROLES: tuple[dict[str, Any], ...] = (
             "xu-ly-phan-doi",
             "chuyen-khieu-nai",
             "bao-cao-hoi-thoai",
+            "cham-khach-im-lang",
+            "chung-cat-hoi-thoai",
             "ban-giao-all1",
         ),
         avatar_2d_id=6,

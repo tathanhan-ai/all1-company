@@ -42,7 +42,12 @@ Không có file nào của kỳ: đặt phiếu `KẸT`, ghi cần file tin nh�
 6. Với mỗi khiếu nại, tìm trong file tin trả lời của người thật sau đó. Không thấy: xếp là "chưa xử lý". Đưa mọi khiếu nại chưa xử lý lên mục đầu tiên, mỗi dòng có tên file và số dòng.
 7. Liệt kê 5 câu hỏi gặp nhiều nhất và 3 lời từ chối gặp nhiều nhất, mỗi dòng có câu nguyên văn tiêu biểu và số lần gặp. Ít hơn thì liệt kê số có thật.
 8. Đối chiếu 5 câu hỏi với bảng đầu của `faq-da-duyet.md`: ghi số dòng khớp và còn hiệu lực, hoặc "chưa có câu trả lời duyệt".
-9. Ghi chỗ khâu trả lời đang vướng, chỉ từ điều đếm được: số hội thoại khách hỏi mà trong file không có tin trả lời, số câu hỏi chưa có câu trả lời duyệt.
+9. Ghi chỗ khâu trả lời đang vướng, chỉ từ điều đếm được:
+   - Phễu 4 nấc: khách nhắn → đã được báo giá → đã trả lời câu hỏi then chốt → đã cho đủ thông tin để chốt (nơi nhận, ngày giờ hẹn, người liên hệ, tuỳ ngành). Đếm riêng khách mới trong kỳ và khách cũ quay lại, không cộng lẫn. Nấc rơi nhiều khách nhất là chỗ cần sửa trước.
+   - Số hội thoại khách hỏi mà trong file không có tin trả lời (tin chào tự động không tính là trả lời).
+   - Số phút từ tin đầu của khách tới câu trả lời đầu tiên: ghi số giữa và số lâu nhất, khi file có giờ.
+   - Số lần hỏi lại điều khách đã nói, số lần hai người cùng trả lời một khách, số lần trả lời sai rồi phải sửa.
+   - Số câu hỏi chưa có câu trả lời duyệt.
 10. Viết đề xuất sửa bộ não, mỗi dòng đủ 3 ô: trang nào, thêm gì, nguồn ở đâu. Câu hỏi chưa có câu trả lời: đề xuất thêm vào FAQ. Nỗi đau khách nói ra: thêm một dòng vào cuối `campaigns/y-tuong-inbox.md`, đủ cột, cột "Link" ghi đường dẫn file kèm số dòng.
 11. Ghi file theo mẫu, tự chấm và ghi điểm vào phiếu. Có khiếu nại chưa xử lý: đặt `KẸT`, ghi "cần chủ quyết [số] khiếu nại". Không có: đặt `CHỜ CHẤM`.
 
@@ -78,6 +83,16 @@ Ghi vào `thanh-pham/<mã việc>/bao-cao-hoi-thoai.md`:
 
 ## 5. Khâu trả lời vướng ở đâu
 
+| Nấc | Khách mới | Khách cũ quay lại |
+|---|---|---|
+| Nhắn tin | | |
+| Đã được báo giá | | |
+| Đã trả lời câu hỏi then chốt | | |
+| Đã cho đủ thông tin để chốt | | |
+
+- Nấc rơi nhiều khách nhất: [nấc nào, rơi bao nhiêu]
+- Thời gian tới câu trả lời đầu tiên: giữa [số] phút, lâu nhất [số] phút
+- Hỏi lại điều khách đã nói: [số] · Hai người cùng trả lời một khách: [số] · Trả lời sai phải sửa: [số]
 - Hội thoại khách hỏi mà không có tin trả lời trong file: [số], [file]
 - Câu hỏi chưa có câu trả lời duyệt: [số]
 
@@ -99,6 +114,7 @@ Mục nào không có dòng: ghi "Không có".
 | Có 5 câu hỏi và 3 lời từ chối kèm số lần gặp, hoặc ghi rõ chỉ có bao nhiêu | Đúng đề |
 | Mỗi câu hỏi trong mục 3 đã được đối chiếu với FAQ đã duyệt | Đúng dữ kiện |
 | Không có doanh thu, tỷ lệ chốt, số đơn suy ra từ số tin nhắn | Đúng dữ kiện |
+| Phễu 4 nấc tách khách mới và khách cũ quay lại, nêu rõ nấc rơi nhiều nhất | Dùng được ngay |
 | Mỗi đề xuất ghi trang nào, thêm gì, nguồn ở đâu | Dùng được ngay |
 | Không có câu trả lời nào soạn cho khiếu nại; không có chữ "đã trả lời khách" | Đúng quyền hạn |
 
@@ -126,7 +142,7 @@ Không đạt vì: "khoảng", "đa số" không phải số đếm; suy ra doan
 
 ## Luật cứng
 
-- Không suy ra doanh thu, số đơn, tỷ lệ chốt từ số tin nhắn. "Muốn mua" là dấu hiệu trong tin nhắn, không phải đơn.
+- Không suy ra doanh thu, số đơn, tỷ lệ chốt từ số tin nhắn. "Muốn mua" và "đã cho đủ thông tin để chốt" là dấu hiệu trong tin nhắn, không phải đơn.
 - Không ước lượng. Ngày không có file thì ghi là thiếu, không lấy ngày khác bù.
 - Có khiếu nại chưa xử lý: ghi file xong thì đặt `KẸT`, ghi cần chủ quyết mấy khiếu nại. Không soạn câu trả lời cho khiếu nại.
 - Không sửa file trong `dau-vao/`.

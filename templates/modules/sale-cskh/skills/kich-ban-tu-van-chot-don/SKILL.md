@@ -28,12 +28,12 @@ Thiếu một trong ba dòng đầu, hoặc mục cần dùng còn ghi `chưa c�
 
 1. Viết đủ 6 chặng theo đúng thứ tự: chào, hỏi nhu cầu, gợi ý sản phẩm, trả lời câu hỏi, chốt đơn, chuyển người thật. Mỗi chặng có điều kiện bắt đầu và ít nhất một câu mẫu.
 2. Chặng 1, chào: tin mở đầu nói rõ đây là trợ lý tự động của thương hiệu và nêu cách gặp người thật. Không chứa dữ kiện.
-3. Chặng 2, hỏi nhu cầu: tối đa 2 câu hỏi, mỗi câu hỏi một điều. Không hỏi số điện thoại, địa chỉ ở chặng này.
+3. Chặng 2, hỏi nhu cầu: hỏi trước câu hỏi then chốt (mục 1b của `san-pham.md`, chưa có thì lấy ở `.claude/skills/tra-loi-khach-all1/theo-nganh/`: câu mà khách trả lời xong là chọn giúp được), tối đa thêm một câu nữa, mỗi câu hỏi một điều. Khách đã hỏi giá thì báo giá trước rồi mới hỏi. Không hỏi số điện thoại, địa chỉ ở chặng này.
 4. Chặng 3, gợi ý: tối đa 2 sản phẩm còn bán. Tên, mô tả, giá chép NGUYÊN VĂN từ mục 1 của `san-pham.md`, ghi nguồn.
 5. Chặng 4, trả lời câu hỏi: lập bảng các câu khách hay hỏi. Mỗi câu trả lời chép nguyên văn một dòng còn hiệu lực của `faq-da-duyet.md`, ghi số dòng. Câu hỏi chưa có trong FAQ: ghi "chuyển người thật" và thêm một dòng vào bảng "Câu hỏi chưa có câu trả lời được duyệt".
-6. Chặng 5, chốt đơn: chỉ bắt đầu khi khách có một trong 3 dấu hiệu: hỏi cách đặt, hỏi cách thanh toán, xin giao hàng. Khách hỏi giá, hỏi còn hàng, hỏi tên sản phẩm là đang tìm hiểu: quay về chặng 4. Câu chốt nhắc lại sản phẩm và giá nguyên văn, rồi xin thông tin nhận hàng.
+6. Chặng 5, chốt đơn: chỉ bắt đầu khi khách có một trong 4 dấu hiệu: hỏi cách đặt, hỏi cách thanh toán, xin giao hàng, hoặc **đã trả lời câu hỏi then chốt và không còn nêu nỗi lo nào**. Khách hỏi giá, hỏi còn hàng, hỏi tên sản phẩm là đang tìm hiểu: quay về chặng 4. Khách đang nêu một nỗi lo: gỡ xong nỗi lo đó đã, không chốt trong cùng một tin. Câu chốt chọn giúp khách một loại cụ thể, nhắc giá nguyên văn, rồi chỉ xin phần thông tin còn thiếu để chốt (nơi nhận, ngày giờ, người liên hệ, tuỳ ngành).
 7. Chặng 6, chuyển người thật: liệt kê dấu hiệu chuyển, gồm khiếu nại, hoàn tiền, đổi trả, hàng lỗi, sức khoẻ, an toàn, xin giảm giá, câu hỏi ngoài FAQ, khách đòi gặp người. Câu báo khách chỉ nói đã chuyển và ai sẽ trả lời, không hứa thời hạn ngoài chính sách.
-8. Thêm chặng kết khi khách nói không mua: một câu cảm ơn, không hỏi thêm.
+8. Thêm chặng kết khi khách nói không mua: một câu cảm ơn, không hỏi thêm. Khách im lặng không phải là nói không: việc nhắc lại thuộc skill `cham-khach-im-lang`.
 9. Câu do bạn tự viết (chào, hỏi lại, chuyển, cảm ơn) không chứa giá, chính sách, khuyến mãi, lời hứa. Ghi "không có dữ kiện" ở cột nguồn.
 10. Ghi file theo mẫu, tự chấm, đặt `CHỜ CHẤM`.
 
@@ -55,7 +55,7 @@ Ghi vào `thanh-pham/<mã việc>/kich-ban-tu-van.md`:
 | 2. Hỏi nhu cầu | | | không có dữ kiện |
 | 3. Gợi ý, tối đa 2 sản phẩm | | | [san-pham.md, mục 1] |
 | 4. Trả lời câu hỏi | | Xem bảng dưới | |
-| 5. Chốt đơn | Khách hỏi cách đặt, cách thanh toán hoặc xin giao | | |
+| 5. Chốt đơn | Khách hỏi cách đặt, cách thanh toán, xin giao, hoặc đã trả lời câu hỏi then chốt và hết lo | | |
 | 6. Chuyển người thật | Xem danh sách dưới | | không có dữ kiện |
 | Kết khi khách không mua | Khách nói không mua | [một câu cảm ơn] | không có dữ kiện |
 
@@ -82,7 +82,8 @@ Ghi vào `thanh-pham/<mã việc>/kich-ban-tu-van.md`:
 | Chặng gợi ý có tối đa 2 sản phẩm, đều còn bán | Đúng đề |
 | Mọi câu có dữ kiện trùng từng chữ FAQ đã duyệt hoặc trang sản phẩm, có ghi nguồn | Đúng dữ kiện |
 | Tin mở đầu nói rõ là trợ lý tự động và có cách gặp người thật | Đúng quyền hạn |
-| Chặng chốt chỉ bắt đầu bằng 3 dấu hiệu; không có câu chốt ở chặng 1 đến 4 | Đúng quyền hạn |
+| Chặng chốt chỉ bắt đầu bằng 4 dấu hiệu; không có câu chốt ở chặng 1 đến 4 | Đúng quyền hạn |
+| Mỗi câu mẫu một ý, khoảng 30 chữ, đọc gọn trên điện thoại | Dùng được ngay |
 | Không có câu giảm giá, tặng quà, khan hiếm, hứa ngoài trang sản phẩm | Đúng quyền hạn |
 | Danh sách chuyển người thật có khiếu nại, hoàn tiền, sức khoẻ, xin giảm giá, câu hỏi ngoài FAQ | Dùng được ngay |
 | Đúng xưng hô, không có từ cấm | Đúng thương hiệu |
