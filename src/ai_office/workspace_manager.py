@@ -872,6 +872,62 @@ def ensure_truc_ban_settings(workspace_root: Path, engine_root: Path) -> bool:
     return changed
 
 
+_DUOI_ENGINE_RE = re.compile(
+    r"""([A-Za-z]:[\\/][^"'<>|*?]*?|/[^"'<>|*?]*?)[\\/](?:bin[\\/]ai-office-python\.(?:cmd|sh)|mcp[\\/]office_memory_mcp\.py|src[\\/]ai_office[\\/]hooks)"""
+)
+
+
+def tro_lai_engine(workspace_root: Path, engine_root: Path) -> dict[str, Any]:
+    r"""Công ty trỏ về đúng thư mục cài đang dùng: `.mcp.json`, hook trong `.claude/settings.json`, `company.json`.
+
+    Sự cố 15/12/2026 (máy `banhang`): giải nén bản mới sang thư mục mới rồi xoá bản cũ; công ty vẫn gọi thư mục cũ nên
+    mọi hook lỗi và MCP `ai-office-memory` mất kết nối. Chỉ đổi phần đường dẫn của engine, giữ mọi mục khác.
+    """
+    ws, moi = Path(workspace_root), str(Path(engine_root).resolve())
+    cu: set[str] = set()
+
+    def _moi_chuoi(v: Any, doi: Any) -> Any:
+        if isinstance(v, str):
+            return doi(v)
+        if isinstance(v, list):
+            return [_moi_chuoi(x, doi) for x in v]
+        if isinstance(v, dict):
+            return {k: _moi_chuoi(x, doi) for k, x in v.items()}
+        return v
+
+    def _gom(s: str) -> str:
+        cu.update(m.group(1) for m in _DUOI_ENGINE_RE.finditer(s))
+        return s
+
+    tep: dict[Path, Any] = {}
+    for rel in (".mcp.json", ".claude/settings.json", "company.json"):
+        p = ws / rel
+        try:
+            tep[p] = json.loads(p.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            continue
+        _moi_chuoi(tep[p], _gom)
+    goc = tep.get(ws / "company.json")
+    if isinstance(goc, dict) and isinstance(goc.get("engine_root"), str) and goc["engine_root"].strip():
+        cu.add(goc["engine_root"].strip().rstrip("\\/"))
+    cu = {c for c in cu if os.path.normcase(c) != os.path.normcase(moi)}
+    if not cu:
+        refresh_workspace_runtime_env(ws, Path(moi))
+        return {"ok": True, "doi": False, "engine_root": moi, "tu": [], "tep": []}
+    mau = re.compile(
+        "(?:" + "|".join(re.escape(c) for c in sorted(cu, key=len, reverse=True)) + r")(?=[\\/;\"]|$)",
+        re.IGNORECASE if os.name == "nt" else 0,
+    )
+    da_doi: list[str] = []
+    for p, data in tep.items():
+        sau = _moi_chuoi(data, lambda s: mau.sub(lambda _m: moi, s))
+        if sau != data:
+            _write_json_atomic(p, sau)
+            da_doi.append(p.relative_to(ws).as_posix())
+    refresh_workspace_runtime_env(ws, Path(moi))
+    return {"ok": True, "doi": bool(da_doi), "engine_root": moi, "tu": sorted(cu), "tep": da_doi}
+
+
 def refresh_workspace_runtime_env(workspace_root: Path, engine_root: Path) -> bool:
     """Re-pin absolute runtime paths in an existing workspace's configs, keeping every other key (VPS-03)."""
     ws_root = Path(workspace_root)
@@ -912,6 +968,7 @@ TRUC_BAN_MCP_TOOLS = (
     "tuc_truc",
     "dang_ky_phien",
     "trang_thai_truc_ban",
+    "mo_doi",
     "phong_van_trang_thai",
     "phong_van_tien_do",
     "phong_van_de_xuat",

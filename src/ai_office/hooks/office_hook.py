@@ -67,6 +67,11 @@ DEFAULT_HTTP_TIMEOUT = 0.3
 _LOOPBACK_HOSTS: frozenset[str] = frozenset({"127.0.0.1", "localhost", "::1"})
 _TICKET_CODE_RE = re.compile(r"(?<![0-9a-zA-Z])\d{6}-\d{2}[a-z]?(?![0-9a-zA-Z])")
 _NHAN_VAI_RE = re.compile(r"^/nhan-vai(?:\s+(.*))?$", flags=re.IGNORECASE)
+# Claude Desktop bọc lời mở của đoạn chat do đoạn chat khác mở: nhắc hệ thống, "Background (from the session…)", rồi
+# "Task:" và lời thật. Tin nhắn giữa hai đoạn chat thì có thẻ <cross-session-message …> ở đầu.
+_BOC_DAU_RE = re.compile(r"\A\s*(?:<system-reminder>.*?</system-reminder>\s*|<cross-session-message\b[^>]*>\s*)+", re.DOTALL)
+_NEN_PHIEN_CHA = "Background (from the session that started this one)"
+_TASK_NHAN_VAI_RE = re.compile(r"^Task:[ \t]*\n\s*(/nhan-vai\b[^\n]*)", re.MULTILINE | re.IGNORECASE)
 _LEADING_ROLE_NUM_RE = re.compile(r"^\d+\.\s*")
 _SESSION_ID_UNSAFE_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
@@ -225,6 +230,59 @@ def _extract_ticket_code(*values: Any) -> str | None:
         if m:
             return m.group(0)
     return None
+
+
+def dong_lenh_dau(prompt: str) -> str:
+    """Dòng đầu thật sự của lời gõ, bỏ phần app bọc thêm. Sự cố 15/12/2026: hook chỉ đọc dòng đầu thô nên không đoạn chat
+    nào do CEO mở được nhận vai, cả đội bị ghi là `ceo`."""
+    text = _BOC_DAU_RE.sub("", nfc(prompt)).strip()
+    if text.startswith((_NEN_PHIEN_CHA, "Task:")):
+        khop = _TASK_NHAN_VAI_RE.findall(text)
+        if khop:
+            return khop[-1].strip()
+    return text.splitlines()[0].strip() if text else ""
+
+
+def _vai_theo_ten_doan_chat(project_root: Path, ten: str) -> tuple[str, str] | None:
+    """Tên đoạn chat đúng như `ops/bots.md` của công ty, kể cả `Phòng <tên phòng>` (vai trưởng phòng)."""
+    try:
+        from ai_office.desktop_bridge import _chat_key, department_chats, role_chats
+
+        khoa = _chat_key(ten)
+        for r in [*role_chats(project_root), *department_chats(project_root)]:
+            vai = r.get("vai") or r.get("truong_phong")
+            if khoa and vai and _chat_key(r["doan_chat"]) == khoa:
+                return vai, r["doan_chat"]
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def _dien_ma_phien(project_root: Path, vai: str, sid: str) -> None:
+    """Điền mã phiên còn trống trong sổ phiên. Lỗi gì cũng bỏ qua: hook không hỏng vì bước này."""
+    try:
+        from ai_office.ghi_so_phien import dien_ma_phien
+
+        dien_ma_phien(project_root, vai, sid)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _vai_theo_so_phien(project_root: Path, state_dir: Path, safe_sid: str) -> dict[str, str] | None:
+    """Đoạn chat chưa có vai trong trạng thái của hook nhưng sổ phiên đã ghi mã phiên này: lấy vai theo sổ rồi nhớ lại."""
+    if not safe_sid:
+        return None
+    try:
+        from ai_office.desktop_bridge import parse_session_register
+
+        rows = parse_session_register(project_root)["rows"]
+    except Exception:  # noqa: BLE001
+        return None
+    row = next((r for r in rows if r["ma_phien"] == safe_sid and r["vai"] and r["vai"] != "ceo"), None)
+    if row is None:
+        return None
+    _save_session_role(state_dir, safe_sid, title=row["ten"], role_slug=row["vai"])
+    return _get_session_role(state_dir, safe_sid)
 
 
 def resolve_role_label(label: str) -> tuple[str, str]:
@@ -412,6 +470,14 @@ def _load_session_roles(state_dir: Path) -> dict[str, dict[str, str]]:
 
 
 def _save_session_role(state_dir: Path, safe_sid: str, *, title: str, role_slug: str) -> None:
+    from ai_office.ghi_so_phien import khoa_tep
+
+    # Cả đội mở cùng lúc: đọc, sửa, ghi phải nằm trong một khoá, không thì đoạn chat sau xoá vai của đoạn chat trước.
+    with khoa_tep(state_dir / "session_roles.lock", cho_s=3.0, cu_s=10.0):
+        _ghi_vai_phien(state_dir, safe_sid, title=title, role_slug=role_slug)
+
+
+def _ghi_vai_phien(state_dir: Path, safe_sid: str, *, title: str, role_slug: str) -> None:
     state_dir.mkdir(parents=True, exist_ok=True)
     roles = _load_session_roles(state_dir)
     roles[safe_sid] = _normalize_session_role_entry(
@@ -597,6 +663,7 @@ def handle_post_tool_use(
     if data.get("tool_name") == TEAM_START_TOOL:
         try:
             record_started_sessions(data, state_dir)
+            dong_the_xin_quyen(data, _infer_project_root(state_dir, project_root))
         except OSError:
             pass
         try:
@@ -759,6 +826,9 @@ def _handle_stop_ghi_nhat_ky(
     if data.get("stop_hook_active"):
         return None
     safe_sid = sanitize_session_id(data.get("session_id"))
+    vai_da_nhan = _get_session_role(state_dir, safe_sid)
+    if vai_da_nhan:  # dòng của vai thường được ghi sau lời mở: điền mã phiên khi hết lượt đầu
+        _dien_ma_phien(_infer_project_root(state_dir, project_root), str(vai_da_nhan.get("role_slug") or ""), safe_sid)
     state_dir.mkdir(parents=True, exist_ok=True)
     last_msg = nfc(str(data.get("last_assistant_message") or "").strip())
     if last_msg:
@@ -906,7 +976,7 @@ def handle_session_start(
     source = str(data.get("source") or "startup")
     handover_file = state_dir / f"handover_{safe_sid}.md"
 
-    saved_role = _get_session_role(state_dir, safe_sid)
+    saved_role = _get_session_role(state_dir, safe_sid) or _vai_theo_so_phien(project_root, state_dir, safe_sid)
     if saved_role:
         role_slug = saved_role.get("role_slug") or "ceo"
         session_title = saved_role.get("title") or "CEO"
@@ -964,6 +1034,48 @@ def handle_session_start(
 WRAP_UP_TOOL = "mcp__ccd_turn__wrap_up"
 WRAP_UP_HEADER = "Bước tiếp"
 WRAP_UP_LATER = "Chưa, để sau"
+
+
+def dong_the_xin_quyen(data: dict[str, Any], project_root: Path, *, core_url: str | None = None) -> int:
+    """Công cụ đã chạy xong, tức chủ đã cho phép trong Claude Desktop: đóng thẻ "Xin quyền" của đúng lần gọi đó trên web.
+
+    Trước 5.3.69 thẻ nằm trên web và Telegram gần 10 phút nữa (hook còn chờ hết giờ); mở đội là 16 thẻ treo."""
+    sid = sanitize_session_id(data.get("session_id"))
+    db = project_root / ".memory" / "office_brain.db"
+    tool = str(data.get("tool_name") or "")
+    if not sid or not tool or not db.is_file():
+        return 0
+    tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    ten = nfc(str(tool_input.get("title") or "")).strip()
+    try:
+        import sqlite3
+
+        conn = sqlite3.connect(str(db), timeout=5.0)
+        try:
+            ids = []
+            for qid, raw in conn.execute(
+                "SELECT question_id, questions_json FROM office_questions WHERE session_id = ? AND status = 'pending'", (sid,)
+            ).fetchall():
+                q = (json.loads(raw) or [{}])[0]
+                cau = nfc(str(q.get("question") or ""))
+                if q.get("header") == PERMISSION_HEADER and f"{tool}\n" in cau and (not ten or f'"{ten}"' in cau):
+                    ids.append(str(qid))
+            off = core_url is None and os.environ.get("AI_OFFICE_DISABLE_HTTP_PUSH") == "1"
+            origin = None if off else _normalize_loopback_origin(_resolve_core_url(core_url))
+            for qid in ids:
+                url = f"{origin}/api/v4/questions/{urllib.parse.quote(qid, safe='')}" if origin else ""
+                if url and _post_question_action(url, QUESTION_EXPIRED) == QUESTION_EXPIRED:
+                    continue
+                conn.execute(
+                    "UPDATE office_questions SET status = ?, resolved_at = ? WHERE question_id = ? AND status = 'pending'",
+                    (QUESTION_EXPIRED, now_iso(), qid),
+                )
+                conn.commit()
+            return len(ids)
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001 - đóng thẻ hỏng không được làm hỏng đoạn chat
+        return 0
 
 
 def _web_asker(project_root: Path, data: dict[str, Any]) -> dict[str, str] | None:
@@ -1179,9 +1291,12 @@ def handle_user_prompt_submit(
     close_wrap_up_cards(project_root, str(data.get("session_id") or ""))
     now_hm = _now_local_hm()
     prompt = nfc(str(data.get("prompt") or "")).strip()
-    first_line = prompt.splitlines()[0].strip() if prompt else ""
+    first_line = dong_lenh_dau(prompt)
     m = _NHAN_VAI_RE.match(first_line) if first_line else None
     if not m:
+        sid = sanitize_session_id(data.get("session_id"))
+        if not _get_session_role(state_dir, sid):
+            _vai_theo_so_phien(project_root, state_dir, sid)
         additional_context = f"Giờ hiện tại: {now_hm}."
         duyet = _duyet_qua_chat(data, project_root)
         if duyet:
@@ -1195,9 +1310,10 @@ def handle_user_prompt_submit(
 
     safe_sid = sanitize_session_id(data.get("session_id"))
     raw_label = (m.group(1) or "").strip()
-    role_slug, role_title = resolve_role_label(raw_label)
+    role_slug, role_title = _vai_theo_ten_doan_chat(project_root, raw_label) or resolve_role_label(raw_label)
 
     _save_session_role(state_dir, safe_sid, title=role_title, role_slug=role_slug)
+    _dien_ma_phien(project_root, role_slug, safe_sid)
     _append_session_audit(
         project_root,
         {

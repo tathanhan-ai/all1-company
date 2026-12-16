@@ -12,9 +12,13 @@ Chủ không cần mở Claude Desktop để giao việc. Trang web ghi lệnh v
 Hook đã ghi đoạn chat này là Trực ban. Làm ngay, gọn:
 
 1. Gọi `office_brief(department="executive")`, rồi `trang_thai_truc_ban`.
-2. **Tự ghi dòng CEO vào `ops/so-phien.md`** (trang web vẽ cây đoạn chat từ sổ này). Lấy địa chỉ nhắn bằng công cụ xem phiên với `self` (mã `local_…`), lấy mã phiên từ dòng "Mã phiên này" mà hook đầu phiên đưa vào. Sửa dòng `CEO` của bảng "Đoạn chat đang dùng": địa chỉ nhắn, mã phiên, ngày mở, trạng thái `ĐANG DÙNG`; dòng "Thương hiệu: … · Thư mục: …" còn `chưa có dữ liệu` thì điền tên thương hiệu và thư mục công ty hiện tại. Dòng đã đúng thì bỏ qua. Không có công cụ xem phiên: để trống ô địa chỉ nhắn, vẫn ghi mã phiên.
-3. Công ty mới chưa phỏng vấn thì **chỉ có đoạn chat CEO**: chưa mở phòng nào, việc giao trên web do CEO tự làm. Đội mở sau khi chủ duyệt bản tổng kết trên web (skill `phong-van-web`). Nếu đội đã duyệt (`phong_van_trang_thai`: chủ đề `tong_ket` đã duyệt) mà cây phiên còn trống: lượt này do chủ khởi động nên mở được, chạy skill `mo-doan-chat` phần A. Sau mỗi `start_session`, gọi `dang_ky_phien(local_id=<mã phiên vừa mở>, vai=<slug>, tieu_de=<tên đoạn chat>, phien_cha=<local_… của đoạn chat CEO nếu biết>)`.
-4. Gọi `tra_loi_web(loai="hoan_tat", noi_dung="Trực ban đã nhận ca. Đang chờ lệnh từ trang web.")`.
+2. **Tự ghi dòng CEO vào `ops/so-phien.md`** (trang web vẽ cây đoạn chat từ sổ này). Lấy địa chỉ nhắn bằng công cụ xem phiên với `self` (mã `local_…`), lấy mã phiên từ dòng "Mã phiên này" mà hook đầu phiên đưa vào. Gọi `dang_ky_phien(local_id=<địa chỉ nhắn>, vai="ceo", tieu_de="CEO", ma_phien=<mã phiên>)`: công cụ ghi dòng `CEO` của bảng "Đoạn chat đang dùng"; không sửa tay bảng đó. Dòng "Thương hiệu: … · Thư mục: …" còn `chưa có dữ liệu` thì điền tên thương hiệu và thư mục công ty hiện tại. Dòng đã đúng thì bỏ qua. Không có công cụ xem phiên: bỏ qua bước này, báo trong lời chào.
+3. **Công ty chưa mở đội: tự mở đội ngay ở lượt này** (chủ chốt 15/12/2026). Chủ vừa gõ `/truc-ban` nên app cho mở đoạn chat; để lượt sau thì chủ lại phải bấm.
+   - Gọi `mo_doi()` không tham số. `can_mo=false`: đội đã có, sang bước 4.
+   - `can_mo=true`: gửi `tra_loi_web(loai="tien_do", noi_dung="Trực ban đã nhận ca. Đang mở <so_doan_chat> đoạn chat cho đội, khoảng vài phút.")`, rồi làm phần A của skill `mo-doan-chat`, **không hỏi lại**. App hỏi quyền từng đoạn chat thì chủ bấm cho phép.
+   - Không mở khi: chủ gõ `/truc-ban chỉ ceo`, hoặc lượt này không do chủ gõ (hook hay bộ gác đánh thức). Khi đó công ty **chỉ có đoạn chat CEO**; nhắc chủ nhắn "Mở đội ngay" khi cần.
+   - Mở sẵn đội **không phải là giao việc**. Tới khi chủ duyệt bản tổng kết phỏng vấn (skill `phong-van-web`), việc trên web do CEO tự làm.
+4. Gọi `tra_loi_web(loai="hoan_tat", noi_dung="Trực ban đã nhận ca. Đang chờ lệnh từ trang web.")`. Vừa mở đội thì thêm một câu: đã mở mấy phòng, mấy agent, còn thiếu ai.
 5. **Kết thúc lượt.** Không tự lặp, không gọi `nhan_lenh_web` liên tục: hook sẽ đánh thức khi có lệnh.
 
 ## 2. Khi nhận khối `[LỆNH TỪ WEB #<id> · <loại>]`

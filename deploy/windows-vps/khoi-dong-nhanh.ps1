@@ -29,7 +29,8 @@ param(
     [switch]$ChiTaoCongTy,
     [switch]$KhongMoTrinhDuyet,
     [switch]$KhongHoiTuKhoiDong,
-    [switch]$KhongHoiTuDangNhap
+    [switch]$KhongHoiTuDangNhap,
+    [switch]$CeoMoi
 )
 
 $ErrorActionPreference = 'Stop'
@@ -112,9 +113,10 @@ $needWizard = $TaoCongTyMoi -or (-not [string]::IsNullOrWhiteSpace($TenThuongHie
 
 if ($TuBoCai) {
     if ($registeredSlugs.Count -gt 0) {
-        # Đã có công ty từ trước -> không làm phiền sau khi cập nhật bộ cài
-        exit 0
-    }
+        # Đã có công ty: không hỏi tạo mới, nhưng vẫn làm nốt phần còn lại (cập nhật hướng dẫn, việc hẹn giờ, bật dịch vụ).
+        # Trước 5.3.67 thoát luôn ở đây nên cài lại trên máy đã có công ty thì bot Telegram và tunnel không bao giờ chạy.
+        Write-Host '==> Máy đã có công ty: cập nhật và bật lại văn phòng.'
+    } else {
     Write-Host ''
     Write-Host '======================================================================'
     Write-Host '  THIẾT LẬP NHANH CÔNG TY ĐẦU TIÊN (KHÔNG CẦN GÕ LỆNH POWERSHELL)'
@@ -125,6 +127,7 @@ if ($TuBoCai) {
         exit 0
     }
     $needWizard = $true
+    }
 }
 
 $targetSlug = ''
@@ -256,44 +259,110 @@ if ($ChiTaoCongTy) {
     exit 0
 }
 
-& (Join-Path $PSScriptRoot 'start-office.ps1')
-if ($LASTEXITCODE -ne 0) {
-    exit $LASTEXITCODE
+# Cài lại hoặc chuyển máy: lấy bộ nhớ cũ về TRƯỚC khi đội bắt đầu làm, để không phỏng vấn lại và không sao lưu đè bản cũ.
+if ($needWizard -and [string]::IsNullOrWhiteSpace($TenThuongHieu)) {
+    Write-Host ''
+    $ansCu = Read-Host 'Công ty này đã từng sao lưu bộ nhớ lên GitHub ở lần cài trước chưa? Lấy về luôn? [c/K] (Enter = Không)'
+    if (-not [string]::IsNullOrWhiteSpace($ansCu) -and $ansCu.Trim() -match '^(?i)(c|co|có|y|yes)$') {
+        & (Join-Path $PSScriptRoot 'khoi-phuc-bo-nho.ps1') -ThuMucCongTy $targetWsPath -KhongDungDichVu
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host 'Chưa lấy được bộ nhớ cũ. Văn phòng vẫn mở bình thường; làm lại sau bằng cách nhấp đúp KHOI-PHUC-BO-NHO.cmd.'
+        }
+    }
 }
 
-# VPS-06: đăng ký lịch tự khởi động ngay lần tạo công ty đầu tiên để VPS mất điện/reboot vẫn tự bật lại.
+# Cài bản mới chỉ thay phần mềm; luật và skill nằm trong thư mục công ty. Công ty tạo từ bản cũ phải được cập nhật,
+# không thì CEO vẫn làm theo hướng dẫn cũ (máy `banhang` 15/12/2026: mở đội xếp phẳng dù đã cài bản mới).
+if (-not $needWizard -and -not [string]::IsNullOrWhiteSpace($targetWsPath) -and -not (Test-Path -LiteralPath (Join-Path $EngineRoot '.git'))) {
+    $prevPyUp = $env:PYTHONPATH
+    $prevEapUp = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $env:PYTHONPATH = $srcDir
+        $upArgs = @()
+        if ($pyInfo.Prefix.Count -gt 0) { $upArgs += $pyInfo.Prefix }
+        $upArgs += @('-m', 'ai_office.cli', '--workspace', $targetWsPath, 'upgrade-company', '--apply', '--neu-can', '--engine-root', $EngineRoot)
+        $upOut = (& $pyInfo.Exe @upArgs 2>&1 | ForEach-Object { "$_" }) -join "`n"
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host 'CẢNH BÁO: chưa cập nhật được hướng dẫn của công ty. Văn phòng vẫn mở; chạy /nang-cap trong đoạn chat CEO.'
+        } elseif ($upOut -notmatch '"da_moi"') {
+            Write-Host '[OK] Đã cập nhật luật và skill của công ty theo bản đang cài. Đoạn chat đang mở: nhắn "đọc lại skill" hoặc mở đoạn chat mới.'
+        }
+    } finally {
+        $ErrorActionPreference = $prevEapUp
+        if ($null -ne $prevPyUp) { $env:PYTHONPATH = $prevPyUp } else { Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue }
+    }
+}
+
+# VPS-06: việc hẹn giờ lo phần tự bật lại khi máy khởi động, bot Telegram, tunnel, bộ gác Claude, lịch và sao lưu. Kiểm mỗi
+# lần bật, không chỉ lần tạo công ty đầu: máy khách 15/12/2026 đã có công ty nên không được đăng ký, bot và tunnel kẹt
+# "Đang khởi động" cho tới khi gõ lệnh tay.
+$laQuanTri = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+
+function Test-ViecHenGioDu {
+    foreach ($ten in 'Startup', 'Desktop', 'Telegram', 'TuXa', 'Gac', 'Backup-03h') {
+        $t = $null
+        try { $t = Get-ScheduledTask -TaskName "AI-Office-$ten" -ErrorAction SilentlyContinue } catch {}
+        if ($null -eq $t) { return $false }
+        # Việc hẹn giờ của bản cài trước gọi thư mục cũ: coi như chưa có.
+        if ($ten -eq 'Startup' -and ([string]@($t.Actions)[0].Arguments).IndexOf($PSScriptRoot, [StringComparison]::OrdinalIgnoreCase) -lt 0) { return $false }
+    }
+    return $true
+}
+
 function Register-AiOfficeAutoStart {
-    $existing = $null
-    try { $existing = Get-ScheduledTask -TaskName 'AI-Office-Startup' -ErrorAction SilentlyContinue } catch {}
-    if ($null -ne $existing) { return }
+    if (Test-ViecHenGioDu) { return }
     Write-Host ''
-    $ans = Read-Host 'Đăng ký tự bật lại Văn phòng khi VPS khởi động lại hoặc mất điện? [C/k] (Enter = Có)'
+    $ans = Read-Host 'Đăng ký việc chạy nền (tự bật lại Văn phòng khi VPS khởi động lại, bot Telegram, truy cập từ xa, sao lưu)? [C/k] (Enter = Có)'
     if (-not [string]::IsNullOrWhiteSpace($ans) -and $ans.Trim() -notmatch '^(?i)(c|co|có|y|yes)$') {
-        Write-Host 'Đã bỏ qua. Đăng ký sau bằng: deploy\windows-vps\register-tasks.ps1 -RunWithoutLogon'
+        Write-Host 'Đã bỏ qua. Bot Telegram và truy cập từ xa sẽ chưa chạy. Nhấp đúp lại KHOI-DONG-VAN-PHONG.cmd để đăng ký.'
         return
     }
     $regScript = Join-Path $PSScriptRoot 'register-tasks.ps1'
     $psExe = Join-Path (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0') 'powershell.exe'
     if (-not (Test-Path -LiteralPath $psExe -PathType Leaf)) { $psExe = 'powershell.exe' }
-    $prevEap = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
+    $lenh = '-NoProfile -ExecutionPolicy Bypass -File "{0}" -RunWithoutLogon -ChiChoTaiKhoan "{1}"' -f $regScript, $env:USERNAME
     try {
-        $global:LASTEXITCODE = 0
-        & $psExe -NoProfile -ExecutionPolicy Bypass -File $regScript -RunWithoutLogon
-        if ($LASTEXITCODE -eq 0) {
-            Write-Host '[OK] Đã đăng ký lịch chạy nền (S4U: chạy cả khi chưa đăng nhập).'
-            return
-        }
-        Write-Host 'Chế độ chạy khi chưa đăng nhập (S4U) không đăng ký được (thường cần quyền quản trị). Thử kiểu Interactive...'
-        $global:LASTEXITCODE = 0
-        & $psExe -NoProfile -ExecutionPolicy Bypass -File $regScript
-        if ($LASTEXITCODE -eq 0) {
-            Write-Host '[OK] Đã đăng ký lịch chạy nền (Interactive: tự bật lại sau khi tài khoản này đăng nhập).'
+        if ($laQuanTri) {
+            Start-Process -FilePath $psExe -ArgumentList $lenh -Wait -NoNewWindow
         } else {
-            Write-Host ("CẢNH BÁO: Không đăng ký được lịch (mã {0}). Chạy tay bằng PowerShell quản trị: deploy\windows-vps\register-tasks.ps1 -RunWithoutLogon" -f $LASTEXITCODE)
+            Write-Host '   Windows sẽ hỏi quyền quản trị: bấm Yes.'
+            Start-Process -FilePath $psExe -ArgumentList $lenh -Verb RunAs -Wait
         }
-    } finally {
-        $ErrorActionPreference = $prevEap
+    } catch {
+        Write-Host ("   Chưa có quyền quản trị ({0})." -f $_.Exception.Message)
+    }
+    if (Test-ViecHenGioDu) {
+        Write-Host '[OK] Đã đăng ký việc chạy nền. Bot Telegram và truy cập từ xa chạy theo công tắc ở trang Cài đặt, trong 2 phút.'
+    } else {
+        Write-Host 'CẢNH BÁO: chưa đăng ký được việc chạy nền, bot Telegram và truy cập từ xa sẽ chưa chạy.'
+        Write-Host '   Nhấp đúp lại KHOI-DONG-VAN-PHONG.cmd và bấm Yes khi Windows hỏi quyền quản trị.'
+    }
+}
+
+if (-not $KhongHoiTuKhoiDong) {
+    Register-AiOfficeAutoStart
+}
+
+# Chạy bằng quyền quản trị: bật dịch vụ qua việc hẹn giờ để chúng chạy bằng quyền thường như mọi ngày. Bật thẳng thì tiến
+# trình và tệp thuộc quản trị viên, lần sau quyền thường không tắt và không ghi được.
+$daBatQuaTask = $false
+if ($laQuanTri -and -not $KhongHoiTuKhoiDong -and (Test-ViecHenGioDu)) {
+    try { & (Join-Path $PSScriptRoot 'stop-office.ps1') | Out-Null } catch {}
+    try {
+        Start-ScheduledTask -TaskName 'AI-Office-Startup' -ErrorAction Stop
+        $hanBat = (Get-Date).AddSeconds(90)
+        while ((Get-Date) -lt $hanBat -and -not $daBatQuaTask) {
+            Start-Sleep -Seconds 2
+            $daBatQuaTask = @(Get-NetTCPConnection -State Listen -LocalPort 8080, 3100 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalPort -Unique).Count -eq 2
+        }
+    } catch {}
+    if ($daBatQuaTask) { Write-Host '[OK] Văn phòng đã chạy (:8080, :3100).' }
+}
+if (-not $daBatQuaTask) {
+    & (Join-Path $PSScriptRoot 'start-office.ps1')
+    if ($LASTEXITCODE -ne 0) {
+        exit $LASTEXITCODE
     }
 }
 
@@ -304,9 +373,6 @@ if (-not $KhongMoTrinhDuyet) {
     } catch {}
 }
 
-if ($needWizard -and -not $KhongHoiTuKhoiDong) {
-    Register-AiOfficeAutoStart
-}
 
 # --- Giai đoạn 4: Claude Desktop tự vào ca --------------------------------------------------
 function Test-ClaudeDesktopDaCai {
@@ -355,10 +421,25 @@ function Request-AiOfficeTuDangNhap {
     & (Join-Path $PSScriptRoot 'tu-dang-nhap.ps1') -Bat
 }
 
+function Get-LinkDoanChatCeo([string]$wsPath) {
+    # CEO đã từng nhận ca: mở lại đúng đoạn chat đó theo sổ phiên, không tạo đoạn chat CEO thứ hai.
+    $so = Join-Path $wsPath 'ops\so-phien.md'
+    if (-not (Test-Path -LiteralPath $so -PathType Leaf)) { return '' }
+    $m = [regex]::Match([System.IO.File]::ReadAllText($so), '(?m)^\|\s*CEO\s*\|[^\r\n]*?\b(local_[0-9A-Za-z-]+)')
+    if (-not $m.Success) { return '' }
+    return ('claude://claude.ai/epitaxy/' + $m.Groups[1].Value)
+}
+
 function Open-AiOfficeCeoChat([string]$wsPath) {
     if ([string]::IsNullOrWhiteSpace($wsPath)) { return '' }
-    $duty = Join-Path $wsPath '.claude\state\truc_ban.json'
-    if (Test-Path -LiteralPath $duty -PathType Leaf) { return '' }
+    # -CeoMoi: chủ đã xoá đoạn chat CEO cũ; sổ phiên còn địa chỉ chết nên phải mở đoạn chat mới.
+    $cu = if ($CeoMoi) { '' } else { Get-LinkDoanChatCeo $wsPath }
+    if ($cu) {
+        if (-not $KhongMoTrinhDuyet) {
+            try { Start-Process $cu | Out-Null } catch {}
+        }
+        return $cu
+    }
     $link = 'claude://code/new?folder=' + [Uri]::EscapeDataString($wsPath) + '&q=' + [Uri]::EscapeDataString('/truc-ban')
     if (-not $KhongMoTrinhDuyet) {
         try { Start-Process $link | Out-Null } catch {}
@@ -387,7 +468,10 @@ Write-Host ("  • Giao diện Web 2D/3D : {0}" -f $pixelLocalUrl)
 if ($pixelLocalUrl -match '\?token=') {
     Write-Host '    (Liên kết có mã đăng nhập; không gửi cho người khác.)'
 }
-if (-not [string]::IsNullOrWhiteSpace($ceoLink)) {
+if ($ceoLink -like 'claude://claude.ai/epitaxy/*') {
+    Write-Host '  • Claude Desktop đã mở lại đoạn chat CEO. CEO chưa tự vào ca thì gõ /truc-ban rồi nhấn Enter.'
+    Write-Host '    Đã xoá đoạn chat CEO cũ? Chạy: KHOI-DONG-VAN-PHONG.cmd -CeoMoi'
+} elseif (-not [string]::IsNullOrWhiteSpace($ceoLink)) {
     Write-Host '  • Claude Desktop đã mở đoạn chat CEO với /truc-ban điền sẵn: nhấn Enter (lần đầu bấm Tin cậy thư mục).'
     Write-Host '    Từ đó web tự gửi việc cho CEO; không cần mở Claude Desktop nữa.'
 } elseif (-not [string]::IsNullOrWhiteSpace($targetWsPath)) {

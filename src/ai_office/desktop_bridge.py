@@ -570,7 +570,7 @@ def register_session(
         INSERT INTO desktop_sessions (local_id, parent_local_id, role_slug, title, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT(local_id) DO UPDATE SET
-            parent_local_id = excluded.parent_local_id, role_slug = excluded.role_slug,
+            parent_local_id = COALESCE(excluded.parent_local_id, desktop_sessions.parent_local_id), role_slug = excluded.role_slug,
             title = excluded.title, updated_at = excluded.updated_at
         """,
         (lid, parent, nfc(str(role_slug or ""))[:60], nfc(str(title or ""))[:160], now, now),
@@ -726,7 +726,11 @@ def full_session_tree(
         node["truc_ban"] = on_duty
         nodes.append(node)
 
-    known_local = {n["local_id"] for n in nodes if n["local_id"]}
+    # Đoạn chat chờ gọi và đã lưu trữ có trong sổ thì không hiện lại qua `dang_ky_phien` (15/12/2026: 11 vai chưa bật và
+    # 16 đoạn chat chủ đã xoá vẫn nằm trên web).
+    from .ghi_so_phien import dia_chi_trong_so
+
+    known_local = {n["local_id"] for n in nodes if n["local_id"]} | dia_chi_trong_so(project_root)
     for extra in _flatten(session_tree(conn)):
         if extra["local_id"] in known_local:
             continue
@@ -857,8 +861,8 @@ def goi_doan_chat_cho_san(conn: sqlite3.Connection, project_root: Path, vai: str
     enqueue_web_instruction(
         conn,
         f"Vai {row['ten']} (`{vai}`) vừa được bật và đã có đoạn chat mở sẵn. Làm theo phần B của skill mo-doan-chat: "
-        f"nhắn `/nhan-vai {row['ten']}` tới {row['local_id']}, đổi dòng của vai trong ops/so-phien.md từ {CHO_GOI} sang "
-        "ĐANG DÙNG. Không mở đoạn chat mới.",
+        f"nhắn `/nhan-vai {row['ten']}` tới {row['local_id']}; đoạn chat đó tự đổi dòng của mình từ {CHO_GOI} sang "
+        "ĐANG DÙNG bằng dang_ky_phien. Không mở đoạn chat mới.",
         kind="he_thong",
         meta={"goi_vai": vai},
     )

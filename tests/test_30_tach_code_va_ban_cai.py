@@ -99,6 +99,8 @@ def _make_engine(root: Path, version: str, *, node_deps: dict[str, str] | None =
     vps = root / "deploy" / "windows-vps"
     vps.mkdir(parents=True)
     shutil.copy2(VPS_DIR / "cap-nhat.ps1", vps / "cap-nhat.ps1")
+    shutil.copy2(VPS_DIR / "cap-nhat-nhanh.ps1", vps / "cap-nhat-nhanh.ps1")
+    shutil.copy2(REPO_ROOT / "CAP-NHAT.cmd", root / "CAP-NHAT.cmd")
     shutil.copy2(VPS_DIR / "_common.ps1", vps / "_common.ps1")
     (vps / "start-office.ps1").write_text(STUB_OK, encoding="utf-8")
     (vps / "stop-office.ps1").write_text(STUB_OK, encoding="utf-8")
@@ -248,6 +250,83 @@ def test_cap_nhat_refuses_without_touching_install(tmp_path: Path, case: str) ->
     if case != "chua_cai":
         assert _engine_version(engine) == "VERSION = '5.0.0'"
     assert not (tmp_path / "VanPhongAI-cap-nhat" / "ban-cu").exists()
+
+
+def _bam_dup(engine: Path, home: Path, *args: str, nguoi_dung: Path | None = None) -> subprocess.CompletedProcess:
+    """Chạy CAP-NHAT.cmd như khi nhấp đúp: thư mục làm việc là chính thư mục chứa tệp."""
+    import os
+
+    env = dict(os.environ)
+    env.update({"AI_OFFICE_HOME": str(home), "AI_OFFICE_NO_PAUSE": "1"})
+    if nguoi_dung:
+        env["USERPROFILE"] = str(nguoi_dung)
+    env.pop("AI_OFFICE_ENGINE_ROOT", None)
+    return subprocess.run(
+        ["cmd", "/c", str(engine / "CAP-NHAT.cmd"), *args],
+        cwd=engine, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240,
+        stdin=subprocess.DEVNULL,
+    )
+
+
+THU = ("-KhongHoi", "-BoQuaDichVu", "-KhongVideo")
+
+
+@windows_only
+def test_cap_nhat_bam_dup_trong_thu_muc_vua_giai_nen(tmp_path: Path) -> None:
+    """Máy khách đang cài bản chưa có CAP-NHAT.cmd: chạy tệp của gói mới, bản mới vào đúng thư mục cũ."""
+    cai = _make_engine(tmp_path / "Van Phong AI", "5.0.0")
+    moi = _make_engine(tmp_path / "Tai ve" / "VanPhongAI-v5.1.0", "5.1.0", node_modules=False)
+    home = tmp_path / "home"
+    _write_registry(home, tmp_path / "khong-co", engine=cai)
+    proc = _bam_dup(moi, home, *THU)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "ĐÃ CẬP NHẬT: 5.0.0 -> 5.1.0" in proc.stdout
+    assert _engine_version(cai) == "VERSION = '5.1.0'" and _engine_version(moi) == "VERSION = '5.1.0'"
+    assert (cai / "pixel-office" / "node_modules" / "fastify" / "index.js").is_file()
+    assert "không cần cập nhật" in _bam_dup(moi, home, *THU).stdout
+
+
+@windows_only
+@pytest.mark.parametrize("co_sha", [True, False])
+def test_cap_nhat_bam_dup_trong_thu_muc_dang_cai(tmp_path: Path, co_sha: bool) -> None:
+    """Tự tìm gói mới nhất ở Tải xuống; thư mục đang đứng bị thay mà lệnh vẫn chạy trọn."""
+    cai = _make_engine(tmp_path / "o-cai" / "VanPhongAI", "5.0.0")
+    nguoi = tmp_path / "nguoi"
+    (nguoi / "Downloads").mkdir(parents=True)
+    for ban in ("4.9.0", "5.1.0", "5.0.9"):
+        z = _make_release(tmp_path, ban)
+        shutil.copy2(z, nguoi / "Downloads" / z.name)
+        if co_sha:
+            shutil.copy2(f"{z}.sha256", nguoi / "Downloads" / f"{z.name}.sha256")
+    home = tmp_path / "home"
+    _write_registry(home, tmp_path / "khong-co", engine=cai)
+    proc = _bam_dup(cai, home, *THU, nguoi_dung=nguoi)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert _engine_version(cai) == "VERSION = '5.1.0'"
+    assert not list((tmp_path / "o-cai" / "VanPhongAI-cap-nhat").glob("goi-*"))
+
+
+@windows_only
+def test_cap_nhat_bam_dup_khi_khong_co_gi_de_lam(tmp_path: Path) -> None:
+    moi = _make_engine(tmp_path / "VanPhongAI-v5.1.0", "5.1.0")
+    home = tmp_path / "home"
+    proc = _bam_dup(moi, home, *THU)
+    assert proc.returncode == 1 and "CAI-DAT-NHANH.cmd" in proc.stdout
+    cai = _make_engine(tmp_path / "VanPhongAI", "5.2.0")
+    _write_registry(home, tmp_path / "khong-co", engine=cai)
+    proc = _bam_dup(moi, home, *THU)
+    assert proc.returncode == 1 and "cũ hơn" in proc.stdout and _engine_version(cai) == "VERSION = '5.2.0'"
+    shutil.rmtree(cai)
+    proc = _bam_dup(moi, home, *THU)
+    assert proc.returncode == 1 and "không còn" in proc.stdout
+
+
+def test_bo_cai_co_tep_cap_nhat() -> None:
+    raw = (REPO_ROOT / "CAP-NHAT.cmd").read_bytes()
+    assert raw.isascii() and b"\r\n" in raw and b"cap-nhat-nhanh.ps1" in raw
+    assert (VPS_DIR / "cap-nhat-nhanh.ps1").read_bytes().startswith(b"\xef\xbb\xbf")
+    assert "CAP-NHAT.cmd" in (REPO_ROOT / "scripts" / "package_release.py").read_text(encoding="utf-8")
+    assert "CAP-NHAT.cmd" in (REPO_ROOT / "README.md").read_text(encoding="utf-8")
 
 
 @windows_only

@@ -40,7 +40,9 @@ ROOT_FILES: tuple[str, ...] = (
     ".gitattributes",
 )
 OPTIONAL_ROOT_FILES: tuple[str, ...] = (
+    "CAP-NHAT.cmd",
     "KHOI-DONG-VAN-PHONG.cmd",
+    "KHOI-PHUC-BO-NHO.cmd",
 )
 
 INCLUDE_DIRS: tuple[str, ...] = (

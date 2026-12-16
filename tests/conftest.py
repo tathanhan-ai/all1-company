@@ -23,3 +23,7 @@ def _isolated_ai_office_env(tmp_path_factory: pytest.TempPathFactory, monkeypatc
     # The web guard in `desktop-watch` probes 127.0.0.1:8080/:3100 and may start the real AI-Office-Startup task:
     # off for every test (also for CLI subprocesses); test_89 turns it on with fakes.
     monkeypatch.setenv("AI_OFFICE_GAC_WEB", "0")
+    # The developer's machine may run a real office: a test question reached the owner's live web (all1, 15/12/2026,
+    # "Bài 01/12 xử lý thế nào?"). Nothing in a test talks to :8080 / :3100; tests that need a server set their own URL.
+    for ten in ("AI_OFFICE_CORE_URL", "AI_OFFICE_PIXEL_URL", "PIXEL_OFFICE_INTERNAL_URL"):
+        monkeypatch.setenv(ten, "http://127.0.0.1:59998")

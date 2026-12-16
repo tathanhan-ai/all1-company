@@ -44,7 +44,7 @@ Mỗi phòng có đúng một trưởng phòng; mỗi vai, trừ `ceo`, thuộc 
 3. Trưởng phòng là vai chấm được việc của cả phòng: thường là vai lập kế hoạch hoặc giữ chuẩn của mảng đó. Phòng chỉ có một vai thì vai đó là trưởng phòng.
 4. Người chấm trưởng phòng: mặc định `leader`. Phòng của chính `leader`, phòng làm việc kỹ thuật, hoặc phòng đọc số và tiền: `ceo`.
 5. Vai `DỰ KIẾN` mà trưởng phòng của nó chưa bật: tạm xếp vào phòng đang có gần nhất, ghi rõ sẽ chuyển khi trưởng phòng được bật.
-6. Mỗi phòng là một đoạn chat `Phòng <tên phòng>`, chính là trưởng phòng; mỗi thành viên là một đoạn chat riêng. Lúc dựng, đoạn chat của mọi vai được mở sẵn một lần; vai không có trong đề xuất ngồi `CHỜ GỌI`, chủ bật lúc nào cũng được. Nói với chủ một câu: mỗi đoạn chat tốn lượt dùng riêng, nên gói Pro thì đề xuất ít vai hơn. Không đề xuất cho hai vai chung một đoạn chat.
+6. Mỗi phòng là một đoạn chat `Phòng <tên phòng>`, chính là trưởng phòng; mỗi thành viên là một đoạn chat riêng nằm lồng trong phòng. Lúc dựng, đoạn chat của mọi vai được mở sẵn một lần; vai không có trong đề xuất ngồi `CHỜ GỌI`, chủ bật lúc nào cũng được. Nói với chủ một câu: mỗi đoạn chat tốn lượt dùng riêng, nên gói Pro thì đề xuất ít vai hơn. Không đề xuất cho hai vai chung một đoạn chat.
 
 ### Dấu hiệu nên bật
 

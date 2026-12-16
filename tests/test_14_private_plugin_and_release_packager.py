@@ -193,7 +193,7 @@ def test_cai_dat_scripts_syntax_and_fast_installer_wrapper(tmp_path: Path) -> No
 
     vps_dir = REPO_ROOT / "deploy" / "windows-vps"
     ps1_scripts = sorted(vps_dir.glob("*.ps1"))
-    assert len(ps1_scripts) == 13, f"Expected 13 .ps1 files in deploy/windows-vps/, found {len(ps1_scripts)}"
+    assert len(ps1_scripts) == 15, f"Expected 15 .ps1 files in deploy/windows-vps/, found {len(ps1_scripts)}"
 
     for script in ps1_scripts:
         raw = script.read_bytes()

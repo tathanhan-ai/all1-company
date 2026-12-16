@@ -708,6 +708,13 @@ def _parse_token_expiration(raw_header: str | None) -> tuple[str | None, int | N
     return parsed_dt.replace(microsecond=0).isoformat(), days_rem, days_rem <= 14
 
 
+CAU_CAN_KHOI_PHUC = (
+    "Kho GitHub đang giữ bộ nhớ của lần cài trước, còn máy này chưa khôi phục nên chưa đẩy gì lên. "
+    "Chạy KHOI-PHUC-BO-NHO.cmd trong thư mục cài để lấy bộ nhớ cũ về. "
+    "Muốn bỏ bản cũ và bắt đầu lại: ai-office backup-sync --ghi-de-ban-cu."
+)
+
+
 def ensure_github_sync_schema(conn: sqlite3.Connection) -> None:
     conn.execute(
         """
@@ -1019,6 +1026,7 @@ def sync_company_to_github(
     company_slug: str | None = None,
     include_release_zip: bool = True,
     force: bool = False,
+    ghi_de_ban_cu: bool = False,
     api_base: str = "https://api.github.com",
     uploads_base: str = "https://uploads.github.com",
 ) -> dict[str, Any]:
@@ -1112,6 +1120,34 @@ def sync_company_to_github(
             for item in t_data["tree"]:
                 if item.get("type") == "blob" and item.get("path") and item.get("sha"):
                     remote_shas[str(item["path"])] = str(item["sha"])
+
+        # Máy này chưa từng sao lưu lên kho mà kho đã có bộ nhớ của lần cài trước: đẩy lên là thay bản cũ và xoá gói
+        # `vps-migrate-*` (bản duy nhất có office_brain.db). Dừng, chờ khôi phục hoặc chủ chọn ghi đè.
+        da_dong_bo = store.conn.execute(
+            "SELECT last_synced_at FROM github_sync_state WHERE company_slug = ? AND repo_slug = ?", (slug, repo)
+        ).fetchone()
+        if (
+            not ghi_de_ban_cu
+            and not (da_dong_bo and da_dong_bo["last_synced_at"])
+            and any(p.startswith("company-ledger/") for p in remote_shas)
+        ):
+            _upsert_sync_state(
+                store.conn,
+                company_slug=slug,
+                repo_slug=repo,
+                branch=branch,
+                last_status="can_khoi_phuc",
+                token_expires_at=exp_iso,
+                last_error=CAU_CAN_KHOI_PHUC,
+            )
+            return {
+                "ok": False,
+                "configured": True,
+                "status": "can_khoi_phuc",
+                "tree_synced": False,
+                "release_synced": False,
+                "error": CAU_CAN_KHOI_PHUC,
+            }
 
         # 2. Compute exact diff via local Git blob SHA-1
         changed_entries: list[dict[str, Any]] = []
@@ -1470,6 +1506,110 @@ def _replay_jsonl_into_store(
     return {"ledger_rows": replayed_ledger, "memory_rows": replayed_memories}
 
 
+def xem_ban_tren_github(
+    *, github_repo: str, github_token: str, github_branch: str = "main", api_base: str = "https://api.github.com"
+) -> dict[str, Any]:
+    """Xem kho có gì trước khi khôi phục (chỉ đọc): ngày sao lưu cuối, có gói đầy đủ không, số trang wiki, số phiếu."""
+    api_root = _validate_github_endpoint_base(api_base, env_var="AI_OFFICE_GITHUB_API_BASE")
+    repo = parse_github_repo_slug(github_repo)
+    branch = _validate_branch_name(github_branch)
+    token = nfc(str(github_token or "")).strip()
+    if not token:
+        raise ValueError("Cần mã Token GitHub để đọc kho riêng.")
+    r_code, r_data, _ = _github_request(f"{api_root}/repos/{repo}/git/ref/heads/{branch}", token=token, method="GET")
+    if not (200 <= r_code < 300):
+        raise ValueError(
+            f"Không đọc được kho '{repo}', nhánh '{branch}' (HTTP {r_code}). Kiểm tên kho và quyền của mã Token."
+        )
+    sha = str(((r_data or {}).get("object") or {}).get("sha") or "")
+    _, c_data, _ = _github_request(f"{api_root}/repos/{repo}/git/commits/{sha}", token=token, method="GET")
+    tree = str(((c_data or {}).get("tree") or {}).get("sha") or "")
+    t_code, t_data, _ = _github_request(f"{api_root}/repos/{repo}/git/trees/{tree}?recursive=1", token=token, method="GET")
+    if not (200 <= t_code < 300):
+        raise ValueError(f"Không đọc được danh sách tệp của kho '{repo}' (HTTP {t_code}).")
+    paths = [str(i.get("path") or "") for i in (t_data or {}).get("tree") or [] if i.get("type") == "blob"]
+    rel_code, rel_data, _ = _github_request(f"{api_root}/repos/{repo}/releases/tags/latest-backup", token=token, method="GET")
+    goi = [
+        a for a in ((rel_data or {}).get("assets") or []) if str(a.get("name") or "").startswith("vps-migrate-")
+    ] if 200 <= rel_code < 300 else []
+    goi.sort(key=lambda a: int(a.get("id") or 0), reverse=True)
+    return {
+        "ok": True,
+        "repo": repo,
+        "branch": branch,
+        "co_bo_nho": any(p.startswith("company-ledger/") for p in paths) or bool(goi),
+        "ngay_sao_luu": str(((c_data or {}).get("committer") or {}).get("date") or ""),
+        "goi_day_du": str(goi[0].get("name") or "") if goi else "",
+        "goi_day_du_mb": round(int(goi[0].get("size") or 0) / 1048576, 1) if goi else 0,
+        "so_trang_wiki": sum(1 for p in paths if p.startswith("wiki/") and p.endswith(".md")),
+        "so_phieu": sum(1 for p in paths if p.startswith("tasks/") and p.endswith(".md")),
+        "so_tep": len(paths),
+    }
+
+
+def _cat_ban_hien_tai(ws_root: Path) -> str:
+    """Trước khi khôi phục đè: cất bộ nhớ, wiki, ops, phiếu đang có vào `luu-tru/truoc-khoi-phuc-<giờ>/`."""
+    import shutil
+
+    db = ws_root / ".memory" / "office_brain.db"
+    if not db.is_file() and not (ws_root / "ops").is_dir():
+        return ""
+    noi = ws_root / "luu-tru" / f"truoc-khoi-phuc-{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}"
+    noi.mkdir(parents=True, exist_ok=True)
+    if db.is_file():
+        src, dst = sqlite3.connect(str(db), timeout=15), sqlite3.connect(str(noi / "office_brain.db"))
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+            src.close()
+    for ten in ("wiki", "ops", "tasks", "nhat-ky"):
+        if (ws_root / ten).is_dir():
+            shutil.copytree(ws_root / ten, noi / ten, dirs_exist_ok=True)
+    for ten in ("company.json", "CLAUDE.md", "CURRENT_RULES.md"):
+        if (ws_root / ten).is_file():
+            shutil.copy2(ws_root / ten, noi / ten)
+    return noi.relative_to(ws_root).as_posix()
+
+
+def _nap_db_khoi_phuc(dest: Path, raw: bytes, *, cho_s: float = 60.0) -> None:
+    """Thay nội dung `office_brain.db` bằng bản khôi phục qua API backup của SQLite. Không chép đè tệp: tệp `-wal` của bộ
+    nhớ mới còn đó sẽ làm hỏng bản cũ, và MCP của các đoạn chat đang mở vẫn giữ tệp."""
+    tam = dest.with_name(f"khoi-phuc-{uuid.uuid4().hex[:8]}.db")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tam.write_bytes(raw)
+    han = time.monotonic() + cho_s
+
+    def _tien_do(_status: int, _con: int, _tong: int) -> None:
+        if time.monotonic() > han:
+            raise RuntimeError("Bộ nhớ đang bận quá lâu. Đóng các đoạn chat của công ty trong Claude Desktop rồi chạy lại.")
+
+    src = sqlite3.connect(str(tam))
+    try:
+        if str(src.execute("PRAGMA quick_check").fetchone()[0]) != "ok":
+            raise RuntimeError("Gói bộ nhớ tải về bị hỏng (quick_check không đạt).")
+        dst = sqlite3.connect(str(dest), timeout=15)
+        try:
+            src.backup(dst, pages=2000, progress=_tien_do, sleep=0.1)
+        finally:
+            dst.close()
+    finally:
+        src.close()
+        for duoi in ("", "-wal", "-shm"):
+            tam.with_name(tam.name + duoi).unlink(missing_ok=True)
+
+
+def _don_dau_vet_may_cu(ws_root: Path, conn: sqlite3.Connection) -> int:
+    """Đoạn chat trong bản cũ là của máy cũ: lưu trữ dòng sổ phiên, bỏ đăng ký phiên và nhịp tim."""
+    from .ghi_so_phien import luu_tru_tat_ca
+
+    for bang in ("desktop_sessions", "desktop_heartbeat"):
+        if _table_exists(conn, bang):
+            conn.execute(f"DELETE FROM {bang}")
+    conn.commit()
+    return luu_tru_tat_ca(ws_root, "Khôi phục từ GitHub: đoạn chat của lần cài trước")
+
+
 def restore_company_from_github(
     workspace_path: Path,
     *,
@@ -1502,6 +1642,12 @@ def restore_company_from_github(
     if not token:
         raise ValueError("Cần cung cấp mã Token GitHub để khôi phục dữ liệu.")
 
+    ban_truoc = ""
+    so_phien_hien_tai: bytes | None = None
+    so_phien = ws_root / "ops" / "so-phien.md"
+    if so_phien.is_file() and b"local_" in so_phien.read_bytes():
+        so_phien_hien_tai = so_phien.read_bytes()  # đoạn chat đang mở trên máy này: giữ địa chỉ của chúng
+
     used_release_zip = False
     extracted_zip_map: dict[str, bytes] = {}
     rel_code, rel_data, _ = _github_request(
@@ -1527,6 +1673,9 @@ def restore_company_from_github(
             )
             if 200 <= dl_code < 300 and isinstance(zip_bytes, (bytes, bytearray)) and len(zip_bytes) > 0:
                 with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
+                    if zf.testzip() is not None:
+                        raise ValueError("Gói sao lưu tải về bị hỏng. Chưa đổi gì trên máy; chạy lại sau.")
+                    ban_truoc = _cat_ban_hien_tai(ws_root)
                     for member in zf.infolist():
                         if member.is_dir():
                             continue
@@ -1537,6 +1686,10 @@ def restore_company_from_github(
                             continue
                         dest = _safe_target_path(ws_root, norm_rel)
                         if dest is None:
+                            continue
+                        if norm_rel.startswith(".memory/office_brain.db"):
+                            if norm_rel == ".memory/office_brain.db":
+                                _nap_db_khoi_phuc(dest, raw_member)
                             continue
                         dest.parent.mkdir(parents=True, exist_ok=True)
                         dest.write_bytes(raw_member)
@@ -1571,6 +1724,7 @@ def restore_company_from_github(
     )
     if not (200 <= t_code < 300):
         raise ValueError(f"Không tải được cây thư mục từ '{repo}' (HTTP {t_code}).")
+    ban_truoc = ban_truoc or _cat_ban_hien_tai(ws_root)
 
     fetched_tree: dict[str, bytes] = {}
     restored_files_count = 0
@@ -1649,6 +1803,20 @@ def restore_company_from_github(
         ensure_skill_evolution_schema(store.conn)
         ops = OfficeOperationsEngine(store)
         replay_stats = _replay_jsonl_into_store(store, fetched_tree)
+        doan_chat_cu = _don_dau_vet_may_cu(ws_root, store.conn)
+        if so_phien_hien_tai is not None:
+            so_phien.write_bytes(so_phien_hien_tai)
+        # Đã có bộ nhớ của kho: từ giờ máy này được sao lưu tiếp lên kho đó.
+        _upsert_sync_state(
+            store.conn,
+            company_slug=slug_final,
+            repo_slug=repo,
+            branch=branch,
+            last_status="restored",
+            last_commit_sha=commit_sha,
+            last_synced_at=_now_iso(),
+            last_error=None,
+        )
         sync_all_wiki_pages(store)
         ops._sync_tasks_markdown()
     finally:
@@ -1665,4 +1833,6 @@ def restore_company_from_github(
         "used_release_zip": used_release_zip,
         "restored_files_count": restored_files_count,
         "replayed": replay_stats,
+        "ban_truoc_khi_khoi_phuc": ban_truoc,
+        "doan_chat_may_cu": doan_chat_cu,
     }

@@ -121,6 +121,26 @@ $pyInfo = Resolve-AiOfficePython -EngineRoot $EngineRoot
 $secretMap = Import-AiOfficeSecretEnv -CompanySlug $targetSlug -AiOfficeHome $AiOfficeHome -ForbiddenKeysUpper @('ANTHROPIC_API_KEY', 'AI_OFFICE_DB')
 $srcDir = Join-Path $EngineRoot 'src'
 
+# Bản mới giải nén sang thư mục khác: công ty cũ còn gọi thư mục bản trước thì hook và MCP bộ nhớ đều lỗi. Trỏ lại.
+if (-not (Test-Path -LiteralPath (Join-Path $EngineRoot '.git'))) {
+    $prevPyDd = $env:PYTHONPATH
+    $prevEapDd = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $env:PYTHONPATH = $srcDir
+        $ddArgs = @()
+        if ($pyInfo.Prefix.Count -gt 0) { $ddArgs += $pyInfo.Prefix }
+        $ddArgs += @('-m', 'ai_office.cli', '--workspace', $workspacePath, 'sua-duong-dan', '--engine-root', $EngineRoot)
+        $ddOut = (& $pyInfo.Exe @ddArgs 2>&1 | ForEach-Object { "$_" }) -join "`n"
+        if ($ddOut -match '"doi":\s*true') {
+            Write-Host ("[start] Đã trỏ công ty '{0}' về bản cài {1}. Đoạn chat đang mở trong Claude Desktop: thoát hẳn Claude rồi mở lại." -f $targetSlug, $EngineRoot)
+        }
+    } finally {
+        $ErrorActionPreference = $prevEapDd
+        if ($null -ne $prevPyDd) { $env:PYTHONPATH = $prevPyDd } else { Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue }
+    }
+}
+
 # Sao lưu env trước khi nạp bí mật tạm thời cho tiến trình con :8080
 $savedEnv = @{}
 $injectedKeys = New-Object System.Collections.Generic.List[string]

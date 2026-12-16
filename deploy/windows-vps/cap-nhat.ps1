@@ -22,6 +22,9 @@
   Mã thoát: 0 = xong; 1 = từ chối, chưa đổi gì; 2 = lỗi và đã quay về bản cũ;
   3 = lỗi và quay về cũng lỗi (đọc hướng dẫn in ra).
 
+  Chủ máy không gõ lệnh này: nhấp đúp CAP-NHAT.cmd (cap-nhat-nhanh.ps1), tệp đó tìm gói, hỏi một câu rồi gọi script này.
+  -ThuMucGoi: dùng thư mục gói đã giải nén thay cho tệp .zip (không có .sha256 để so; Windows đã kiểm khi giải nén).
+
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File C:\VanPhongAI\deploy\windows-vps\cap-nhat.ps1 -Goi D:\VanPhongAI-v5.1.0.zip
 .EXAMPLE
@@ -29,8 +32,8 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)]
-    [string]$Goi,
+    [string]$Goi = '',
+    [string]$ThuMucGoi = '',
     [string]$ThuMucCai = '',
     [switch]$ChoPhepHaBan,
     [switch]$DryRun,
@@ -185,6 +188,44 @@ if (-not $oldVer) { $oldVer = 'khong-ro' }
 # ---------------------------------------------------------------------------
 # 1. Kiểm gói: .sha256, một thư mục gốc VanPhongAI-v<phiên bản>, đủ file cần thiết, không có đường dẫn lạ.
 # ---------------------------------------------------------------------------
+if ([string]::IsNullOrWhiteSpace($Goi) -and [string]::IsNullOrWhiteSpace($ThuMucGoi)) {
+    Write-CapNhat 'LỖI: Cần -Goi <tệp .zip> hoặc -ThuMucGoi <thư mục gói đã giải nén>.'
+    exit 1
+}
+$required = @(
+    'pyproject.toml',
+    'src/ai_office/cli.py',
+    'deploy/windows-vps/cap-nhat.ps1',
+    'deploy/windows-vps/_common.ps1',
+    'deploy/windows-vps/start-office.ps1',
+    'deploy/windows-vps/stop-office.ps1',
+    'pixel-office/package.json',
+    'pixel-office/dist/cli.js',
+    'pixel-office/dist/webview/index.html'
+)
+if (-not [string]::IsNullOrWhiteSpace($ThuMucGoi)) {
+$ThuMucGoi = [System.IO.Path]::GetFullPath($ThuMucGoi.Trim()).TrimEnd('\')
+if ($ThuMucGoi -ieq $ThuMucCai) {
+    Write-CapNhat 'LỖI: Thư mục gói chính là thư mục đang cài.'
+    exit 1
+}
+if (Test-CoGit $ThuMucGoi) {
+    Write-CapNhat ("LỖI: {0} có .git, đây là thư mục code chứ không phải gói phát hành." -f $ThuMucGoi)
+    exit 1
+}
+$missing = @($required | Where-Object { -not (Test-Path -LiteralPath (Join-Path $ThuMucGoi $_) -PathType Leaf) })
+if ($missing.Count -gt 0) {
+    Write-CapNhat ("LỖI: Gói thiếu file: {0}. Giải nén lại cả gói." -f ($missing -join ', '))
+    exit 1
+}
+$newPyText = Get-Content -LiteralPath (Join-Path $ThuMucGoi 'pyproject.toml') -Raw -Encoding UTF8
+$newVer = Get-PhienBan $newPyText
+if (-not $newVer) {
+    Write-CapNhat 'LỖI: Không đọc được số phiên bản của gói.'
+    exit 1
+}
+$topDir = "VanPhongAI-v$newVer"
+} else {
 $Goi = [System.IO.Path]::GetFullPath($Goi.Trim())
 if (-not (Test-Path -LiteralPath $Goi -PathType Leaf)) {
     Write-CapNhat ("LỖI: Không thấy gói {0}." -f $Goi)
@@ -202,17 +243,6 @@ if ($expectedSha -ne $actualSha) {
     exit 1
 }
 
-$required = @(
-    'pyproject.toml',
-    'src/ai_office/cli.py',
-    'deploy/windows-vps/cap-nhat.ps1',
-    'deploy/windows-vps/_common.ps1',
-    'deploy/windows-vps/start-office.ps1',
-    'deploy/windows-vps/stop-office.ps1',
-    'pixel-office/package.json',
-    'pixel-office/dist/cli.js',
-    'pixel-office/dist/webview/index.html'
-)
 $zip = [System.IO.Compression.ZipFile]::OpenRead($Goi)
 try {
     $names = @($zip.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
@@ -245,6 +275,7 @@ if ($newVer -ne $topMatch.Groups[1].Value) {
     Write-CapNhat ("LỖI: Tên gói ghi bản {0} nhưng pyproject.toml trong gói ghi {1}." -f $topMatch.Groups[1].Value, $newVer)
     exit 1
 }
+}
 $oldNum = ConvertTo-SoPhienBan $oldVer
 $newNum = ConvertTo-SoPhienBan $newVer
 if ($null -ne $oldNum -and $null -ne $newNum -and $newNum -lt $oldNum -and -not $ChoPhepHaBan) {
@@ -271,7 +302,7 @@ if ($DryRun) {
     Write-CapNhat 'Chạy thử, không thay đổi gì.'
     Write-CapNhat ("  Thư mục cài     : {0}" -f $ThuMucCai)
     Write-CapNhat ("  Bản đang chạy   : {0}" -f $oldVer)
-    Write-CapNhat ("  Bản mới         : {0} (sha256 khớp)" -f $newVer)
+    Write-CapNhat ("  Bản mới         : {0} ({1})" -f $newVer, $(if ($ThuMucGoi) { 'thư mục đã giải nén' } else { 'sha256 khớp' }))
     Write-CapNhat ("  Bản cũ sẽ cất ở : {0}\{1}-<giờ>" -f $backupRoot, $oldVer)
     Write-CapNhat ("  Thư viện Python : {0}" -f $(if ($pyDepsChanged) { 'pyproject.toml đổi, sẽ cài lại' } else { 'không đổi' }))
     $thieuVideo = Get-ThieuCongCuVideo $AiOfficeHome
@@ -292,7 +323,8 @@ if (-not $DaChuyenCho) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'cap-nhat.ps1') -Destination $runDir
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot '_common.ps1') -Destination $runDir
     $fwd = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $runDir 'cap-nhat.ps1'),
-        '-Goi', $Goi, '-ThuMucCai', $ThuMucCai, '-GiuBanCu', [string]$GiuBanCu, '-DaChuyenCho')
+        '-ThuMucCai', $ThuMucCai, '-GiuBanCu', [string]$GiuBanCu, '-DaChuyenCho')
+    if ($ThuMucGoi) { $fwd += @('-ThuMucGoi', $ThuMucGoi) } else { $fwd += @('-Goi', $Goi) }
     if ($ChoPhepHaBan) { $fwd += '-ChoPhepHaBan' }
     if ($BoQuaDichVu) { $fwd += '-BoQuaDichVu' }
     if ($ThuLoiSauKhiDoi) { $fwd += '-ThuLoiSauKhiDoi' }
@@ -332,7 +364,14 @@ Write-CapNhat ("Bắt đầu cập nhật {0} -> {1} tại {2}." -f $oldVer, $ne
 # 2a. Giải nén vào thư mục tạm cùng ổ đĩa (để dời vào chỗ cũ chỉ là đổi tên).
 try {
     New-Item -ItemType Directory -Path $staging -Force | Out-Null
-    [System.IO.Compression.ZipFile]::ExtractToDirectory($Goi, $staging)
+    if ($ThuMucGoi) {
+        # Chép chứ không dời: chủ vẫn giữ nguyên thư mục vừa giải nén. robocopy trả dưới 8 là xong.
+        $null = & robocopy.exe $ThuMucGoi (Join-Path $staging $topDir) /E /XD node_modules .git /R:2 /W:1 /NFL /NDL /NJH /NJS /NP
+        if ($LASTEXITCODE -ge 8) { throw "robocopy trả mã $LASTEXITCODE." }
+        $global:LASTEXITCODE = 0
+    } else {
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($Goi, $staging)
+    }
 } catch {
     Write-CapNhat ("LỖI: Giải nén gói thất bại: {0}" -f $_.Exception.Message)
     try { Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction Stop } catch {}
@@ -378,6 +417,30 @@ function Restore-Task {
 
 function Start-DichVu([string]$Engine) {
     if ($BoQuaDichVu -or -not $servicesWereUp) { return 0 }
+    # Đang chạy bằng quyền quản trị: bật qua việc hẹn giờ để dịch vụ chạy bằng quyền thường như mọi ngày (như khoi-dong-nhanh.ps1).
+    $laQuanTri = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    $khoiDong = @($taskState | Where-Object { $_.Name -eq 'AI-Office-Startup' -and $_.WasEnabled })
+    if ($laQuanTri -and $khoiDong.Count -eq 1) {
+        try {
+            $k = $khoiDong[0]
+            $viec = Get-ScheduledTask -TaskName $k.Name -TaskPath $k.Path -ErrorAction Stop
+            if (([string]@($viec.Actions)[0].Arguments).IndexOf($Engine + '\', [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                Enable-ScheduledTask -TaskName $k.Name -TaskPath $k.Path -ErrorAction Stop | Out-Null
+                Start-ScheduledTask -TaskName $k.Name -TaskPath $k.Path -ErrorAction Stop
+                $han = (Get-Date).AddSeconds(90)
+                while ((Get-Date) -lt $han) {
+                    Start-Sleep -Seconds 2
+                    $cong = @(Get-NetTCPConnection -State Listen -LocalPort 8080, 3100 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalPort -Unique)
+                    if ($cong.Count -eq 2 -and $null -ne (Test-LoopbackOverview -TimeoutSec 3)) {
+                        Write-CapNhat 'Văn phòng đã chạy lại (:8080, :3100).'
+                        return 0
+                    }
+                }
+            }
+        } catch {
+            Write-CapNhat ("Cảnh báo: chưa bật được qua việc hẹn giờ ({0}); bật trực tiếp." -f $_.Exception.Message)
+        }
+    }
     return (Invoke-EngineScript $Engine 'start-office.ps1')
 }
 

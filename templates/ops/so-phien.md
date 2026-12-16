@@ -4,7 +4,7 @@ Chủ trang: CEO · Cập nhật: chưa có dữ liệu
 
 File này cho biết đoạn chat nào là nhân sự nào, nằm dưới đâu trên thanh bên của app, và **nhắn tới nó bằng địa chỉ nào**.
 
-Nguyên tắc, mục 2 của `CLAUDE.md`: **thư mục thương hiệu chứa ＠[CEO] và đoạn chat của mọi nhân sự, mở sẵn một lần; đoạn chat phòng chính là trưởng phòng; tác vụ nằm dưới từng nhân sự**, chỉ mang đúng tên vai của đoạn chat sinh ra nó.
+Nguyên tắc, mục 2 của `CLAUDE.md`: **thư mục thương hiệu chứa ＠[CEO] và đoạn chat các phòng ngang hàng nhau; đoạn chat phòng chính là trưởng phòng và chứa đoạn chat thành viên; cả đội mở sẵn một lần; tác vụ nằm dưới từng nhân sự**, chỉ mang đúng tên vai của đoạn chat sinh ra nó.
 
 Luật:
 
@@ -12,9 +12,9 @@ Luật:
 - Tên đoạn chat phòng đúng cột "Đoạn chat của phòng", tên đoạn chat thành viên đúng cột "Đoạn chat" của `ops/bots.md`. Hook `office_hook.py` đặt tên `CEO` khi phiên mới mở và đặt tên theo chữ sau `/nhan-vai`.
 - Ô "Nằm dưới": `thư mục thương hiệu` cho CEO và đoạn chat phòng; `Phòng <tên phòng>` cho thành viên.
 - **Nhắn một đoạn chat luôn gửi tới ô "Địa chỉ nhắn"**, là mã `local_…` của app, không gửi bằng tên. Nhiều thương hiệu trên cùng máy có thể có đoạn chat trùng tên như `Phòng Chiến lược và Nội dung` hay `Social`. ＠[tên] chỉ để người đọc hiểu.
-- Địa chỉ nhắn lấy từ kết quả công cụ mở phiên (skill `mo-doan-chat` ghi ngay khi mở), hoặc từ công cụ xem phiên với `self` (đoạn chat tự ghi khi nhận vai). Phải khớp thư mục công ty ở dòng "Thư mục" dưới đây. Không đoán, không chép từ sổ của thương hiệu khác.
+- Địa chỉ nhắn lấy từ kết quả công cụ mở phiên (người mở gọi `dang_ky_phien` ngay khi mở), hoặc từ công cụ xem phiên với `self` (đoạn chat tự ghi khi nhận vai). Phải khớp thư mục công ty ở dòng "Thư mục" dưới đây. Không đoán, không chép từ sổ của thương hiệu khác.
 - Ô "Mã phiên" là mã hook ghi trong `ops/phien-tu-dong.jsonl`. Nó khác địa chỉ nhắn; không dùng để nhắn.
-- Đoạn chat của vai tự ghi hoặc sửa dòng của mình khi nhận vai. Các ô khác của file do CEO sửa.
+- **Không sửa tay bảng "Đoạn chat đang dùng".** Dòng của vai chỉ ghi bằng công cụ `dang_ky_phien` của `ai-office-memory`: nhiều đoạn chat mở cùng lúc mà cùng sửa tệp này thì ghi đè nhau. Công cụ tự lấy tên, phòng, bộ não, trạng thái từ `ops/bots.md` và tự chuyển địa chỉ cũ của vai sang bảng lưu trữ.
 - Đoạn chat không dùng nữa: chuyển dòng sang bảng "Đoạn chat đã lưu trữ", ghi ngày và lý do. Không nhắn tới địa chỉ trong bảng đó.
 
 ## Đoạn chat đang dùng

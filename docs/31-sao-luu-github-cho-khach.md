@@ -55,13 +55,25 @@ Tin ghi tên công ty, lỗi và giờ bản đầy đủ gần nhất. Trang T�
 khi lần sau thành công. Cách chữa hay gặp: mã hết hạn hoặc bị thu hồi → tạo mã mới ở bước 4,
 dán lại ở bước 5.
 
-## Dựng lại trên máy mới
+## Khôi phục bộ nhớ khi cài lại hoặc chuyển máy
 
-Cài VanPhongAI trên máy mới như bình thường, rồi:
+Cần có: địa chỉ kho bộ nhớ và một mã Token GitHub đọc được kho đó (chủ kho tạo ở bước 4 phía trên; mã cũ còn hạn vẫn dùng
+được). Token gõ ẩn, không dán vào đoạn chat nào.
 
-```powershell
-ai-office restore-github --workspace C:\CongTyAI\<slug> --repo <owner>/<kho> --token <mã>
-```
+1. Cài VanPhongAI như bình thường (`CAI-DAT-NHANH.cmd`), rồi nhấp đúp `KHOI-DONG-VAN-PHONG.cmd` và **đặt đúng tên công ty cũ**.
+2. Câu "Công ty này đã từng sao lưu bộ nhớ lên GitHub ở lần cài trước chưa?": gõ `c`. Đã lỡ bỏ qua câu đó thì lúc nào cũng
+   làm được: nhấp đúp **`KHOI-PHUC-BO-NHO.cmd`** trong thư mục cài.
+3. Nhập địa chỉ kho, gõ Token. Cửa sổ hiện ngày sao lưu cuối, gói đầy đủ, số trang wiki, số phiếu. Đúng công ty thì gõ
+   `KHOI PHUC`.
+4. Script tự dừng dịch vụ, cất bản đang có vào `luu-tru/truoc-khoi-phuc-<giờ>/`, nạp bộ nhớ cũ, nâng luật và skill cũ lên
+   bản đang cài, bật lại dịch vụ. Máy đang có sẵn đoạn chat thì địa chỉ của chúng được giữ.
+5. Mở đoạn chat CEO, gõ `/truc-ban`, rồi nhắn "Mở đội ngay" nếu đội chưa mở. Đoạn chat Claude Desktop của máy cũ không
+   chuyển sang được; CEO không phỏng vấn lại các chủ đề đã duyệt.
+6. Nhập lại những thứ không nằm trong bản sao lưu: bot Telegram, mở web từ xa, mã Google, kết nối quảng cáo, ảnh và video.
+7. Mở trang Lịch, xem bài còn hẹn từ trước; bài nào không đăng nữa thì bỏ.
 
-Lệnh tải gói `latest-backup` (bộ nhớ đầy đủ), ghi lại các tệp của nhánh `main`, đăng ký công ty và dựng lại
-`.mcp.json`, `.claude/settings.json` cho máy mới. Sau đó mở Claude Desktop ở thư mục công ty như lần cài đầu.
+Chỉ muốn xem kho có gì: `deploy\windows-vps\khoi-phuc-bo-nho.ps1 -ChiXem`.
+
+**Chốt chống mất bản cũ (từ 5.3.62).** Máy chưa từng sao lưu lên kho mà kho đã có bộ nhớ thì mọi lần sao lưu (03:00, nút trên
+web) dừng với trạng thái `can_khoi_phuc`, không đổi gì trên GitHub. Trước bản này, lần sao lưu đầu sau khi cài lại sẽ thay
+nhánh `main` bằng công ty trống và xoá gói `vps-migrate-*` cũ. Thật sự muốn bỏ bản cũ: `ai-office backup-sync --ghi-de-ban-cu`.

@@ -10,7 +10,7 @@ Sơ đồ ở mục 2 của `CLAUDE.md`. Bảng này do từng công ty quyết,
 
 Luật của bảng:
 
-- **Cây đoạn chat** ở mục 2 của `CLAUDE.md`: thư mục thương hiệu chứa ＠[CEO] và đoạn chat của từng phòng; đoạn chat phòng chính là trưởng phòng, tên ở cột "Đoạn chat của phòng"; thành viên là đoạn chat riêng, tên ở cột "Đoạn chat" của bảng vai. Đoạn chat của mọi vai, kể cả vai `TẮT`, được mở sẵn một lần lúc dựng (skill `mo-doan-chat`). Mỗi đoạn chat chỉ sinh tác vụ (agent con) mang đúng tên vai của mình. Không tạo nhóm tự đặt trên thanh bên. Không đổi nguyên tắc này.
+- **Cây đoạn chat** ở mục 2 của `CLAUDE.md`: thư mục thương hiệu chứa ＠[CEO] và đoạn chat của từng phòng, ngang hàng nhau; mỗi phòng là một agent, chính là trưởng phòng, tên ở cột "Đoạn chat của phòng"; thành viên là đoạn chat riêng nằm lồng trong đoạn chat phòng, tên ở cột "Đoạn chat" của bảng vai. Đoạn chat của mọi vai, kể cả vai `TẮT`, được mở sẵn một lần lúc dựng (skill `mo-doan-chat`). Mỗi đoạn chat chỉ sinh tác vụ (agent con) mang đúng tên vai của mình. Không tạo nhóm tự đặt trên thanh bên. Không đổi nguyên tắc này.
 - Mỗi phòng có đúng một trưởng phòng. Mỗi vai đang `BẬT`, trừ `ceo`, thuộc đúng một phòng. Phòng chỉ có một vai: vai đó là trưởng phòng, phòng không có thành viên.
 - Người chấm của thành viên là trưởng phòng. Người chấm của trưởng phòng, kể cả bản gộp phòng, ghi ở cột "Người chấm trưởng phòng": mặc định `leader`; phòng của chính `leader`, phòng làm việc kỹ thuật hay tiền thì `ceo`. Người chấm nào cũng là một đoạn chat; người làm xong thì nhắn ＠[người chấm].
 - Trưởng phòng nên dùng bộ não `opus` khi gói cho phép, vì phải chấm và gộp.

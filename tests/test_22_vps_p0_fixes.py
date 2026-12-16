@@ -39,9 +39,10 @@ def test_ceo_opens_the_whole_team_once_and_nhan_vai_keeps_local_id() -> None:
     mo = (REPO_ROOT / "templates" / "skills" / "mo-doan-chat" / "SKILL.md").read_text(encoding="utf-8")
     # Chủ duyệt 12/12/2026: app bắt chủ bấm cho mỗi đoạn chat mới, nên mở sẵn cả đội (kể cả vai tắt) trong một lượt.
     assert "## Phần A: mở sẵn cả đội (ở đoạn chat CEO hoặc phiên dựng)" in mo
-    assert "hết danh sách trong cùng lượt này" in mo and "`CHỜ GỌI` cho vai chưa bật" in mo
+    assert "**Mở các agent phòng trong cùng lượt này, lần lượt từng đợt**" in mo and "vai chưa bật: CHỜ GỌI, không nhận việc" in mo
     assert "**Vai phải đang `BẬT`.**" in mo  # mở sẵn không phải là được giao việc
-    assert "Đoạn chat phòng không tự mở đoạn chat cho thành viên." in mo
+    # Chủ chốt 15/12/2026: agent nhỏ nằm trong phòng, nên phòng mở thành viên, nhưng chỉ những tên CEO liệt kê.
+    assert "Đoạn chat phòng chỉ mở thành viên khi ＠[CEO] liệt kê tên." in mo
     assert "set_session_model" in mo
     nv = (REPO_ROOT / "templates" / "skills" / "nhan-vai" / "SKILL.md").read_text(encoding="utf-8")
     assert "giữ nguyên mã đó" in nv

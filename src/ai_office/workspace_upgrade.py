@@ -771,9 +771,10 @@ def apply_company_upgrade(
             skipped.append(rel_path)
 
     # settings.json is never overwritten by templates (protected), but hooks of a newer engine are merged in.
-    from .workspace_manager import ensure_truc_ban_settings
+    from .workspace_manager import ensure_truc_ban_settings, tro_lai_engine
 
     try:
+        tro_lai_engine(ws_root, eng_root)
         settings_merged = ensure_truc_ban_settings(ws_root, eng_root)
     except OSError:
         settings_merged = False

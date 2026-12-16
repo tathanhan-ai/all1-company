@@ -1,6 +1,6 @@
 // typescript ~5.9 / src/portal-v2/components/onboarding/InterviewChatV2.tsx / Claude-led onboarding interview (docs/21 §6.2)
 import { normalizeNfc, postJson } from '@v2/api/portalApi.js';
-import { Badge } from '@v2/components/ui/badge.js';
+import { lamMoiV6 } from '@v2/api/useV6.js';
 import { Button } from '@v2/components/ui/button.js';
 import { Textarea } from '@v2/components/ui/textarea.js';
 import { cn } from '@v2/lib/utils.js';
@@ -9,30 +9,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   fetchInterviewSnapshot,
+  FINAL_TOPIC,
   INTERVIEW_API,
   INTERVIEW_POLL_MS,
   type InterviewMessage,
-  type InterviewProposal,
   type InterviewSnapshot,
   type InterviewTopicStatus,
   isAwaitingClaude,
 } from './interviewApi.js';
-
-const FINAL_TOPIC = 'tong_ket';
+import { ProposalCard } from './TheDeXuat.js';
 
 const TOPIC_STATUS_LABEL: Record<InterviewTopicStatus, string> = {
   chua: 'Chưa hỏi',
   dang_hoi: 'Đang hỏi',
   cho_duyet: 'Chờ chủ duyệt',
   da_duyet: 'Đã duyệt',
-};
-
-const PROPOSAL_STATUS_LABEL: Record<string, string> = {
-  cho_duyet: 'Chờ duyệt',
-  da_duyet: 'Đã duyệt',
-  can_sua: 'Đã yêu cầu sửa',
-  tu_choi: 'Đã từ chối',
-  thay_the: 'Đã có bản mới',
 };
 
 interface InterviewChatV2Props {
@@ -99,6 +90,7 @@ export function InterviewChatV2({ onSwitchToForm, onFinished }: InterviewChatV2P
     ) {
       setRevisingId(null);
       setRevisionNote('');
+      lamMoiV6();
     }
   };
 
@@ -248,92 +240,6 @@ function MessageBubble({ message }: { message: InterviewMessage }) {
           <div className="mt-1 text-[10px] opacity-70">Đang chờ Claude nhận…</div>
         ) : null}
       </div>
-    </div>
-  );
-}
-
-interface ProposalCardProps {
-  proposal: InterviewProposal;
-  busy: boolean;
-  revising: boolean;
-  revisionNote: string;
-  onRevisionNote: (value: string) => void;
-  onApprove: () => void;
-  onReject: () => void;
-  onStartRevise: () => void;
-  onSubmitRevise: () => void;
-  onCancelRevise: () => void;
-}
-
-function ProposalCard({
-  proposal,
-  busy,
-  revising,
-  revisionNote,
-  onRevisionNote,
-  onApprove,
-  onReject,
-  onStartRevise,
-  onSubmitRevise,
-  onCancelRevise,
-}: ProposalCardProps) {
-  const pending = proposal.trang_thai === 'cho_duyet';
-  return (
-    <div className="rounded-xl border-2 border-primary/40 bg-card p-3" data-testid="proposal-card">
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <Badge variant="secondary" className="text-[11px]">
-          Đề xuất · {proposal.nhan_chu_de}
-        </Badge>
-        <span className="text-[11px] text-muted-foreground">
-          {PROPOSAL_STATUS_LABEL[proposal.trang_thai] ?? proposal.trang_thai}
-        </span>
-      </div>
-      <div className="text-sm font-semibold">{proposal.tieu_de}</div>
-      <div className="mt-1 max-h-72 overflow-y-auto text-sm whitespace-pre-wrap">
-        {proposal.noi_dung}
-      </div>
-      {proposal.ghi_chu_chu ? (
-        <p className="mt-2 text-xs text-muted-foreground">
-          Ghi chú của bạn: {proposal.ghi_chu_chu}
-        </p>
-      ) : null}
-      {pending && !revising ? (
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button type="button" size="sm" disabled={busy} onClick={onApprove}>
-            <Check className="size-4" />
-            Duyệt
-          </Button>
-          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onStartRevise}>
-            Yêu cầu sửa
-          </Button>
-          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onReject}>
-            Từ chối
-          </Button>
-        </div>
-      ) : null}
-      {pending && revising ? (
-        <div className="mt-3 space-y-2">
-          <Textarea
-            value={revisionNote}
-            placeholder="Sửa chỗ nào? Ví dụ: giá gói 250g là 175.000đ, không phải 165.000đ"
-            className="min-h-[60px] text-sm"
-            onChange={(ev) => onRevisionNote(ev.target.value)}
-          />
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              size="sm"
-              disabled={busy || !revisionNote.trim()}
-              onClick={onSubmitRevise}
-            >
-              Gửi yêu cầu sửa
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={onCancelRevise}>
-              Huỷ
-            </Button>
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

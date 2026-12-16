@@ -1,4 +1,6 @@
 // typescript ~5.9 / src/portal-v2/components/ceo-chat/CeoChatPanel.tsx / "Trò chuyện với CEO": send directives, read the whole history (docs/24)
+import { useHoSoChoDuyet } from '@v2/components/onboarding/interviewApi.js';
+import { KhungDuyetHoSo } from '@v2/components/onboarding/TheDeXuat.js';
 import { Badge } from '@v2/components/ui/badge.js';
 import { Button } from '@v2/components/ui/button.js';
 import {
@@ -140,6 +142,7 @@ export function CeoChatPanel({
   dangGuiAnh = false,
   thongBaoAnh,
 }: CeoChatPanelProps) {
+  const hoSoCho = useHoSoChoDuyet();
   const [items, setItems] = useState<CeoChatItem[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [hasOlder, setHasOlder] = useState(false);
@@ -286,6 +289,7 @@ export function CeoChatPanel({
               : 'Em đang bận. Tin của anh/chị được giữ lại, em đọc ngay khi rảnh.'}
           </p>
         )}
+        <KhungDuyetHoSo ds={hoSoCho} tieuDe="Chờ anh/chị duyệt" lon />
         <div
           ref={listRef}
           onScroll={(e) => {
@@ -392,6 +396,7 @@ export function CeoChatPanel({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-2.5">
+        <KhungDuyetHoSo ds={hoSoCho} tieuDe="Chờ anh/chị duyệt" />
         <div
           ref={listRef}
           onScroll={(e) => {

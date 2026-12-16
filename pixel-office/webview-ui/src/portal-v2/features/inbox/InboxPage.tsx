@@ -2,6 +2,7 @@
 import { lamMoiV6 } from '@v2/api/useV6.js';
 import { KhungTrang } from '@v2/components/layout/KhungTrang.js';
 import { OTrong } from '@v2/components/layout/OTrong.js';
+import { KhungDuyetHoSo } from '@v2/components/onboarding/TheDeXuat.js';
 import { loiGanDay } from '@v2/features/agents/nhanSu.js';
 import { NutPhanQuyet } from '@v2/features/properties/NutPhanQuyet.js';
 import { formatTaskStatusMeta } from '@v2/lib/humanizeBusinessText.js';
@@ -24,6 +25,8 @@ interface InboxCountSource {
   pendingQuestions: readonly unknown[];
   /** Phiếu Kẹt cần chủ (`GET /api/v6/can-chu`). */
   canChu?: readonly unknown[];
+  /** Phần hồ sơ doanh nghiệp chờ duyệt (`GET /api/v5/phong-van/cho-duyet`). */
+  hoSoCho?: readonly unknown[];
 }
 
 const idKey = (v: string | null | undefined): string => (v ?? '').trim().toUpperCase();
@@ -41,7 +44,14 @@ export function inboxCountOf(ctx: InboxCountSource): number {
     (t) => t.status === 'awaiting_ceo' && !(t.decision_id && pendingIds.has(idKey(t.decision_id))),
   ).length;
   const wiki = soTayChoXacNhan(st?.wiki_status).length;
-  return awaiting + pendingDecisions + wiki + ctx.pendingQuestions.length + (ctx.canChu?.length ?? 0);
+  return (
+    awaiting +
+    pendingDecisions +
+    wiki +
+    ctx.pendingQuestions.length +
+    (ctx.canChu?.length ?? 0) +
+    (ctx.hoSoCho?.length ?? 0)
+  );
 }
 
 export function InboxPage({ ctx }: { ctx: PortalV2Context }) {
@@ -69,6 +79,7 @@ export function InboxPage({ ctx }: { ctx: PortalV2Context }) {
         </span>
       }
     >
+      <KhungDuyetHoSo ds={ctx.hoSoCho ?? []} />
       <section aria-label="Cần anh/chị" data-testid="inbox-can-chu" className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold">Cần anh/chị</h2>
         {canChu.length === 0 ? (

@@ -94,6 +94,7 @@ from ..web_interview import (
     notify_decision,
     record_result,
     send_owner_message,
+    pending_proposals,
     start_interview,
     survey_payload_from_proposal,
 )
@@ -2035,7 +2036,8 @@ def create_app(
             if not ma or not _da_co_quyet_dinh(ma):
                 phieu_cho += 1
         trang_cho = sum(1 for w in _current_wiki_statuses() if w.get("content_state") == "pending_review")
-        return phieu_cho + len(cho) + trang_cho + len(_open_questions())
+        ho_so = len(pending_proposals(ops_engine.conn))
+        return phieu_cho + len(cho) + trang_cho + ho_so + len(_open_questions())
 
     app.state.dem_hop_thu = _dem_hop_thu
     app.state.cau_hoi_mo = _open_questions
@@ -2513,6 +2515,11 @@ def create_app(
     def api_v5_interview_state() -> dict[str, Any]:
         cur = app.state.store
         return {"ok": True, **interview_snapshot(cur.conn), "truc_ban": bridge_status(cur.conn)}
+
+    @app.get("/api/v5/phong-van/cho-duyet")
+    def api_v5_interview_pending() -> dict[str, Any]:
+        """Phần hồ sơ đang chờ chủ duyệt, cho Hộp thư, dải nhắc và khung nhắn CEO (không kèm cả đoạn phỏng vấn)."""
+        return {"ok": True, "de_xuat": pending_proposals(app.state.store.conn)}
 
     @app.post("/api/v5/phong-van/bat-dau")
     def api_v5_interview_start() -> dict[str, Any]:

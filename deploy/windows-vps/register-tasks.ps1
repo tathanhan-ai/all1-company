@@ -45,13 +45,20 @@ param(
     [string]$UserId = '',
     [switch]$RunWithoutLogon,
     [switch]$ChiDesktop,
-    [switch]$ChiThieu
+    [switch]$ChiThieu,
+    [string]$ChiChoTaiKhoan = ''
 )
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '_common.ps1')
 Initialize-AiOfficeConsole
 
+# KHOI-DONG-VAN-PHONG xin quyền quản trị rồi gọi vào đây. Người dùng gõ một tài khoản quản trị KHÁC thì thư mục hồ sơ là của
+# tài khoản đó: dừng, không đăng ký nhầm.
+if ($ChiChoTaiKhoan -and $ChiChoTaiKhoan -ine $env:USERNAME) {
+    Write-Host ("LỖI: văn phòng cài cho tài khoản Windows '{0}' nhưng quyền quản trị là của '{1}'. Cho '{0}' vào nhóm Administrators rồi làm lại." -f $ChiChoTaiKhoan, $env:USERNAME)
+    exit 1
+}
 if ([string]::IsNullOrWhiteSpace($UserId)) {
     $UserId = $env:USERNAME
 }
@@ -282,6 +289,18 @@ $adsSettings = New-ScheduledTaskSettingsSet `
 $laQuanTri = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 $s4uPrincipal = New-ScheduledTaskPrincipal -UserId $UserId -LogonType S4U -RunLevel Limited
 
+# Thư mục .pixel-agents tạo lúc chạy bằng quyền quản trị chỉ quản trị viên dùng được: trả quyền cho chính tài khoản chạy
+# tác vụ, không thì tunnel và web chạy quyền thường báo "Permission denied".
+$pixelDir = Join-Path $env:USERPROFILE '.pixel-agents'
+if ($laQuanTri -and (Test-Path -LiteralPath $pixelDir -PathType Container)) {
+    $prevEapQ = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    & icacls.exe $pixelDir /grant ("{0}:(OI)(CI)F" -f $UserId) /T /C /Q 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { Write-Host ("CẢNH BÁO: chưa trả được quyền thư mục {0} cho {1}." -f $pixelDir, $UserId) }
+    $global:LASTEXITCODE = 0
+    $ErrorActionPreference = $prevEapQ
+}
+
 $registered = 0
 foreach ($spec in $taskSpecs) {
     $taskPrincipal = $principal
@@ -346,6 +365,9 @@ foreach ($spec in $taskSpecs) {
         }
     }
 
+    # Đăng ký lại đè việc cũ: việc chủ đã tắt thì giữ tắt.
+    $dangTat = $false
+    try { $dangTat = [string](Get-ScheduledTask -TaskName $spec.Name -ErrorAction SilentlyContinue).State -eq 'Disabled' } catch {}
     Register-ScheduledTask `
         -TaskName $spec.Name `
         -Action $action `
@@ -355,7 +377,8 @@ foreach ($spec in $taskSpecs) {
         -Description $spec.Description `
         -Force | Out-Null
 
-    Write-Host ("[register] Đã đăng ký: {0,-24} ({1})" -f $spec.Name, $spec.Schedule)
+    if ($dangTat) { Disable-ScheduledTask -TaskName $spec.Name | Out-Null }
+    Write-Host ("[register] Đã đăng ký: {0,-24} ({1}){2}" -f $spec.Name, $spec.Schedule, $(if ($dangTat) { ' - giữ TẮT như trước' } else { '' }))
     $registered++
 }
 

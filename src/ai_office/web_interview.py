@@ -276,6 +276,12 @@ def list_proposals(conn: sqlite3.Connection, *, limit: int = 100) -> list[dict[s
     return [_proposal_row(r) for r in rows]
 
 
+def pending_proposals(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Đề xuất đang chờ chủ duyệt, theo thứ tự gửi; bản tổng kết luôn đứng cuối."""
+    ds = [p for p in list_proposals(conn, limit=500) if p["trang_thai"] == "cho_duyet"]
+    return sorted(ds, key=lambda p: (p["chu_de"] == FINAL_TOPIC, p["id"]))
+
+
 def decide_proposal(
     conn: sqlite3.Connection, proposal_id: int, decision: str, note: str = ""
 ) -> dict[str, Any]:

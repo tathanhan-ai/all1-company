@@ -382,8 +382,10 @@ MCP_TOOLS_V3: list[dict[str, Any]] = [
     {
         "name": "dang_ky_phien",
         "description": (
-            "Ghi một phiên Claude Desktop vừa mở (local_…) vào cây phiên để web vẽ CEO → Phòng → thành viên. "
-            "Gọi ngay sau start_session; `phien_cha` là local_… của phiên mở nó."
+            "Ghi một phiên Claude Desktop (local_…) vào cây phiên của web VÀ vào dòng của vai trong ops/so-phien.md "
+            "(tên, phòng, bộ não, ĐANG DÙNG/CHỜ GỌI lấy theo ops/bots.md; địa chỉ cũ của vai tự sang bảng lưu trữ). "
+            "Gọi ngay sau start_session (`phien_cha` là local_… của phiên mở nó) và khi đoạn chat nhận vai (kèm `ma_phien`). "
+            "Không sửa tay ops/so-phien.md: nhiều đoạn chat sửa cùng lúc sẽ ghi đè nhau."
         ),
         "inputSchema": {
             "type": "object",
@@ -393,6 +395,23 @@ MCP_TOOLS_V3: list[dict[str, Any]] = [
                 "vai": {"type": "string", "description": "slug vai, ví dụ ceo, leader, nghien-cuu"},
                 "tieu_de": {"type": "string"},
                 "phien_cha": {"type": "string"},
+                "ma_phien": {"type": "string", "description": "Mã phiên này do hook in ra; chỉ đoạn chat đó tự biết"},
+                "trang_thai": {"type": "string", "enum": ["ĐANG DÙNG", "CHỜ GỌI", "NGHỈ"]},
+            },
+        },
+    },
+    {
+        "name": "mo_doi",
+        "description": (
+            "Kế hoạch mở đội theo cây: phòng ngang hàng CEO, agent nhỏ nằm trong phòng. Gọi không tham số: trả các phòng còn "
+            "phải mở, chia theo đợt để không vượt số đoạn chat app cho chạy cùng lúc, kèm sẵn title, prompt, background và "
+            "bộ não cho từng start_session. Gọi với cho_vai: đứng chờ các đoạn chat đó chạy xong lượt đầu rồi trả về."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "cho_vai": {"type": "array", "items": {"type": "string"}, "description": "slug các vai vừa mở cần chờ"},
+                "cho_toi_da_giay": {"type": "integer", "minimum": 0, "maximum": 50, "default": 50},
             },
         },
     },
@@ -779,6 +798,7 @@ DESKTOP_BRIDGE_TOOLS = frozenset(
         "tuc_truc",
         "dang_ky_phien",
         "trang_thai_truc_ban",
+        "mo_doi",
         "phong_van_trang_thai",
         "phong_van_tien_do",
         "phong_van_de_xuat",
@@ -821,7 +841,7 @@ def _dispatch_desktop_bridge(store: OfficeMemoryStore, name: str, args: dict[str
         return {"ok": True}
     if name == "dang_ky_phien":
         try:
-            return register_session(
+            res = register_session(
                 store.conn,
                 local_id=str(args.get("local_id") or ""),
                 role_slug=str(args.get("vai") or ""),
@@ -830,6 +850,30 @@ def _dispatch_desktop_bridge(store: OfficeMemoryStore, name: str, args: dict[str
             )
         except ValueError as exc:
             return {"ok": False, "error": str(exc)}
+        from .ghi_so_phien import ghi_dong
+
+        try:
+            res["so_phien"] = ghi_dong(
+                Path(store.office_root),
+                vai=str(args.get("vai") or ""),
+                local_id=str(args.get("local_id") or ""),
+                ma_phien=str(args.get("ma_phien") or ""),
+                trang_thai=str(args.get("trang_thai") or ""),
+            )
+        except OSError as exc:
+            res["so_phien"] = {"ok": False, "ly_do": f"không ghi được sổ phiên: {exc}"}
+        return res
+    if name == "mo_doi":
+        from .mo_doi import CHO_TOI_DA_S, cho_xong, ke_hoach
+
+        vai = args.get("cho_vai")
+        if isinstance(vai, list) and vai:
+            try:
+                giay = int(args.get("cho_toi_da_giay", CHO_TOI_DA_S))
+            except (TypeError, ValueError):
+                giay = CHO_TOI_DA_S
+            return cho_xong(Path(store.office_root), store.db_path_str, [str(v) for v in vai], toi_da_s=giay)
+        return ke_hoach(Path(store.office_root))
     if name == "trang_thai_truc_ban":
         return {"ok": True, **bridge_status(store.conn), "cay_phien": session_tree(store.conn)}
     if name == "phong_van_trang_thai":

@@ -130,7 +130,13 @@ def ensure_standalone_token(home_dir: Path | None = None) -> str:
         pass
 
     token = str(uuid.uuid4())
-    pa_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if os.name == "nt":
+        # Python >= 3.12.4 turns mode 0o700 into an owner-only ACL. Started "as administrator" the owner is the
+        # Administrators group, so the same user's ordinary tasks (tunnel) lose the folder (máy khách 15/12/2026).
+        # The profile's inherited ACL already keeps other users out.
+        pa_dir.mkdir(parents=True, exist_ok=True)
+    else:
+        pa_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     tmp_file = pa_dir / f"{STANDALONE_TOKEN_FILE}.tmp.{os.getpid()}"
     fd = os.open(str(tmp_file), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
@@ -266,7 +272,7 @@ def _tunnel_state_path(home_dir: Path | None = None) -> Path:
 
 def write_tunnel_state(state: dict[str, Any], home_dir: Path | None = None) -> Path:
     path = _tunnel_state_path(home_dir)
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    path.parent.mkdir(parents=True, exist_ok=True, **({} if os.name == "nt" else {"mode": 0o700}))  # xem ensure_standalone_token
     tmp_path = path.parent / f"{TUNNEL_STATE_FILE}.tmp.{os.getpid()}"
     payload = json.dumps(state, ensure_ascii=False, indent=2) + "\n"
     fd = os.open(str(tmp_path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

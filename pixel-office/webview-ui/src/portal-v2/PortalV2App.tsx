@@ -39,7 +39,9 @@ import { KhungTrang } from '@v2/components/layout/KhungTrang.js';
 import { MobileBottomNav } from '@v2/components/layout/MobileBottomNav.js';
 import { PortalSidebar } from '@v2/components/layout/PortalSidebar.js';
 import { PropertiesPanel } from '@v2/components/layout/PropertiesPanel.js';
+import { type InterviewProposal, useHoSoChoDuyet } from '@v2/components/onboarding/interviewApi.js';
 import { OnboardingModalV2 } from '@v2/components/onboarding/OnboardingModalV2.js';
+import { DaiNhacDuyetHoSo } from '@v2/components/onboarding/TheDeXuat.js';
 import { TeamOpenBanner } from '@v2/components/org-chart/TeamOpenBanner.js';
 import { Button } from '@v2/components/ui/button.js';
 import {
@@ -235,6 +237,8 @@ export interface PortalV2Context {
   nhanSu?: readonly NhanSu[];
   /** Phiếu Kẹt cần chủ: mục "Cần anh/chị" của Hộp thư. */
   canChu?: readonly PhieuCanChu[];
+  /** Phần hồ sơ doanh nghiệp chờ chủ duyệt. */
+  hoSoCho?: readonly InterviewProposal[];
   duAn?: readonly DuAn[];
   mucTieu?: readonly MucTieu[];
   /** Mở hộp Khởi tạo công ty (có khi vỏ cung cấp). */
@@ -879,6 +883,7 @@ export function PortalV2App({
 
   // Phiếu Kẹt cần chủ: mục "Cần anh/chị" ở Hộp thư và cửa sổ bật lên sau câu hỏi của AI, Làn Đỏ và bài chờ duyệt.
   const canChuDs = danhSach(useV6('can-chu', (f) => layCanChu(f)));
+  const hoSoCho = useHoSoChoDuyet();
   const [canChuDeSau, setCanChuDeSau] = useState<ReadonlySet<string>>(() => docCanChuDeSau());
   const canChuBatLen = chonCanChuBatLen(
     {
@@ -927,7 +932,7 @@ export function PortalV2App({
     baiCho: cuaSoBai.soCho,
     lanDo: deXuatLanDo.length,
     cauHoi: mergedPendingQuestions.length,
-    canChu: canChuDs.length,
+    canChu: canChuDs.length + hoSoCho.length,
     soTay: soTayCho.length + kyNangCho.length + cuaSoQc.soCho,
   });
   useEffect(() => {
@@ -1001,6 +1006,7 @@ export function PortalV2App({
     onNewIssue: moGiaoViec,
     nhanSu: nhanSuV6,
     canChu: canChuDs,
+    hoSoCho,
     duAn: duAnV6,
     mucTieu: mucTieuV6,
     onOpenOnboarding: () => setShowOnboarding(true),
@@ -1159,6 +1165,17 @@ export function PortalV2App({
                 {/* Sự cố đăng bài phải thấy ngay ở bất kỳ trang nào, kèm nút xử lý. */}
                 <DenTrangThaiTuDong onDaDoi={ctx.lichTuan?.onDaDoiTamDung} />
                 <DesktopWaitBanner />
+                {/* Hộp thư và khung nhắn CEO đã có sẵn thẻ duyệt, không nhắc lại. */}
+                {(view.kind === 'page' && view.page === 'inbox') ||
+                (view.kind === 'agent' && view.roleSlug === 'ceo') ? null : (
+                  <DaiNhacDuyetHoSo
+                    soCho={hoSoCho.length}
+                    onMo={() => {
+                      navigateSection('approvals');
+                      mainScrollRef.current?.scrollTo({ top: 0 });
+                    }}
+                  />
+                )}
                 {thongBaoGiao ? (
                   <ThongBaoDaGiao
                     dong={thongBaoGiao.dong}

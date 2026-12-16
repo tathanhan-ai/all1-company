@@ -249,7 +249,9 @@ def _watchdog_beat(conn: sqlite3.Connection) -> dict[str, Any] | None:
 
 def _open_link(url: str) -> None:
     if sys.platform == "win32":
-        os.startfile(url)  # type: ignore[attr-defined]  # noqa: S606 - claude:// links only
+        # Claude Desktop keeps the working directory it was started from: started from this task's folder it held
+        # `.ai-office` open for days and the uninstaller could not move it (all1, 15/12/2026).
+        os.startfile(url, cwd=str(Path.home()))  # type: ignore[attr-defined]  # noqa: S606 - claude:// links only
     else:  # pragma: no cover - the watchdog only runs on Windows
         raise OSError("watchdog chỉ chạy trên Windows")
 

@@ -71,8 +71,13 @@ Plugin cục bộ tại `.claude-plugin/` chỉ đăng ký đúng **9 lệnh vò
      /vanphong-ai:khoi-tao
      ```
    - Nếu sau này cần thêm dây chuyền video đầy đủ (FFmpeg + thư viện xử lý ảnh/giọng đọc), chỉ cần chạy `/vanphong-ai:cai-dat` (hoặc `CAI-DAT-NHANH.cmd -Muc 3 -DangKyPlugin`).
-4. **Nâng cấp khi nhận bản `.zip` mới:**
-   - Giải nén bản `.zip` mới sang thư mục mới, nhấp đúp **`CAI-DAT-NHANH.cmd`** để trỏ `AI_OFFICE_ENGINE_ROOT` và Plugin sang bản mới (dữ liệu trong `%USERPROFILE%\.ai-office`, `workspaces.json` và `secrets/` được giữ nguyên), rồi mở từng workspace chạy `/vanphong-ai:nang-cap`.
+4. **Cài lại hoặc chuyển máy, bộ nhớ cũ đã sao lưu lên GitHub:**
+   - Chạy `KHOI-DONG-VAN-PHONG.cmd`, đặt đúng tên công ty cũ, rồi trả lời `c` ở câu hỏi lấy bộ nhớ cũ về. Đã qua bước đó thì nhấp đúp **`KHOI-PHUC-BO-NHO.cmd`** lúc nào cũng được.
+   - Nhập địa chỉ kho và mã Token GitHub (gõ ẩn), xem ngày sao lưu, gõ `KHOI PHUC`. Bản đang có được cất vào `luu-tru/truoc-khoi-phuc-<giờ>/` trước khi thay.
+   - Nhập lại bot Telegram, mở web từ xa, mã Google, kết nối quảng cáo: bí mật, ảnh và video không nằm trong bản sao lưu.
+5. **Nâng cấp khi nhận bản `.zip` mới:**
+   - Giải nén bản `.zip` mới ra chỗ bất kỳ, nhấp đúp **`CAP-NHAT.cmd`** trong thư mục vừa giải nén, Enter để đồng ý, bấm Yes khi Windows hỏi quyền. Từ lần sau có thể nhấp đúp `CAP-NHAT.cmd` ngay trong thư mục đang cài: nó tự tìm gói mới ở Tải xuống và Màn hình nền.
+   - Bản mới vào đúng thư mục đang cài (tên thư mục giữ như cũ), luật và skill của công ty được cập nhật theo. Dữ liệu, bot Telegram, truy cập từ xa giữ nguyên; lỗi thì tự quay về bản cũ. `CAI-DAT-NHANH.cmd` chỉ dùng cho máy chưa cài.
 
 > **Thư mục dữ liệu máy (`AI_OFFICE_HOME`):** từ bản 5.1.2 mặc định là `%USERPROFILE%\.ai-office`. Claude Desktop bản MSIX ảo hoá thư mục `AppData` của mọi lệnh chạy từ đoạn chat, nên thư mục tạo trong `%LOCALAPPDATA%` từ Claude chỉ nằm trong kho riêng của app; task và dịch vụ chạy ngoài không thấy (VPS-07). Bản cài cũ đã có `%USERPROFILE%\.ai-office` thì giữ nguyên chỗ cũ.
 

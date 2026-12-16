@@ -35,6 +35,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -350,6 +351,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Áp dụng nâng cấp (sao lưu vào luu-tru/truoc-nang-cap-<YYMMDD>/; mặc định chỉ dry-run)",
     )
     p_upg.add_argument(
+        "--neu-can",
+        action="store_true",
+        help="Cùng --apply: không có tệp nào cũ hơn bản đang cài thì thôi, không tạo bản sao lưu",
+    )
+    p_upg.add_argument(
         "--approve",
         action="append",
         default=[],
@@ -361,6 +367,9 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Đường dẫn thư mục gốc Engine VanPhongAI (mặc định lấy từ company.json hoặc ENGINE_ROOT)",
     )
+
+    p_sdd = sub.add_parser("sua-duong-dan", help="Trỏ công ty về đúng thư mục cài đang dùng (hook, MCP bộ nhớ)")
+    p_sdd.add_argument("--engine-root", type=Path, default=None, help="Thư mục cài VanPhongAI")
 
     p_aw = sub.add_parser("approve-wiki", help="CEO duyệt 1 trong 13 trang wiki chuẩn (wiki/*.md)")
     p_aw.add_argument("page_pos", nargs="?", default=None)
@@ -681,6 +690,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Đóng gói bản chụp bộ não doanh nghiệp (.zip + ai-learning/) và đẩy lên GitHub / Hub Backup",
     )
     p_bkp.add_argument("--create", action="store_true", help="Luôn chụp gói mới trước khi đồng bộ")
+    p_bkp.add_argument(
+        "--ghi-de-ban-cu",
+        action="store_true",
+        help="Bỏ bộ nhớ của lần cài trước trên kho GitHub và thay bằng bản trên máy này (không lấy lại được gói cũ)",
+    )
 
     p_rst = sub.add_parser(
         "restore-github",
@@ -689,6 +703,7 @@ def main(argv: list[str] | None = None) -> int:
     p_rst.add_argument("--repo", required=True, help="Địa chỉ kho GitHub (owner/repo hoặc URL https://github.com/...)")
     p_rst.add_argument("--token", default="", help="Mã Token GitHub (nếu bỏ trống sẽ đọc từ secrets/<slug>.env)")
     p_rst.add_argument("--branch", default="main", help="Nhánh GitHub cần khôi phục (mặc định: main)")
+    p_rst.add_argument("--xem-truoc", action="store_true", help="Chỉ xem kho có gì, không đổi gì trên máy")
 
     sub.add_parser("init", help="Khởi tạo cơ sở dữ liệu bộ nhớ SQLite WAL, danh bạ nhân sự & khóa truy cập Web")
 
@@ -886,7 +901,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "upgrade-company":
         eng_root = _resolve_engine_root(root, args.engine_root)
         try:
-            if args.apply:
+            if args.apply and args.neu_can and not any(
+                i["category"] in ("new", "replaceable") for i in plan_company_upgrade(root, eng_root)["items"]
+            ):
+                res = {"ok": True, "status": "da_moi", "applied": []}
+            elif args.apply:
                 res = apply_company_upgrade(
                     root,
                     eng_root,
@@ -899,6 +918,12 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         _emit_json(res)
         return 0 if res.get("ok") else 1
+
+    if args.cmd == "sua-duong-dan":
+        from .workspace_manager import tro_lai_engine
+
+        _emit_json(tro_lai_engine(root, args.engine_root or Path(__file__).resolve().parents[2]))
+        return 0
 
     if args.cmd == "approve-wiki":
         page = args.page_opt or args.page_pos
@@ -1599,7 +1624,8 @@ def main(argv: list[str] | None = None) -> int:
                 created_snap = create_company_backup_snapshot(store, ops)
             sync_res = sync_pending_backups_to_hub(store, company_slug=slug)
             # force: gói đầy đủ (có office_brain.db) làm mới mỗi lần, kể cả khi các tệp chữ không đổi.
-            gh_res = sync_company_to_github(store, ops, company_slug=slug, include_release_zip=True, force=True)
+            gh_res = sync_company_to_github(store, ops, company_slug=slug, include_release_zip=True, force=True,
+                                            ghi_de_ban_cu=bool(args.ghi_de_ban_cu))
         except (ValueError, OSError) as exc:
             _emit_json({"ok": False, "error": str(exc)})
             return 1
@@ -1610,6 +1636,21 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if overall_ok else 1
 
     if args.cmd == "restore-github":
+        # Mã Token đi qua biến môi trường thì không nằm trên dòng lệnh (KHOI-PHUC-BO-NHO.cmd dùng cách này).
+        args.token = args.token or os.environ.get("AI_OFFICE_RESTORE_TOKEN", "")
+        if args.xem_truoc:
+            from .github_backup import xem_ban_tren_github
+            from .workspace_manager import load_company_secrets
+
+            try:
+                tok = args.token or load_company_secrets(resolve_company_identity(root)["company_slug"]).get(
+                    "AI_OFFICE_GITHUB_TOKEN", ""
+                )
+                _emit_json(xem_ban_tren_github(github_repo=args.repo, github_token=tok, github_branch=args.branch))
+            except (ValueError, OSError) as exc:
+                _emit_json({"ok": False, "error": str(exc)})
+                return 1
+            return 0
         try:
             res = restore_company_from_github(
                 root,
@@ -1617,7 +1658,7 @@ def main(argv: list[str] | None = None) -> int:
                 github_token=args.token or None,
                 github_branch=args.branch,
             )
-        except (ValueError, OSError) as exc:
+        except (ValueError, OSError, RuntimeError, sqlite3.Error) as exc:
             _emit_json({"ok": False, "error": str(exc)})
             return 1
         _emit_json(res)

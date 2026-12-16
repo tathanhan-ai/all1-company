@@ -31,6 +31,7 @@ TEN_LOAI = {
     "xin_quyen": "🔐 Claude Desktop xin quyền",
     "cau_hoi": "❓ Nhân sự AI hỏi",
     "o_may": "🖥️ Claude Desktop đang chờ anh/chị ở máy",
+    "ho_so": "📋 Hồ sơ doanh nghiệp chờ duyệt",
     "can_chu": "🙋 Việc đang kẹt, cần anh/chị",
     "ket_qua": "📄 Kết quả chờ anh/chị duyệt",
     "bai": "📅 Bài Fanpage chờ đồng ý",
@@ -85,6 +86,13 @@ def _bai(conn: sqlite3.Connection, root: Path, now: datetime) -> list[dict[str, 
         khoa = f"{b.ma_bai}|{content_hash_hien_thi(root, b)}"
         ra.append(_muc("bai", khoa, f"{gio_bang_chu(b.gio_dang)}: {_gon(dong, 110)}"))
     return ra
+
+
+def _ho_so(conn: sqlite3.Connection) -> list[dict[str, str]]:
+    """Phần phỏng vấn khởi tạo chờ duyệt. Trước 5.3.70 chỉ nằm trong khung mở từ menu tên công ty, chủ khó tìm."""
+    from .web_interview import pending_proposals
+
+    return [_muc("ho_so", p["id"], p["tieu_de"] or p["nhan_chu_de"], p["nhan_chu_de"]) for p in pending_proposals(conn)]
 
 
 def _phieu_cho_duyet(conn: sqlite3.Connection, quyet_dinh_cho: set[str]) -> list[dict[str, str]]:
@@ -152,6 +160,7 @@ def viec_cho_chu(
             _muc("can_chu", f"{p['ma']}:{p['ket_luc']}", f"{p['tieu_de']} ({p['ma']})", _TIEN_TO_KET.sub("", p["ly_do_ket"]))
             for p in phieu_can_chu(ops)
         ],
+        lambda: _ho_so(conn),
         lambda: _phieu_cho_duyet(conn, cho),
         lambda: _bai(conn, root, now),
         lambda: _ky_nang(conn, cho),
