@@ -315,7 +315,8 @@ export function QuangCaoCaiDatCard({ initial = null, fetchImpl = fetch }: QuangC
         <Buoc so={1} ten="Chuẩn bị trong Business" xong={Boolean(s?.buoc.ket_noi)}>
           <p>
             Cần một ứng dụng loại Business và một người dùng hệ thống được giao tài khoản quảng cáo và Trang. AI làm
-            giúp trên Chrome đã đăng nhập; trước mỗi lần bấm Tạo, AI hỏi anh/chị.
+            giúp trên Chrome đã đăng nhập (Chrome trên máy chủ phải đang mở và nối Claude); trước mỗi lần bấm Tạo, AI
+            hỏi anh/chị. Bấm nút này cũng bật luôn nhân sự Quảng cáo Facebook nếu chưa bật.
           </p>
           <Button
             size="sm"
@@ -323,7 +324,14 @@ export function QuangCaoCaiDatCard({ initial = null, fetchImpl = fetch }: QuangC
             disabled={dangGui}
             onClick={() =>
               void lam(
-                () => gui('nho-chuan-bi', {}),
+                async () => {
+                  // Skill chuẩn bị Business chỉ có trong công ty khi vai Quảng cáo Facebook đã bật: bật trước.
+                  if (!s?.vai_bat) {
+                    const bat = await batVaiMeta(fetchImpl);
+                    if (!bat.ok) return bat;
+                  }
+                  return gui('nho-chuan-bi', {});
+                },
                 'Đã nhờ CEO. AI được bấm trong Business 2 giờ; xem tiến độ ở đoạn chat Quảng cáo Facebook.',
               )
             }
