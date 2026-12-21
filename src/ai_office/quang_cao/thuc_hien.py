@@ -16,7 +16,9 @@ from datetime import datetime, timedelta
 from ai_office.quang_cao.nen_tang.chung import DoiTuong, LoiNenTang, NenTang
 
 _LOG = logging.getLogger(__name__)
-_DA_XONG = ("da_lam", "huy", "tu_choi", "het_han")
+_DA_XONG = ("da_lam", "huy", "tu_choi", "het_han", "chay_thu")
+# Chạy thử: máy xét luật và xin duyệt như thật, chỉ không gửi lên nền tảng (xem `bao_ve`).
+KL_CHAY_THU = "Chạy thử: em đã xét xong nhưng không gửi lên nền tảng."
 _CHAN_GUI_LAI = ("da_gui", "khong_ro", "xong")
 _QUA_CU = timedelta(minutes=5)
 _LOAI_HOP_LE = ("tat", "bat", "ngan_sach", "gia_thau")
@@ -191,6 +193,15 @@ def thuc_hien(conn: sqlite3.Connection, nen_tang: NenTang, de_nghi_ma: str, *, n
     # Chặn gửi lại: một đề nghị không bao giờ gây hai lệnh ghi.
     if trang_thai in _DA_XONG:
         return trang_thai
+    from . import bao_ve
+
+    if bao_ve.chay_thu(conn):
+        _dat_de_nghi(conn, ma, "chay_thu", KL_CHAY_THU)
+        return "chay_thu"
+    from .viec_mo_rong import LOAI_MO_RONG, thuc_hien_viec
+
+    if loai in LOAI_MO_RONG:
+        return thuc_hien_viec(conn, nen_tang, ma, nguon=nguon, now=now)
     if loai == "tao":  # nhiều lệnh ghi, có tiến trình riêng để dựng tiếp
         from .tao_moi import thuc_hien_tao
 
@@ -229,6 +240,8 @@ def thuc_hien(conn: sqlite3.Connection, nen_tang: NenTang, de_nghi_ma: str, *, n
 
     # Gửi. Từ đây, kết quả mạng không rõ nghĩa là lệnh có thể đã tới.
     _dat_so(conn, so_id, "da_gui", None, now)
+    bao_ve.sau_khi_ghi(conn, tai_khoan, now)
+    conn.commit()
     try:
         _gui(nen_tang, loai, doi_tuong, moi, tien_te)
     except LoiNenTang as e:
@@ -286,7 +299,8 @@ def doi_soat(conn: sqlite3.Connection, nen_tang_cua: Callable[[str], NenTang], n
             _LOG.warning("Đối soát dòng sổ %s lỗi: %s", so_id, type(e).__name__)
     hang = conn.execute(
         "SELECT id, de_nghi, doi_tuong, loai, gia_tri_moi, tai_khoan, trang_thai, luc FROM qc_so_thao_tac "
-        "WHERE trang_thai IN ('khong_ro', 'da_gui') AND loai != 'tao' ORDER BY id").fetchall()
+        "WHERE trang_thai IN ('khong_ro', 'da_gui') AND loai IN ('tat', 'bat', 'ngan_sach', 'gia_thau') ORDER BY id"
+    ).fetchall()
     for dong in hang:
         try:
             xong += _doi_soat_mot(conn, nen_tang_cua, dong, now)

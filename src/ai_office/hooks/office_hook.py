@@ -2694,6 +2694,48 @@ def _chrome_xet_bam_ghi(project_root: Path, now: datetime, action: str) -> str |
 
 
 _CHROME_CAM_MOI_VAI = frozenset({"upload_image", "gif_creator"})
+
+# Vai Quảng cáo Facebook được bấm, gõ trên Chrome chỉ khi chủ vừa bấm "Nhờ AI chuẩn bị" trên web (lệnh có chữ ký ghi
+# `chuan_bi_business_den` vào sổ quảng cáo, hết sau 2 giờ): tạo ứng dụng, người dùng hệ thống, giao tài sản trong
+# Business. Chỉ bấm, gõ, chọn ô; không chạy mã trang, không gắn tệp (21/12/2026).
+VAI_CHUAN_BI_BUSINESS = "facebook-ads"
+_CHUAN_BI_HANH_DONG = frozenset({"left_click", "double_click", "triple_click", "type", "key"})
+
+
+def _chrome_xet_chuan_bi_business(project_root: Path, now: datetime, la: list[tuple[str, dict[str, Any]]]) -> str | None:
+    """Lý do chặn lần bấm/gõ của vai Quảng cáo Facebook, hoặc None khi chủ đang cho chuẩn bị Business."""
+    import sqlite3
+
+    from ai_office.hooks.cho_chu import chrome_action
+
+    for ten, inp in la:
+        if chrome_action(ten, inp) == "doc":
+            continue
+        if ten == "form_input":
+            continue
+        if ten == "computer" and str(inp.get("action") or "").strip().lower() in _CHUAN_BI_HANH_DONG:
+            continue
+        return "Khi chuẩn bị Business, vai Quảng cáo Facebook chỉ được bấm, gõ, chọn ô; không chạy mã trang hay gắn tệp."
+    db = project_root / ".memory" / "office_brain.db"
+    if not db.is_file():
+        return "Không kiểm được lời cho phép của chủ nên tạm chặn."
+    conn = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=_CHROME_SQLITE_TIMEOUT_S)
+    try:
+        h = conn.execute("SELECT gia_tri FROM qc_trang_thai WHERE khoa = 'chuan_bi_business_den'").fetchone()
+    except sqlite3.Error:
+        h = None
+    finally:
+        conn.close()
+    try:
+        den = datetime.fromisoformat(str(h[0])) if h else None
+    except ValueError:
+        den = None
+    if den is not None and den.tzinfo is None:
+        den = den.replace(tzinfo=now.tzinfo)
+    if den is None or now >= den:
+        return ("Vai Quảng cáo Facebook chỉ được bấm trên Chrome khi chủ vừa bấm \"Nhờ AI chuẩn bị\" ở thẻ Quảng cáo "
+                "Facebook trên web (hiệu lực 2 giờ). Nhờ CEO báo chủ.")
+    return None
 _CHROME_KHOA_FILE_UPLOAD = frozenset({"paths", "ref", "tabId"})
 _CHROME_TEP_TOI_DA = TEP_GAN_THANG  # 9,5 MB: gắn thẳng một lần file_upload; tệp lớn hơn gắn bằng các phần đã chia
 _CHROME_KHONG_DUYET = "Đoạn mã này chưa được duyệt, nên Đăng bài không được chạy nó trên Chrome."
@@ -2924,6 +2966,11 @@ def handle_chrome_tool(data: dict[str, Any], project_root: Path, now: datetime |
                 "deny", "Công cụ này (tải ảnh chụp màn hình hay tạo ảnh GIF) bị chặn với mọi vai; ảnh/video gắn bằng file_upload theo lượt đã duyệt."
             )
 
+        if vai == VAI_CHUAN_BI_BUSINESS and action != "doc":
+            ly_do = _chrome_xet_chuan_bi_business(root, gio, la)
+            if ly_do:
+                return _chrome_quyet_dinh("deny", ly_do)
+            return _chrome_quyet_dinh("allow", "Chủ đang cho vai Quảng cáo Facebook chuẩn bị Business")
         if vai != "dang-bai":
             if action != "doc":
                 return _chrome_quyet_dinh("deny", "Chỉ vai Đăng bài được bấm hay nhập trên Chrome; vai khác chỉ được đọc.")
@@ -3050,6 +3097,8 @@ def handle_dang_bai_ghi_so(data: dict[str, Any], project_root: Path) -> dict[str
 
 
 QC_DE_NGHI_TOOL = "mcp__ai-office-memory__qc_de_nghi"
+# Cùng chốt vai: việc mở rộng và đọc thẳng nền tảng qua máy quảng cáo (21/12/2026).
+QC_DE_NGHI_TOOLS = frozenset({QC_DE_NGHI_TOOL, "mcp__ai-office-memory__qc_viec", "mcp__ai-office-memory__qc_doc"})
 
 # ALL1 Chat (connector của claude.ai, tên máy chủ là một mã riêng mỗi nơi cài): ba công cụ nói ra ngoài hay tạo việc tiền.
 _ALL1_CHAT_RE = re.compile(r"^mcp__[A-Za-z0-9_.-]+__crm_(inbox_reply|draft_order|social_post_create)$")
@@ -3365,7 +3414,7 @@ def handle_pre_tool_use(
         return handle_dang_bai_ghi_so(data, project_root)
     if la_cong_cu_all1_chat(tool_name):
         return handle_all1_chat(data, project_root)
-    if tool_name == QC_DE_NGHI_TOOL:
+    if tool_name in QC_DE_NGHI_TOOLS:
         return handle_qc_de_nghi(data, project_root)
     if isinstance(tool_name, str) and _la_cong_cu_cam_theo_vai(tool_name):
         cam = _cam_theo_vai(tool_name, data, project_root)

@@ -104,6 +104,23 @@ _SCHEMA = (
     )
     """,
     "CREATE TABLE IF NOT EXISTS qc_trang_thai (khoa TEXT PRIMARY KEY, gia_tri TEXT)",
+    # Quyền của từng nhân sự quảng cáo trên từng tài khoản (xem `quyen`). Chỉ chủ đặt (web có chữ ký, hoặc lệnh).
+    "CREATE TABLE IF NOT EXISTS qc_quyen (vai TEXT, tai_khoan TEXT, quyen TEXT, PRIMARY KEY (vai, tai_khoan, quyen))",
+    "CREATE TABLE IF NOT EXISTS qc_quyen_dat (vai TEXT, tai_khoan TEXT, luc TEXT, PRIMARY KEY (vai, tai_khoan))",
+    # Yêu cầu đọc thẳng từ nền tảng của AI: máy quảng cáo (nơi duy nhất mở được mã truy cập) đọc rồi ghi kết quả.
+    """
+    CREATE TABLE IF NOT EXISTS qc_yeu_cau_doc (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        vai TEXT,
+        tai_khoan TEXT,
+        loai TEXT,
+        tham_so TEXT,
+        trang_thai TEXT,
+        ket_qua TEXT,
+        luc TEXT,
+        xong_luc TEXT
+    )
+    """,
     "CREATE TABLE IF NOT EXISTS qc_chu_ky_da_dung (ky TEXT PRIMARY KEY, luc TEXT)",
 )
 
@@ -120,6 +137,11 @@ _COT_THEM = (
     # Đề nghị `tao`: nội dung quảng cáo (JSON) và các phần đã dựng (JSON), xem `tao_moi`.
     ("qc_de_nghi", "cau_hinh", "TEXT"),
     ("qc_de_nghi", "tien_trinh", "TEXT"),
+    # Bảo vệ Nâng cao theo tiền tệ (xem `bao_ve`): trần giá thầu, trần trọn đời, nghỉ ngẫu nhiên giữa hai lần ghi (giây).
+    ("qc_tran", "tran_gia_thau", "INTEGER"),
+    ("qc_tran", "tran_tron_doi", "INTEGER"),
+    ("qc_tran", "nghi_min", "INTEGER"),
+    ("qc_tran", "nghi_max", "INTEGER"),
 )
 
 # Dòng sổ thao tác mà kết quả chưa chốt: lệnh có thể đã (hoặc sắp) ăn trên nền tảng.

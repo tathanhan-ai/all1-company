@@ -400,6 +400,8 @@ SIXTEEN_CANONICAL_ROLES: tuple[dict[str, Any], ...] = (
             "bo-mau-quang-cao-facebook",
             "doc-so-quang-cao-facebook",
             "de-xuat-ngan-sach-facebook",
+            "van-hanh-quang-cao-facebook",
+            "chuan-bi-business-meta",
         ),
         avatar_2d_id=4,
         glb_file="character-male-f.glb",

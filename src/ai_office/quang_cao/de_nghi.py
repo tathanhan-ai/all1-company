@@ -21,7 +21,7 @@ from ai_office.desktop_bridge import MAX_INSTRUCTION_CHARS, enqueue_web_instruct
 from ai_office.so_duyet import record, trang_thai_bai
 from ai_office.thong_bao import loi_ky_thuat
 
-from . import cap, luat, so, tao_moi, tien
+from . import bao_ve, cap, luat, so, tao_moi, tien, viec_mo_rong
 from .nen_tang.chung import NenTang
 from .thuc_hien import KL_SO_DA_DOI, bao_chu, thuc_hien
 
@@ -36,7 +36,7 @@ KL_HET_HAN = "Đề nghị đã quá 24 giờ nên em không làm nữa."  # đ�
 KL_HET_HAN_MOI = "Đề nghị đã quá 24 giờ mà chưa làm được nên em không làm nữa."  # đề nghị `moi` hết hạn
 KL_CHU_HOAN_TAC = "Anh/chị đã hoàn tác lệnh tắt này nên em không tắt."
 KHOA_BAO_KET_CUC = "bao_ket_cuc:"
-_KET_CUC = ("da_lam", "tu_choi", "huy", "het_han", "loi")
+_KET_CUC = ("da_lam", "tu_choi", "huy", "het_han", "loi", "chay_thu")
 _NHIN_LAI_BAO = timedelta(hours=48)  # chỉ báo kết cục của đề nghị tạo trong 48 giờ (không dội tin cũ khi nâng cấp)
 _GIU_KHOA_BAO = timedelta(days=3)
 _TOI_DA_DONG = 15
@@ -139,6 +139,38 @@ def tao_quang_cao_moi(
     return _hang_thanh_dict(hang)
 
 
+def tao_viec(
+    conn: sqlite3.Connection, *, vai: str, tai_khoan: str, doi_tuong: str | None, loai: str, cau_hinh: object,
+    ly_do: str, dan_chung: str, now: datetime,
+) -> dict:
+    """Lưu đề nghị việc mở rộng (`viec_mo_rong.LOAI_MO_RONG`). Nội dung việc nằm ở `cau_hinh`."""
+    now = _gio(now)
+    if loai == "tao_day_du":
+        tk = conn.execute("SELECT tien_te FROM qc_tai_khoan WHERE ma = ?", (tai_khoan,)).fetchone()
+        if tk is None:
+            raise ValueError(f"Em không tìm thấy tài khoản quảng cáo {tai_khoan} trong sổ.")
+        tien_te = tk[0] or ""
+        doi_tuong = None
+    else:
+        if not doi_tuong:
+            raise ValueError("Việc này cần mã đối tượng (doi_tuong).")
+        tien_te = _doi_tuong_cua(conn, tai_khoan, doi_tuong)[3]
+    c = viec_mo_rong.kiem(conn, tai_khoan, doi_tuong, loai, cau_hinh)
+    noi_dung = json.dumps(c, ensure_ascii=False, sort_keys=True)
+    ma_bam = hashlib.sha256(f"{tai_khoan}|{doi_tuong}|{loai}|{noi_dung}".encode()).hexdigest()
+    moc = now - timedelta(hours=HAN_GIO)
+    for tt, luc in conn.execute("SELECT trang_thai, luc_tao FROM qc_de_nghi WHERE ma_bam = ?", (ma_bam,)).fetchall():
+        if tt in ("moi", "cho_chu", "tu_choi") and (_doc_gio(luc) or now) >= moc:
+            raise ValueError("Việc y hệt đang chờ hoặc vừa bị từ chối trong 24 giờ qua, em không gửi lại.")
+    ma = _ma_moi(conn, now)
+    moi = c.get("ngan_sach_ngay") if loai == "tao_day_du" else None
+    hang = (ma, vai, tai_khoan, doi_tuong or ma, loai, None, moi, tien_te, ly_do, dan_chung, ma_bam, "moi", None,
+            None, _iso(now), _iso(now + timedelta(hours=HAN_GIO)))
+    conn.execute(f"INSERT INTO qc_de_nghi ({_COT}, cau_hinh) VALUES ({','.join('?' * 17)})", (*hang, noi_dung))
+    conn.commit()
+    return _hang_thanh_dict(hang)
+
+
 def _hang_thanh_dict(hang: tuple) -> dict:
     return dict(zip(_COT.split(", "), hang))
 
@@ -207,6 +239,8 @@ def mo_ta(conn: sqlite3.Connection, ma: str) -> str:
     dn = doc(conn, ma)
     if dn.loai == "tao":
         return tao_moi.mo_ta(tao_moi.doc_cau_hinh(conn, ma), dn.tien_te)
+    if dn.loai in viec_mo_rong.LOAI_MO_RONG:
+        return viec_mo_rong.mo_ta(conn, dn.loai, dn.doi_tuong, tao_moi.doc_cau_hinh(conn, ma), dn.tien_te)
     ten = conn.execute("SELECT ten FROM qc_doi_tuong WHERE ma = ?", (dn.doi_tuong,)).fetchone()
     ten = (ten[0] if ten and ten[0] else dn.doi_tuong)
     if dn.loai == "tat":
@@ -285,8 +319,8 @@ def xu_ly_moi(conn: sqlite3.Connection, nen_tang_cua: Callable[[str], NenTang], 
         dn = doc(conn, ma)
         kl = luat.quyet(conn, dn, cap.cap_hien_tai(conn, dn.vai), now)
         if kl.ket_qua == "tu_lam":
-            if not _ket_noi_hoat_dong(conn, dn.tai_khoan):
-                continue  # kết nối hỏng: giữ nguyên, không chặn đề nghị khác
+            if not _ket_noi_hoat_dong(conn, dn.tai_khoan) or bao_ve.dang_nghi(conn, dn.tai_khoan, now):
+                continue  # kết nối hỏng, hoặc đang nghỉ giữa hai lần ghi: giữ nguyên, vòng sau làm
             try:
                 thuc_hien(conn, nen_tang_cua(dn.tai_khoan), ma, nguon="tu_lam", now=now)
             except Exception as e:  # noqa: BLE001 - một đề nghị lỗi không chặn các đề nghị khác
@@ -362,8 +396,8 @@ def xu_ly_duyet(conn: sqlite3.Connection, nen_tang_cua: Callable[[str], NenTang]
         if luc is None or now - luc <= timedelta(seconds=GIAY_HOAN_TAC):
             continue
         dn = doc(conn, ma)
-        if not _ket_noi_hoat_dong(conn, dn.tai_khoan):
-            continue  # kết nối hỏng: giữ nguyên, không chặn đề nghị khác
+        if not _ket_noi_hoat_dong(conn, dn.tai_khoan) or bao_ve.dang_nghi(conn, dn.tai_khoan, now):
+            continue  # kết nối hỏng, hoặc đang nghỉ giữa hai lần ghi: giữ nguyên, vòng sau làm
         try:
             kl = luat.quyet(conn, dn, cap.cap_hien_tai(conn, dn.vai), now, chu_da_duyet=True)
             if kl.ket_qua == "tu_choi":
@@ -420,6 +454,7 @@ KET_CUC_VIET = {
     "huy": "đã huỷ",
     "het_han": "hết hạn, không làm",
     "loi": "lỗi, không làm",
+    "chay_thu": "chạy thử, chưa gửi lên nền tảng",
     "cho_chu": "đang chờ làm",
     "moi": "đang chờ làm",
 }

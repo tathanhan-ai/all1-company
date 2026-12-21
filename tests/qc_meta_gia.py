@@ -126,6 +126,10 @@ class MetaGia:
             def _ghi(self, phan: list[str], form: dict) -> None:
                 if len(phan) == 2 and phan[0].startswith("act_"):
                     return self._tao(phan[0][4:], phan[1], form)
+                if len(phan) == 1 and phan[0].startswith("act_") and phan[0][4:] in gia.tai_khoan_gia:
+                    # Giới hạn chi tiêu của tài khoản (spend_cap).
+                    gia.tai_khoan_gia[phan[0][4:]].update({k: v for k, v in form.items() if k == "spend_cap"})
+                    return self._tra(200, {"success": True})
                 ob = gia.doi_tuong.get(phan[0]) if phan else None
                 if ob is None:
                     return self._tra(400, {"error": {"message": "Object does not exist", "code": 100}})

@@ -999,7 +999,7 @@ DANG_BAI_GHI_SO_MATCHER = "mcp__ai-office-memory__dang_bai_(ghi_so|canh_bao)"
 # còn qua chốt chuỗi mã chủ/quảng cáo như Bash/PowerShell.
 DANG_BAI_CAM_MATCHER = "WebSearch|WebFetch|NotebookEdit|mcp__terminal__.*|mcp__tta-videoflow__.*"
 # Đề nghị quảng cáo: chỉ phiên mang đúng vai được gửi cho chính mình (office_hook.handle_qc_de_nghi).
-QC_DE_NGHI_MATCHER = "mcp__ai-office-memory__qc_de_nghi"
+QC_DE_NGHI_MATCHER = "mcp__ai-office-memory__qc_(de_nghi|viec|doc)"
 # ALL1 Chat (connector, tên máy chủ khác nhau mỗi nơi cài): chỉ vai Sale nhắn khách, chặn VietQR và đăng bài qua CRM
 # (office_hook.handle_all1_chat).
 ALL1_CHAT_MATCHER = "mcp__.*__crm_(inbox_reply|draft_order|social_post_create)"

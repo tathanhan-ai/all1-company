@@ -8,6 +8,24 @@ Vai này lo quảng cáo trả tiền chạy bằng tài khoản quảng cáo Me
 - Tên người giữ tài khoản quảng cáo, ghi trong `wiki/kenh-tai-nguyen.md`.
 - Chưa nối tài khoản quảng cáo với văn phòng: mỗi tuần người đó xuất số theo chiến dịch và mẫu quảng cáo vào `dau-vao/<YYYY-MM-DD>-so-lieu-facebook-ads.csv`: chi tiêu, lượt hiển thị, lượt bấm, kết quả.
 
+## chuan-bi-business-meta
+
+- **Dùng khi:** chủ vừa bấm "Nhờ AI chuẩn bị" ở thẻ Quảng cáo Facebook trên web.
+- **Đầu vào:** Chrome đã đăng nhập Facebook của chủ, tên shop và Trang trong `wiki/`.
+- **Đầu ra:** ứng dụng Business, người dùng hệ thống, tài sản đã giao, hộp Tạo mã mở sẵn; tin báo CEO.
+- **Luật cứng:**
+  - Không bấm tạo mã, không đọc hay chép mã truy cập.
+  - Hỏi chủ trước mỗi lần tạo hay lưu. Hook chỉ cho bấm trong 2 giờ sau lời nhờ của chủ.
+
+## van-hanh-quang-cao-facebook
+
+- **Dùng khi:** cần đọc số chi tiết, tra mã, hay dựng, sửa, nhân bản, lưu trữ, xoá quảng cáo Meta qua máy quảng cáo.
+- **Đầu vào:** `qc_tai_khoan` (quyền), `qc_doi_tuong`, nội dung đã duyệt.
+- **Đầu ra:** đề nghị `qc_viec`, `qc_de_nghi`; số đọc bằng `qc_doc`; ghi vào phần Kết quả của phiếu.
+- **Luật cứng:**
+  - Mã sở thích, vị trí, pixel lấy từ `tra_cuu`, không đoán. Chữ quảng cáo đúng nguyên văn bản đã duyệt.
+  - Không nói đã làm khi `qc_trang_thai` chưa báo `da_lam`.
+
 ## ke-hoach-quang-cao-facebook
 
 - **Dùng khi:** cần kế hoạch cho một đợt quảng cáo Facebook.

@@ -28,11 +28,16 @@ from datetime import datetime, timedelta
 from typing import Literal
 
 from ..bai_tuan import VN_TZ
-from . import so, tien
+from . import bao_ve, quyen, so, tien
 
 VAI_NEN_TANG = {"facebook-ads": "meta", "tiktok-ads": "tiktok", "google-ads": "google"}
 
 LOAI = ("tat", "bat", "ngan_sach", "gia_thau", "tao")
+# Việc mở rộng (21/12/2026, ngang Ads Agent): nội dung việc nằm trong `cau_hinh` của đề nghị, không có số cũ/mới.
+LOAI_MO_RONG = ("sua", "sao_chep", "luu_tru", "xoa", "doi_nham", "doi_noi_dung", "tao_day_du")
+LOAI_TAT_CA = LOAI + LOAI_MO_RONG
+# Luôn cần chủ ở mọi cấp: không hoàn tác được, hoặc đưa chữ/đối tượng mới ra công khai mang tên Trang.
+_LUON_HOI_CHU = ("luu_tru", "xoa", "doi_nham", "doi_noi_dung", "tao_day_du")
 
 _TEN_NEN_TANG = {"meta": "Meta", "tiktok": "TikTok", "google": "Google"}
 _TEN_CAP = {"chien_dich": "chiến dịch", "nhom": "nhóm quảng cáo", "quang_cao": "quảng cáo"}
@@ -390,7 +395,12 @@ def quyet(conn: sqlite3.Connection, de_nghi: DeNghi, cap: int, now: datetime, *,
         return _tu_choi(
             f"Đề nghị này không đến từ người phụ trách quảng cáo {ten_nen_tang} nên em không sửa tài khoản {ten_tk}."
         )
-    if loai == "tao":
+    q = quyen.QUYEN_CUA_LOAI.get(loai)
+    if de_nghi.vai != "chu" and q is not None and not quyen.co_quyen(conn, de_nghi.vai, de_nghi.tai_khoan, q):
+        return _tu_choi(
+            f"Anh/chị chưa giao quyền {quyen.TEN_QUYEN[q]} trên tài khoản {ten_tk} cho người phụ trách này nên em không làm."
+        )
+    if loai in ("tao", "tao_day_du"):
         return _quyet_tao(conn, de_nghi, ten_tk, tien_te, chu_da_duyet)
     dt = conn.execute(
         "SELECT tai_khoan, ten, cap, ngan_sach_ngay FROM qc_doi_tuong WHERE ma = ?", (de_nghi.doi_tuong,)
@@ -410,13 +420,13 @@ def quyet(conn: sqlite3.Connection, de_nghi: DeNghi, cap: int, now: datetime, *,
     # 3. Chỉ đụng vào thứ văn phòng quản lý; chỉ làm loại việc đã biết, với số hợp lệ.
     if not so.la_quan_ly(conn, de_nghi.doi_tuong):
         return _tu_choi(f"{_hoa(ten)} không do văn phòng quản lý; em chỉ được đọc số, không được sửa.")
-    if loai not in LOAI:
+    if loai not in LOAI_TAT_CA:
         return _tu_choi(f"Em chưa được phép làm loại việc \"{loai}\" nên không làm.")
     if loai in ("ngan_sach", "gia_thau") and not _so_duong(de_nghi.gia_tri_moi):
         return _tu_choi(f"Số mới trong đề nghị cho {ten} không hợp lệ nên em không làm.")
 
     # 4. Ngân sách trọn đời (giai đoạn này không quy được ra ngày): không đụng tiền quanh nó; tắt thì luôn được.
-    if loai != "tat" and _cay_co_tron_doi(conn, de_nghi.doi_tuong):
+    if loai not in ("tat", "xoa", "luu_tru") and _cay_co_tron_doi(conn, de_nghi.doi_tuong):
         return _tu_choi(f"{_hoa(ten)} hoặc mục trên, dưới nó dùng {_TRON_DOI} nên em không làm.")
     if loai == "bat" or (loai == "ngan_sach" and (
             ngan_sach_dang_chay is None or int(de_nghi.gia_tri_moi or 0) > int(ngan_sach_dang_chay))):
@@ -424,6 +434,14 @@ def quyet(conn: sqlite3.Connection, de_nghi: DeNghi, cap: int, now: datetime, *,
             return _tu_choi(
                 f"Đang có quảng cáo tiền {tien_te} chạy bằng {_TRON_DOI} nên em không tăng ngân sách hay bật thêm."
             )
+
+    # Trần giá thầu của Bảo vệ Nâng cao: chặn cả khi chủ đã duyệt.
+    tran_thau = bao_ve.tran_gia_thau(conn, tien_te)
+    if loai == "gia_thau" and tran_thau is not None and int(de_nghi.gia_tri_moi or 0) > tran_thau:
+        return _tu_choi(
+            f"Giá thầu mới {tien.viet(int(de_nghi.gia_tri_moi or 0), tien_te)} vượt trần giá thầu "
+            f"{tien.viet(tran_thau, tien_te)} nên em không làm."
+        )
 
     # Trần tiền (tắt và đổi giá thầu không làm tăng ngân sách ngày).
     tran, nguong = _doc_nguong(conn, tien_te)
@@ -458,6 +476,15 @@ def quyet(conn: sqlite3.Connection, de_nghi: DeNghi, cap: int, now: datetime, *,
         )
     if loai != "tat" and _co_de_nghi_cho_chu(conn, de_nghi):
         return _hoi_chu(f"{_hoa(ten)} đang có một đề nghị khác chờ anh/chị duyệt, em xin anh/chị xem luôn đề nghị này.")
+
+    # Việc mở rộng: xoá, lưu trữ, đổi đối tượng, đổi nội dung luôn hỏi chủ; sửa tên/giờ và nhân bản (bản sao để tắt,
+    # không tốn tiền) tự làm từ cấp 3.
+    if loai in _LUON_HOI_CHU:
+        return _hoi_chu(f"Việc này với {ten} cần anh/chị xem và duyệt.")
+    if loai in ("sua", "sao_chep"):
+        if cap >= 3:
+            return _tu_lam(f"Việc này với {ten} không làm tăng tiền chi, nằm trong quyền tự làm, em tự làm.")
+        return _hoi_chu(f"Việc này với {ten} cần anh/chị duyệt.")
 
     # 6. Bảng cấp (spec 5.2).
     if cap not in (3, 4, 5):

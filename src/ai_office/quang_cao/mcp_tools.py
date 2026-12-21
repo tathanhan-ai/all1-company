@@ -12,7 +12,7 @@ from typing import Any
 
 from ai_office.so_duyet import ensure_so_duyet_schema
 
-from . import cap, de_nghi, hoc, luat, so, so_lieu, tien
+from . import cap, de_nghi, doc_qua_may, hoc, luat, quyen, so, so_lieu, tien, viec_mo_rong
 
 _TOI_DA_NGAY = 31
 _SO_DE_NGHI = 20
@@ -105,6 +105,63 @@ QC_TOOLS: list[dict[str, Any]] = [
         "inputSchema": {"type": "object", "required": ["vai"], "properties": {"vai": _VAI, "ma": {"type": "string"}}},
     },
     {
+        "name": "qc_viec",
+        "description": (
+            "Đề nghị việc khác ngoài đổi tiền và bật/tắt: sua (tên, giờ chạy), sao_chep (nhân bản, bản sao để tắt), "
+            "luu_tru, xoa, doi_nham (đổi đối tượng nhắm), doi_noi_dung (đổi chữ, ảnh, video của quảng cáo), "
+            "tao_day_du (dựng trọn chiến dịch + nhóm + quảng cáo, mọi mục tiêu Meta, dựng xong để tắt). "
+            "Máy xét quyền, luật và cấp; xoa, luu_tru, doi_nham, doi_noi_dung, tao_day_du luôn chờ chủ duyệt. "
+            "cau_hinh dùng tên trường của Meta Marketing API; tiền theo đơn vị nhỏ nhất của tiền tệ (VND: đồng)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["vai", "tai_khoan", "loai", "ly_do", "dan_chung", "cau_hinh"],
+            "properties": {
+                "vai": _VAI,
+                "tai_khoan": _TK,
+                "loai": {"type": "string", "enum": list(viec_mo_rong.LOAI_MO_RONG)},
+                "doi_tuong": {"type": "string", "description": "Mã chiến dịch, nhóm hoặc quảng cáo. Bỏ trống với tao_day_du."},
+                "ly_do": {"type": "string"},
+                "dan_chung": {"type": "string", "description": "Số liệu làm căn cứ."},
+                "cau_hinh": {
+                    "type": "object",
+                    "description": (
+                        "sua: {thay: {name?, start_time?, end_time?}}. sao_chep: {sau: {deep?, tien_to?, hau_to?, "
+                        "cha_moi?, cho_phep_thieu_nham?}}. luu_tru, xoa: {}. doi_nham: {nham: <targeting Meta>, gop?: "
+                        "true}. doi_noi_dung: {noi_dung: {welcome_message? | creative? | creative_id?}}. tao_day_du: "
+                        "{chien_dich: {name, objective, daily_budget?, bid_strategy?, special_ad_categories?}, nhom: "
+                        "{name, optimization_goal, destination_type?, billing_event?, daily_budget?, bid_amount?, "
+                        "promoted_object?, targeting}, quang_cao: {name, creative: {type: link|video|existing_post, message?, "
+                        "headline?, link?, image_hash?, video_id?, object_story_id?, call_to_action?, welcome_message?}, "
+                        "url_tags?, instagram_user_id?}}. Ảnh, video lấy mã bằng qc_doc tai_anh_url, tai_video_url."
+                    ),
+                },
+            },
+        },
+    },
+    {
+        "name": "qc_doc",
+        "description": (
+            "Đọc thẳng từ Meta qua máy quảng cáo (vài giây): bao_cao (cấp tài khoản/chiến dịch/nhóm/quảng cáo, chọn "
+            "ngày, theo ngày, chỉ số thêm, lọc, sắp xếp), tra_cuu (pages, pixels, instagram_accounts, locations, "
+            "interests, languages, conversion_events, custom_audiences, live_videos), trang, bai_cua_trang, mot_bai, "
+            "chi_so_bai, chi_so_trang, binh_luan, hoi_thoai, tin_trong_hoi_thoai (khách được ẩn danh), "
+            "trang_thai_video; tai_anh_url, tai_video_url (cần quyền tạo). Chưa xong trong 25 giây thì trả "
+            "ma_yeu_cau, gọi lại với ma_yeu_cau đó."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["vai", "tai_khoan"],
+            "properties": {
+                "vai": _VAI,
+                "tai_khoan": _TK,
+                "loai": {"type": "string", "enum": list(doc_qua_may.LOAI_DOC)},
+                "tham_so": {"type": "object", "description": "Ví dụ bao_cao: {cap, tu, den, theo_ngay?, chi_so_them?, loc?}."},
+                "ma_yeu_cau": {"type": "integer", "description": "Hỏi lại kết quả của yêu cầu trước."},
+            },
+        },
+    },
+    {
         "name": "qc_bao_cao",
         "description": "Báo cáo ngày cho CEO: chi và kết quả theo tiền tệ, việc văn phòng tự làm, việc đang chờ chủ duyệt.",
         "inputSchema": {
@@ -133,6 +190,8 @@ def _tai_khoan_cua_vai(conn: sqlite3.Connection, vai: object, tai_khoan: object)
     ).fetchone()
     if hang is None:
         raise ValueError(f"Tài khoản {tai_khoan} không có hoặc không được bật cho vai {vai}.")
+    if not quyen.co_quyen(conn, str(vai), hang[0], "xem"):
+        raise ValueError(f"Chủ chưa giao quyền xem tài khoản {tai_khoan} cho vai {vai}.")
     return hang
 
 
@@ -157,6 +216,7 @@ def _tai_khoan(conn: sqlite3.Connection, a: dict, now: datetime) -> dict:
             "ma": ma, "ten": ten, "tien_te": tien_te, "loai_ket_qua": loai_kq, "gia_muc_tieu": gia,
             "gia_muc_tieu_viet": tien.viet(gia, tien_te) if gia is not None else None,
             "tran_ngay": tran_ngay,
+            "quyen": sorted(quyen.quyen_cua(conn, str(a.get("vai")), ma)),
             "tran_ngay_viet": tien.viet(tran_ngay, tien_te) if tran_ngay is not None else None,
         })
     return {"tai_khoan": ds}
@@ -216,6 +276,29 @@ def _de_nghi(conn: sqlite3.Connection, a: dict, now: datetime) -> dict:
     return {"ma": dong["ma"], "trang_thai": "moi", "loi_nhac": _LOI_NHAC}
 
 
+def _viec(conn: sqlite3.Connection, a: dict, now: datetime) -> dict:
+    ma_tk, _ = _tai_khoan_cua_vai(conn, a.get("vai"), a.get("tai_khoan"))
+    dong = de_nghi.tao_viec(
+        conn, vai=str(a["vai"]), tai_khoan=ma_tk, doi_tuong=(str(a["doi_tuong"]) if a.get("doi_tuong") else None),
+        loai=str(a.get("loai") or ""), cau_hinh=a.get("cau_hinh"), ly_do=str(a.get("ly_do") or ""),
+        dan_chung=str(a.get("dan_chung") or ""), now=now,
+    )
+    return {"ma": dong["ma"], "trang_thai": "moi", "viec": de_nghi.mo_ta(conn, dong["ma"]), "loi_nhac": _LOI_NHAC}
+
+
+def _doc(conn: sqlite3.Connection, a: dict, now: datetime) -> dict:
+    vai = str(a.get("vai"))
+    ma_tk, _ = _tai_khoan_cua_vai(conn, vai, a.get("tai_khoan"))
+    if a.get("ma_yeu_cau") is not None:
+        ma = int(a["ma_yeu_cau"])
+        if conn.execute("SELECT 1 FROM qc_yeu_cau_doc WHERE id = ? AND vai = ?", (ma, vai)).fetchone() is None:
+            raise ValueError(f"Không có yêu cầu đọc {ma} của vai {vai}.")
+    else:
+        ma = doc_qua_may.gui(conn, vai=vai, tai_khoan=ma_tk, loai=str(a.get("loai") or ""),
+                             tham_so=dict(a.get("tham_so") or {}), now=now)
+    return doc_qua_may.cho(conn, ma)
+
+
 def _hoc(conn: sqlite3.Connection, a: dict, now: datetime) -> dict:
     ma_tk, _ = _tai_khoan_cua_vai(conn, a.get("vai"), a.get("tai_khoan"))
     return hoc.bai_hoc(conn, ma_tk, now)
@@ -252,7 +335,7 @@ def _bao_cao(conn: sqlite3.Connection, a: dict, now: datetime) -> dict:
 _XU_LY = {
     "qc_tai_khoan": _tai_khoan, "qc_doi_tuong": _doi_tuong, "qc_so_lieu": _so_lieu,
     "qc_de_nghi": _de_nghi, "qc_trang_thai": _trang_thai, "qc_bao_cao": _bao_cao,
-    "qc_hoc": _hoc,
+    "qc_hoc": _hoc, "qc_viec": _viec, "qc_doc": _doc,
 }
 
 

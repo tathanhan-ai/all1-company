@@ -300,3 +300,172 @@ async def cho_len_cap(request: Request) -> dict[str, Any]:
         raise _loi(409, "Chưa đủ điều kiện lên mức này")
     so_duyet.record(conn, ma_bai=f"QC-CAP-{vai}-{cap_moi}", ma_bam="cap", hanh_dong="dong_y", nguon="web", now=now)
     return {"ok": True}
+
+
+# ---- cài đặt trên web (21/12/2026): thay lệnh PowerShell của người cài đặt ------------------------------------
+
+def _slug_cong_ty(request: Request) -> str:
+    try:
+        d = json.loads((request.app.state.office_root / "company.json").read_text(encoding="utf-8"))
+        slug = str(d.get("slug") or "").strip()
+    except (OSError, ValueError, AttributeError):
+        slug = ""
+    return slug or "cong-ty"
+
+
+def _lam(ham: Any) -> Any:
+    try:
+        return ham()
+    except ValueError as e:
+        raise _loi(400, str(e)) from None
+
+
+def _so(data: dict[str, Any], khoa_: str, *, bat_buoc: bool = True) -> int | None:
+    v = data.get(khoa_)
+    if v is None and not bat_buoc:
+        return None
+    if not _la_so(v):
+        raise _loi(400, f"Cần số nguyên cho {khoa_}")
+    return int(v)
+
+
+@router.get("/cai-dat")
+def cai_dat_trang_thai(request: Request) -> dict[str, Any]:
+    from ..quang_cao import cai_dat
+
+    return {"ok": True, **cai_dat.trang_thai(_conn(request), so_duyet.bay_gio())}
+
+
+@router.get("/cai-dat/trang")
+def cai_dat_ds_trang(request: Request, tai_khoan: str) -> dict[str, Any]:
+    from ..quang_cao import cai_dat
+
+    return {"ok": True, "trang": _lam(lambda: cai_dat.ds_trang(_conn(request), tai_khoan))}
+
+
+@router.get("/cai-dat/gioi-han")
+def cai_dat_gioi_han(request: Request, tai_khoan: str) -> dict[str, Any]:
+    from ..quang_cao import cai_dat
+
+    return {"ok": True, **_lam(lambda: cai_dat.gioi_han_chi(_conn(request), tai_khoan))}
+
+
+@router.post("/cai-dat/ket-noi")
+async def cai_dat_ket_noi(request: Request) -> dict[str, Any]:
+    from ..quang_cao import cai_dat
+
+    data = await _doc_da_ky(request)
+    token = data.get("ma_truy_cap")
+    if not isinstance(token, str):
+        raise _loi(400, "Thiếu mã truy cập")
+    ds = _lam(lambda: cai_dat.ket_noi(_conn(request), slug=_slug_cong_ty(request), ten=str(data.get("ten") or "Meta"),
+                                      token=token, now=so_duyet.bay_gio()))
+    return {"ok": True, "tai_khoan": ds}  # không bao giờ trả lại mã
+
+
+@router.post("/cai-dat/tai-khoan")
+async def cai_dat_tai_khoan(request: Request) -> dict[str, Any]:
+    from ..quang_cao import cai_dat
+
+    data = await _doc_da_ky(request)
+    _lam(lambda: cai_dat.bat_tai_khoan(_conn(request), str(data.get("tai_khoan") or ""), data.get("bat") is True))
+    return {"ok": True}
+
+
+@router.post("/cai-dat/tran")
+async def cai_dat_tran(request: Request) -> dict[str, Any]:
+    from ..quang_cao import cai_dat
+
+    data = await _doc_da_ky(request)
+    _lam(lambda: cai_dat.dat_tran(
+        _conn(request), tien_te=str(data.get("tien_te") or ""), tran_ngay=_so(data, "tran_ngay"),
+        tran_cung=_so(data, "tran_cung", bat_buoc=False), tran_gia_thau=_so(data, "tran_gia_thau", bat_buoc=False),
+        nghi_min=_so(data, "nghi_min", bat_buoc=False) or 0, nghi_max=_so(data, "nghi_max", bat_buoc=False) or 0,
+    ))
+    return {"ok": True}
+
+
+@router.post("/cai-dat/muc-tieu")
+async def cai_dat_muc_tieu(request: Request) -> dict[str, Any]:
+    from ..quang_cao import cai_dat
+
+    data = await _doc_da_ky(request)
+    _lam(lambda: cai_dat.muc_tieu(_conn(request), str(data.get("tai_khoan") or ""), str(data.get("loai") or ""),
+                                  _so(data, "gia")))
+    return {"ok": True}
+
+
+@router.post("/cai-dat/trang")
+async def cai_dat_chon_trang(request: Request) -> dict[str, Any]:
+    from ..quang_cao import cai_dat
+
+    data = await _doc_da_ky(request)
+    _lam(lambda: cai_dat.chon_trang(_conn(request), str(data.get("tai_khoan") or ""), str(data.get("trang") or "")))
+    return {"ok": True}
+
+
+@router.post("/cai-dat/giao")
+async def cai_dat_giao(request: Request) -> dict[str, Any]:
+    from ..quang_cao import cai_dat
+
+    data = await _doc_da_ky(request)
+    giao = [str(x) for x in data.get("chien_dich") or [] if isinstance(x, (str, int))]
+    bo = [str(x) for x in data.get("bo_giao") or [] if isinstance(x, (str, int))]
+    n = _lam(lambda: cai_dat.giao(_conn(request), str(data.get("tai_khoan") or ""), giao, bo))
+    return {"ok": True, "so_giao": n}
+
+
+@router.post("/cai-dat/quyen")
+async def cai_dat_quyen(request: Request) -> dict[str, Any]:
+    from ..quang_cao import quyen as quyen_
+
+    data = await _doc_da_ky(request)
+    vai = str(data.get("vai") or "")
+    if vai not in luat.VAI_NEN_TANG:
+        raise _loi(400, "Không có người phụ trách này")
+    conn = _conn(request)
+    tk = str(data.get("tai_khoan") or "")
+    if conn.execute("SELECT 1 FROM qc_tai_khoan WHERE ma = ?", (tk,)).fetchone() is None:
+        raise _loi(400, "Không thấy tài khoản quảng cáo này")
+    ds = [str(x) for x in data.get("quyen") or [] if isinstance(x, str)]
+    return {"ok": True, "quyen": _lam(lambda: quyen_.dat_quyen(conn, vai, tk, ds, so_duyet.bay_gio()))}
+
+
+@router.post("/cai-dat/chay-thu")
+async def cai_dat_chay_thu(request: Request) -> dict[str, Any]:
+    from ..quang_cao import bao_ve
+
+    data = await _doc_da_ky(request)
+    bao_ve.dat_chay_thu(_conn(request), data.get("bat") is True)
+    return {"ok": True}
+
+
+@router.post("/cai-dat/gioi-han")
+async def cai_dat_dat_gioi_han(request: Request) -> dict[str, Any]:
+    from ..quang_cao import cai_dat
+
+    data = await _doc_da_ky(request)
+    kq = _lam(lambda: cai_dat.dat_gioi_han_chi(_conn(request), str(data.get("tai_khoan") or ""), _so(data, "so")))
+    return {"ok": True, **kq}
+
+
+@router.post("/cai-dat/thu-ngay")
+async def cai_dat_thu_ngay(request: Request) -> dict[str, Any]:
+    from ..quang_cao import cai_dat
+
+    await _doc_da_ky(request)
+    cai_dat.thu_ngay(_conn(request))
+    return {"ok": True}
+
+
+@router.post("/cai-dat/nho-chuan-bi")
+async def cai_dat_nho_chuan_bi(request: Request) -> dict[str, Any]:
+    """Chủ nhờ AI chuẩn bị Business: mở cửa Chrome 2 giờ cho vai Quảng cáo Facebook và xếp lời cho CEO."""
+    from ..desktop_bridge import enqueue_web_instruction
+    from ..quang_cao import cai_dat
+
+    await _doc_da_ky(request)
+    conn = _conn(request)
+    den = cai_dat.cho_phep_chuan_bi(conn, so_duyet.bay_gio())
+    enqueue_web_instruction(conn, cai_dat.LOI_NHO_CHUAN_BI, kind="chi_dao")
+    return {"ok": True, "den": den}

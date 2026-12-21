@@ -19,6 +19,7 @@ import {
   WorkspaceFileTree,
 } from '@v2/components/file-tree/WorkspaceFileTree.js';
 import { ExecutiveMarkdownReader } from '@v2/components/markdown/ExecutiveMarkdownReader.js';
+import { QuangCaoCaiDatCard } from '@v2/components/quang-cao/QuangCaoCaiDatCard.js';
 import { TelegramCard } from '@v2/components/telegram/TelegramCard.js';
 import { TuXaCard } from '@v2/components/tu-xa/TuXaCard.js';
 import { Badge } from '@v2/components/ui/badge.js';
@@ -64,6 +65,7 @@ import {
   FileSearch,
   FolderTree,
   Globe,
+  Megaphone,
   MessageSquareQuote,
   Pencil,
   RotateCcw,
@@ -93,7 +95,7 @@ export function KnowledgeBackupPage({
   initialSkillDetail = null,
 }: {
   ctx: PortalV2Context;
-  defaultTab?: 'wiki_tree' | 'backup_hub' | 'memory_sales' | 'tu_xa' | 'telegram';
+  defaultTab?: 'wiki_tree' | 'backup_hub' | 'memory_sales' | 'tu_xa' | 'telegram' | 'quang_cao';
   initialSkillDetail?: SkillDetailPayload | null;
 }) {
   const wikiPages = useMemo(
@@ -640,6 +642,10 @@ export function KnowledgeBackupPage({
             <TabsTrigger value="telegram" className="gap-1.5 text-xs">
               <Smartphone className="size-3.5" aria-hidden="true" />
               Bot Telegram
+            </TabsTrigger>
+            <TabsTrigger value="quang_cao" className="gap-1.5 text-xs">
+              <Megaphone className="size-3.5" aria-hidden="true" />
+              Quảng cáo Facebook
             </TabsTrigger>
           </TabsList>
 
@@ -1675,6 +1681,10 @@ export function KnowledgeBackupPage({
         {/* Tab 5: Bot Telegram của chủ (dán mã @BotFather, quét QR để ghép) */}
         <TabsContent value="telegram" className="max-w-3xl">
           <TelegramCard />
+        </TabsContent>
+        {/* Tab 6: Cài phòng Quảng cáo Facebook (AI chuẩn bị Business, chủ dán mã, trần tiền, giao chiến dịch) */}
+        <TabsContent value="quang_cao" className="max-w-3xl">
+          <QuangCaoCaiDatCard />
         </TabsContent>
       </Tabs>
     </div>

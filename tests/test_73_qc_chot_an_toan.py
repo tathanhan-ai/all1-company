@@ -36,7 +36,7 @@ from ai_office.webapp.quang_cao_routes import router
 from ai_office.workspace_manager import resolve_registry_dir
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-QC_MATCHER = "mcp__ai-office-memory__qc_de_nghi"
+QC_MATCHER = "mcp__ai-office-memory__qc_(de_nghi|viec|doc)"
 QC_TOOL = "mcp__ai-office-memory__qc_de_nghi"
 
 
@@ -331,6 +331,8 @@ def test_qc_de_nghi_co_matcher_va_cong_ty_cu_duoc_bu(cong_ty: Path) -> None:
     nhom = [g for g in st["hooks"]["PreToolUse"] if g["matcher"] == QC_DE_NGHI_MATCHER]
     assert len(nhom) == 1 and nhom[0]["hooks"][0]["timeout"] == 30
     assert re.fullmatch(QC_DE_NGHI_MATCHER, QC_TOOL)
+    for ten in ("qc_viec", "qc_doc"):  # việc mở rộng và đọc thẳng nền tảng cũng qua chốt vai
+        assert re.fullmatch(QC_DE_NGHI_MATCHER, f"mcp__ai-office-memory__{ten}")
     assert not re.fullmatch(QC_DE_NGHI_MATCHER, "mcp__ai-office-memory__qc_trang_thai")
     # Bash/PowerShell và WebFetch đã đi qua hook (để chặn vai quảng cáo)
     matchers = [g["matcher"] for g in st["hooks"]["PreToolUse"]]

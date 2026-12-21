@@ -25,7 +25,7 @@ from ai_office.so_duyet import HOAN_TAC_GIAY as GIAY_HOAN_TAC
 from ai_office.so_duyet import VN_TZ, bay_gio, ensure_so_duyet_schema, trang_thai_bai
 from ai_office.workspace_manager import list_registered_companies, resolve_registry_dir
 
-from . import cap, de_nghi, khoa, luat, so, so_lieu, thuc_hien
+from . import cap, de_nghi, doc_qua_may, khoa, luat, so, so_lieu, thuc_hien
 from .nen_tang.chung import NenTang
 from .nen_tang.meta import Meta
 
@@ -296,6 +296,15 @@ def _chuyen_tin(
                 _LOG.warning("gửi tin %s: %s", kenh, type(e).__name__)
 
 
+def _lay_co_thu_ngay(conn: sqlite3.Connection) -> bool:
+    """Chủ vừa nối hay đổi cài đặt trên web: thu số ngay vòng này (cờ `thu_ngay`, dùng một lần)."""
+    if conn.execute("SELECT 1 FROM qc_trang_thai WHERE khoa = 'thu_ngay'").fetchone() is None:
+        return False
+    conn.execute("DELETE FROM qc_trang_thai WHERE khoa = 'thu_ngay'")
+    conn.commit()
+    return True
+
+
 def _mot_cong_ty(
     duong: Path,
     now: datetime,
@@ -339,7 +348,8 @@ def _mot_cong_ty(
             ket_qua["duyet"] = buoc("thực hiện đề nghị đã duyệt", lambda: de_nghi.xu_ly_duyet(conn, nt_cua, now))
             ket_qua["len_cap"] = buoc("lên cấp theo lời chủ", lambda: _cho_phep_len_cap(conn, now))
             ket_qua["doi_soat"] = buoc("đối soát", lambda: thuc_hien.doi_soat(conn, nt_cua, now))
-            if thu_so:
+            ket_qua["doc"] = buoc("đọc cho nhân sự", lambda: doc_qua_may.xu_ly(conn, nt_cua, now))
+            if thu_so or _lay_co_thu_ngay(conn):
                 ket_qua["thu"] = buoc("thu số liệu", lambda: _thu_so_lieu(conn, nt_cua, now, ket_qua))
             # Cầu chì chạy mọi vòng: bỏ vòng nào là chậm tắt (và đối tượng vừa bị bật lại chạy thêm cả giờ).
             ket_qua["cau_chi"] = buoc("cầu chì tiền", lambda: so_lieu.cau_chi(conn, nt_cua, now))
