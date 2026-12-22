@@ -40,6 +40,12 @@ interface AdapterState {
 
 const EMPTY_STATE: AdapterState = { agents: [], seats: {}, cardOrder: [] };
 
+/** Công ty chạy song song với công ty chính giữ nhân vật và chỗ ngồi ở tệp riêng, không ghi đè tệp của công ty chính. */
+function duoiTheoCongTy(): string {
+  const ma = process.env['AI_OFFICE_CONG_TY'] ?? '';
+  return process.env['AI_OFFICE_CUA_CHUNG'] === '0' && /^[a-z0-9][a-z0-9_-]*$/.test(ma) ? `-${ma}` : '';
+}
+
 export interface FileStateAdapterOptions {
   namespace: ConfigNamespace;
 }
@@ -53,7 +59,7 @@ export class FileStateAdapter implements StateAdapter {
     this.stateFilePath = path.join(
       os.homedir(),
       PIXEL_AGENTS_DIR,
-      `${options.namespace}-state.json`,
+      `${options.namespace}${duoiTheoCongTy()}-state.json`,
     );
   }
 

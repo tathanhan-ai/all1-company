@@ -102,3 +102,11 @@ export const gui = (duong: string, du_lieu: unknown, f: typeof fetch = fetch) =>
   postJson<Record<string, unknown>>(`${QC_CAI_DAT_API}/${duong}`, du_lieu, f) as Promise<KetQua>;
 export const batVaiMeta = (f: typeof fetch = fetch) =>
   postJson<Record<string, unknown>>('/api/v4/roster/enable', { slug: VAI_META }, f) as Promise<KetQua>;
+
+/** Câu báo sau khi nối mã: kể những gì văn phòng đã đặt sẵn để chủ xem lại. */
+export function baoSauKhiNoi(kq: KetQua): string {
+  const da = kq.data?.da_dat_san;
+  const ds = Array.isArray(da) ? da.filter((x): x is string => typeof x === 'string') : [];
+  if (!ds.length) return 'Đã nối. Bật tài khoản ở bước 3.';
+  return `Đã nối và đặt sẵn: ${ds.join('; ')}. Xem lại ở bước 3–4, sửa nếu muốn.`;
+}

@@ -55,9 +55,9 @@ def test_ceo_template_has_ads_section_after_giao_viec():
         assert ten in muc
 
 
-def test_ceo_chi_chu_nut_dung_va_lenh_telegram():
+def test_ceo_dung_quang_cao_theo_lenh_va_chi_cho_bam():
     muc = _doc("templates/agents/ceo.md").split("## Phòng Quảng cáo")[1].split("\n## ")[0]
-    for cum in ("không tự làm được", "/dungqc", "/tathetqc", "/chaylaiqc", "Dừng AI quảng cáo", "Tắt hết quảng cáo"):
+    for cum in ("ghi lệnh rồi làm ngay", "`dung_qc`", "`tat_het_qc`", "`chay_lai_qc`", "không nói đã dừng", "/dungqc", "/tathetqc", "/chaylaiqc", "Dừng AI quảng cáo", "Tắt hết quảng cáo"):
         assert cum in muc, cum
 
 
@@ -126,7 +126,7 @@ def test_docs_28_du_buoc_phong_quang_cao():
     assert "giữ chờ" in dung and "bị từ chối kèm lời giải thích khi chủ shop đã Dừng" not in dung
     gioi_han = muc.split("Giới hạn đã biết của giai đoạn A:")[1]
     assert "all1" in gioi_han and "trước" in gioi_han and "lúc cài cho khách" not in gioi_han
-    for cum in (":8080", "chưa ghi tên công ty", "Lv.3", "ai-office quang-cao tran"):
+    for cum in ("/congty", "chưa ghi tên công ty", "Lv.3", "ai-office quang-cao tran"):
         assert cum in gioi_han, cum
 
 
@@ -195,7 +195,13 @@ def test_round_fires_once_per_slot(nha, tmp_path):
     khoa_luot = [r[0] for r in c.execute("SELECT khoa FROM qc_trang_thai WHERE khoa LIKE 'luot:%' ORDER BY khoa")]
     c.close()
     assert khoa_luot == ["luot:2026-12-08:09", "luot:2026-12-08:14", "luot:2026-12-08:20"]
-    may.mot_vong(D.replace(hour=20, minute=50) + timedelta(days=1), thu_so=False)  # hôm sau: lượt mới
+    may.mot_vong(D.replace(hour=20, minute=50) + timedelta(days=1), thu_so=False)
+    assert len(_luot(p)) == 3  # hôm sau mà lệnh 20 giờ cũ còn chờ: không xếp thêm dòng y hệt
+    c = sqlite3.connect(p)
+    c.execute("UPDATE channel_outbox SET delivered_at = '2026-12-09T21:00:00+07:00'")
+    c.commit()
+    c.close()
+    may.mot_vong(D.replace(hour=20, minute=50) + timedelta(days=2), thu_so=False)  # đã giao: lượt mới
     assert len(_luot(p)) == 4
 
 

@@ -36,7 +36,7 @@ Vai chủ muốn không nằm trong 10 vai trên: chuyển sang mục "Tạo m�
 
 Báo trước cho chủ: nếu chạy trong app Desktop và thư mục `.claude/` cần quyền ghi, chọn cho phép.
 
-Chọn một trong hai cổng chính thức của Engine (tuyệt đối không tự sửa file trong `VanPhongAI` Engine repo):
+Vai có sẵn mà CEO cần thêm người thì CEO tự bật bằng công cụ `bat_tat_vai`, không cần skill này. Ở đây chủ đang được hướng dẫn từng bước, nên dùng một trong hai cổng dưới (tuyệt đối không tự sửa file trong `VanPhongAI` Engine repo):
 
 1. **Qua CLI Engine:**
 
@@ -46,7 +46,7 @@ Chọn một trong hai cổng chính thức của Engine (tuyệt đối không 
 
    (Có thể truyền thêm `--dept "<Tên phòng>"`, `--head` nếu làm trưởng phòng.)
 
-2. **Qua Web Command Center API (tự đẩy đồng bộ ghế 2D/3D sang `pixel-office` `:3100`):**
+2. **Chủ bấm trên web**, trang Nhân sự, mục "Bật / Tắt Chuyên Viên Mở Rộng". Web gọi API dưới kèm mã chủ; AI gọi thẳng thì máy chủ từ chối:
 
    ```text
    POST /api/v4/roster/enable
@@ -115,7 +115,7 @@ Chỉ làm khi không vai nào trong 16 vai chuẩn nhận được mảng việ
 3. Soạn hồ sơ theo `forms/ho-so-nhan-su.md`, để trong `de-xuat/<YYMMDD>-vai-<tên-agent>/`. Hồ sơ không có công cụ chạy lệnh (`Bash`), không có công cụ gọi skill, không có công cụ giao việc.
 4. Soạn danh mục 2 đến 4 skill cho vai theo dạng các file trong `ops/danh-muc/`. Thân skill viết sau, bằng skill `vong-doi-skill`.
 5. Lập phiếu `CHỜ DUYỆT` (Làn Đỏ `modify_rules_agents_skills`), gửi chủ đọc cả hai bản nháp.
-6. Chủ duyệt: gọi `ai-office enable-role <tên-agent> --dept "<Tên phòng>" --display-name "<Tên hiển thị>" --model <haiku|sonnet|opus>` (hoặc `POST /api/v4/roster/enable`) để Engine cấp profile hình ảnh/ghế 2D/3D không trùng lặp, chép hồ sơ vào `.claude/agents/`, danh mục vào `ops/danh-muc/`, rồi làm bước 3, 4 và 5 ở trên.
+6. Chủ duyệt: gọi `ai-office enable-role <tên-agent> --dept "<Tên phòng>" --display-name "<Tên hiển thị>" --model <haiku|sonnet|opus>` để Engine cấp profile hình ảnh/ghế 2D/3D không trùng lặp, chép hồ sơ vào `.claude/agents/`, danh mục vào `ops/danh-muc/`, rồi làm bước 3, 4 và 5 ở trên.
 
 ## Luật cứng
 

@@ -68,10 +68,21 @@ def _api(cfg: dict[str, Any], api: Any) -> Any:
     return api if api is not None else TelegramApi(str(cfg.get("token") or ""))
 
 
+def nhan_cong_ty(root: Path) -> tuple[str, str]:
+    """(mã, tên) công ty ở `root` khi máy có từ hai công ty đang chạy; máy một công ty thì rỗng, tin như cũ."""
+    from .nhieu_cong_ty import dang_chay, ma_cong_ty
+
+    ds = dang_chay()
+    ma = ma_cong_ty(root) if len(ds) > 1 else ""
+    return next(((c.ma, c.ten) for c in ds if c.ma == ma), ("", ""))
+
+
 def gui_chu(
-    text: str, the: str | None = None, *, can_duyet: bool = False, api: Any = None, home: Path | None = None
+    text: str, the: str | None = None, *, can_duyet: bool = False, api: Any = None, home: Path | None = None,
+    root: Path | None = None,
 ) -> bool:
-    """Gửi tin cho chủ shop. `the` thêm link `<địa chỉ>/?the=<the>` (không kèm token).
+    """Gửi tin cho chủ shop. `the` thêm link `<địa chỉ>/?the=<the>` (không kèm token). `root` là thư mục công ty của tin:
+    máy có nhiều công ty đang chạy thì tin ghi tên công ty và link mở đúng công ty đó.
 
     Không có `can_duyet` thì không gửi gì và trả True: tin coi như đã xử lý xong, bên gọi không thử lại."""
     bad = loi_ky_thuat(text)
@@ -83,9 +94,10 @@ def gui_chu(
     chat = cfg.get("owner_chat_id")
     if not cfg.get("token") or not chat:
         return False
-    body = nfc(text).strip()
+    ma, ten = nhan_cong_ty(root) if root is not None else ("", "")
+    body = nfc((f"🏢 {ten}\n" if ten else "") + text).strip()
     if the:
-        link = f"\n{_base_url(cfg)}/?the={the}"
+        link = f"\n{_base_url(cfg)}/?the={the}" + (f"&cong_ty={ma}" if ma else "")
         body = _short(body, 3500 - len(link)) + link
     else:
         body = _short(body)

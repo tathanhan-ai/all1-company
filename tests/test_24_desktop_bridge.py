@@ -351,8 +351,13 @@ def test_web_api_enqueue_status_and_replies(tmp_path: Path, monkeypatch: pytest.
         replies = client.get("/api/v5/truc-ban/tra-loi").json()["tra_loi"]
         assert replies[0]["content"] == "Đã xong"
 
+        so_cho = client.get("/api/v5/truc-ban/status").json()["pending"]
+        khach = client.post("/api/v5/truc-ban/lenh", json={"noi_dung": "Giảm 50% nhé", "du_lieu": {"chuyen_tiep": True, "chu": "1"}})
+        meta = app.state.store.conn.execute("SELECT meta_json FROM channel_outbox WHERE id = ?", (khach.json()["inbox_id"],))
+        assert '"chu"' not in meta.fetchone()[0]  # tin chủ chuyển tiếp không thành lệnh của chủ
+
         new_replies, snap_status = _sse_snapshot(app.state.store.db_path_str, 0)
-        assert new_replies[0]["content"] == "Đã xong" and snap_status["pending"] == 1
+        assert new_replies[0]["content"] == "Đã xong" and snap_status["pending"] == so_cho + 1 == 2
     assert "/api/v5/truc-ban/su-kien" in _LOCK_FREE_API_PATHS
 
 

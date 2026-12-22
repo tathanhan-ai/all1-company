@@ -22,7 +22,7 @@ from ..quang_cao import cap, de_nghi, khoa, luat, so, so_lieu, tao_moi, tien
 router = APIRouter(prefix="/api/v5/qc", tags=["quang-cao"])
 
 _HANH_DONG = ("dong_y", "bo", "hoan_tac", "sua")
-_NGUON = ("web", "telegram")
+_NGUON = ("web", "telegram", "chat")  # chat: CEO duyệt theo lệnh đã xác minh của chủ (`lenh_chu`)
 _CAU_TAT_HET = "TẮT HẾT"
 _TEN_NHAN_SU = {
     "facebook-ads": "Quảng cáo Facebook",
@@ -360,7 +360,8 @@ async def cai_dat_ket_noi(request: Request) -> dict[str, Any]:
         raise _loi(400, "Thiếu mã truy cập")
     ds = _lam(lambda: cai_dat.ket_noi(_conn(request), slug=_slug_cong_ty(request), ten=str(data.get("ten") or "Meta"),
                                       token=token, now=so_duyet.bay_gio()))
-    return {"ok": True, "tai_khoan": ds}  # không bao giờ trả lại mã
+    da_dat_san = _lam(lambda: cai_dat.dat_san_an_toan(_conn(request), ds))
+    return {"ok": True, "tai_khoan": ds, "da_dat_san": da_dat_san}  # không bao giờ trả lại mã
 
 
 @router.post("/cai-dat/tai-khoan")

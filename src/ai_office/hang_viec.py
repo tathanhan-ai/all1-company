@@ -39,6 +39,7 @@ from .desktop_bridge import (
     touch_heartbeat,
 )
 from .memory_store import now_iso
+from .nhieu_cong_ty import het_cho_may
 from .phieu_kho import _NOW, ghi_hoat_dong
 from .text_vn import nfc
 from .work_flow import chat_of_session
@@ -701,6 +702,10 @@ def nhan_danh_thuc(
                 conn.commit()
             else:
                 conn.rollback()
+            return None
+        # Tin khách không chờ. Việc khác: nhiều công ty cùng chạy mà máy đã đủ người làm thì để lời lại cho nhịp sau.
+        if any(str(r["ly_do"]) != "kiem_tin_khach" for r in lay) and het_cho_may():
+            conn.rollback()
             return None
         luc = now_iso()
         for r in lay:

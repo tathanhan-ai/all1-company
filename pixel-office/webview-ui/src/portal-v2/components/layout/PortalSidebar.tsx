@@ -1,5 +1,6 @@
 // Chuyển thể từ paperclipai/paperclip (MIT) ui/src/components/Sidebar.production.tsx@e77fbbee
 // typescript ~5.9 / src/portal-v2/components/layout/PortalSidebar.tsx / Thanh bên 4 khối kiểu Paperclip (nền shadcn-admin AppSidebar, MIT)
+import type { CongTyTrenMay } from '@v2/api/congTyApi.js';
 import { Badge } from '@v2/components/ui/badge.js';
 import { Button } from '@v2/components/ui/button.js';
 import {
@@ -68,6 +69,9 @@ export interface PortalSidebarProps {
   workspaces: readonly WorkspaceSummaryItem[];
   activeCompanySlug: string;
   switchingCompany?: boolean;
+  switchingLabel?: string;
+  tinhTrangCongTy?: readonly CongTyTrenMay[];
+  onPauseCompany?: (slug: string) => void;
   onSwitchCompany: (slug: string) => void;
   roster: readonly RosterRoleItem[];
   chatThreads: Readonly<Record<string, ChatThread>>;
@@ -155,6 +159,9 @@ export function PortalSidebar({
   workspaces,
   activeCompanySlug,
   switchingCompany,
+  switchingLabel,
+  tinhTrangCongTy,
+  onPauseCompany,
   onSwitchCompany,
   roster,
   chatThreads,
@@ -236,6 +243,9 @@ export function PortalSidebar({
               workspaces={workspaces}
               activeSlug={activeCompanySlug}
               switching={switchingCompany}
+              switchingLabel={switchingLabel}
+              tinhTrang={tinhTrangCongTy}
+              onPauseCompany={onPauseCompany}
               onSwitchCompany={(slug) => {
                 setOpenMobile(false);
                 onSwitchCompany(slug);

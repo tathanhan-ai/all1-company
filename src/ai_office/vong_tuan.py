@@ -599,7 +599,7 @@ def _gui_lo(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, A
     # Bài của lô có khi đã được duyệt từ giữa tuần: chỉ đếm bài còn chờ, hết bài chờ thì khỏi nhắn.
     cho = sum(1 for b in bai if so_duyet.trang_thai_bai(conn, b.ma_bai, content_hash(root, b)) == "cho")
     ok = not cho or thong_bao.gui_chu(
-        f"Tuần {_khoang_tuan(monday)} · {cho} bài chờ anh/chị xem", the="tuan-nay", can_duyet=True
+        f"Tuần {_khoang_tuan(monday)} · {cho} bài chờ anh/chị xem", the="tuan-nay", can_duyet=True, root=root
     )
     if not ok:
         return _kq("gui-lo", False, "chưa gửi được tin Telegram")
@@ -719,7 +719,7 @@ def _nhac(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any
         if khoa in da or so_duyet.trang_thai_bai(conn, b.ma_bai, ma_bam) != "cho":
             continue
         text = f"Bài {gio_bang_chu(gio)} chưa được anh/chị đồng ý. Nếu chưa bấm, bài này sẽ không đăng."
-        if thong_bao.gui_chu(text, the="tuan-nay", can_duyet=True):
+        if thong_bao.gui_chu(text, the="tuan-nay", can_duyet=True, root=root):
             da.append(khoa)
             gui += 1
             _ghi(root, st)
@@ -737,9 +737,9 @@ def _gac_den(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, 
     if den["mau"] == truoc:
         return
     try:
-        ok = thong_bao.gui_chu(den["cau"], the="tuan-nay")
+        ok = thong_bao.gui_chu(den["cau"], the="tuan-nay", root=root)
     except ValueError:  # lời lẽ kỹ thuật lọt vào câu (ví dụ lý do tạm dừng): gửi câu chung theo màu
-        ok = thong_bao.gui_chu(_CAU_MAU[den["mau"]], the="tuan-nay")
+        ok = thong_bao.gui_chu(_CAU_MAU[den["mau"]], the="tuan-nay", root=root)
     if ok:
         st["den"] = den["mau"]
         _ghi(root, st)
@@ -1050,7 +1050,7 @@ def _gac_phieu_dung_yen(root: Path, conn: sqlite3.Connection, now: datetime, st:
     phiếu chờ chấm), mỗi ngày tối đa một lần; nhắc đủ số lần vẫn im thì chuyển CEO một lần.
 
     "Có động tĩnh" là đổi trạng thái, nộp, chấm hay bình luận; lượt chạy không tính (bị đánh thức rồi dừng không phải là
-    trả lời). Không nhắc phiếu chưa tới hạn, phiếu còn việc con đang mở, vai đang tạm dừng."""
+    trả lời), câu "Chưa ai nhận" hệ thống tự ghi khi nhắc cũng không (tính thì lần nhắc nào cũng đếm lại từ đầu). Không nhắc phiếu chưa tới hạn, phiếu còn việc con đang mở, vai đang tạm dừng."""
     from . import hang_viec
 
     cho = ", ".join("?" for _ in hang_viec.TRANG_THAI_CO_THE_DUNG_YEN)
@@ -1059,8 +1059,9 @@ def _gac_phieu_dung_yen(root: Path, conn: sqlite3.Connection, now: datetime, st:
             f"""SELECT t.task_code, t.title, t.status, t.assignee_slug, t.reviewer_slug, t.deadline_str,
                    MAX(t.created_at,
                        COALESCE((SELECT MAX(h.tao_luc) FROM phieu_hoat_dong h
-                                  WHERE h.ma_phieu = t.task_code AND h.loai <> 'luot_chay'), ''),
-                       COALESCE((SELECT MAX(b.tao_luc) FROM phieu_binh_luan b WHERE b.ma_phieu = t.task_code), ''))
+                                  WHERE h.ma_phieu = t.task_code AND h.loai NOT IN ('luot_chay', 'chua_ai_nhan')), ''),
+                       COALESCE((SELECT MAX(b.tao_luc) FROM phieu_binh_luan b
+                                  WHERE b.ma_phieu = t.task_code AND b.tac_gia_loai <> 'he_thong'), ''))
                 FROM office_tasks t
                WHERE t.status IN ({cho})
                  AND NOT EXISTS (SELECT 1 FROM office_tasks c WHERE c.parent_task_code = t.task_code

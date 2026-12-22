@@ -163,7 +163,7 @@ Giới hạn đã biết của giai đoạn A:
 - Chỉ nền tảng Meta; tiền tệ ngoài VND, USD, EUR, THB, JPY, KRW, IDR chưa hỗ trợ.
 - Máy quảng cáo chỉ chạy khi tài khoản Windows đang đăng nhập.
 - Bản này chưa thử trên tài khoản quảng cáo thật. Lần chạy thật đầu tiên phải làm trên tài khoản quảng cáo của all1, với trần nhỏ (ví dụ 100.000đ một ngày, một chiến dịch thử, bắt đầu ở cấp 1), **trước** khi cài cho bất kỳ khách nào (spec 5.10).
-- Chỉ công ty đang mở trên :8080 mới duyệt hoặc dừng được từ web và Telegram: thẻ Duyệt, nút Dừng, Tắt hết và lệnh `/dungqc`, `/chaylaiqc`, `/tathetqc` đều đi tới công ty đó. Máy có nhiều công ty thì mở đúng công ty trước khi chủ shop bấm.
+- Máy có nhiều công ty đang chạy: trên web, thẻ Duyệt, nút Dừng, Tắt hết là của công ty đang xem; trên Telegram, nút đi về công ty ghi ở đầu tin, còn `/dungqc`, `/chaylaiqc`, `/tathetqc` đi tới công ty đang chọn bằng `/congty` (thẻ xác nhận ghi rõ tên). Công ty đang tạm dừng thì không duyệt hay dừng được từ xa.
 - Tin cầu chì tiền gửi chủ shop qua Telegram chưa ghi tên công ty (tin cho người cài đặt thì có nhãn `[tên công ty]`).
 - Chưa có giao diện chỉnh trần và cho lên cấp, nên cấp chi tiền thực tế dừng ở Lv.3 (cấp 4 và 5 cần chủ shop bấm cho phép) tới khi có giao diện đó.
 - Người cài đặt chỉnh trần bằng lệnh `ai-office quang-cao tran` (dòng 9); chủ shop muốn đổi trần thì nhắn người cài đặt.

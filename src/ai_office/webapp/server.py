@@ -24,7 +24,7 @@ import urllib.parse
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -74,6 +74,7 @@ from ..github_backup import (
     test_github_connection,
 )
 from ..copy_qa import verify_vietnamese_copy
+from ..doi_hinh import BOI_CHU, ghi_doi_hinh
 from ..desktop_bridge import (
     bridge_status,
     conversation_page,
@@ -116,6 +117,8 @@ from ..office_ops import (
 )
 from ..question_files import ATTACHMENT_PATH_RE
 from .chu_routes import chi_chu, kiem_chu, router as chu_router
+from .cong_ty_routes import bat_rieng, chay_rieng
+from .cong_ty_routes import router as cong_ty_router
 from .quang_cao_routes import router as quang_cao_router
 from .giao_muc_tieu import SixLineGoalRequest, giao_muc_tieu_6_dong
 from .nhan_su_routes import router as nhan_su_router
@@ -133,6 +136,7 @@ from ..question_watch import (
     stale_question_ids,
     with_listening,
 )
+from ..nhieu_cong_ty import DAU_CONG_TY, ma_cong_ty
 from ..pixel_sync import (
     DEFAULT_PIXEL_ROSTER_SYNC_URL,
     DEFAULT_ROSTER_SYNC_TIMEOUT,
@@ -807,6 +811,7 @@ _LOCK_FREE_API_PATHS = frozenset(
     {
         "/api/v5/truc-ban/su-kien", "/api/v5/video/tep", "/api/v5/video/bia", "/api/v5/phieu/tep", "/api/v5/telegram/cai",
         "/api/v6/thu-vien/anh",  # tải và xem ảnh thư viện: chỉ đụng tệp
+        "/api/v5/cong-ty",  # hỏi máy chủ của các công ty khác: giữ khoá trong lúc hỏi thì hai bên cùng đứng
         "/api/v6/tao-nhan-vat/ma", "/api/v6/tao-nhan-vat/anh",  # chờ Google tới hơn một phút, không đụng SQLite
     }
 )
@@ -1101,6 +1106,7 @@ def create_app(
     app.include_router(telegram_router)
     app.include_router(tu_xa_router)
     app.include_router(chu_router)
+    app.include_router(cong_ty_router)
     app.include_router(quang_cao_router)
     # Khoá ký của chủ phải có trước khi cổng :3100 đọc nó (AI_OFFICE_KY_CHU_PATH) để ký lời duyệt quảng cáo.
     # Lỗi không chặn máy chủ; nhật ký chỉ ghi tên loại lỗi, không bao giờ ghi nội dung.
@@ -1122,6 +1128,15 @@ def create_app(
 
     @app.middleware("http")
     async def _serialize_sqlite_api_requests(request: Request, call_next: Any) -> Response:
+        # Lời gọi mang danh công ty khác (hook, công cụ, bot của công ty B gọi nhầm máy chủ công ty A): không đụng gì.
+        ma_goi = request.headers.get(DAU_CONG_TY, "").strip()
+        if ma_goi and (ma_minh := ma_cong_ty(app.state.office_root)) and ma_goi != ma_minh:
+            # Đọc hết thân lời gọi rồi mới từ chối: đóng sớm thì Windows cắt kết nối và bên gọi tưởng máy chủ chưa chạy.
+            async for _ in request.stream():
+                pass
+            return JSONResponse(
+                {"detail": f"Máy chủ này của công ty {ma_minh}, không phải {ma_goi}. Chưa ghi gì."}, status_code=409
+            )
         if request.url.path.startswith("/api/") and not _lock_free(request):
             async with api_lock:
                 return await call_next(request)
@@ -1201,8 +1216,8 @@ def create_app(
 
     def _report_verdict_to_duty(conn: Any, decision_id: str, label: str, note: str, source: str) -> dict[str, Any]:
         """Queue the owner's verdict for the Trực ban (giai đoạn 5) so nobody has to paste it into Desktop."""
-        where = {"telegram": "Telegram", "chat": "chat"}.get(str(source).strip().lower(), "web")
-        cach = "gõ trong chat" if where == "chat" else f"bấm trên {where}"
+        where = {"telegram": "Telegram", "chat": "chat", "theo_lenh": "theo_lenh"}.get(str(source).strip().lower(), "web")
+        cach = {"chat": "gõ trong chat", "theo_lenh": "ra lệnh cho CEO làm"}.get(where, f"bấm trên {where}")
         clean_note = nfc(str(note or "")).strip()
         text = (
             f"Chủ đã chọn {label} cho đề xuất [{decision_id}] ({cach})."
@@ -1337,7 +1352,7 @@ def create_app(
                     hanh_dong=_so_hanh_dong,
                     ghi_chu=req.note,
                     # Lời chủ gõ qua chat (hook) ghi đúng nguồn "chat"; nút web, Telegram giữ "web-de-xuat" như cũ.
-                    nguon="chat" if str(req.nguon).strip().lower() == "chat" else "web-de-xuat",
+                    nguon={"chat": "chat", "theo_lenh": "theo-lenh"}.get(str(req.nguon).strip().lower(), "web-de-xuat"),
                 )
             except Exception:  # noqa: BLE001 - sổ duyệt không được làm hỏng phán quyết đã ghi
                 import logging
@@ -1596,7 +1611,7 @@ def create_app(
             "roster": ops_engine.get_roster(active_only=active_only),
         }
 
-    @app.post("/api/v4/roster/enable")
+    @app.post("/api/v4/roster/enable", dependencies=[Depends(chi_chu)])
     def api_v4_roster_enable(req: RosterEnableRequest) -> dict[str, Any]:
         try:
             res = ops_engine.enable_role(
@@ -1610,6 +1625,7 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         ops_engine.danh_dau_da_goi(res["slug"])  # chủ tự bật trên web thì thấy ngay trên sơ đồ
+        ghi_doi_hinh(store.conn, res["slug"], True, boi=BOI_CHU)
         res["da_goi"] = True
         from ai_office.desktop_bridge import goi_doan_chat_cho_san
 
@@ -1629,7 +1645,7 @@ def create_app(
             "pixel_sync_sent": pixel_sync_sent,
         }
 
-    @app.post("/api/v4/roster/disable")
+    @app.post("/api/v4/roster/disable", dependencies=[Depends(chi_chu)])
     def api_v4_roster_disable(req: RosterDisableRequest) -> dict[str, Any]:
         try:
             res = ops_engine.disable_role(req.slug)
@@ -1637,6 +1653,7 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        ghi_doi_hinh(store.conn, res["slug"], False, boi=BOI_CHU)
         active_roster = ops_engine.get_roster(active_only=True)
         pixel_sync_sent = _push_roster_sync(
             ops_engine.roster_preset,
@@ -2120,6 +2137,7 @@ def create_app(
                 kind="chi_dao",
                 meta={"question_id": q["question_id"]},
                 target_role=vai_hoi,
+                cua_chu=vai_hoi == "ceo" and q["status"] == "answered",
             )
             if vai_hoi != "ceo":
                 from ai_office.desktop_bridge import gui_rieng_vai
@@ -2266,6 +2284,7 @@ def create_app(
             try:
                 enabled = ops_engine.enable_role(clean_mod)
                 enabled_roles.append(enabled["slug"])
+                ghi_doi_hinh(store.conn, enabled["slug"], True, boi=BOI_CHU)
             except ValueError:
                 continue
 
@@ -2496,7 +2515,9 @@ def create_app(
     def api_v5_truc_ban_enqueue(req: TrucBanInstructionRequest) -> dict[str, Any]:
         cur = app.state.store
         try:
-            inbox_id = enqueue_web_instruction(cur.conn, req.noi_dung, kind=req.loai, meta=req.du_lieu)
+            inbox_id = enqueue_web_instruction(
+                cur.conn, req.noi_dung, kind=req.loai, meta=req.du_lieu, cua_chu=not req.du_lieu.get("chuyen_tiep")
+            )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         status = bridge_status(cur.conn)
@@ -3202,6 +3223,11 @@ def create_app(
 
     @app.post("/api/v4/workspaces/switch")
     def api_v4_workspaces_switch(req: WorkspaceSwitchRequest) -> dict[str, Any]:
+        if chay_rieng():
+            # Mỗi công ty một tiến trình: đổi kho của tiến trình này là hai máy chủ cùng ghi một cơ sở dữ liệu.
+            raise HTTPException(
+                status_code=409, detail="Mỗi công ty chạy riêng: tải lại trang rồi chọn công ty ở danh sách góc trên bên trái."
+            )
         return _activate_registered_workspace(req.slug)
 
     @app.post("/api/v4/workspaces/create")
@@ -3264,6 +3290,17 @@ def create_app(
         # Giai đoạn 3 (docs/21): Trực ban của công ty đang mở (nếu đang trực) tự mở đoạn chat CEO trong
         # thư mục mới. Phải xếp lệnh vào kho CŨ trước khi đổi sang công ty mới.
         ceo_session = _queue_new_company_ceo_session(clean_name, target_ws, clean_slug)
+        if chay_rieng():
+            # Công ty mới có máy chủ riêng; công ty đang mở và CEO của nó chạy tiếp như không có gì.
+            app.state.cong_ty_nho = None
+            return {
+                **bat_rieng(clean_slug),
+                "created": True,
+                "chay_rieng": True,
+                "active_company": clean_slug,
+                "workspace_path": nfc(str(target_ws)),
+                "ceo_session": ceo_session,
+            }
         activated = _activate_registered_workspace(clean_slug)
         return {
             **activated,

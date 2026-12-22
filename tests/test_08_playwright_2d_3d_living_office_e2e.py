@@ -42,6 +42,10 @@ def _free_port() -> int:
         return int(s.getsockname()[1])
 
 
+# Phép này kiểm chức năng, không đo tốc độ. Máy vẽ 3D bằng CPU (swiftshader); lúc máy bận một khung hình mất nhiều giây.
+CHO_MS = 120_000
+
+
 def _wait_tcp(port: int, timeout: float = 15.0) -> None:
     deadline = time.time() + timeout
     while time.time() < deadline:
@@ -142,7 +146,7 @@ def test_2d_3d_living_office_webgl_and_stations_e2e(tmp_path: Path) -> None:
     page_errors: list[str] = []
 
     try:
-        _wait_tcp(web_port)
+        _wait_tcp(web_port, 90.0)
         token = ""
         deadline = time.time() + 8.0
         while time.time() < deadline:
@@ -169,6 +173,7 @@ def test_2d_3d_living_office_webgl_and_stations_e2e(tmp_path: Path) -> None:
                 ],
             )
             page = browser.new_page(viewport={"width": 1440, "height": 900})
+            page.set_default_timeout(CHO_MS)
             page.on("pageerror", lambda exc: page_errors.append(str(exc)))
             cdp = page.context.new_cdp_session(page)
 
@@ -177,26 +182,26 @@ def test_2d_3d_living_office_webgl_and_stations_e2e(tmp_path: Path) -> None:
                 (screenshots_dir / filename).write_bytes(base64.b64decode(snap["data"]))
 
             page.goto(url, wait_until="domcontentloaded")
-            page.locator("[data-testid='vn-top-control-bar']").wait_for(timeout=15000)
+            page.locator("[data-testid='vn-top-control-bar']").wait_for(timeout=CHO_MS)
 
             # Wait for all 9 Elite Vietnamese AI Staff overlays + trust pills (`Lv.3`) to sync!
             page.wait_for_function(
                 "() => document.querySelectorAll(\"[data-testid='agent-overlay']\").length >= 9",
-                timeout=15000,
+                timeout=CHO_MS,
             )
             page.wait_for_function(
                 "() => document.querySelectorAll(\"[data-testid='agent-trust-pill']\").length >= 9",
-                timeout=15000,
+                timeout=CHO_MS,
             )
             time.sleep(0.35)
             capture_live_png("v4_01_office_2d_flat_9_staff.png")
 
             # 2. Instant switch to 3D Cozy Diorama (`Chiều Nắng` day preset, default `chibi` Clay-3D)
             page.click("[data-testid='btn-view-3d']")
-            page.locator("[data-testid='diorama-canvas']").wait_for(timeout=10000)
+            page.locator("[data-testid='diorama-canvas']").wait_for(timeout=CHO_MS)
             page.wait_for_function(
                 "() => Boolean(window.__vnDioramaStats && window.__vnDioramaStats.triangles > 1000)",
-                timeout=10000,
+                timeout=CHO_MS,
             )
             stats_day = page.evaluate("() => window.__vnDioramaStats")
             assert stats_day["glError"] == 0, f"WebGL error in 3D Diorama (Chibi): {stats_day}"
@@ -210,7 +215,7 @@ def test_2d_3d_living_office_webgl_and_stations_e2e(tmp_path: Path) -> None:
             page.click("[data-testid='btn-char-style-toggle']")
             page.wait_for_function(
                 "() => window.__vnDioramaStats && window.__vnDioramaStats.characterStyle === 'voxel'",
-                timeout=15000,
+                timeout=CHO_MS,
             )
             page.evaluate("() => window.__vnDioramaOrbitBy && window.__vnDioramaOrbitBy(1.10, -0.04)")
             time.sleep(0.45)
@@ -226,7 +231,7 @@ def test_2d_3d_living_office_webgl_and_stations_e2e(tmp_path: Path) -> None:
             page.click("[data-testid='btn-mood-night_shift']")
             page.wait_for_function(
                 "() => window.__vnDioramaStats && window.__vnDioramaStats.mood === 'night_shift'",
-                timeout=15000,
+                timeout=CHO_MS,
             )
             time.sleep(0.45)
             capture_live_png("v4_03_office_3d_voxel_night_shift.png")
@@ -234,7 +239,7 @@ def test_2d_3d_living_office_webgl_and_stations_e2e(tmp_path: Path) -> None:
             # 4. Trigger `0-Token` Walk Choreography in `Hoàng Hôn` (`golden_sunset`) 3D!
             page.click("[data-testid='btn-mood-golden_sunset']")
             page.click("[data-testid='btn-demo-choreo']")
-            page.locator("[data-testid='vn-choreo-bubble']").first.wait_for(timeout=8000)
+            page.locator("[data-testid='vn-choreo-bubble']").first.wait_for(timeout=CHO_MS)
             bubble_txt = page.locator("[data-testid='vn-choreo-bubble']").first.inner_text()
             assert "Content" in bubble_txt or "VN-FTS5" in bubble_txt
             time.sleep(0.45)
@@ -242,11 +247,11 @@ def test_2d_3d_living_office_webgl_and_stations_e2e(tmp_path: Path) -> None:
 
             # 5. Open Interactive Executive Stations (`Trợ Lý & Tasks` -> submit 6-line goal, `Tủ Hồ Sơ`, `Kế Toán`, `Bàn CEO`)
             page.click("[data-testid='btn-station-tasks']")
-            page.locator("[data-testid='vn-office-drawer']").wait_for(timeout=5000)
+            page.locator("[data-testid='vn-office-drawer']").wait_for(timeout=CHO_MS)
             page.click("[data-testid='btn-submit-6line-goal']")
             page.wait_for_function(
                 "() => document.querySelector(\"[data-testid='vn-office-drawer']\")?.innerText.includes('Đã họp 1 vòng')",
-                timeout=8000,
+                timeout=CHO_MS,
             )
 
             # Check Vietnamese Memory Cabinet (`Tủ Hồ Sơ VN`)
@@ -259,12 +264,12 @@ def test_2d_3d_living_office_webgl_and_stations_e2e(tmp_path: Path) -> None:
             page.click("[data-testid='drawer-tab-finance']")
             page.wait_for_function(
                 "() => document.querySelector(\"[data-testid='vn-office-drawer']\")?.innerText.includes('VietQR')",
-                timeout=5000,
+                timeout=CHO_MS,
             )
 
             # Switch to `Bàn CEO & Lv.1-5` showing all 9 staff Trust Ladder rows
             page.click("[data-testid='drawer-tab-ceo']")
-            page.locator("[data-testid='trust-row-chief-of-staff']").wait_for(timeout=5000)
+            page.locator("[data-testid='trust-row-chief-of-staff']").wait_for(timeout=CHO_MS)
             assert page.locator("[data-testid^='trust-row-']").count() == 9
             time.sleep(0.35)
             capture_live_png("v4_05_ceo_trust_and_stations.png")

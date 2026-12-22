@@ -180,7 +180,7 @@ def api_gia(monkeypatch: pytest.MonkeyPatch) -> FakeApi:
     api = FakeApi(
         phieu=_cho_duyet(), decisions=[{"decision_id": "RED-261209-01", "state": "pending", "ceo_decision": "Chờ"}]
     )
-    monkeypatch.setattr(dc, "_api_mac_dinh", lambda env: api)
+    monkeypatch.setattr(dc, "_api_mac_dinh", lambda env, root=None: api)
     monkeypatch.delenv("AI_OFFICE_HEADLESS", raising=False)
     return api
 

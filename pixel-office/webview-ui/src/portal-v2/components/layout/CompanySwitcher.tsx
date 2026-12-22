@@ -1,4 +1,5 @@
 // typescript ~5.9 / src/portal-v2/components/layout/CompanySwitcher.tsx / Adapted from satnaing/shadcn-admin TeamSwitcher (MIT)
+import type { CongTyTrenMay } from '@v2/api/congTyApi.js';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,7 +15,7 @@ import {
   useSidebar,
 } from '@v2/components/ui/sidebar.js';
 import { formatIndustryTemplateLabel } from '@v2/lib/humanizeBusinessText.js';
-import { Building2, Check, ChevronsUpDown, Plus, Sparkles } from 'lucide-react';
+import { Building2, Check, ChevronsUpDown, Pause, Plus, Sparkles } from 'lucide-react';
 
 export interface WorkspaceSummaryItem {
   slug: string;
@@ -27,15 +28,34 @@ export interface CompanySwitcherProps {
   workspaces: readonly WorkspaceSummaryItem[];
   activeSlug: string;
   switching?: boolean;
+  /** Câu hiện thay cho "Đang chuyển công ty..." khi còn phải bật máy chủ của công ty đó. */
+  switchingLabel?: string;
+  /** Tình trạng từng công ty khi mỗi công ty chạy riêng (`/api/v5/cong-ty`); không có thì chỉ hiện tên như cũ. */
+  tinhTrang?: readonly CongTyTrenMay[];
+  onPauseCompany?: (slug: string) => void;
   onSwitchCompany: (slug: string) => void;
   onOpenOnboarding?: () => void;
   onOpenCreateCompany?: () => void;
+}
+
+function dongPhu(ws: WorkspaceSummaryItem, tt: CongTyTrenMay | undefined): string {
+  const nganh = formatIndustryTemplateLabel(ws.industry_template);
+  if (!tt) return nganh;
+  if (!tt.bat) return 'Tạm dừng · bấm để bật lại';
+  return tt.dang_chay ? `Đang chạy · ${nganh}` : 'Đang khởi động...';
+}
+
+function coTheTamDung(tt: CongTyTrenMay | undefined, activeSlug: string): boolean {
+  return Boolean(tt && tt.bat && !tt.chinh && tt.slug !== activeSlug);
 }
 
 export function CompanySwitcher({
   workspaces,
   activeSlug,
   switching = false,
+  switchingLabel = 'Đang chuyển công ty...',
+  tinhTrang,
+  onPauseCompany,
   onSwitchCompany,
   onOpenOnboarding,
   onOpenCreateCompany,
@@ -49,6 +69,13 @@ export function CompanySwitcher({
       industry_template: 'Doanh nghiệp Nhân sự AI',
       status: 'active',
     };
+
+  const theoMa = new Map((tinhTrang ?? []).map((c) => [c.slug, c]));
+  // Việc đang chờ ở công ty KHÁC: công ty đang xem đã có Hộp thư ngay trên trang.
+  const choNoiKhac = (tinhTrang ?? []).reduce(
+    (tong, c) => (c.slug === activeSlug ? tong : tong + (c.viec_cho ?? 0)),
+    0,
+  );
 
   return (
     <SidebarMenu>
@@ -67,11 +94,20 @@ export function CompanySwitcher({
                 <span className="truncate font-semibold">{activeCompany.display_name}</span>
                 <span className="truncate text-xs text-muted-foreground">
                   {switching
-                    ? 'Đang chuyển công ty...'
+                    ? switchingLabel
                     : formatIndustryTemplateLabel(activeCompany.industry_template)}
                 </span>
               </div>
-              <ChevronsUpDown className="ms-auto size-4" />
+              {choNoiKhac > 0 && !switching ? (
+                <span
+                  className="ms-auto shrink-0 rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground"
+                  title={`${choNoiKhac} việc đang chờ anh/chị ở công ty khác`}
+                  data-testid="v2-company-cho-noi-khac"
+                >
+                  {choNoiKhac}
+                </span>
+              ) : null}
+              <ChevronsUpDown className={choNoiKhac > 0 && !switching ? 'size-4' : 'ms-auto size-4'} />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
 
@@ -99,9 +135,31 @@ export function CompanySwitcher({
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium">{ws.display_name}</div>
                   <div className="truncate text-[11px] text-muted-foreground">
-                    {formatIndustryTemplateLabel(ws.industry_template)}
+                    {dongPhu(ws, theoMa.get(ws.slug))}
                   </div>
                 </div>
+                {ws.slug !== activeSlug && (theoMa.get(ws.slug)?.viec_cho ?? 0) > 0 ? (
+                  <span
+                    className="shrink-0 rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground"
+                    title="Việc đang chờ anh/chị"
+                  >
+                    {theoMa.get(ws.slug)?.viec_cho}
+                  </span>
+                ) : null}
+                {onPauseCompany && coTheTamDung(theoMa.get(ws.slug), activeSlug) ? (
+                  <button
+                    type="button"
+                    className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    title={`Tạm dừng ${ws.display_name}`}
+                    aria-label={`Tạm dừng ${ws.display_name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPauseCompany(ws.slug);
+                    }}
+                  >
+                    <Pause className="size-3.5" />
+                  </button>
+                ) : null}
                 {ws.slug === activeSlug ? <Check className="size-4 text-primary" /> : null}
               </DropdownMenuItem>
             ))}

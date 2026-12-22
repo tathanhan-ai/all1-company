@@ -292,6 +292,40 @@ def parse_overlay_markdown(markdown_text: str) -> dict[str, list[str]]:
     return {"workflow_notes": notes, "extra_checks": checks}
 
 
+# Lời chủ dặn trực tiếp (`lenh_chu`): giữ nguyên chữ, đứng đầu tệp, và còn nguyên khi các mục 1-3 được máy viết lại.
+DAU_CHU_DAN = "## 0. Chủ dặn trực tiếp (làm đúng, không tự bỏ)"
+MAX_CHU_DAN_BYTES = 1_000
+_CHU_DAN_RE = re.compile(r"^## 0\.[^\n]*\n(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
+
+
+def phan_chu_dan(markdown_text: str) -> list[str]:
+    m = _CHU_DAN_RE.search(nfc(markdown_text or "").replace("\r\n", "\n"))
+    return [d.strip()[2:].strip() for d in m.group(1).splitlines() if d.strip().startswith("- ")] if m else []
+
+
+def _khoi_chu_dan(chu_dan: list[str]) -> str:
+    return DAU_CHU_DAN + "\n" + "\n".join(f"- {d}" for d in chu_dan) + "\n\n" if chu_dan else ""
+
+
+def them_chu_dan(conn: sqlite3.Connection, skill_slug: str, hien_tai: str, dong: list[str]) -> str:
+    """Bản mới của `rieng-cong-ty.md` khi chủ dặn thêm `dong`. Quá dài thì `ValueError` với câu tiếng Việt."""
+    chu_dan = phan_chu_dan(hien_tai)
+    chu_dan += [d for d in dict.fromkeys(nfc(x).strip() for x in dong) if d and d not in chu_dan]
+    khoi = _khoi_chu_dan(chu_dan)
+    if len(khoi.encode("utf-8")) > MAX_CHU_DAN_BYTES:
+        raise ValueError(f"Phần chủ dặn của skill này sẽ quá {MAX_CHU_DAN_BYTES} byte. Rút gọn các dòng cũ bằng sua_tep (tim, thay) trước.")
+    if hien_tai.strip() and "## 1." not in hien_tai:  # tệp công ty tự viết theo dạng khác: chỉ thêm khối này ở cuối
+        moi = _CHU_DAN_RE.sub("", hien_tai).rstrip() + "\n\n" + khoi
+        if len(moi.encode("utf-8")) > MAX_OVERLAY_BYTES:
+            raise ValueError(f"Tệp sẽ quá {MAX_OVERLAY_BYTES} byte. Rút gọn phần cũ bằng sua_tep (tim, thay) trước.")
+        return moi
+    cu = parse_overlay_markdown(hien_tai)
+    return render_overlay_markdown(
+        skill_slug, workflow_notes=cu["workflow_notes"], extra_checks=cu["extra_checks"],
+        golden_examples=_load_golden_examples_for_skill(conn, skill_slug), chu_dan=chu_dan,
+    )
+
+
 def _build_overlay_text(
     skill_slug: str,
     *,
@@ -341,12 +375,15 @@ def render_overlay_markdown(
     workflow_notes: list[str],
     extra_checks: list[str],
     golden_examples: list[dict[str, Any]],
+    chu_dan: list[str] | None = None,
 ) -> str:
     """
     Render bounded 3-section `rieng-cong-ty.md` guaranteed `<= 2,500` UTF-8 bytes in Unicode NFC + LF.
     Keeps at most the latest 3 `workflow_notes`, latest 3 `extra_checks`, and top 2 `golden_examples`.
     """
     clean_slug = validate_skill_slug(skill_slug)
+    khoi = _khoi_chu_dan(chu_dan or [])
+    tran = MAX_OVERLAY_BYTES - len(khoi.encode("utf-8"))
 
     dedup_notes: list[str] = []
     for n in workflow_notes:
@@ -385,8 +422,8 @@ def render_overlay_markdown(
             bullet_char_cap=bullet_cap,
             excerpt_char_cap=excerpt_cap,
         )
-        if len(candidate.encode("utf-8")) <= MAX_OVERLAY_BYTES:
-            return candidate
+        if len(candidate.encode("utf-8")) <= tran:
+            return candidate.replace("## 1.", khoi + "## 1.", 1)
 
     return _build_overlay_text(
         clean_slug,
@@ -395,7 +432,7 @@ def render_overlay_markdown(
         examples=[],
         bullet_char_cap=90,
         excerpt_char_cap=0,
-    )
+    ).replace("## 1.", khoi + "## 1.", 1)
 
 
 def _compute_proposal_hash(skill_slug: str, target_section: str, raw_bullet: str) -> str:
@@ -461,6 +498,7 @@ def _preview_after_overlay(
         workflow_notes=notes,
         extra_checks=checks,
         golden_examples=examples,
+        chu_dan=phan_chu_dan(before_md),
     )
     return before_md, after_md
 
@@ -1031,6 +1069,7 @@ def capture_golden_example(
                 workflow_notes=parsed["workflow_notes"],
                 extra_checks=parsed["extra_checks"],
                 golden_examples=_load_golden_examples_for_skill(conn, clean_slug),
+                chu_dan=phan_chu_dan(cur_md),
             )
             _write_text_nfc(overlay_path, refreshed)
 
@@ -1378,7 +1417,7 @@ def collect_department_overlay_digest(
         except OSError:
             continue
         parsed = parse_overlay_markdown(raw)
-        bullets = [*parsed["workflow_notes"], *parsed["extra_checks"]]
+        bullets = [*phan_chu_dan(raw), *parsed["workflow_notes"], *parsed["extra_checks"]]
         if not bullets:
             continue
         line = f"- [{sk_slug}] " + " ; ".join(_trim_unicode_chars(b, 120) for b in bullets[:3])

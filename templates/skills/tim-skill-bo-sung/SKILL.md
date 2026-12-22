@@ -30,7 +30,7 @@ Nhu cầu chưa rõ: hỏi chủ đúng một câu.
 
 1. Viết nhu cầu thành một câu: "Vai [tên] cần [làm gì] từ [đầu vào] ra [đầu ra]."
 2. Tìm trong `so-ky-nang.md`. Đã có skill làm được: dừng, giao việc bằng skill đó.
-3. Tìm trong bảng vai module. Một vai chưa bật có skill đó: đề xuất bật vai bằng `/them-nhan-su`, dừng.
+3. Tìm trong bảng vai module. Một vai chưa bật có skill đó: CEO bật vai bằng `bat_tat_vai` (skill `de-xuat-doi-hinh`), dừng.
 4. Tìm trong `kho-skill-ngoai.md`. Có mục hợp: lấy mục đó làm ứng viên, sang bước 7.
 5. Chưa có: tìm ngoài, theo đúng thứ tự: danh sách plugin và connector có sẵn trong app Claude; rồi tìm trên web bằng từ khoá của nhu cầu kèm chữ "skill" hoặc "MCP". Chỉ ghi ứng viên có link tới trang gốc.
 6. Giữ tối đa 5 ứng viên. Với mỗi ứng viên, đọc trang giới thiệu và file giấy phép, rồi trả lời 8 câu ở bảng "Thẩm định". Ứng viên là một skill thì đọc cả file `SKILL.md` của nó.

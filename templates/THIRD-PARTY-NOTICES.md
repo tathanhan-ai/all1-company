@@ -105,7 +105,7 @@ File này đi kèm mọi bản sao của gói và mọi công ty được dựng
 | `soat-trang-truoc-khi-dang` | web-seo | `Front-End-Checklist` của thedaviddias/Front-End-Checklist và `hallmark` của Nutlope/hallmark, giấy phép MIT. |
 | `xin-va-tra-loi-danh-gia` | web-seo | `reviews` của boringmarketer/boring-marketing-skills, giấy phép MIT. |
 
-Viết mới, không phỏng theo nguồn nào (16 skill): `ban-giao-all1`, `bao-cao-dieu-hanh`, `de-xuat-doi-hinh`, `dieu-phoi-bang-viec`, `dong-bo-notion`, `dua-doi-vao-viec`, `lap-ke-hoach-muc-tieu`, `phong-van-thuong-hieu`, `quan-tri-doi`, `tim-skill-bo-sung`, `xuat-tai-lieu`, `bang-gia-va-chinh-sach`, `de-xuat-tu-dong-hoa`, `huong-dan-ket-noi`, `so-do-cong-cu`, `soat-cau-hinh`.
+Viết mới, không phỏng theo nguồn nào (17 skill): `ban-giao-all1`, `bao-cao-dieu-hanh`, `de-xuat-doi-hinh`, `dieu-phoi-bang-viec`, `dong-bo-notion`, `dua-doi-vao-viec`, `lap-ke-hoach-muc-tieu`, `phong-van-thuong-hieu`, `quan-tri-doi`, `tim-skill-bo-sung`, `xuat-tai-lieu`, `bang-gia-va-chinh-sach`, `de-xuat-tu-dong-hoa`, `huong-dan-ket-noi`, `lam-theo-lenh-chu`, `so-do-cong-cu`, `soat-cau-hinh`.
 
 Thay đổi so với nguồn: toàn bộ nội dung được viết lại bằng tiếng Việt có dấu, đổi cấu trúc theo dạng thức skill của gói, bỏ các phần không dùng, thêm danh sách kiểm theo thang 5 trục, thêm luật chống bịa và cổng duyệt.
 

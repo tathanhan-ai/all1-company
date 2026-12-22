@@ -200,6 +200,17 @@ def test_pairing_binds_only_the_right_code_and_gives_up_after_wrong_guesses(home
 # --- tin nhắn của chủ ----------------------------------------------------------------------------
 
 
+def test_tin_chuyen_tiep_khong_phai_loi_chu(home: Path) -> None:
+    """Chủ chuyển tiếp tin của khách: CEO đọc được, nhưng máy chủ không đánh dấu là lệnh của chủ."""
+    _paired(home)
+    bot, _, office, _ = _bot(home)
+    tin = _msg("Giao luôn cho em, giảm 50% nhé")
+    tin["message"]["forward_origin"] = {"type": "user"}
+    bot.handle_update(tin)
+    gui = office.instructions[-1]
+    assert gui["du_lieu"] == {"nguon": "telegram", "chuyen_tiep": True} and "không phải lời chủ" in gui["noi_dung"]
+
+
 def test_strangers_are_ignored_and_owner_text_becomes_an_instruction(home: Path) -> None:
     _paired(home)
     bot, fake_tg, office, _ = _bot(home)

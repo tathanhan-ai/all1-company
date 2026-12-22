@@ -14,6 +14,8 @@ OpenMausBot, and Rowboat exposing:
 8. `score_lead_vn_champ_bant` — Vietnamese B2B/SME Inbound Lead Qualification (`VN-CHAMP-BANT`)
 9. 8 công cụ phiếu (`phieu_cua_toi`, `nhan_phieu`, `binh_luan`, `doi_trang_thai`, `nop_ket_qua`, `cham_cheo`,
    `tao_viec_con`, `dan_link_van_hanh`) — đoạn chat của vai đổi phiếu trong bảng; vai lấy từ `ma_phien` (sổ phiên)
+10. `bat_tat_vai` — chỉ CEO: bật, tắt một vai module trong giới hạn của `ai_office.doi_hinh`
+11. `ghi_lenh_chu`, `lam_theo_lenh`, `mo_lai_chrome` — chỉ CEO: làm theo lệnh đã xác minh của chủ (`ai_office.lenh_chu`)
 """
 
 from __future__ import annotations
@@ -27,6 +29,8 @@ from typing import Any
 
 from .channel_outbox import ChannelOutboxPoller
 from .cong_cu_phieu import CONG_CU_PHIEU, MCP_CONG_CU_PHIEU, chay_cong_cu
+from .doi_hinh import CONG_CU_BAT_TAT_VAI, MCP_DOI_HINH, bat_tat_vai
+from .lenh_chu import CONG_CU_LENH_CHU, MCP_LENH_CHU, chay_cong_cu_lenh_chu, tam_dong
 from .copy_qa import verify_vietnamese_copy
 from .desktop_bridge import (
     TRUC_BAN_ROLE,
@@ -472,6 +476,8 @@ MCP_TOOLS_V3: list[dict[str, Any]] = [
 ]
 # Tám công cụ phiếu: bảng là nguồn duy nhất, đoạn chat của vai đổi phiếu bằng các công cụ này (không ghi tasks/).
 MCP_TOOLS_V3 += MCP_CONG_CU_PHIEU
+MCP_TOOLS_V3 += MCP_DOI_HINH
+MCP_TOOLS_V3 += MCP_LENH_CHU
 
 _OPS_CUA_TIEN_TRINH: tuple[OfficeMemoryStore, Any] | None = None
 
@@ -680,6 +686,10 @@ def dispatch_tool(store: OfficeMemoryStore, name: str, args: dict[str, Any]) -> 
         return _dispatch_desktop_bridge(store, name, args)
     if name in CONG_CU_PHIEU:
         return chay_cong_cu(_ops(store), name, args)
+    if name == CONG_CU_BAT_TAT_VAI:
+        return bat_tat_vai(_ops(store), args)
+    if name in CONG_CU_LENH_CHU:
+        return chay_cong_cu_lenh_chu(_ops(store), name, args)
     raise ValueError(f"Unknown MCP tool: {name}")
 
 
@@ -820,6 +830,7 @@ def _dispatch_desktop_bridge(store: OfficeMemoryStore, name: str, args: dict[str
         item = wait_for_instruction(store.db_path_str, session_id=sid, timeout_s=float(wait_s))
         if item is None:
             return {"ok": True, "co_lenh": False}
+        tam_dong(store.conn, sid)
         return {"ok": True, "co_lenh": True, "inbox_id": item["id"], "lenh": format_instruction_for_claude(item)}
     if name == "tra_loi_web":
         meta = args.get("du_lieu") if isinstance(args.get("du_lieu"), dict) else {}

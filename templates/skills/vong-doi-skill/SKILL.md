@@ -112,7 +112,7 @@ Không đạt vì: sửa `.claude/` khi chủ chưa duyệt; không ghi sổ bà
 
 - Không sửa `.claude/` hay `CLAUDE.md` khi chủ chưa duyệt đúng mã phiếu.
 - Một lỗi, một nguyên nhân gốc, một chỗ sửa.
-- Không xoá, không tự cất skill. Không ghi đè khi chưa chép bản cũ vào `luu-tru/skills/`.
+- Không xoá, không tự cất skill. Chủ ra lệnh sửa skill thì làm ngay theo skill `lam-theo-lenh-chu`, không lập phiếu. Không ghi đè khi chưa chép bản cũ vào `luu-tru/skills/`.
 
 | Lý do nghe hợp lý | Thực tế |
 |---|---|

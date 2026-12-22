@@ -22,7 +22,7 @@ Bốn ý bắt buộc nói rõ với chủ trước khi chạy:
 1. Văn phòng dùng để **quan sát trực quan trạng thái đội ngũ** và **bấm duyệt qua API an toàn** (mọi hành động Làn Đỏ vẫn cần chủ tự duyệt).
 2. Dịch vụ chạy cục bộ trên chính máy/VPS này ở địa chỉ chỉ-nội-bộ (`127.0.0.1:8080` cho Core API và `127.0.0.1:3100` cho giao diện Pixel Office), không mở cổng ra mạng công cộng.
 3. Bí mật doanh nghiệp chỉ được nạp vào tiến trình Core `:8080` từ tệp ngoài workspace (`<AI_OFFICE_HOME>/secrets/<slug>.env`), tuyệt đối không gửi sang giao diện trình duyệt hay in ra nhật ký.
-4. Khi muốn chuyển sang công ty khác trên cùng máy, luôn dùng `switch-company.ps1` (hoặc `ai-office switch`) để dừng sạch và checkpoint SQLite WAL trước khi mở công ty mới.
+4. Một máy chạy được nhiều công ty cùng lúc, mỗi công ty một CEO, một máy chủ và một kho riêng, nhưng chỉ có **một link web, một lần đăng nhập, một bot Telegram**. Chủ xem công ty nào thì chọn ở danh sách công ty góc trên trái trang web; các công ty kia vẫn làm việc. `switch-company.ps1` chỉ dùng khi đổi **công ty chính** (công ty giữ `:8080`/`:3100`, web của nó là cửa vào chung).
 
 ## Bước 1: Kiểm tra & dựng `pixel-office/`
 
@@ -43,7 +43,9 @@ Kiểm tra Node.js (`>= v20`) và sản phẩm dựng tại `<ENGINE_ROOT>/pixel
 |---|---|
 | Khởi chạy Core `:8080` + Pixel Office `:3100` cho công ty đang `active` | `powershell -NoProfile -ExecutionPolicy Bypass -File "<ENGINE_ROOT>\deploy\windows-vps\start-office.ps1"` |
 | Dừng sạch `:3100` trước, chờ `worker.lock`, dừng `:8080` và checkpoint SQLite WAL | `powershell -NoProfile -ExecutionPolicy Bypass -File "<ENGINE_ROOT>\deploy\windows-vps\stop-office.ps1"` |
-| Chuyển nóng sang công ty khác (dừng → checkpoint WAL → `ai-office switch` → bật lại) | `powershell -NoProfile -ExecutionPolicy Bypass -File "<ENGINE_ROOT>\deploy\windows-vps\switch-company.ps1" -Company <slug>` |
+| Bật thêm một công ty chạy song song (công ty đang chạy không bị đụng) | Trên web: bấm vào công ty đang ghi "Tạm dừng" ở danh sách góc trên trái. Lệnh tương đương: `ai-office switch <slug> --song-song` |
+| Dừng riêng một công ty chạy song song | `powershell -NoProfile -ExecutionPolicy Bypass -File "<ENGINE_ROOT>\deploy\windows-vps\stop-office.ps1" -Company <slug>`. Khởi động lại máy thì công ty đó lại chạy; muốn nghỉ hẳn: chủ bấm nút tạm dừng cạnh tên công ty trên web |
+| Đổi công ty chính (dừng → checkpoint WAL → `ai-office switch` → bật lại) | `powershell -NoProfile -ExecutionPolicy Bypass -File "<ENGINE_ROOT>\deploy\windows-vps\switch-company.ps1" -Company <slug>` |
 | Tạm dừng toàn bộ doanh nghiệp (`active_company = null`) | `powershell -NoProfile -ExecutionPolicy Bypass -File "<ENGINE_ROOT>\deploy\windows-vps\switch-company.ps1" -PauseOnly` |
 
 ### Trên macOS / Linux

@@ -112,7 +112,7 @@ Không đạt vì: tự đổi nấc và nhảy nấc; không có mã phiếu l�
 
 ## Luật cứng
 
-- Chỉ đề xuất. Không tự xoá, tự tắt, tự sửa vai, lịch, nấc, hồ sơ.
+- Ý của CEO thì chỉ đề xuất: không tự xoá, tự sửa lịch, nấc, hồ sơ (bật, tắt vai theo `bat_tat_vai`). Chủ ra lệnh thì làm theo skill `lam-theo-lenh-chu`.
 - Mỗi lần lên một nấc, bật một lịch.
 - Việc thuộc cổng duyệt không bao giờ lên nấc 5.
 - CEO không trả lời thay chủ các lần app hỏi quyền. Không khuyên chủ cho phép luôn việc ghi vào `.claude/` hay `CLAUDE.md`.

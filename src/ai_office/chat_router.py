@@ -1447,6 +1447,7 @@ def _enqueue_desktop(
             "decision_id": decision_id or "",
         },
         target_role=vai,
+        cua_chu=body if vai == desktop_bridge.TRUC_BAN_ROLE else False,  # đường gửi (`…/send`) đòi mã của chủ
     )
     if vai != desktop_bridge.TRUC_BAN_ROLE:
         desktop_bridge.gui_rieng_vai(conn, vai, inbox_id, text)

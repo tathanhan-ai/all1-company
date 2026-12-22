@@ -3,6 +3,7 @@
   Bộ chạy nhịp vận hành tự động 24/7 trên Windows Task Scheduler cho VanPhongAI.
 
 .DESCRIPTION
+  Không truyền -Company: chạy lần lượt cho mọi công ty đang chạy trên máy (công ty chính sau cùng).
   Đọc `active_company` từ `<AI_OFFICE_HOME>\workspaces.json` (mặc định `%USERPROFILE%\.ai-office`; bản cài cũ: `%LOCALAPPDATA%\ai-office`).
   - Nếu `active_company` là null/rỗng hoặc trạng thái doanh nghiệp là `paused`:
     ghi log "skipped: company paused" và thoát sạch với mã 0 (không bao giờ chạy nhầm công ty cũ).
@@ -25,6 +26,8 @@ param(
     [ValidateSet('07h', '08h', '3h', '21h', '22h', '03h', 'all')]
     [string]$Job = '3h',
     [switch]$DryRun,
+    # Bỏ trống: chạy lần lượt cho mọi công ty đang chạy trên máy.
+    [string]$Company = '',
     [int]$AgentTimeoutSec = 600
 )
 
@@ -45,6 +48,18 @@ if ($null -eq $Registry) {
 }
 
 $activeSlug = [string](Get-SafeProp -Obj $Registry -Name 'active_company' -Default '')
+if (-not [string]::IsNullOrWhiteSpace($Company)) {
+    $activeSlug = $Company
+} else {
+    # Công ty chạy song song trước, công ty chính sau (phần còn lại của kịch bản). Một công ty lỗi không cản công ty khác.
+    foreach ($slug in @(Get-RunningSideCompanies -Registry $Registry)) {
+        try {
+            & $PSCommandPath -Job $Job -DryRun:$DryRun -AgentTimeoutSec $AgentTimeoutSec -Company $slug
+        } catch {
+            Write-Host ("[{0}] lỗi: {1}" -f $slug, $_.Exception.Message)
+        }
+    }
+}
 if ([string]::IsNullOrWhiteSpace($activeSlug)) {
     Write-Host 'skipped: company paused (active_company is null)'
     exit 0

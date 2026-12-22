@@ -13,7 +13,10 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 from typing import Any
+
+from .nhieu_cong_ty import dia_chi_web
 
 _LOOPBACK_HOSTS: frozenset[str] = frozenset({"127.0.0.1", "localhost", "::1"})
 DEFAULT_PIXEL_ROSTER_SYNC_URL = "http://127.0.0.1:3100"
@@ -55,6 +58,7 @@ def push_roster_sync(
     slug: str | None = None,
     pixel_url: str | None = None,
     timeout: float = DEFAULT_ROSTER_SYNC_TIMEOUT,
+    root: Path | str | None = None,
 ) -> bool:
     """
     Best-effort, non-blocking loopback HTTP POST to `<pixel_url>/api/internal/roster-sync`.
@@ -63,12 +67,7 @@ def push_roster_sync(
     if os.environ.get("AI_OFFICE_DISABLE_HTTP_PUSH") == "1":
         return False
 
-    if pixel_url is not None:
-        raw_url = pixel_url.strip()
-    elif "AI_OFFICE_PIXEL_URL" in os.environ:
-        raw_url = os.environ.get("AI_OFFICE_PIXEL_URL", "").strip()
-    else:
-        raw_url = os.environ.get("PIXEL_OFFICE_INTERNAL_URL", DEFAULT_PIXEL_ROSTER_SYNC_URL).strip()
+    raw_url = pixel_url.strip() if pixel_url is not None else dia_chi_web(root)  # web của công ty ở `root`
 
     if not raw_url:
         return False
@@ -122,17 +121,13 @@ def push_question_sync(
     *,
     pixel_url: str | None = None,
     timeout: float = DEFAULT_ROSTER_SYNC_TIMEOUT,
+    root: Path | str | None = None,
 ) -> bool:
     """Best-effort loopback POST to `<pixel_url>/api/internal/questions-sync`."""
     if os.environ.get("AI_OFFICE_DISABLE_HTTP_PUSH") == "1":
         return False
 
-    if pixel_url is not None:
-        raw_url = pixel_url.strip()
-    elif "AI_OFFICE_PIXEL_URL" in os.environ:
-        raw_url = os.environ.get("AI_OFFICE_PIXEL_URL", "").strip()
-    else:
-        raw_url = os.environ.get("PIXEL_OFFICE_INTERNAL_URL", DEFAULT_PIXEL_ROSTER_SYNC_URL).strip()
+    raw_url = pixel_url.strip() if pixel_url is not None else dia_chi_web(root)  # web của công ty ở `root`
 
     if not raw_url:
         return False

@@ -76,8 +76,9 @@ Plugin cục bộ tại `.claude-plugin/` chỉ đăng ký đúng **9 lệnh vò
    - Nhập địa chỉ kho và mã Token GitHub (gõ ẩn), xem ngày sao lưu, gõ `KHOI PHUC`. Bản đang có được cất vào `luu-tru/truoc-khoi-phuc-<giờ>/` trước khi thay.
    - Nhập lại bot Telegram, mở web từ xa, mã Google, kết nối quảng cáo: bí mật, ảnh và video không nằm trong bản sao lưu.
 5. **Nâng cấp khi nhận bản `.zip` mới:**
-   - Giải nén bản `.zip` mới ra chỗ bất kỳ, nhấp đúp **`CAP-NHAT.cmd`** trong thư mục vừa giải nén, Enter để đồng ý, bấm Yes khi Windows hỏi quyền. Từ lần sau có thể nhấp đúp `CAP-NHAT.cmd` ngay trong thư mục đang cài: nó tự tìm gói mới ở Tải xuống và Màn hình nền.
-   - Bản mới vào đúng thư mục đang cài (tên thư mục giữ như cũ), luật và skill của công ty được cập nhật theo. Dữ liệu, bot Telegram, truy cập từ xa giữ nguyên; lỗi thì tự quay về bản cũ. `CAI-DAT-NHANH.cmd` chỉ dùng cho máy chưa cài.
+   - Giải nén bản `.zip` mới ra chỗ bất kỳ, nhấp đúp **`CAP-NHAT.cmd`** trong thư mục vừa giải nén, bấm Yes khi Windows hỏi quyền. Tệp tự nhận ra bản đang cài và làm luôn. Từ lần sau có thể nhấp đúp `CAP-NHAT.cmd` ngay trong thư mục đang cài: nó tự tìm gói mới ở Tải xuống và Màn hình nền.
+   - Bản mới vào đúng thư mục đang cài (tên thư mục giữ như cũ), luật và skill của công ty được cập nhật theo. Dữ liệu, bot Telegram, truy cập từ xa giữ nguyên; lỗi thì tự quay về bản cũ.
+   - Lỡ xoá thư mục cài (hay xoá dở) mà công ty còn: cũng nhấp đúp `CAP-NHAT.cmd` trong gói mới giải nén. Nó cài lại vào đúng chỗ cũ, công ty và bộ nhớ giữ nguyên; cần mạng. `CAI-DAT-NHANH.cmd` chỉ dùng cho máy chưa cài.
 
 > **Thư mục dữ liệu máy (`AI_OFFICE_HOME`):** từ bản 5.1.2 mặc định là `%USERPROFILE%\.ai-office`. Claude Desktop bản MSIX ảo hoá thư mục `AppData` của mọi lệnh chạy từ đoạn chat, nên thư mục tạo trong `%LOCALAPPDATA%` từ Claude chỉ nằm trong kho riêng của app; task và dịch vụ chạy ngoài không thấy (VPS-07). Bản cài cũ đã có `%USERPROFILE%\.ai-office` thì giữ nguyên chỗ cũ.
 

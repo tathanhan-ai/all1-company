@@ -24,7 +24,7 @@ App chỉ cho mở đoạn chat mới khi chính chủ bấm. Nên lúc dựng v
 
 App lồng một đoạn chat vào đoạn chat đã **mở ra nó**. Vì vậy ＠[CEO] mở các phòng, mỗi phòng mở thành viên của mình, cuối cùng ＠[CEO] tách **riêng các phòng** ra ngang hàng với mình; thành viên vẫn nằm trong phòng. **Không bao giờ tách thành viên**: tách rồi thì không công cụ nào lồng lại được.
 
-Trên web lúc đầu chỉ hiện ＠[CEO]. Một nhân sự hiện ra khi được giao việc lần đầu, hoặc khi chủ bật vai đó trên web.
+Trên web lúc đầu chỉ hiện ＠[CEO]. Một nhân sự hiện ra khi được giao việc lần đầu, hoặc khi vai đó được bật.
 
 Không tạo nhóm tự đặt trên thanh bên: thư mục thương hiệu đã là gốc. Ai thuộc phòng nào ghi ở ô "Nằm dưới" của `so-phien.md` (công cụ `dang_ky_phien` tự điền theo `bots.md`), và web vẽ cây theo ô đó.
 
@@ -84,7 +84,7 @@ App từ chối giữa chừng: dừng, ghi những cái còn thiếu vào báo 
 
 Chạy khi một vai vừa được bật, hoặc khi cần giao việc cho vai chưa có dòng `ĐANG DÙNG`.
 
-1. **Vai phải đang `BẬT`.** Bật thêm vai là đổi đội hình, thuộc cổng duyệt: chủ bật trên web, hoặc duyệt theo skill `them-nhan-su`. Đoạn chat mở sẵn không có nghĩa là được giao việc.
+1. **Vai phải đang `BẬT`.** CEO bật bằng `bat_tat_vai` (mục "Bật, tắt một vai" của skill `de-xuat-doi-hinh`), hoặc chủ bật trên web. Đoạn chat mở sẵn không có nghĩa là được giao việc.
 2. **Có dòng `CHỜ GỌI`:** nhắn đúng một dòng `/nhan-vai <tên đoạn chat>` tới địa chỉ `local_…` của dòng đó. Đoạn chat nhận vai thì tự gọi `dang_ky_phien`, dòng tự đổi sang `ĐANG DÙNG`; vai làm trưởng phòng thì nhắn theo tên `Phòng <tên phòng>`. Nhắn được ở mọi lượt, không cần chủ bấm. Không mở đoạn chat mới.
 3. **Không có dòng nào:** mở bù. Vai là agent phòng thì CEO mở như bước 3 đến 5 của phần A. Vai là thành viên thì nhắn đoạn chat phòng của vai đó mở giúp theo bước 5 của skill `nhan-vai`, để nó nằm đúng trong phòng. Lượt này không do chủ khởi động thì app từ chối: báo web, kết thúc lượt bằng nút `Mở đội ngay`.
 
@@ -107,7 +107,7 @@ Không có công cụ của app: đưa chủ đúng danh sách sau rồi dừng.
 ## Luật cứng
 
 - Mỗi vai đúng một đoạn chat: `ĐANG DÙNG` hoặc `CHỜ GỌI`, không mở cái thứ hai.
-- Đoạn chat `CHỜ GỌI` không nhận phiếu, không được nhắn việc. Muốn dùng thì chủ bật vai trước.
+- Đoạn chat `CHỜ GỌI` không nhận phiếu, không được nhắn việc. Muốn dùng thì bật vai trước.
 - CEO mở phòng, phòng mở đúng các thành viên được liệt kê, thành viên không mở ai. Chỉ ＠[CEO] tách, và chỉ tách phòng; không tách thành viên.
 - Không sửa tay bảng "Đoạn chat đang dùng" của `so-phien.md`: chỉ ghi bằng `dang_ky_phien`.
 - Lưu trữ một agent phòng thì các đoạn chat nằm bên trong có thể bị lưu trữ theo: nhắc chủ trước khi chủ dọn thanh bên.

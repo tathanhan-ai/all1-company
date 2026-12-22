@@ -126,6 +126,41 @@ function Get-RegistryCompanyEntry {
     return (Get-SafeProp -Obj $companies -Name $Slug -Default $null)
 }
 
+function Get-RunningSideCompanies {
+    # Các công ty chạy song song với công ty chính (`active_company`): status = active và đã có cặp cổng riêng (`cong`).
+    param(
+        [Parameter(Mandatory = $true)]
+        $Registry
+    )
+    $chinh = [string](Get-SafeProp -Obj $Registry -Name 'active_company' -Default '')
+    $companies = Get-SafeProp -Obj $Registry -Name 'companies' -Default $null
+    if ($null -eq $companies) { return @() }
+    return @($companies.PSObject.Properties | Where-Object {
+        $_.Name -ne $chinh -and (Test-AiOfficeSlug -Slug $_.Name) -and
+        [string](Get-SafeProp -Obj $_.Value -Name 'status' -Default '') -eq 'active' -and
+        $null -ne (Get-CompanyPorts -Entry $_.Value)
+    } | ForEach-Object { $_.Name })
+}
+
+function Get-CompanyPorts {
+    param($Entry)
+    $cong = Get-SafeProp -Obj $Entry -Name 'cong' -Default $null
+    $core = [int](Get-SafeProp -Obj $cong -Name 'core' -Default 0)
+    $web = [int](Get-SafeProp -Obj $cong -Name 'web' -Default 0)
+    if ($core -lt 1 -or $core -gt 65535 -or $web -lt 1 -or $web -gt 65535) { return $null }
+    return [pscustomobject]@{ Core = $core; Web = $web }
+}
+
+function Get-OfficePidFile {
+    # Công ty chính: pids.json như trước. Công ty chạy song song: pids-<slug>.json.
+    param(
+        [Parameter(Mandatory = $true)][string]$AiOfficeHome,
+        [string]$SideCompany = ''
+    )
+    if ($SideCompany) { return (Join-Path $AiOfficeHome ("pids-{0}.json" -f $SideCompany)) }
+    return (Join-Path $AiOfficeHome 'pids.json')
+}
+
 function Resolve-AiOfficePython {
     param(
         [Parameter(Mandatory = $true)]

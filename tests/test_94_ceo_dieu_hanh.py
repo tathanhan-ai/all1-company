@@ -11,7 +11,7 @@ import asyncio
 import contextlib
 import importlib.util
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -552,6 +552,11 @@ def test_gac_nhac_phieu_dung_yen_roi_chuyen_ceo(ops, gac_yen):
     assert len(gac_yen(50)) == 1 and _loi(ops, "ceo", "phieu_dung_yen", ma) == []
     assert "chuyển CEO" in gac_yen(75)[0]
     assert len(_loi(ops, "ceo", "phieu_dung_yen", ma)) == 1
+    # Câu "Chưa ai nhận" hệ thống ghi khi nhắc, dù muộn hơn, không phải động tĩnh của ai.
+    sau = _sau(76 * 60).astimezone(timezone.utc).isoformat(timespec="seconds")
+    assert ops.conn.execute("UPDATE phieu_binh_luan SET tao_luc = ? WHERE tac_gia_loai = 'he_thong'", (sau,)).rowcount
+    ops.conn.execute("UPDATE phieu_hoat_dong SET tao_luc = ? WHERE loai = 'chua_ai_nhan'", (sau,))
+    ops.conn.commit()
     assert gac_yen(200) == []  # CEO chỉ được báo một lần
 
 

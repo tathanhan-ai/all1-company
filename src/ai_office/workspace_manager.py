@@ -1022,6 +1022,10 @@ CONG_CU_PHIEU_MATCHER = (
     "mcp__ai-office-memory__(phieu_cua_toi|nhan_phieu|binh_luan|doi_trang_thai|nop_ket_qua|cham_cheo|tao_viec_con|"
     "dan_link_van_hanh)"
 )
+# CEO tự bật, tắt vai và làm theo lệnh của chủ (22/12/2026): cho phép sẵn, hook chốt đúng phiên CEO
+# (office_hook.handle_chi_ceo); giới hạn nằm trong ai_office.doi_hinh và ai_office.lenh_chu.
+CHI_CEO_MCP_TOOLS = ("bat_tat_vai", "ghi_lenh_chu", "lam_theo_lenh", "mo_lai_chrome")
+CHI_CEO_MATCHER = f"mcp__ai-office-memory__({'|'.join(CHI_CEO_MCP_TOOLS)})"
 # Công cụ đưa chữ của AI thành prompt về sau (việc hẹn giờ): hook chặn dòng `Duyệt/Sửa/Bác bỏ <mã>` do AI soạn
 # (office_hook.handle_chan_duyet_ho). start_session / send_message / SendMessage đi qua TEAM_SESSION_TOOLS_MATCHER,
 # Bash/PowerShell qua SHELL_TOOLS_MATCHER, NotebookEdit và mcp__terminal__run_in_terminal qua DANG_BAI_CAM_MATCHER
@@ -1142,7 +1146,13 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
             ],
             "allow": [
                 f"mcp__ai-office-memory__{tool}"
-                for tool in (*TRUC_BAN_MCP_TOOLS, *CONG_CU_PHIEU, *QC_CHI_DOC_MCP_TOOLS, *BAI_LE_MCP_TOOLS)
+                for tool in (
+                    *TRUC_BAN_MCP_TOOLS,
+                    *CONG_CU_PHIEU,
+                    *QC_CHI_DOC_MCP_TOOLS,
+                    *BAI_LE_MCP_TOOLS,
+                    *CHI_CEO_MCP_TOOLS,
+                )
             ],
             "deny": [
                 "Bash(rm -rf *)",
@@ -1257,6 +1267,11 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                 # Công cụ phiếu: `ma_phien` phải là mã phiên của chính đoạn chat gọi, và phiên đó có vai.
                 {
                     "matcher": CONG_CU_PHIEU_MATCHER,
+                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
+                },
+                # Bật, tắt vai và làm theo lệnh của chủ: chỉ phiên CEO.
+                {
+                    "matcher": CHI_CEO_MATCHER,
                     "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
             ],
@@ -1552,7 +1567,13 @@ def init_company_workspace(
 
 
 def switch_active_company(slug: str) -> dict[str, Any]:
-    """Checkpoint the previously active company's WAL, pause it, and activate `slug`."""
+    """Đổi công ty chính (giữ `:8080`/`:3100`) sang `slug`, checkpoint WAL công ty chính cũ.
+
+    Máy chạy một công ty: công ty cũ thành `paused`, như trước nay. Máy đang chạy nhiều công ty cùng lúc: chỉ đổi công ty
+    chính, các công ty kia (kể cả công ty chính cũ) vẫn chạy, mỗi công ty cặp cổng riêng.
+    """
+    from .nhieu_cong_ty import bat, dang_chay
+
     clean_slug = _validate_slug(slug)
     registry = _load_registry()
     companies = registry["companies"]
@@ -1560,14 +1581,15 @@ def switch_active_company(slug: str) -> dict[str, Any]:
         raise KeyError(f"Company workspace not registered: {clean_slug}")
 
     prev_slug = registry.get("active_company")
+    chay = [c.ma for c in dang_chay(registry)]
+    giu_chay = chay if len(chay) > 1 else []
     wal_checkpointed = False
     if prev_slug and prev_slug != clean_slug and prev_slug in companies:
         prev_ws = Path(companies[prev_slug]["workspace_path"])
         wal_checkpointed = _checkpoint_workspace_wal(prev_ws)
-        companies[prev_slug]["status"] = "paused"
 
     for other_slug, entry in companies.items():
-        if other_slug != clean_slug and isinstance(entry, dict):
+        if other_slug != clean_slug and other_slug not in giu_chay and isinstance(entry, dict):
             entry["status"] = "paused"
 
     now = _now_iso()
@@ -1576,6 +1598,8 @@ def switch_active_company(slug: str) -> dict[str, Any]:
     target["last_switched_at"] = now
     registry["active_company"] = clean_slug
     _write_json_atomic(_registry_file_path(), registry)
+    if prev_slug and prev_slug != clean_slug and prev_slug in giu_chay:
+        bat(prev_slug)  # công ty chính cũ rời `:8080`: nhận cặp cổng riêng
 
     runtime_env_refreshed = False
     truc_ban_settings_added = False
@@ -1605,7 +1629,7 @@ def switch_active_company(slug: str) -> dict[str, Any]:
 
 
 def pause_active_company() -> dict[str, Any]:
-    """Checkpoint the active company's WAL, mark it paused, and clear `active_company`."""
+    """Tạm dừng mọi công ty đang chạy (checkpoint WAL từng công ty) và bỏ trống `active_company`."""
     registry = _load_registry()
     companies = registry["companies"]
     prev_slug = registry.get("active_company")
@@ -1615,6 +1639,10 @@ def pause_active_company() -> dict[str, Any]:
         prev_ws = Path(companies[prev_slug]["workspace_path"])
         wal_checkpointed = _checkpoint_workspace_wal(prev_ws)
         companies[prev_slug]["status"] = "paused"
+    for slug, entry in companies.items():
+        if slug != prev_slug and isinstance(entry, dict) and entry.get("status") == "active":
+            _checkpoint_workspace_wal(Path(entry["workspace_path"]))
+            entry["status"] = "paused"
 
     registry["active_company"] = None
     _write_json_atomic(_registry_file_path(), registry)

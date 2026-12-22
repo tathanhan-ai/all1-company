@@ -268,11 +268,10 @@ def _read_company_slug(ws_root: Path) -> str:
 def _is_company_active(company_slug: str, ws_root: Path | None = None) -> tuple[str, dict[str, Any] | None]:
     registry = list_registered_companies()
     companies = registry.get("companies") or {}
-    active_company = registry.get("active_company")
     entry = companies.get(company_slug)
     if not isinstance(entry, dict):
         return "paused", None
-    if active_company != company_slug or entry.get("status") != "active":
+    if entry.get("status") != "active":  # nhiều công ty chạy cùng lúc: không chỉ công ty chính (`active_company`)
         return "paused", entry
     raw_ws = entry.get("workspace_path")
     if not isinstance(raw_ws, str) or not raw_ws.strip():

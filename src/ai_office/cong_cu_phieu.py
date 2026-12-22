@@ -25,7 +25,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from . import can_chu, hang_viec, luot_chay, phieu_giao
+from . import can_chu, hang_viec, lenh_chu, luot_chay, phieu_giao
 from .memory_store import now_iso
 from .phieu_kho import UU_TIEN, ghi_hoat_dong, tac_gia, trang_thai_hien_thi
 from .phieu_tep import duong_tep_phieu
@@ -735,6 +735,8 @@ def cham_cheo(
     with _huy_khi_loi(ops.conn):  # tự commit: ngoài `tac_gia`
         kq = ops.submit_peer_review(task_code=ma, **diem, three_fixes=sua or None)
     _gan_tac_gia(ops, ma, vai, moc)
+    if kq["passed"]:
+        lenh_chu.duyet_phieu_theo_lenh(ops, ma)
     _gan(ops, ma_phien, ma)
     return _ket_qua(ops, ma, dat=bool(kq["passed"]), tong=int(kq["total_score"]))
 
@@ -763,6 +765,7 @@ def tao_viec_con(
     hanh_dong: str = "standard_work",
     duong_dung: str | None = None,
     video_tu_phieu: str | None = None,
+    ma_lenh: str | None = None,
     ma_phien: str = "",
 ) -> dict[str, Any]:
     vai = _slug(vai)
@@ -780,6 +783,17 @@ def tao_viec_con(
     ngan_sach = _so_nguyen(ngan_sach_vnd if ngan_sach_vnd is not None else 0)
     if ngan_sach is None or ngan_sach < 0:
         return _loi("Ngân sách (ngan_sach_vnd) phải là số nguyên không âm")
+    lenh = None
+    if _sach(ma_lenh):
+        if vai != "ceo":
+            return _loi("Chỉ CEO giao phiếu theo lệnh của chủ (ma_lenh)")
+        try:
+            lenh = lenh_chu.kiem_lenh(conn, ma_lenh, _sach(ma_phien))
+        except lenh_chu.LoiLenh as exc:
+            return _loi(str(exc))
+        chu_phieu = f"{_sach(tieu_de)}\n{_sach(mo_ta)}"
+        if chan := lenh_chu.chan_tien(conn, lenh, ngan_sach=ngan_sach, hanh_dong=_slug(hanh_dong), chu=chu_phieu):
+            return _loi(chan)
     loai = _slug(loai_phieu) or ("le" if vai == "ceo" else "con")
     cha = _sach(phieu_cha) or None
     if loai == "con" and not cha:
@@ -834,6 +848,8 @@ def tao_viec_con(
                 ma,
             ),
         )
+    if lenh is not None:
+        lenh_chu.gan_phieu(conn, ma, str(lenh["ma"]))
     _sau_khi_ghi(ops, ma)
     nguoi = str(kq["assignee_slug"])
     hang_viec.danh_thuc(ops, nguoi, ly_do="giao_viec", ma_phieu=ma)
@@ -987,6 +1003,11 @@ MCP_CONG_CU_PHIEU: list[dict[str, Any]] = [
                 "type": "string",
                 "description": "Mã phiếu có nhân vật, sản phẩm chủ chọn cho video. Phiếu cha hoặc phiếu phải xong "
                 "trước đã có lựa chọn thì phiếu mới tự nhận, không cần ghi",
+            },
+            "ma_lenh": {
+                "type": "string",
+                "description": "Chỉ CEO: mã LC-… do ghi_lenh_chu trả, khi chủ vừa ra lệnh làm việc này. Phiếu qua chấm "
+                "chéo thì được duyệt theo lệnh đó, không chờ chủ bấm",
             },
         },
         ("tieu_de", "nguoi_nhan"),

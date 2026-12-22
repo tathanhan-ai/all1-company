@@ -213,6 +213,7 @@ SIXTEEN_CANONICAL_ROLES: tuple[dict[str, Any], ...] = (
             "bao-cao-dieu-hanh",
             "mo-doan-chat",
             "truc-ban",
+            "lam-theo-lenh-chu",
             "phong-van-web",
             "phoi-hop-doi",
             "quan-tri-doi",

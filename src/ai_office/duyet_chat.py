@@ -53,6 +53,7 @@ THE_CHUYEN_TOI = "<cross-session-message"
 
 ACTOR = "Chủ (chat)"
 NGUON = "chat"
+NGUON_THEO_LENH = "theo_lenh"  # CEO duyệt theo lệnh đã xác minh của chủ (`lenh_chu`)
 TOI_DA_LENH = 10
 HAN_GIO = 5.0  # giây: tổng thời gian chờ máy chủ cho cả lượt, để hook không treo lượt gõ của chủ
 HAN_CHO = 15 * 60  # giây: bản chờ (và dòng chủ gõ) cũ hơn thì không áp, kèm câu báo
@@ -190,19 +191,19 @@ def tach_lenh(prompt: str) -> list[LenhDuyet]:
     return out
 
 
-def _ghi_chu(lenh: LenhDuyet) -> str:
-    note = f"Chủ gõ trong chat: {lenh.nguyen_van}"
+def _ghi_chu(lenh: LenhDuyet, nguon: str = NGUON) -> str:
+    note = f"{'Theo lệnh của chủ' if nguon == NGUON_THEO_LENH else 'Chủ gõ trong chat'}: {lenh.nguyen_van}"
     # Lý do đã nằm trong nguyên văn (luôn vậy khi tách từ dòng chủ gõ) thì không nối lặp.
     return f"{note}. Lý do: {lenh.ly_do}" if lenh.ly_do and lenh.ly_do not in lenh.nguyen_van else note
 
 
-def _than_de_xuat(lenh: LenhDuyet, decision_id: str) -> dict[str, Any]:
+def _than_de_xuat(lenh: LenhDuyet, decision_id: str, nguon: str, nguoi: str) -> dict[str, Any]:
     return {
         "decision_id": decision_id,
         "action": _ACTION[lenh.hanh_dong],
-        "actor_name": ACTOR,
-        "note": _ghi_chu(lenh),
-        "nguon": NGUON,
+        "actor_name": nguoi,
+        "note": _ghi_chu(lenh, nguon),
+        "nguon": nguon,
     }
 
 
@@ -215,7 +216,7 @@ def _chi_tiet_loi(exc: BaseException) -> str:
     return (text[:200] if text else type(exc).__name__) or "lỗi không rõ"
 
 
-def _ghi_de_xuat_theo_ma(lenh: LenhDuyet, api: Any) -> str:
+def _ghi_de_xuat_theo_ma(lenh: LenhDuyet, api: Any, nguon: str, nguoi: str) -> str:
     """Mã DEC-/RED-/YEL-: như bot Telegram, chỉ ghi khi đề xuất còn chờ (không ghi đè lời đã quyết)."""
     did = lenh.ma.upper()
     ds = api.get("/api/decisions").get("decisions") or []
@@ -225,14 +226,16 @@ def _ghi_de_xuat_theo_ma(lenh: LenhDuyet, api: Any) -> str:
     if hien.get("state") != "pending":
         da = _DA_XU_LY.get(str(hien.get("state")), "đã quyết")
         return f"Đề xuất {did} đã được xử lý trước đó ({da}); không ghi lại."
-    res = api.post("/api/decisions/verdict", _than_de_xuat(lenh, did))
+    res = api.post("/api/decisions/verdict", _than_de_xuat(lenh, did, nguon, nguoi))
     if res.get("idempotent_noop"):
         return f"Đề xuất {did} đã được xử lý trước đó; không ghi lại."
     return f"Đã ghi {res.get('verdict_label') or _NHAN[lenh.hanh_dong]} cho đề xuất {did}."
 
 
-def ap_lenh(lenh: LenhDuyet, *, api: Any) -> str:
-    """Áp một lệnh qua đường của nút web; trả một câu tiếng Việt. Chỉ câu "Đã ghi …" là lời duyệt đã có hiệu lực."""
+def ap_lenh(lenh: LenhDuyet, *, api: Any, nguon: str = NGUON, nguoi: str = ACTOR) -> str:
+    """Áp một lệnh qua đường của nút web; trả một câu tiếng Việt. Chỉ câu "Đã ghi …" là lời duyệt đã có hiệu lực.
+
+    `nguon`, `nguoi` khác mặc định khi CEO duyệt theo lệnh của chủ (`lenh_chu`)."""
     ma = lenh.ma
     loai = loai_ma(ma)
     if loai == "fanpage":
@@ -241,7 +244,7 @@ def ap_lenh(lenh: LenhDuyet, *, api: Any) -> str:
         return f"{ma}: {CAU_QUANG_CAO}"
     try:
         if loai == "quyet_dinh":
-            return _ghi_de_xuat_theo_ma(lenh, api)
+            return _ghi_de_xuat_theo_ma(lenh, api, nguon, nguoi)
         try:
             phieu = api.get(f"/api/v6/phieu/{_q(ma)}").get("phieu") or {}
         except Exception as exc:  # noqa: BLE001 - 404 là "không có phiếu", lỗi khác xử lý ở dưới
@@ -253,13 +256,13 @@ def ap_lenh(lenh: LenhDuyet, *, api: Any) -> str:
             return f"Phiếu {ma} không chờ anh/chị duyệt (đang: {dang}); không ghi gì."
         did = str(phieu.get("decision_id") or "").strip()
         if did:
-            res = api.post("/api/decisions/verdict", _than_de_xuat(lenh, did))
+            res = api.post("/api/decisions/verdict", _than_de_xuat(lenh, did, nguon, nguoi))
             if res.get("idempotent_noop"):
                 return f"Phiếu {ma} (đề xuất {did}) đã được xử lý trước đó; không ghi lại."
             return f"Đã ghi {res.get('verdict_label') or _NHAN[lenh.hanh_dong]} cho phiếu {ma} (đề xuất {did})."
         api.post(
             f"/api/v4/tasks/{_q(ma)}/ceo-verdict",
-            {"verdict": _VERDICT_PHIEU[lenh.hanh_dong], "note": _ghi_chu(lenh), "actor_name": ACTOR},
+            {"verdict": _VERDICT_PHIEU[lenh.hanh_dong], "note": _ghi_chu(lenh, nguon), "actor_name": nguoi},
         )
         return f"Đã ghi {_NHAN[lenh.hanh_dong]} cho phiếu {ma}."
     except Exception as exc:  # noqa: BLE001 - mọi lỗi máy chủ đều thành câu "chưa nhận"
@@ -317,14 +320,14 @@ class _GoiCoHan:
         return self._goi(lambda: self._api.post(path, body))
 
 
-def _api_mac_dinh(env: Mapping[str, str]) -> Any:
+def _api_mac_dinh(env: Mapping[str, str], root: Path | str | None = None) -> Any:
     """`api` thật của hook: OfficeApi kèm tiêu đề chủ. Chạy thử (`AI_OFFICE_DISABLE_HTTP_PUSH=1`) thì không gọi gì,
-    để test không bao giờ chạm :8080 thật của máy."""
+    để test không bao giờ chạm :8080 thật của máy. `root`: thư mục công ty của đoạn chat, để lời duyệt vào đúng công ty."""
     if env.get("AI_OFFICE_DISABLE_HTTP_PUSH") == "1":
         return _KhongGoi()
     from .owner_telegram import OfficeApi
 
-    return OfficeApi(timeout=HAN_GIO)
+    return OfficeApi(timeout=HAN_GIO) if root is None else OfficeApi.cua_thu_muc(root, timeout=HAN_GIO)
 
 
 _TEN_HANH_DONG = {"duyet": "Duyệt", "sua": "Sửa", "bac_bo": "Bác bỏ"}
@@ -673,7 +676,7 @@ def xac_nhan_va_ap(
                 out.append(_cau_khong_xac_nhan(ma))
                 continue
             if goi is None:
-                goi = _GoiCoHan(_api_mac_dinh(moi_truong) if api is None else api, dat_gio=api is None)
+                goi = _GoiCoHan(_api_mac_dinh(moi_truong, Path(kho).parents[1]) if api is None else api, dat_gio=api is None)
             out.extend(_ap_voi(lenh, goi))
         except Exception:  # noqa: BLE001 - lỗi của một bản chờ: báo chung, đi tiếp
             _xoa(f)

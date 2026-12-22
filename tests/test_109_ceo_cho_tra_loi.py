@@ -154,7 +154,7 @@ def web_chap_chon(monkeypatch: pytest.MonkeyPatch):
     gui: list[dict[str, Any]] = []
 
     def dat(lan: int) -> list[dict[str, Any]]:
-        def enqueue(_origin: str, payload: dict[str, Any]) -> str | None:
+        def enqueue(_origin: str, payload: dict[str, Any], _root: Path | None = None) -> str | None:
             gui.append(payload)
             return "q-1" if len(gui) >= lan else None
 

@@ -22,6 +22,7 @@ import {
   WS_CLOSE_UNAUTHORIZED,
 } from './constants.js';
 import { applyReportedContext } from './contextUsage.js';
+import { dangKyCuaChung, ganChuyenTiep, type TuyChonCuaChung } from './cuaChung.js';
 import { dangKyDangNhapTuXa, docTenMienTunnel, thuMucAiOffice } from './dangNhapTuXa.js';
 import { DoanChatCuaVai } from './doanChatCuaVai.js';
 import { hookProviderById } from './providers/index.js';
@@ -97,6 +98,8 @@ export interface HttpServerOptions {
   khoaTuXa?: boolean;
   /** Chuyển hoạt động của đoạn chat sang nhân vật của vai. Mặc định chưa có bảng vai: đoạn chat chỉ bị ẩn khi đã có đội hình. */
   doanChatCuaVai?: DoanChatCuaVai;
+  /** Web của công ty chính trên máy có nhiều công ty: kiêm cửa vào chung (cuaChung.ts). Không có thì như cũ. */
+  cuaChung?: TuyChonCuaChung | null;
 }
 
 /** Result of createHttpServer(). */
@@ -230,9 +233,12 @@ export async function createHttpServer(options: HttpServerOptions): Promise<Http
     });
   }
 
+  const soCongTy = options.cuaChung ? dangKyCuaChung(app, options.cuaChung) : null;
+
   // ── Listen ──────────────────────────────────────────────────
 
   await app.listen({ host, port: options.port ?? 0 });
+  if (soCongTy && options.cuaChung) ganChuyenTiep(app.server, soCongTy, options.cuaChung.maMinh);
   const address = app.server.address();
   const port = typeof address === 'object' ? (address?.port ?? 0) : 0;
 

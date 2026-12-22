@@ -10,6 +10,12 @@
   (tuyệt đối không đọc `.env` trong workspace, không in giá trị bí mật ra log/stdout, không truyền
   `ANTHROPIC_API_KEY`), ghi PID vào `<AI_OFFICE_HOME>\pids.json` và kiểm chứng
   `http://127.0.0.1:8080/api/overview`.
+
+  Nhiều công ty trên một máy: công ty chính (`active_company`) giữ :8080 và :3100, web của nó kiêm cửa vào chung. Công ty
+  khác có `status: active` chạy song song ở cặp cổng riêng ghi trong `companies.<slug>.cong` (tệp `pids-<slug>.json`).
+  Không truyền -Company: bật công ty chính rồi bật các công ty song song đang tắt. `-Company <slug>` của công ty song
+  song: chỉ bật công ty đó, không đụng công ty khác. Tệp `state\can-bat.json` do trang web ghi: chỉ bật các công ty ghi
+  trong đó khi công ty chính vẫn khoẻ.
 #>
 [CmdletBinding()]
 param(
@@ -18,7 +24,9 @@ param(
     [int]$PixelPort = 3100,
     [string]$BindHost = '127.0.0.1',
     [int]$HealthTimeoutSec = 30,
-    [switch]$SkipPixel
+    [switch]$SkipPixel,
+    # Công ty song song đang chạy khoẻ thì mặc định để yên; có cờ này thì dừng rồi bật lại.
+    [switch]$Restart
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,6 +43,32 @@ if ($null -eq $Registry) {
 }
 
 $activeSlug = [string](Get-SafeProp -Obj $Registry -Name 'active_company' -Default '')
+$sideCompany = ''
+
+# Trang web vừa nhờ bật thêm công ty (`nhieu_cong_ty.nho_bat`): công ty chính còn khoẻ thì chỉ bật các công ty đó.
+$canBatFile = Join-Path (Join-Path $AiOfficeHome 'state') 'can-bat.json'
+if ([string]::IsNullOrWhiteSpace($Company) -and (Test-Path -LiteralPath $canBatFile -PathType Leaf)) {
+    $canBat = @()
+    try {
+        $canBat = @((Get-Content -LiteralPath $canBatFile -Raw -Encoding UTF8 | ConvertFrom-Json).cong_ty | Where-Object { Test-AiOfficeSlug -Slug ([string]$_) })
+    } catch {}
+    Remove-Item -LiteralPath $canBatFile -Force -ErrorAction SilentlyContinue
+    if ($canBat.Count -gt 0 -and $null -ne (Test-LoopbackOverview -BindHost $BindHost -CorePort $CorePort -TimeoutSec 5)) {
+        $rcCanBat = 0
+        foreach ($slug in $canBat) {
+            if ($slug -eq $activeSlug) { continue }
+            try {
+                & $PSCommandPath -Company $slug -BindHost $BindHost -HealthTimeoutSec $HealthTimeoutSec
+                if ($LASTEXITCODE -ne 0) { $rcCanBat = $LASTEXITCODE }
+            } catch {
+                Write-Host ("[start] CẢNH BÁO: công ty '{0}' chưa bật được: {1}" -f $slug, $_.Exception.Message)
+                $rcCanBat = 1
+            }
+        }
+        exit $rcCanBat
+    }
+}
+
 if (-not [string]::IsNullOrWhiteSpace($Company)) {
     $requestedSlug = $Company.Trim()
     if (-not (Test-AiOfficeSlug -Slug $requestedSlug)) {
@@ -42,8 +76,14 @@ if (-not [string]::IsNullOrWhiteSpace($Company)) {
         exit 1
     }
     if ($activeSlug -and $activeSlug -ne $requestedSlug) {
-        Write-Error "Công ty đang active hiện tại là '$activeSlug', không phải '$requestedSlug'. Hãy chạy switch-company.ps1 -Company $requestedSlug để chuyển đổi an toàn."
-        exit 1
+        if (@(Get-RunningSideCompanies -Registry $Registry) -notcontains $requestedSlug) {
+            Write-Error "Công ty '$requestedSlug' chưa được bật chạy song song (công ty chính là '$activeSlug'). Bật trên trang web, hoặc bằng 'ai-office switch $requestedSlug --song-song'; chạy switch-company.ps1 -Company $requestedSlug để chuyển hẳn sang công ty đó."
+            exit 1
+        }
+        $sideCompany = $requestedSlug
+        $sidePorts = Get-CompanyPorts -Entry (Get-RegistryCompanyEntry -Registry $Registry -Slug $requestedSlug)
+        if (-not $PSBoundParameters.ContainsKey('CorePort')) { $CorePort = $sidePorts.Core }
+        if (-not $PSBoundParameters.ContainsKey('PixelPort')) { $PixelPort = $sidePorts.Web }
     }
     $targetSlug = $requestedSlug
 } else {
@@ -79,7 +119,7 @@ if ([string]::IsNullOrWhiteSpace($workspacePath) -or -not (Test-Path -LiteralPat
 $workspacePath = (Resolve-Path -LiteralPath $workspacePath).Path
 
 # Kiểm tra pids.json cũ để tránh chạy trùng dịch vụ
-$pidFile = Join-Path $AiOfficeHome 'pids.json'
+$pidFile = Get-OfficePidFile -AiOfficeHome $AiOfficeHome -SideCompany $sideCompany
 if (Test-Path -LiteralPath $pidFile -PathType Leaf) {
     try {
         $oldPids = Get-Content -LiteralPath $pidFile -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -96,9 +136,14 @@ if (Test-Path -LiteralPath $pidFile -PathType Leaf) {
         if ($oldPixelPid -and ([int]$oldPixelPid -gt 0)) {
             $pixelAlive = ($null -ne (Get-Process -Id ([int]$oldPixelPid) -ErrorAction SilentlyContinue))
         }
+        if ($sideCompany -and -not $Restart -and $coreAlive -and $pixelAlive -and
+            $null -ne (Test-LoopbackOverview -BindHost $BindHost -CorePort $CorePort -TimeoutSec 5)) {
+            Write-Host "[start] Công ty '$sideCompany' đang chạy sẵn (:$CorePort, :$PixelPort)."
+            exit 0
+        }
         if ($coreAlive -or $pixelAlive) {
             Write-Host "[start] Đang có phiên cũ (công ty '$oldCompany', core PID $oldCorePid, pixel PID $oldPixelPid). Dừng sạch trước khi khởi chạy lại..."
-            & (Join-Path $PSScriptRoot 'stop-office.ps1') -CorePort $CorePort -PixelPort $PixelPort
+            & (Join-Path $PSScriptRoot 'stop-office.ps1') -Company $targetSlug -CorePort $CorePort -PixelPort $PixelPort
         }
     } catch {}
 }
@@ -147,6 +192,7 @@ $injectedKeys = New-Object System.Collections.Generic.List[string]
 $prevPythonPath = $env:PYTHONPATH
 $prevAiOfficeRoot = $env:AI_OFFICE_ROOT
 $prevPixelUrl = $env:AI_OFFICE_PIXEL_URL
+$prevChayRieng = $env:AI_OFFICE_CHAY_RIENG
 
 $corePid = 0
 try {
@@ -162,6 +208,8 @@ try {
 
     $env:AI_OFFICE_ROOT = $workspacePath
     $env:AI_OFFICE_PIXEL_URL = ("http://127.0.0.1:{0}" -f $PixelPort)
+    # Máy chủ này chạy bằng kịch bản bật riêng từng công ty: tạo hay chọn công ty khác không đổi kho của nó.
+    $env:AI_OFFICE_CHAY_RIENG = '1'
     if ($prevPythonPath) {
         $env:PYTHONPATH = "$srcDir$([System.IO.Path]::PathSeparator)$prevPythonPath"
     } else {
@@ -194,6 +242,7 @@ try {
     if ($null -ne $prevPythonPath) { $env:PYTHONPATH = $prevPythonPath } else { Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue }
     if ($null -ne $prevAiOfficeRoot) { $env:AI_OFFICE_ROOT = $prevAiOfficeRoot } else { Remove-Item Env:AI_OFFICE_ROOT -ErrorAction SilentlyContinue }
     if ($null -ne $prevPixelUrl) { $env:AI_OFFICE_PIXEL_URL = $prevPixelUrl } else { Remove-Item Env:AI_OFFICE_PIXEL_URL -ErrorAction SilentlyContinue }
+    if ($null -ne $prevChayRieng) { $env:AI_OFFICE_CHAY_RIENG = $prevChayRieng } else { Remove-Item Env:AI_OFFICE_CHAY_RIENG -ErrorAction SilentlyContinue }
 }
 
 # Kiểm chứng /api/overview trên :8080
@@ -280,6 +329,9 @@ if (-not $SkipPixel) {
             $prev20x = $env:AI_OFFICE_CLAUDE_20X_ONLY
             $prevAllowed = $env:AI_OFFICE_ALLOWED_HOSTS
             $prevKyChu = $env:AI_OFFICE_KY_CHU_PATH
+            $prevCongTy = $env:AI_OFFICE_CONG_TY
+            $prevCua = $env:AI_OFFICE_CUA_CHUNG
+            $prevHomeEnv = $env:AI_OFFICE_HOME
             try {
                 $hostSet = New-Object 'System.Collections.Generic.List[string]'
                 [void]$hostSet.Add('.trycloudflare.com')
@@ -297,6 +349,10 @@ if (-not $SkipPixel) {
                 $env:AI_OFFICE_STRICT_AUTH = '1'
                 $env:AI_OFFICE_CLAUDE_20X_ONLY = '1'
                 $env:AI_OFFICE_ALLOWED_HOSTS = ($hostSet -join ',')
+                # Web nào của công ty nào; chỉ web của công ty chính làm cửa vào chung (đọc workspaces.json trong AI_OFFICE_HOME).
+                $env:AI_OFFICE_CONG_TY = $targetSlug
+                $env:AI_OFFICE_CUA_CHUNG = $(if ($sideCompany) { '0' } else { '1' })
+                $env:AI_OFFICE_HOME = $AiOfficeHome
                 # Khoá ký của chủ (Core :8080 tạo lúc khởi động): :3100 đọc mỗi lần ký lời duyệt quảng cáo của chủ.
                 $env:AI_OFFICE_KY_CHU_PATH = Join-Path (Join-Path $AiOfficeHome 'secrets') 'ky-chu.key'
                 $pixelArgs = @($pixelEntry, '--host', $BindHost, '--port', [string]$PixelPort)
@@ -315,6 +371,9 @@ if (-not $SkipPixel) {
                 if ($null -ne $prev20x) { $env:AI_OFFICE_CLAUDE_20X_ONLY = $prev20x } else { Remove-Item Env:AI_OFFICE_CLAUDE_20X_ONLY -ErrorAction SilentlyContinue }
                 if ($null -ne $prevAllowed) { $env:AI_OFFICE_ALLOWED_HOSTS = $prevAllowed } else { Remove-Item Env:AI_OFFICE_ALLOWED_HOSTS -ErrorAction SilentlyContinue }
                 if ($null -ne $prevKyChu) { $env:AI_OFFICE_KY_CHU_PATH = $prevKyChu } else { Remove-Item Env:AI_OFFICE_KY_CHU_PATH -ErrorAction SilentlyContinue }
+                if ($null -ne $prevCongTy) { $env:AI_OFFICE_CONG_TY = $prevCongTy } else { Remove-Item Env:AI_OFFICE_CONG_TY -ErrorAction SilentlyContinue }
+                if ($null -ne $prevCua) { $env:AI_OFFICE_CUA_CHUNG = $prevCua } else { Remove-Item Env:AI_OFFICE_CUA_CHUNG -ErrorAction SilentlyContinue }
+                if ($null -ne $prevHomeEnv) { $env:AI_OFFICE_HOME = $prevHomeEnv } else { Remove-Item Env:AI_OFFICE_HOME -ErrorAction SilentlyContinue }
             }
 
             Start-Sleep -Milliseconds 1200
@@ -364,4 +423,17 @@ if ($pixelPid -gt 0) {
     }
 }
 Write-Host ("Nhật ký vận hành       : {0}" -f $runtimeLogDir)
+
+# Các công ty chạy song song: đang chạy khoẻ thì để yên. Một công ty không lên được không làm hỏng công ty chính.
+if ([string]::IsNullOrWhiteSpace($Company)) {
+    foreach ($slug in @(Get-RunningSideCompanies -Registry $Registry)) {
+        Write-Host ''
+        try {
+            & $PSCommandPath -Company $slug -BindHost $BindHost -HealthTimeoutSec $HealthTimeoutSec -SkipPixel:$SkipPixel
+            if ($LASTEXITCODE -ne 0) { Write-Host "[start] CẢNH BÁO: công ty '$slug' chưa bật được (mã $LASTEXITCODE)." }
+        } catch {
+            Write-Host ("[start] CẢNH BÁO: công ty '{0}' chưa bật được: {1}" -f $slug, $_.Exception.Message)
+        }
+    }
+}
 exit 0

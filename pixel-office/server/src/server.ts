@@ -18,6 +18,7 @@ import {
   SERVER_REGISTRY_PROTOCOL_VERSION,
   SERVERS_DIR,
 } from './constants.js';
+import { tuyChonCuaChungTuMoiTruong } from './cuaChung.js';
 import type { DoanChatCuaVai } from './doanChatCuaVai.js';
 import { createHttpServer } from './httpServer.js';
 import type { ServerConfig, StandaloneAccess } from './serverConfig.js';
@@ -117,9 +118,13 @@ export class PixelAgentsServer {
         );
       }
     }
-    const candidate = registry.find(
-      (e) => e.servesSpa === wantsSpa && sameStandaloneAccess(e.standalone, standalone),
-    );
+    // Máy có nhiều công ty (start-office.ps1 đặt AI_OFFICE_CONG_TY): web đang chạy là của công ty khác, không dùng chung.
+    const webRieng = !embedded && Boolean(process.env['AI_OFFICE_CONG_TY']);
+    const candidate = webRieng
+      ? undefined
+      : registry.find(
+          (e) => e.servesSpa === wantsSpa && sameStandaloneAccess(e.standalone, standalone),
+        );
     if (candidate) {
       this.config = candidate;
       this.ownsServer = false;
@@ -155,6 +160,7 @@ export class PixelAgentsServer {
       allowedHosts: standalone?.allowedHosts,
       khoaTuXa: options?.khoaTuXa,
       doanChatCuaVai: options?.doanChatCuaVai,
+      cuaChung: embedded ? null : tuyChonCuaChungTuMoiTruong(),
     });
 
     this.app = app;
@@ -175,7 +181,8 @@ export class PixelAgentsServer {
     this.ownsServer = true;
     // Dual-write: legacy single-target pointer (old hook scripts) + registry
     // entry (new hook scripts fan out to every entry here).
-    this.writeServerJson(this.config);
+    // Con trỏ cũ chỉ có một: để cho công ty chính. Công ty song song chỉ ghi vào sổ servers/.
+    if (process.env['AI_OFFICE_CUA_CHUNG'] !== '0') this.writeServerJson(this.config);
     this.writeRegistryEntry(this.config);
     console.log(`[Pixel Agents] Server: listening on 127.0.0.1:${port}`);
 

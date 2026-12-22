@@ -97,6 +97,14 @@ def _hang_doi(ws: Path) -> list[tuple[str, str, dict]]:
     return [(k, t, {a: b for a, b in json.loads(m).items() if a != "event_kind"}) for k, t, m in rows]
 
 
+def _da_giao(ws: Path) -> None:
+    """Mọi lệnh đang chờ coi như đã giao: lệnh hệ thống y hệt còn chờ thì không xếp thêm (`enqueue_web_instruction`)."""
+    conn = _db(ws)
+    conn.execute("UPDATE channel_outbox SET delivered_at = '2026-12-01T00:00:00+00:00'")
+    conn.commit()
+    conn.close()
+
+
 def _chay(ws, buoc, now=NOW):
     return vong_tuan.chay(ws, buoc, now)
 
@@ -257,6 +265,7 @@ def test_hen_gio_tap_bai_doi_thi_xep_lai(tmp_path, gui):
     b = load_week(ws, _vn(2026, 12, 14).date())[0]
     ghi_dang(conn, ma_bai=b.ma_bai, ma_bam=content_hash(ws, b), trang_thai="dang_hen")
     conn.close()
+    _da_giao(ws)
     kq = _chay(ws, "hen-gio", NOW + timedelta(minutes=30))
     assert kq["da_gui"] is True and len(_hang_doi(ws)) == 2
     assert [b["ma_bai"] for b in doc_luot(ws, NOW + timedelta(minutes=30))["bai"]] == ["T1214-02"]
@@ -386,6 +395,7 @@ def test_gac_kiem_da_len_sang_thieu_ket_qua(tmp_path, gui, monkeypatch):
     assert hd[-1][2] == {"vai": "dang-bai", "buoc": "kiem-da-len"} and "T1214-01" in hd[-1][1] and "dang_bai_ghi_so" in hd[-1][1]
     _chay(ws, "gac", _vn(2026, 12, 18, 10, 0))  # chưa đủ 2 giờ
     assert len(_hang_doi(ws)) == 1
+    _da_giao(ws)
     _chay(ws, "gac", _vn(2026, 12, 18, 10, 40))
     assert len(_hang_doi(ws)) == 2 and gui.ky_thuat == []
     _chay(ws, "gac", _vn(2026, 12, 18, 11, 10))
@@ -578,8 +588,9 @@ def test_kiem_da_len_mot_lan_moi_khung_moi_ngay(tmp_path, gui, monkeypatch):
     s = _vn(2026, 12, 16, 8, 30)
     assert _chay(ws, "kiem-da-len", s)["da_gui"] is True
     assert _chay(ws, "kiem-da-len", s + timedelta(minutes=1))["da_gui"] is False
-    assert _chay(ws, "kiem-da-len", _vn(2026, 12, 16, 21, 0))["da_gui"] is True
-    assert _chay(ws, "kiem-da-len", _vn(2026, 12, 17, 8, 30))["da_gui"] is True
+    for luc in (_vn(2026, 12, 16, 21, 0), _vn(2026, 12, 17, 8, 30)):
+        _da_giao(ws)
+        assert _chay(ws, "kiem-da-len", luc)["da_gui"] is True
     assert [m for _, _, m in _hang_doi(ws)] == [{"vai": "dang-bai", "buoc": "kiem-da-len"}] * 3
 
 

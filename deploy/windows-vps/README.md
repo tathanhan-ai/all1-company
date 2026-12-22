@@ -11,7 +11,7 @@ Bộ công cụ này giúp vận hành **VanPhongAI v5.0** theo **Mô hình Lai 
 | Lớp vận hành | Công cụ sử dụng | Vai trò & thời điểm dùng |
 |---|---|---|
 | **Lớp tương tác (Ngày 1–14)** | App **Claude Desktop** mở đúng thư mục `D:\CongTyAI\<slug>\` | Phỏng vấn `/khoi-tao`, duyệt 13 trang `wiki/*.md`, huấn luyện vai từ `Lv.1 → Lv.3`, duyệt tay & đăng đa kênh qua Chrome. **Không đặt lịch `Scheduled` bên trong Claude Desktop.** |
-| **Lớp dịch vụ nền Singleton** | `start-office.ps1` / `stop-office.ps1` | Chạy nền Python FastAPI Core (`127.0.0.1:8080`) và Văn phòng 2D/3D Pixel Office (`127.0.0.1:3100`) cho duy nhất 1 `active_company` tại một thời điểm. |
+| **Lớp dịch vụ nền Singleton** | `start-office.ps1` / `stop-office.ps1` | Chạy nền Python FastAPI Core (`127.0.0.1:8080`) và Văn phòng 2D/3D Pixel Office (`127.0.0.1:3100`) cho công ty chính (`active_company`). Công ty khác đang bật chạy song song trên cặp cổng riêng (`:8081`/`:3101`…), vào chung qua `:3100`; xem `docs/35-nhieu-cong-ty-mot-cua.md`. |
 | **Lớp tự chạy 24/7 (Task Scheduler)** | `register-tasks.ps1` + `run-scheduled-ops.ps1` | Tự sống lại sau reboot / ngắt RDP; chạy việc Python xác định (`07h`, `08h`, `3h`, `21h`, `22h`, `03h`) và gọi `ai-office run-scheduled-agent` cho các vai đã đạt `Lv.5`. |
 
 ---
@@ -85,12 +85,13 @@ Mở **Claude Desktop** vào đúng thư mục `D:\CongTyAI\nha-khoa-a`, kiểm 
 
 ---
 
-## 5. Chuyển Đổi Nóng 1 Lệnh & Tạm Dừng Doanh Nghiệp
-
-Khi muốn chuyển VPS từ `nha-khoa-a` sang `quan-cafe-b` (chạy 1 doanh nghiệp tại 1 thời điểm):
+## 5. Chạy Nhiều Công Ty, Đổi Công Ty Chính & Tạm Dừng
 
 ```powershell
-# Chuyển nóng an toàn (dừng :3100/:8080 -> checkpoint WAL công ty cũ -> đổi active_company -> bật công ty mới -> kiểm /api/overview)
+# Bật thêm quan-cafe-b chạy cùng lúc với nha-khoa-a (không dừng công ty nào; bấm trên web cũng được)
+.\bin\ai-office.cmd switch quan-cafe-b --song-song
+
+# Đổi công ty chính (máy chạy một công ty thì công ty cũ nghỉ; máy đang chạy nhiều công ty thì các công ty kia vẫn chạy) (dừng :3100/:8080 -> checkpoint WAL công ty cũ -> đổi active_company -> bật công ty mới -> kiểm /api/overview)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\windows-vps\switch-company.ps1 -Company quan-cafe-b
 
 # Hoặc tạm dừng toàn bộ doanh nghiệp (active_company = null; mọi lịch Task Scheduler sẽ tự bỏ qua an toàn)
@@ -122,7 +123,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\windows-vps\registe
 
 | Tên tác vụ | Lịch chạy | Hành động |
 |---|---|---|
-| `AI-Office-Startup` | Khi Windows khởi động (+30s) | `start-office.ps1` (tự bật `:8080` & `:3100` cho `active_company`) |
+| `AI-Office-Startup` | Khi Windows khởi động (+30s) | `start-office.ps1` (bật công ty chính ở `:8080` & `:3100`, rồi các công ty chạy song song) |
 | `AI-Office-Ops-3h` | Mỗi 3 giờ (`00:00`, `03:00`...) | `run-scheduled-ops.ps1 -Job 3h` — quét im lặng task kẹt >3h |
 | `AI-Office-Daily-07h` | Hằng ngày `07:00` | `doctor --audit-safety` + lịch Lv.5 `kham-thanh-toan-07h30` |
 | `AI-Office-Daily-08h` | Hằng ngày `08:00` | `quick-cmd "Duyệt gì hôm nay?"` + lịch Lv.5 `quet-noi-dau-08h` (+ Thứ Hai `phan-tich-doi-thu-t2`) |
@@ -131,6 +132,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\windows-vps\registe
 | `AI-Office-Backup-03h` | Hằng ngày `03:00` | Sao lưu nguyên tử `office_brain.db` (giữ 14 bản) + checkpoint WAL + kiểm toán an toàn đêm |
 
 > **Lưu ý quyền Administrator:** Để đăng ký tác vụ `AI-Office-Startup` (`AtStartup`) hoặc chạy với `-RunWithoutLogon` (`S4U` khi đóng RDP), hãy mở PowerShell bằng **Run as Administrator** và chạy `register-tasks.ps1` một lần trên Windows Server.
+>
+> Có nhiều công ty đang chạy thì `run-scheduled-ops.ps1` làm lần lượt từng công ty; thêm `-Company <slug>` để chạy riêng một công ty.
 >
 > Nếu công ty đang ở trạng thái `paused` hoặc `active_company` là `null`, `run-scheduled-ops.ps1` lập tức in `skipped: company paused` và thoát mã `0`.
 

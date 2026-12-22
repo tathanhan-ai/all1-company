@@ -23,6 +23,9 @@
   3 = lỗi và quay về cũng lỗi (đọc hướng dẫn in ra).
 
   Chủ máy không gõ lệnh này: nhấp đúp CAP-NHAT.cmd (cap-nhat-nhanh.ps1), tệp đó tìm gói, hỏi một câu rồi gọi script này.
+  -CaiLai: thư mục cài đã bị xoá hoặc mất tệp, dữ liệu công ty vẫn còn (cap-nhat-nhanh.ps1 tự nhận ra). Đặt bản mới vào
+  đúng đường dẫn cũ để hook, việc hẹn giờ và đoạn chat lại chạy; phần còn sót được cất, không xoá. Thư viện được tải xong
+  rồi mới dừng web đang chạy, nên mất mạng thì chưa đổi gì.
   -ThuMucGoi: dùng thư mục gói đã giải nén thay cho tệp .zip (không có .sha256 để so; Windows đã kiểm khi giải nén).
 
 .EXAMPLE
@@ -41,7 +44,8 @@ param(
     [int]$GiuBanCu = 2,
     [switch]$DaChuyenCho,
     [switch]$ThuLoiSauKhiDoi,
-    [switch]$KhongVideo
+    [switch]$KhongVideo,
+    [switch]$CaiLai
 )
 
 $ErrorActionPreference = 'Stop'
@@ -168,7 +172,8 @@ if ([string]::IsNullOrWhiteSpace($ThuMucCai)) {
 }
 $ThuMucCai = [System.IO.Path]::GetFullPath($ThuMucCai.Trim()).TrimEnd('\')
 
-if (-not (Test-Path -LiteralPath $ThuMucCai -PathType Container)) {
+$conThuMuc = Test-Path -LiteralPath $ThuMucCai -PathType Container
+if (-not $conThuMuc -and -not $CaiLai) {
     Write-CapNhat ("LỖI: Chưa có bản cài tại {0}. Máy mới thì giải nén gói rồi chạy CAI-DAT-NHANH.cmd." -f $ThuMucCai)
     exit 1
 }
@@ -177,13 +182,26 @@ if (Test-CoGit $ThuMucCai) {
     exit 1
 }
 $oldPyproject = Join-Path $ThuMucCai 'pyproject.toml'
-if (-not (Test-Path -LiteralPath $oldPyproject -PathType Leaf)) {
+$coPyproject = Test-Path -LiteralPath $oldPyproject -PathType Leaf
+if (-not $coPyproject -and -not $CaiLai) {
     Write-CapNhat ("LỖI: {0} không giống bản cài VanPhongAI (thiếu pyproject.toml)." -f $ThuMucCai)
     exit 1
 }
-$oldPyText = Get-Content -LiteralPath $oldPyproject -Raw -Encoding UTF8
+if ($CaiLai) {
+    if (-not (Test-Path -LiteralPath ([System.IO.Path]::GetPathRoot($ThuMucCai)))) {
+        Write-CapNhat ("LỖI: Máy không còn ổ đĩa của thư mục cài cũ {0}. Chạy CAI-DAT-NHANH.cmd trong thư mục gói để cài chỗ mới." -f $ThuMucCai)
+        exit 1
+    }
+    # Chỉ nhận phần còn sót của chính bản cài: thư mục đang chứa thứ khác thì không dời đi.
+    $con = @(Get-ChildItem -LiteralPath $ThuMucCai -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+    if ($conThuMuc -and $con.Count -gt 0 -and -not $coPyproject -and -not ($con | Where-Object { @('deploy', 'src', 'templates', 'pixel-office', '.claude-plugin', 'mcp') -contains $_ })) {
+        Write-CapNhat ("LỖI: {0} đang chứa thứ khác, không phải bản cài VanPhongAI. Dời các tệp đó đi rồi chạy lại." -f $ThuMucCai)
+        exit 1
+    }
+}
+$oldPyText = if ($coPyproject) { Get-Content -LiteralPath $oldPyproject -Raw -Encoding UTF8 } else { '' }
 $oldVer = Get-PhienBan $oldPyText
-if (-not $oldVer) { $oldVer = 'khong-ro' }
+if (-not $oldVer) { $oldVer = $(if ($CaiLai) { 'mat-thu-muc' } else { 'khong-ro' }) }
 
 # ---------------------------------------------------------------------------
 # 1. Kiểm gói: .sha256, một thư mục gốc VanPhongAI-v<phiên bản>, đủ file cần thiết, không có đường dẫn lạ.
@@ -329,6 +347,7 @@ if (-not $DaChuyenCho) {
     if ($BoQuaDichVu) { $fwd += '-BoQuaDichVu' }
     if ($ThuLoiSauKhiDoi) { $fwd += '-ThuLoiSauKhiDoi' }
     if ($KhongVideo) { $fwd += '-KhongVideo' }
+    if ($CaiLai) { $fwd += '-CaiLai' }
     Set-Location -LiteralPath $runDir
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
@@ -359,7 +378,11 @@ function Save-TrangThai([string]$KetQua, [string]$GhiChu) {
     try { Write-JsonAtomicUtf8 -Path $statePath -Data $data } catch {}
 }
 
-Write-CapNhat ("Bắt đầu cập nhật {0} -> {1} tại {2}." -f $oldVer, $newVer, $ThuMucCai)
+if ($CaiLai) {
+    Write-CapNhat ("Thư mục cài {0} đã mất hoặc thiếu tệp: cài lại bản {1} vào đúng chỗ đó, giữ nguyên dữ liệu công ty." -f $ThuMucCai, $newVer)
+} else {
+    Write-CapNhat ("Bắt đầu cập nhật {0} -> {1} tại {2}." -f $oldVer, $newVer, $ThuMucCai)
+}
 
 # 2a. Giải nén vào thư mục tạm cùng ổ đĩa (để dời vào chỗ cũ chỉ là đổi tên).
 try {
@@ -379,6 +402,30 @@ try {
     exit 1
 }
 $newEngine = Join-Path $staging $topDir
+
+function Invoke-CaiPhan([string]$Engine, [string]$Phan, [string]$EngineRoot) {
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Engine 'deploy\windows-vps\cai-dat.ps1') -Phan $Phan -ThuMuc $AiOfficeHome -EngineRoot $EngineRoot -KhongSuaPath 2>&1 |
+            ForEach-Object { Write-CapNhat ('  ' + "$_") }
+        return $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prev
+    }
+}
+
+# 2b. Cài lại: không có bản cũ để quay về, nên phần cần mạng làm xong trước khi đụng tới web đang chạy.
+if ($CaiLai) {
+    Write-CapNhat 'Tải thư viện chạy web cho bản mới (cần mạng, khoảng một phút)...'
+    $rcThuVien = Invoke-CaiPhan $newEngine 'pixel-office' $newEngine
+    if ($rcThuVien -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $newEngine 'pixel-office\node_modules\fastify') -PathType Container)) {
+        Write-CapNhat 'LỖI: Chưa tải được thư viện. Kiểm mạng rồi chạy lại. Chưa đổi gì, web đang chạy vẫn chạy.'
+        try { Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction Stop } catch {}
+        Save-TrangThai 'tu_choi' 'Cài lại: chưa tải được thư viện, chưa đổi gì.'
+        exit 1
+    }
+}
 
 # ---------------------------------------------------------------------------
 # 3. Dừng dịch vụ và tạm tắt task.
@@ -445,7 +492,7 @@ function Start-DichVu([string]$Engine) {
 }
 
 if (-not $BoQuaDichVu) {
-    $servicesWereUp = $null -ne (Test-LoopbackOverview -TimeoutSec 3)
+    $servicesWereUp = $CaiLai -or $null -ne (Test-LoopbackOverview -TimeoutSec 3)
     foreach ($t in @(Get-ScheduledTask -TaskName 'AI-Office-*' -ErrorAction SilentlyContinue)) {
         $taskState += [pscustomobject]@{
             Name       = $t.TaskName
@@ -461,16 +508,24 @@ if (-not $BoQuaDichVu) {
         }
     }
     Write-CapNhat ("Đã tạm tắt {0} task AI-Office-*." -f $taskState.Count)
-    [void](Invoke-EngineScript $ThuMucCai 'stop-office.ps1')
+    # Thư mục cài đã mất thì kịch bản dừng của nó cũng mất: dùng kịch bản của bản mới (dừng theo pids.json và số cổng).
+    [void](Invoke-EngineScript $(if ($CaiLai) { $newEngine } else { $ThuMucCai }) 'stop-office.ps1')
     Stop-TienTrinhPhu
 }
 
 # ---------------------------------------------------------------------------
 # 4. Đổi bản: cất bản cũ, đặt bản mới vào đúng chỗ.
 # ---------------------------------------------------------------------------
+$chepDe = $false
 try {
     New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
-    Move-ThuMuc $ThuMucCai $oldDest
+    if ($conThuMuc) {
+        try { Move-ThuMuc $ThuMucCai $oldDest } catch {
+            if (-not $CaiLai) { throw }
+            # Thường là cửa sổ thư mục hay chương trình đang mở ở đó. Phần sót không dùng được nữa nên chép bản mới đè lên.
+            $chepDe = $true
+        }
+    }
 } catch {
     Write-CapNhat ("LỖI: {0}" -f $_.Exception.Message)
     Write-CapNhat 'Chưa đổi gì. Có thể một chương trình đang mở file trong thư mục cài; đóng nó rồi chạy lại.'
@@ -480,20 +535,28 @@ try {
     Save-TrangThai 'tu_choi' 'Không dời được thư mục cài, chưa đổi gì.'
     exit 1
 }
-Write-CapNhat ("Đã cất bản {0} vào {1}." -f $oldVer, $oldDest)
+if ($conThuMuc -and -not $chepDe) { Write-CapNhat ("Đã cất {0} vào {1}." -f $(if ($CaiLai) { 'phần còn sót' } else { "bản $oldVer" }), $oldDest) }
 
 $movedNodeModules = $false
 $newPixel = Join-Path $ThuMucCai 'pixel-office'
 $oldNodeModules = Join-Path (Join-Path $oldDest 'pixel-office') 'node_modules'
 
 try {
-    Move-ThuMuc $newEngine $ThuMucCai
+    if ($chepDe) {
+        $null = & robocopy.exe $newEngine $ThuMucCai /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP
+        if ($LASTEXITCODE -ge 8) { throw "robocopy trả mã $LASTEXITCODE." }
+        $global:LASTEXITCODE = 0
+    } else {
+        Move-ThuMuc $newEngine $ThuMucCai
+    }
     Write-CapNhat ("Đã đặt bản {0} vào {1}." -f $newVer, $ThuMucCai)
 
     # 4a. Thư viện chạy của Pixel Office.
     $oldDeps = Get-ThuVienNode (Join-Path (Join-Path $oldDest 'pixel-office') 'package.json')
     $newDeps = Get-ThuVienNode (Join-Path $newPixel 'package.json')
-    if ((Test-Path -LiteralPath $oldNodeModules -PathType Container) -and $oldDeps -eq $newDeps) {
+    if ($CaiLai) {
+        Write-CapNhat 'Thư viện Pixel Office đã tải sẵn.'
+    } elseif ((Test-Path -LiteralPath $oldNodeModules -PathType Container) -and $oldDeps -eq $newDeps) {
         Move-ThuMuc $oldNodeModules (Join-Path $newPixel 'node_modules')
         $movedNodeModules = $true
         Write-CapNhat 'Thư viện Pixel Office không đổi: dùng lại node_modules của bản cũ.'
@@ -515,8 +578,12 @@ try {
     }
 
     # 4b. Thư viện Python (chỉ khi pyproject.toml đổi ngoài số phiên bản).
-    if ($pyDepsChanged) {
-        $venvPy = Join-Path (Join-Path (Join-Path $AiOfficeHome 'venv') 'Scripts') 'python.exe'
+    $venvPy = Join-Path (Join-Path (Join-Path $AiOfficeHome 'venv') 'Scripts') 'python.exe'
+    if ($CaiLai) {
+        # Bộ cài tự kiểm: đủ thư viện thì bỏ qua, thiếu môi trường Python thì dựng lại.
+        $rcLoi = Invoke-CaiPhan $ThuMucCai 'vanphong-core' $ThuMucCai
+        if ($rcLoi -ne 0) { throw "Cài thư viện Python trả mã $rcLoi." }
+    } elseif ($pyDepsChanged) {
         if (-not (Test-Path -LiteralPath $venvPy -PathType Leaf)) { throw "pyproject.toml đổi nhưng không thấy venv tại $venvPy." }
         $uv = Join-Path (Join-Path (Join-Path $AiOfficeHome 'tools') 'uv') 'uv.exe'
         $spec = "${ThuMucCai}[neural,web,creative]"
@@ -543,7 +610,7 @@ try {
 } catch {
     $why = $_.Exception.Message
     Write-CapNhat ("LỖI sau khi đổi bản: {0}" -f $why)
-    Write-CapNhat ("Đang quay về bản {0}..." -f $oldVer)
+    if (-not $CaiLai) { Write-CapNhat ("Đang quay về bản {0}..." -f $oldVer) }
     try {
         if (-not $BoQuaDichVu -and (Test-Path -LiteralPath $ThuMucCai -PathType Container)) {
             [void](Invoke-EngineScript $ThuMucCai 'stop-office.ps1')
@@ -551,8 +618,16 @@ try {
         if ($movedNodeModules) {
             Move-ThuMuc (Join-Path $newPixel 'node_modules') $oldNodeModules
         }
-        if (Test-Path -LiteralPath $ThuMucCai) {
+        if ((Test-Path -LiteralPath $ThuMucCai) -and -not $chepDe) {
             Move-ThuMuc $ThuMucCai $failedDest
+        }
+        if ($CaiLai) {
+            if (Test-Path -LiteralPath $oldDest -PathType Container) { Move-ThuMuc $oldDest $ThuMucCai }
+            Restore-Task
+            try { Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction Stop } catch {}
+            Write-CapNhat 'Chưa cài lại được. Dữ liệu công ty còn nguyên; sửa lỗi ở trên rồi chạy lại CAP-NHAT.'
+            Save-TrangThai 'quay_lai' ("Cài lại lỗi: {0}" -f $why)
+            exit 2
         }
         Move-ThuMuc $oldDest $ThuMucCai
         [void](Start-DichVu $ThuMucCai)
@@ -678,5 +753,9 @@ if ($pluginNew -and $pluginOld -ne $pluginNew) {
 
 $summary = if ($companyNotes.Count) { $companyNotes -join ' | ' } else { '' }
 Save-TrangThai 'xong' $summary
-Write-CapNhat ("Xong: đã lên bản {0}. Bản {1} cất ở {2}." -f $newVer, $oldVer, $oldDest)
+if ($CaiLai) {
+    Write-CapNhat ("Xong: đã cài lại bản {0} vào {1}." -f $newVer, $ThuMucCai)
+} else {
+    Write-CapNhat ("Xong: đã lên bản {0}. Bản {1} cất ở {2}." -f $newVer, $oldVer, $oldDest)
+}
 exit 0

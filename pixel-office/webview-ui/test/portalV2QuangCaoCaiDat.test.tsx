@@ -1,5 +1,5 @@
 // typescript ~5.9 / pixel-office/webview-ui/test/portalV2QuangCaoCaiDat.test.tsx / vitest
-import { docTien, loiTu, type QcCaiDat, soBuocXong, vietTien } from '@v2/components/quang-cao/qcCaiDatApi.js';
+import { baoSauKhiNoi, docTien, loiTu, type QcCaiDat, soBuocXong, vietTien } from '@v2/components/quang-cao/qcCaiDatApi.js';
 import { QuangCaoCaiDatCard } from '@v2/components/quang-cao/QuangCaoCaiDatCard.js';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -38,6 +38,13 @@ describe('thẻ cài quảng cáo Facebook', () => {
     expect(docTien('abc')).toBeNull();
     expect(docTien('0')).toBeNull();
     expect(vietTien(null)).toBe('chưa đặt');
+  });
+
+  it('báo những gì đã đặt sẵn sau khi nối mã', () => {
+    expect(baoSauKhiNoi({ ok: true, status: 200, data: {} })).toBe('Đã nối. Bật tài khoản ở bước 3.');
+    const bao = baoSauKhiNoi({ ok: true, status: 200, data: { da_dat_san: ['bật Chạy thử', 'chọn Trang ALL1'] } });
+    expect(bao).toContain('bật Chạy thử; chọn Trang ALL1');
+    expect(bao).toContain('sửa nếu muốn');
   });
 
   it('đếm bước và lời lỗi', () => {

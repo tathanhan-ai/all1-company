@@ -53,6 +53,7 @@ from .github_backup import (
     sync_company_to_github,
 )
 from .copy_qa import verify_vietnamese_copy
+from .doi_hinh import BOI_LENH, ghi_doi_hinh
 from .eval_harness import run_full_scientific_benchmark
 from .geo_publisher import OmnichannelRepurposer
 from .headless_runner import (
@@ -122,6 +123,44 @@ def _active_company_root() -> Path | None:
     return path.resolve() if path.is_dir() else None
 
 
+def _cong_ty_cua_thu_muc_nay() -> Path | None:
+    """Công ty (có trong sổ máy) chứa thư mục đang đứng. CEO công ty B gõ `ai-office …` trong đoạn chat của mình là làm cho
+    công ty B, không phải công ty chính của máy."""
+    from .workspace_manager import _load_registry
+
+    try:
+        day = Path.cwd().resolve()
+        so = _load_registry()
+    except (OSError, ValueError):
+        return None
+    for e in (so.get("companies") or {}).values():
+        raw = str(e.get("workspace_path") or "").strip() if isinstance(e, dict) else ""
+        goc = Path(raw).expanduser().resolve() if raw else None
+        if goc is not None and (day == goc or goc in day.parents) and goc.is_dir():
+            return goc
+    return None
+
+
+def _cong_ty_cho_lenh() -> Path | None:
+    """Công ty của thư mục đang đứng, không thì công ty chính của máy."""
+    from .desktop_watchdog import active_workspace
+
+    return _cong_ty_cua_thu_muc_nay() or active_workspace()
+
+
+def _cac_cong_ty_chay(chi_dinh: str | None) -> list[Path]:
+    """Thư mục các công ty mà một việc theo lịch phải làm: công ty được chỉ định, không thì mọi công ty đang chạy trên máy."""
+    from .desktop_watchdog import active_workspace
+    from .nhieu_cong_ty import dang_chay
+
+    if chi_dinh:
+        return [Path(chi_dinh).expanduser().resolve()]
+    ds = [ct.thu_muc for ct in dang_chay()]
+    if not ds and (mot := active_workspace()) is not None:
+        ds = [mot]
+    return ds
+
+
 def _resolve_root(explicit_root: Path | None = None) -> Path:
     if explicit_root is not None:
         return Path(explicit_root).expanduser().resolve()
@@ -135,7 +174,7 @@ def _resolve_root(explicit_root: Path | None = None) -> Path:
     # on the active company instead of writing runtime data (.memory/, ops/) into the install folder,
     # where the next update would overwrite it.
     if not _looks_like_workspace(engine):
-        active = _active_company_root()
+        active = _cong_ty_cua_thu_muc_nay() or _active_company_root()
         if active is not None:
             return active
     return engine
@@ -338,6 +377,10 @@ def main(argv: list[str] | None = None) -> int:
     p_sw = sub.add_parser("switch", help="Chuyển công ty đang hoạt động (checkpoint SQLite WAL công ty cũ)")
     p_sw.add_argument("company_slug", nargs="?", default=None)
     p_sw.add_argument("--slug", dest="slug_opt", default=None)
+    p_sw.add_argument(
+        "--song-song", action="store_true",
+        help="Bật công ty này chạy thêm bên cạnh các công ty đang chạy, không đổi công ty chính và không dừng công ty nào",
+    )
 
     sub.add_parser("pause", help="Tạm dừng công ty đang hoạt động và checkpoint SQLite WAL")
 
@@ -813,6 +856,7 @@ def main(argv: list[str] | None = None) -> int:
                 model=args.model,
                 display_name=args.display_name,
             )
+            ghi_doi_hinh(ops.conn, res["slug"], True, boi=BOI_LENH)
             active_roster = ops.get_roster(active_only=True)
             roster_preset = ops.roster_preset
         except (ValueError, KeyError) as exc:
@@ -826,6 +870,7 @@ def main(argv: list[str] | None = None) -> int:
             action="enable",
             slug=res["slug"],
             timeout=CLI_ROSTER_SYNC_TIMEOUT,
+            root=root,
         )
         _emit_json({"ok": True, **res, "pixel_sync_sent": pixel_sync_sent})
         return 0
@@ -839,6 +884,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             ops = OfficeOperationsEngine(store)
             res = ops.disable_role(slug)
+            ghi_doi_hinh(ops.conn, res["slug"], False, boi=BOI_LENH)
             active_roster = ops.get_roster(active_only=True)
             roster_preset = ops.roster_preset
         except (ValueError, KeyError) as exc:
@@ -852,6 +898,7 @@ def main(argv: list[str] | None = None) -> int:
             action="disable",
             slug=res["slug"],
             timeout=CLI_ROSTER_SYNC_TIMEOUT,
+            root=root,
         )
         _emit_json({"ok": True, **res, "pixel_sync_sent": pixel_sync_sent})
         return 0
@@ -861,6 +908,16 @@ def main(argv: list[str] | None = None) -> int:
         if not slug:
             _emit_json({"ok": False, "error": "Missing required --slug argument"})
             return 1
+        if args.song_song:
+            from .nhieu_cong_ty import bat, nho_bat
+
+            try:
+                ct = bat(slug)
+            except (KeyError, ValueError) as exc:
+                _emit_json({"ok": False, "error": str(exc.args[0] if exc.args else exc)})
+                return 1
+            _emit_json({"ok": True, "cong_ty": ct.ma, "core": ct.may_chu, "web": ct.web, "khoi_dong": "" if ct.chinh else nho_bat(ct.ma)})
+            return 0
         try:
             res = switch_active_company(slug)
         except (KeyError, ValueError, RuntimeError) as exc:
@@ -883,6 +940,7 @@ def main(argv: list[str] | None = None) -> int:
                     action="company_switch",
                     slug=str(res["active_company"]),
                     timeout=CLI_ROSTER_SYNC_TIMEOUT,
+                    root=target_ws,
                 )
         except Exception:  # noqa: BLE001
             pixel_sync_sent = False
@@ -1213,11 +1271,10 @@ def main(argv: list[str] | None = None) -> int:
             _emit_json(all1_workflow.trang_thai())
             return 0
         from . import all1_workflow_cai
-        from .desktop_watchdog import active_workspace
         from .lemo_opuscar import ai_office_home
 
         ws_vf = getattr(args, "vf_workspace", None) or args.workspace
-        root_vf = Path(ws_vf).expanduser().resolve() if ws_vf else active_workspace()
+        root_vf = Path(ws_vf).expanduser().resolve() if ws_vf else _cong_ty_cho_lenh()
         profile_vf = Path(os.environ.get("USERPROFILE", "").strip() or str(Path.home()))
         _emit_json(all1_workflow_cai.noi(
             root=root_vf, app=args.app, giu_skill_tta=args.giu_skill_tta,
@@ -1403,32 +1460,42 @@ def main(argv: list[str] | None = None) -> int:
         return tg.giu_bot(office_url=args.may_chu)
 
     if args.cmd == "desktop-watch":
-        from .desktop_watchdog import active_workspace, run_once
+        from .desktop_watchdog import run_once
 
-        ws = Path(args.workspace).expanduser().resolve() if args.workspace else active_workspace()
-        if ws is None or not (ws / ".memory" / "office_brain.db").is_file():
+        cac = [ws for ws in _cac_cong_ty_chay(args.workspace) if (ws / ".memory" / "office_brain.db").is_file()]
+        if not cac:
             print(json.dumps({"viec": "bo_qua", "ghi_chu": "Chưa có công ty đang hoạt động."}, ensure_ascii=False))
             return 0
-        print(json.dumps(run_once(ws, dry_run=args.dry_run), ensure_ascii=False))
-        return 0
+        hong = 0
+        for ws in cac:
+            try:
+                print(json.dumps(run_once(ws, dry_run=args.dry_run), ensure_ascii=False))
+            except Exception as exc:  # noqa: BLE001 - một công ty lỗi không được làm mất lượt gác của công ty khác
+                if len(cac) == 1:
+                    raise
+                hong = 1
+                print(json.dumps({"viec": "loi", "cong_ty": ws.name, "ghi_chu": type(exc).__name__}, ensure_ascii=False))
+        return hong
 
     if args.cmd == "vong-tuan":
         from . import so_duyet, vong_tuan
-        from .desktop_watchdog import active_workspace
 
-        ws = Path(args.root).expanduser().resolve() if args.root else active_workspace()
-        if ws is None or not ws.is_dir():
+        cac = [ws for ws in _cac_cong_ty_chay(args.root) if ws.is_dir()]
+        if not cac:
             print(json.dumps({"buoc": args.buoc, "da_gui": False, "inbox_id": None, "ly_do": "chưa có công ty đang hoạt động"}, ensure_ascii=False))
             return 0
-        gio = so_duyet.bay_gio()
-        try:
-            kq = vong_tuan.chay(ws, args.buoc, gio)
-        except Exception as exc:  # noqa: BLE001 - Task Scheduler cần mã thoát khác 0, người cài đặt cần được báo
-            vong_tuan.bao_loi_buoc(ws, args.buoc, gio, exc)
-            print(json.dumps({"buoc": args.buoc, "da_gui": False, "inbox_id": None, "ly_do": f"lỗi: {exc.__class__.__name__}"}, ensure_ascii=False))
-            return 1
-        print(json.dumps(kq, ensure_ascii=False))
-        return 0
+        hong = 0
+        for ws in cac:  # mỗi công ty một nhịp riêng; công ty này lỗi thì công ty kia vẫn chạy
+            gio = so_duyet.bay_gio()
+            try:
+                kq = vong_tuan.chay(ws, args.buoc, gio)
+            except Exception as exc:  # noqa: BLE001 - Task Scheduler cần mã thoát khác 0, người cài đặt cần được báo
+                vong_tuan.bao_loi_buoc(ws, args.buoc, gio, exc)
+                print(json.dumps({"buoc": args.buoc, "da_gui": False, "inbox_id": None, "ly_do": f"lỗi: {exc.__class__.__name__}"}, ensure_ascii=False))
+                hong = 1
+                continue
+            print(json.dumps(kq, ensure_ascii=False))
+        return hong
 
     if args.cmd == "web-tu-xa":
         import getpass
@@ -1472,25 +1539,24 @@ def main(argv: list[str] | None = None) -> int:
         import sqlite3 as _sqlite3
 
         from . import don_dep, so_duyet
-        from .desktop_watchdog import active_workspace
 
-        ws = Path(args.root).expanduser().resolve() if args.root else active_workspace()
-        if ws is None or not (ws / ".memory" / "office_brain.db").is_file():
+        cac = [ws for ws in _cac_cong_ty_chay(args.root) if (ws / ".memory" / "office_brain.db").is_file()]
+        if not cac:
             print(json.dumps({"loi": "chưa có công ty đang hoạt động"}, ensure_ascii=False))
             return 1
-        conn = _sqlite3.connect(str(ws / ".memory" / "office_brain.db"), timeout=15.0)
-        try:
-            kq = don_dep.don_dep(ws, conn, so_duyet.bay_gio(), thu=bool(args.thu))
-        finally:
-            conn.close()
-        print(json.dumps(kq, ensure_ascii=False, indent=2))
+        for ws in cac:
+            conn = _sqlite3.connect(str(ws / ".memory" / "office_brain.db"), timeout=15.0)
+            try:
+                kq = don_dep.don_dep(ws, conn, so_duyet.bay_gio(), thu=bool(args.thu))
+            finally:
+                conn.close()
+            print(json.dumps(kq, ensure_ascii=False, indent=2))
         return 0
 
     if args.cmd == "phieu":
         from . import chuyen_phieu
-        from .desktop_watchdog import active_workspace
 
-        ws = Path(args.root).expanduser().resolve() if args.root else active_workspace()
+        ws = Path(args.root).expanduser().resolve() if args.root else _cong_ty_cho_lenh()
         if ws is None or not (ws / ".memory" / "office_brain.db").is_file():
             print("Chưa có công ty đang hoạt động (không thấy .memory/office_brain.db), chưa chuyển gì.")
             return 1
@@ -1518,9 +1584,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "dang-bai" and args.viec == "them-bai-le":
         from . import bai_le, so_duyet
-        from .desktop_watchdog import active_workspace
 
-        ws = Path(args.root).expanduser().resolve() if args.root else active_workspace()
+        ws = Path(args.root).expanduser().resolve() if args.root else _cong_ty_cho_lenh()
         if ws is None or not ws.is_dir():
             _emit_json({"ok": False, "loi": ["Chưa có công ty đang hoạt động; truyền --root <thư mục công ty>."]})
             return 1
@@ -1556,9 +1621,8 @@ def main(argv: list[str] | None = None) -> int:
         import sqlite3
 
         from . import dang_bai_cong_cu, so_duyet
-        from .desktop_watchdog import active_workspace
 
-        ws = Path(args.root).expanduser().resolve() if args.root else active_workspace()
+        ws = Path(args.root).expanduser().resolve() if args.root else _cong_ty_cho_lenh()
         db = ws / ".memory" / "office_brain.db" if ws is not None else None
         if db is None or not db.is_file():
             print("Chưa có công ty đang hoạt động (không thấy .memory/office_brain.db), chưa ghi gì.")

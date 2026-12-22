@@ -3,6 +3,12 @@
 import './styles/portal-v2.css';
 
 import {
+  type DanhSachCongTy,
+  fetchCongTyApi,
+  tamDungCongTyApi,
+  vaoCongTy,
+} from '@v2/api/congTyApi.js';
+import {
   danhSach,
   type DuAn,
   layCanChu,
@@ -145,6 +151,7 @@ import {
   viewTuThe,
   writeThemeChoice,
 } from '@v2/lib/portalNav.js';
+import { laySauKhiVao, nhoSauKhiVao, type SauKhiVao } from '@v2/lib/sauKhiVaoCongTy.js';
 import { soViecChoChu, tieuDeVoiSoCho } from '@v2/lib/tieuDeTab.js';
 import { cn } from '@v2/lib/utils.js';
 import { Copy, Network, X } from 'lucide-react';
@@ -272,6 +279,7 @@ export interface PortalV2AppProps {
 const SIDEBAR_STYLE = { '--sidebar-width': '14.5rem' } as CSSProperties;
 /** Ngoài trang Tuần này, lô tuần hỏi thưa hơn: máy chủ phải đọc cả video để tính mã bản. */
 const NHIP_LO_TUAN_NEN_MS = 60_000;
+const NHIP_HOI_CONG_TY_MS = 20_000;
 
 function browserStorage(): Storage | null {
   try {
@@ -531,6 +539,9 @@ export function PortalV2App({
 
   const [loading, setLoading] = useState(false);
   const [switchingCompany, setSwitchingCompany] = useState(false);
+  const [dangBatCongTy, setDangBatCongTy] = useState(false);
+  const [congTyTrenMay, setCongTyTrenMay] = useState<DanhSachCongTy | null>(null);
+  const [loiCongTy, setLoiCongTy] = useState('');
   const [submittingQuestion, setSubmittingQuestion] = useState(false);
   const [traLoiHong, setTraLoiHong] = useState<string | null>(null);
   const [questionModalMinimized, setQuestionModalMinimized] = useState(false);
@@ -758,10 +769,43 @@ export function PortalV2App({
     [refreshAll],
   );
 
+  // Mỗi công ty chạy riêng: hỏi định kỳ công ty nào đang chạy, còn bao nhiêu việc chờ chủ.
+  useEffect(() => {
+    let con = true;
+    const hoi = async () => {
+      const ds = await fetchCongTyApi();
+      if (con && ds?.ok && ds.chay_rieng) setCongTyTrenMay(ds);
+    };
+    void hoi();
+    const hen = setInterval(() => void hoi(), NHIP_HOI_CONG_TY_MS);
+    return () => {
+      con = false;
+      clearInterval(hen);
+    };
+  }, []);
+
+  const handlePauseCompany = useCallback(async (slug: string) => {
+    const res = await tamDungCongTyApi(slug);
+    setLoiCongTy(res.ok ? '' : res.data.detail || 'Chưa tạm dừng được công ty này.');
+    const ds = await fetchCongTyApi();
+    if (ds?.ok && ds.chay_rieng) setCongTyTrenMay(ds);
+  }, []);
+
   const handleSwitchCompany = useCallback(
     async (slug: string) => {
       setSwitchingCompany(true);
+      setLoiCongTy('');
       try {
+        const vao = await vaoCongTy(slug, { khiDangBat: () => setDangBatCongTy(true) });
+        if (vao.kq === 'da_vao') {
+          // Trang mới nói chuyện với máy chủ của công ty kia từ đầu, không giữ lại dữ liệu của công ty này.
+          window.location.assign(window.location.pathname);
+          return;
+        }
+        if (vao.kq === 'loi') {
+          setLoiCongTy(vao.loi);
+          return;
+        }
         const res = await switchWorkspaceApi(slug);
         if (res.ok) {
           seenTaskCodesRef.current = null;
@@ -772,6 +816,7 @@ export function PortalV2App({
         }
       } finally {
         setSwitchingCompany(false);
+        setDangBatCongTy(false);
       }
     },
     [refreshAll],
@@ -784,6 +829,35 @@ export function PortalV2App({
     },
     [],
   );
+
+  const baoMoDoanChatCeo = useCallback(
+    (viec: SauKhiVao) => {
+      // App Claude Desktop chỉ mở phiên mới khi chủ bấm: hoặc "Mở ngay" trong đoạn chat CEO đang trực, hoặc liên kết
+      // kèm theo (mở Desktop ở thư mục mới, /truc-ban điền sẵn, chủ nhấn Enter).
+      if (!viec.thuMuc) return;
+      notifyCeoCommand(
+        viec.thuMuc,
+        viec.cach === 'truc_ban'
+          ? `Đã dựng xong "${viec.ten}" — bấm "Mở ngay" trong đoạn chat CEO trên Claude Desktop, hoặc bấm "Mở Claude Desktop" rồi nhấn Enter`
+          : `Đã dựng xong "${viec.ten}" — bấm "Mở Claude Desktop" rồi nhấn Enter để CEO nhận ca`,
+      );
+      const href = viec.deeplink;
+      if (href) {
+        setCeoCommandNotice((prev) =>
+          prev ? { ...prev, link: { href, label: 'Mở Claude Desktop' } } : prev,
+        );
+      }
+    },
+    [notifyCeoCommand],
+  );
+
+  // Vừa vào web của công ty mới tạo: nhắc mở đoạn chat CEO và mời điền hồ sơ thương hiệu.
+  useEffect(() => {
+    const viec = laySauKhiVao();
+    if (!viec) return;
+    baoMoDoanChatCeo(viec);
+    setShowOnboarding(true);
+  }, [baoMoDoanChatCeo]);
 
   const copyCeoCommand = async () => {
     if (!ceoCommandNotice) return;
@@ -1099,6 +1173,9 @@ export function PortalV2App({
             workspaces={workspaces}
             activeCompanySlug={activeCompanySlug}
             switchingCompany={switchingCompany}
+            switchingLabel={dangBatCongTy ? 'Đang bật công ty, khoảng một phút...' : undefined}
+            tinhTrangCongTy={congTyTrenMay?.cong_ty}
+            onPauseCompany={(slug) => void handlePauseCompany(slug)}
             onSwitchCompany={(slug) => void handleSwitchCompany(slug)}
             roster={effectiveRoster}
             chatThreads={chat.threads}
@@ -1187,6 +1264,24 @@ export function PortalV2App({
                     }}
                     onDong={() => setThongBaoGiao(null)}
                   />
+                ) : null}
+                {loiCongTy ? (
+                  <div
+                    role="alert"
+                    className="mb-3.5 flex items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/8 px-4 py-2.5 text-sm"
+                    data-testid="v2-loi-cong-ty"
+                  >
+                    <span>{loiCongTy}</span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 text-xs"
+                      onClick={() => setLoiCongTy('')}
+                    >
+                      Đóng
+                    </Button>
+                  </div>
                 ) : null}
                 {ceoCommandNotice ? (
                   <div
@@ -1465,29 +1560,25 @@ export function PortalV2App({
       <CreateCompanyModal
         open={showCreateCompany}
         onClose={() => setShowCreateCompany(false)}
-        onCreated={({ activeSlug, workspacePath, displayName, ceoSession }) => {
+        onCreated={({ activeSlug, workspacePath, displayName, ceoSession, chayRieng }) => {
           setShowCreateCompany(false);
+          const viec: SauKhiVao = {
+            thuMuc: ceoSession?.thu_muc || workspacePath,
+            ten: displayName,
+            cach: ceoSession?.cach ?? 'thu_cong',
+            deeplink: ceoSession?.deeplink,
+          };
+          if (chayRieng) {
+            // Công ty mới có máy chủ riêng: nhớ lời nhắn, bật nó lên rồi mở trang của nó. Công ty này chạy tiếp.
+            nhoSauKhiVao(viec);
+            void handleSwitchCompany(activeSlug);
+            return;
+          }
           seenTaskCodesRef.current = null;
           lastDispatchedSlugsRef.current = new Set();
           setDispatchedSlugs(null);
           setActiveCompanySlug(activeSlug);
-          // App Claude Desktop chỉ mở phiên mới khi chủ bấm: hoặc "Mở ngay" trong đoạn chat CEO đang trực,
-          // hoặc liên kết dưới đây (mở Desktop ở thư mục mới, /truc-ban điền sẵn, chủ nhấn Enter).
-          const folder = ceoSession?.thu_muc || workspacePath;
-          if (folder) {
-            notifyCeoCommand(
-              folder,
-              ceoSession?.cach === 'truc_ban'
-                ? `Đã dựng xong "${displayName}" — bấm "Mở ngay" trong đoạn chat CEO trên Claude Desktop, hoặc bấm "Mở Claude Desktop" rồi nhấn Enter`
-                : `Đã dựng xong "${displayName}" — bấm "Mở Claude Desktop" rồi nhấn Enter để CEO nhận ca`,
-            );
-            if (ceoSession?.deeplink) {
-              const href = ceoSession.deeplink;
-              setCeoCommandNotice((prev) =>
-                prev ? { ...prev, link: { href, label: 'Mở Claude Desktop' } } : prev,
-              );
-            }
-          }
+          baoMoDoanChatCeo(viec);
           setShowOnboarding(true);
           void refreshAll();
         }}

@@ -7,6 +7,7 @@ import { Check } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import {
+  baoSauKhiNoi,
   batVaiMeta,
   docTien,
   gui,
@@ -263,7 +264,7 @@ export function QuangCaoCaiDatCard({ initial = null, fetchImpl = fetch }: QuangC
   }, [initial, tai]);
 
   const lam = useCallback(
-    async (viec: () => Promise<KetQua>, xong: string) => {
+    async (viec: () => Promise<KetQua>, xong: string | ((kq: KetQua) => string)) => {
       setDangGui(true);
       setLoi('');
       setBao('');
@@ -273,7 +274,7 @@ export function QuangCaoCaiDatCard({ initial = null, fetchImpl = fetch }: QuangC
           setLoi(loiTu(kq));
           return false;
         }
-        setBao(xong);
+        setBao(typeof xong === 'string' ? xong : xong(kq));
         await tai();
         return true;
       } finally {
@@ -342,8 +343,10 @@ export function QuangCaoCaiDatCard({ initial = null, fetchImpl = fetch }: QuangC
 
         <Buoc so={2} ten="Dán mã truy cập" xong={Boolean(s?.buoc.ket_noi)}>
           <p>
-            Trong Business, ở người dùng hệ thống, anh/chị bấm "Tạo mã" (thời hạn Không bao giờ, quyền ads_management và
-            ads_read), sao chép rồi dán vào đây. Mã được mã hoá trên máy, AI không đọc được.
+            Trong Business, ở người dùng hệ thống, anh/chị bấm "Tạo mã" (thời hạn Không bao giờ; quyền ads_management,
+            ads_read, business_management, pages_show_list, pages_read_engagement, pages_manage_ads), sao chép rồi dán vào
+            đây. Mã được mã hoá trên máy, AI không đọc được. Lần nối đầu, văn phòng đặt sẵn mức an toàn: bật Chạy thử,
+            trần 100.000đ/ngày và 150.000đ trần cứng, bật tài khoản và chọn Trang khi chỉ có một; anh/chị sửa lại được.
           </p>
           {s?.ket_noi.map((k) => (
             <p key={k.id}>
@@ -365,7 +368,7 @@ export function QuangCaoCaiDatCard({ initial = null, fetchImpl = fetch }: QuangC
               size="sm"
               disabled={dangGui || ma.trim().length < 20}
               onClick={() =>
-                void lam(() => gui('ket-noi', { ten: ten || 'Meta', ma_truy_cap: ma.trim() }), 'Đã nối. Bật tài khoản ở bước 3.').then(
+                void lam(() => gui('ket-noi', { ten: ten || 'Meta', ma_truy_cap: ma.trim() }), baoSauKhiNoi).then(
                   (ok) => ok && setMa(''),
                 )
               }

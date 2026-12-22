@@ -8,9 +8,13 @@
   nhầm PID bị hệ điều hành tái sử dụng), có bước quét dự phòng an toàn theo mẫu lệnh cổng
   `:3100`/`:8080`, dọn tệp `pids.json` cũ và chạy `PRAGMA wal_checkpoint(TRUNCATE);` trên
   `.memory\office_brain.db` của công ty đang hoạt động.
+
+  Không truyền -Company: dừng mọi công ty trên máy (các công ty chạy song song trước, công ty chính sau).
+  `-Company <slug>`: chỉ dừng công ty đó.
 #>
 [CmdletBinding()]
 param(
+    [string]$Company = '',
     [int]$CorePort = 8080,
     [int]$PixelPort = 3100,
     [int]$WaitSec = 10,
@@ -23,14 +27,46 @@ Initialize-AiOfficeConsole
 
 $AiOfficeHome = Get-AiOfficeHome
 $EngineRoot = Get-AiOfficeEngineRoot -ScriptDir $PSScriptRoot
-$pidFile = Join-Path $AiOfficeHome 'pids.json'
+$sideCompany = ''
+$chinhSlug = ''
+try { $chinhSlug = [string](Get-SafeProp -Obj (Read-AiOfficeRegistry -AiOfficeHome $AiOfficeHome) -Name 'active_company' -Default '') } catch {}
+if ([string]::IsNullOrWhiteSpace($Company)) {
+    foreach ($tep in @(Get-ChildItem -LiteralPath $AiOfficeHome -Filter 'pids-*.json' -File -ErrorAction SilentlyContinue)) {
+        $slug = $tep.BaseName.Substring(5)
+        if (Test-AiOfficeSlug -Slug $slug) { & $PSCommandPath -Company $slug -WaitSec $WaitSec -LockWaitSec $LockWaitSec }
+    }
+} elseif ($Company.Trim() -ne $chinhSlug) {
+    $sideCompany = $Company.Trim()
+    if (-not (Test-AiOfficeSlug -Slug $sideCompany)) {
+        Write-Error "Slug công ty không hợp lệ: $sideCompany"
+        exit 1
+    }
+}
+$pidFile = Get-OfficePidFile -AiOfficeHome $AiOfficeHome -SideCompany $sideCompany
+if ($sideCompany) {
+    # Cổng của công ty song song lấy từ tệp PID của nó, không có thì từ sổ máy; không bao giờ rơi về cổng công ty chính.
+    $sidePorts = $null
+    try {
+        $cu = Get-Content -LiteralPath $pidFile -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
+        $sidePorts = Get-CompanyPorts -Entry ([pscustomobject]@{ cong = [pscustomobject]@{ core = $cu.core.port; web = $(if ($cu.pixel) { $cu.pixel.port } else { 0 }) } })
+    } catch {}
+    if ($null -eq $sidePorts) {
+        $sidePorts = Get-CompanyPorts -Entry (Get-RegistryCompanyEntry -Registry (Read-AiOfficeRegistry -AiOfficeHome $AiOfficeHome) -Slug $sideCompany)
+    }
+    if ($null -eq $sidePorts) {
+        Write-Host "[stop] Công ty '$sideCompany' không có cổng riêng nào đang ghi: không có gì để dừng."
+        exit 0
+    }
+    if (-not $PSBoundParameters.ContainsKey('CorePort')) { $CorePort = $sidePorts.Core }
+    if (-not $PSBoundParameters.ContainsKey('PixelPort')) { $PixelPort = $sidePorts.Web }
+}
 
 # 0. Tra cứu thư mục công ty đang hoạt động & chờ worker.lock (nếu đang chạy tác vụ headless)
 $activeWsPath = $null
 try {
     $reg = Read-AiOfficeRegistry -AiOfficeHome $AiOfficeHome
     if ($null -ne $reg) {
-        $activeSlug = [string](Get-SafeProp -Obj $reg -Name 'active_company' -Default '')
+        $activeSlug = $(if ($sideCompany) { $sideCompany } else { [string](Get-SafeProp -Obj $reg -Name 'active_company' -Default '') })
         if (-not [string]::IsNullOrWhiteSpace($activeSlug)) {
             $entry = Get-RegistryCompanyEntry -Registry $reg -Slug $activeSlug.Trim()
             $wsRaw = [string](Get-SafeProp -Obj $entry -Name 'workspace_path' -Default '')

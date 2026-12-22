@@ -514,7 +514,9 @@ async function main(): Promise<void> {
     // Sync runtime refs with persisted settings BEFORE first scan tick. The
     // runtime's single hooksEnabled ref follows the Claude provider until the
     // scanners grow per-provider awareness alongside the Settings UI.
-    runtime.hooksEnabled.current = getHooksEnabled(claudeProvider.id);
+    // Hook của app chỉ trỏ được về một web: công ty song song không cài đè lên công ty chính.
+    runtime.hooksEnabled.current =
+      getHooksEnabled(claudeProvider.id) && process.env['AI_OFFICE_CUA_CHUNG'] !== '0';
     runtime.watchAllSessions.current = adapter.getSetting('pixel-agents.watchAllSessions', false);
 
     // Install hooks on startup if the persisted setting says so — gated on the

@@ -12,6 +12,7 @@ description: "Dùng khi cần quyết định công ty bật những vai nào v�
 - Được skill `/khoi-tao` gọi ở bước 2.
 - Chủ hỏi "có nên thêm vai X không", hoặc muốn tắt một vai.
 - Skill `quan-tri-doi` báo có hai vai làm trùng việc.
+- Một việc cần vai đang `TẮT`, hoặc một vai bật mà lâu không có việc: đi thẳng mục "Bật, tắt một vai".
 
 ## Đầu vào bắt buộc
 
@@ -23,6 +24,19 @@ description: "Dùng khi cần quyết định công ty bật những vai nào v�
 | Mẫu đội theo loại hình | `templates/mau-doanh-nghiep/README.md` và file mẫu được chọn |
 
 Hồ sơ doanh nghiệp chưa `ĐÃ DUYỆT`: dừng, dùng skill `phong-van-thuong-hieu` trước.
+
+## Bật, tắt một vai
+
+Công ty đang chạy và chỉ đổi một vai: CEO tự làm bằng công cụ `bat_tat_vai`, không cần bảng đề xuất, không chờ chủ. Máy báo chủ trên web mỗi lần đổi.
+
+1. Kiểm lý do. Bật: có việc thật đang chờ, không vai đang bật nào nhận được. Tắt: vai không còn phiếu mở, không có việc sắp tới.
+2. Gọi `bat_tat_vai` với `vai`, `bat`, `ly_do` (một câu nêu việc cụ thể). Mỗi lần một vai.
+3. Bật xong: làm đúng `buoc_tiep` công cụ trả về, rồi giao phiếu.
+4. Công cụ từ chối: đọc câu `loi`, nói chủ lý do và chỗ bấm. Không tìm đường khác.
+
+Máy giữ sẵn các giới hạn: ba vai quảng cáo chỉ chủ bật, tắt; `sale-cskh` (tự trả lời khách thật) và `san-xuat` (chạy lệnh trên máy) chủ bật lần đầu; vai chủ đã tắt thì CEO không bật lại; vai chủ vừa bật thì 7 ngày sau CEO mới được tắt; tối đa 12 vai bật cùng lúc và 3 lần đổi mỗi ngày.
+
+Dựng đội lần đầu, đổi phòng ban hoặc thay cả đội hình: làm các bước dưới, chủ duyệt.
 
 ## Các bước
 
@@ -128,7 +142,7 @@ Gửi chủ trong chat:
 | Mỗi vai `DỰ KIẾN` có một câu căn cứ trích từ hồ sơ doanh nghiệp | Đúng dữ kiện |
 | Không có hai vai cùng nhận một loại việc | Dùng được ngay |
 | Mỗi vai đều có người chấm là một vai đang bật | Dùng được ngay |
-| `bots.md` chỉ được sửa sau khi chủ nói duyệt | Đúng quyền hạn |
+| Bảng đề xuất đội hình: `bots.md` chỉ được sửa sau khi chủ nói duyệt | Đúng quyền hạn |
 
 ## Ví dụ đạt
 
@@ -148,10 +162,11 @@ Không đạt vì: lấy mẫu thay cho căn cứ từ hồ sơ; vai quảng cá
 
 ## Luật cứng
 
-- Không tự bật, tự tắt vai. Chỉ đề xuất; chủ quyết.
+- Chỉ CEO bật, tắt vai, và chỉ bằng `bat_tat_vai`. Vai khác cần thêm người thì nhắn ＠[CEO].
+- Đội hình ban đầu và phòng ban: chỉ đề xuất, chủ quyết.
 - Không tạo vai mới ngoài danh sách khi một vai sẵn có nhận được việc đó.
 - Thêm một vai chỉ khi đủ ba điều: bảng việc và cổng duyệt đang chạy ổn, một vai hiện tại đã quá tải thật, và gọi tên được mảng việc mới trong vài chữ.
 
 ## Sau khi làm xong
 
-Việc bật một vai module do skill `/them-nhan-su` làm, mỗi lần một vai.
+Bật một vai có sẵn: `bat_tat_vai`, mỗi lần một vai. Vai mới ngoài danh sách, hoặc chủ muốn được hướng dẫn chuẩn bị từng bước: skill `/them-nhan-su`.

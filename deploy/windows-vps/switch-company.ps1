@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Chuyển đổi nóng giữa các doanh nghiệp (1 lệnh) hoặc tạm dừng toàn bộ doanh nghiệp trên Windows VPS.
+  Đổi công ty chính (công ty giữ :8080/:3100, web của nó là cửa vào chung) hoặc tạm dừng toàn bộ doanh nghiệp trên Windows VPS.
 
 .DESCRIPTION
   Quy trình an toàn 100% chống rò rỉ dữ liệu & hỏng SQLite WAL:
@@ -135,7 +135,8 @@ $secretEnvPath = [string](Get-SafeProp -Obj $switchResult -Name 'secret_env_path
 # 4. Khởi động lại dịch vụ nền cho công ty mới & kiểm chứng /api/overview
 if (-not $SkipStart) {
     Write-Host ("[switch] Bước 3/3: Khởi chạy dịch vụ nền cho '{0}'..." -f $Company)
-    & (Join-Path $PSScriptRoot 'start-office.ps1') -Company $Company -CorePort $CorePort -PixelPort $PixelPort
+    # Không truyền -Company: $Company vừa thành công ty chính, và các công ty đang chạy song song cũng được bật lại.
+    & (Join-Path $PSScriptRoot 'start-office.ps1') -CorePort $CorePort -PixelPort $PixelPort
     if ($LASTEXITCODE -ne 0) {
         Write-Error "start-office.ps1 thất bại cho công ty '$Company' (mã $LASTEXITCODE)."
         exit $LASTEXITCODE

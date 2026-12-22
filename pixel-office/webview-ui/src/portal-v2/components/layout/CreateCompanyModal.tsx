@@ -30,6 +30,8 @@ export interface CreatedCompany {
   workspacePath: string;
   displayName: string;
   ceoSession?: CeoSessionInfo;
+  /** Công ty mới có máy chủ riêng (nhiều công ty chạy cùng lúc): phải vào web của nó. */
+  chayRieng?: boolean;
 }
 
 export interface CreateCompanyFormProps {
@@ -79,6 +81,7 @@ export function CreateCompanyForm({ onClose, onCreated, onBusyChange }: CreateCo
         workspacePath: res.data.workspace_path || '',
         displayName: cleanName,
         ceoSession: res.data.ceo_session,
+        chayRieng: res.data.chay_rieng === true,
       });
     } finally {
       setBusyState(false);

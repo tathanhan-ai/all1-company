@@ -100,9 +100,10 @@ def ai_office_home() -> Path:
     return resolve_registry_dir()
 
 
-def doc_pids(home: Path | None = None) -> dict[str, Any] | None:
-    """`pids.json` của `start-office.ps1`; None khi không có (đã dừng có chủ ý) hoặc hỏng."""
-    path = Path(home if home is not None else ai_office_home()) / "pids.json"
+def doc_pids(home: Path | None = None, song_song: str = "") -> dict[str, Any] | None:
+    """`pids.json` của `start-office.ps1`; None khi không có (đã dừng có chủ ý) hoặc hỏng. Công ty chạy song song với
+    công ty chính (`nhieu_cong_ty`) có tệp riêng `pids-<mã>.json`."""
+    path = Path(home if home is not None else ai_office_home()) / (f"pids-{song_song}.json" if song_song else "pids.json")
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
@@ -269,7 +270,10 @@ def vong(
     now = time.time() if now is None else now
     if os.environ.get(BIEN_TAT, "").strip() == "0":
         return {"viec": "tat", "ghi_chu": f"Bước gác web đang tắt ({BIEN_TAT}=0)."}
-    pids = doc_pids(home)
+    song_song = _ma_song_song(root)
+    if song_song and bat is None:
+        bat = _nho_bat(song_song)  # chỉ bật lại công ty này, không khởi động lại công ty chính
+    pids = doc_pids(home, song_song)
     st = doc_trang_thai(root)
     if pids is None:
         if not dry_run and (_so(st.get("lan_hong")) or _so(st.get("lan_bat_lien"))):
@@ -331,6 +335,24 @@ def vong(
         return kq
     _ghi_trang_thai(root, st)
     return kq
+
+
+def _ma_song_song(root: Path) -> str:
+    """Mã công ty khi nó chạy song song với công ty chính; công ty chính hay chưa ghi sổ thì rỗng."""
+    from .nhieu_cong_ty import cua_thu_muc
+
+    ct, _ = cua_thu_muc(root)
+    return ct.ma if ct is not None and not ct.chinh else ""
+
+
+def _nho_bat(ma: str) -> Callable[[str], tuple[str, str]]:
+    def bat(_ten: str) -> tuple[str, str]:
+        from .nhieu_cong_ty import nho_bat
+
+        ma_kq, _, them = nho_bat(ma).partition(" ")
+        return ma_kq, them
+
+    return bat
 
 
 def _bao_nguoi_cai_dat(text: str) -> bool:

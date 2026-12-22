@@ -86,6 +86,18 @@ def test_cli_root_falls_back_to_engine_without_active_company(tmp_path: Path, mo
 # ---------------------------------------------------------------------------
 
 STUB_OK = "﻿exit 0\n"
+# Thay cho bộ cài thật (tải từ mạng): ghi lại lượt gọi, tạo thư viện web; THU_MAT_MANG=1 giả lập mất mạng.
+STUB_CAI_DAT = """﻿param([string]$Phan, [string]$ThuMuc, [string]$EngineRoot, [switch]$KhongSuaPath)
+Add-Content -LiteralPath (Join-Path $ThuMuc 'cai-dat.goi') "$Phan|$KhongSuaPath"
+if ($env:THU_MAT_MANG -eq '1') { exit 1 }
+if ($env:THU_TIEN_TRINH_CON -eq '1') { Start-Process -FilePath ping.exe -ArgumentList '-n 100 127.0.0.1' -WindowStyle Hidden }
+if ($Phan -eq 'pixel-office') {
+    $d = Join-Path $EngineRoot 'pixel-office\\node_modules\\fastify'
+    New-Item -ItemType Directory -Force -Path $d | Out-Null
+    Set-Content -LiteralPath (Join-Path $d 'index.js') 'module.exports = 2'
+}
+exit 0
+"""
 
 
 def _make_engine(root: Path, version: str, *, node_deps: dict[str, str] | None = None, node_modules: bool = True,
@@ -104,6 +116,7 @@ def _make_engine(root: Path, version: str, *, node_deps: dict[str, str] | None =
     shutil.copy2(VPS_DIR / "_common.ps1", vps / "_common.ps1")
     (vps / "start-office.ps1").write_text(STUB_OK, encoding="utf-8")
     (vps / "stop-office.ps1").write_text(STUB_OK, encoding="utf-8")
+    (vps / "cai-dat.ps1").write_text(STUB_CAI_DAT, encoding="utf-8")
     px = root / "pixel-office"
     (px / "dist" / "webview").mkdir(parents=True)
     (px / "dist" / "cli.js").write_text(f"// {version}\n", encoding="utf-8")
@@ -316,9 +329,107 @@ def test_cap_nhat_bam_dup_khi_khong_co_gi_de_lam(tmp_path: Path) -> None:
     _write_registry(home, tmp_path / "khong-co", engine=cai)
     proc = _bam_dup(moi, home, *THU)
     assert proc.returncode == 1 and "cũ hơn" in proc.stdout and _engine_version(cai) == "VERSION = '5.2.0'"
-    shutil.rmtree(cai)
+
+
+# --- lỡ xoá thư mục cài, dữ liệu công ty còn (chủ gặp 22/12/2026) -------------------------------------------------------
+
+
+def _mat_thu_muc(tmp_path: Path, con_sot: tuple[str, ...] | None = None, ban_cu: str = "5.0.0") -> tuple[Path, Path, Path]:
+    """Máy từng cài ở `VanPhongAI`; thư mục đó đã bị xoá, hoặc xoá dở chỉ còn `con_sot`."""
+    cai = _make_engine(tmp_path / "VanPhongAI", ban_cu)
+    cong_ty = tmp_path / "CongTyAI" / "tra-viet"
+    (cong_ty / ".memory").mkdir(parents=True)
+    (cong_ty / ".memory" / "office_brain.db").write_bytes(b"bo nho")
+    home = tmp_path / "home"
+    _write_registry(home, cong_ty, engine=cai)
+    for f in [p for p in cai.rglob("*") if p.is_file()]:
+        if con_sot is None or not f.relative_to(cai).as_posix().startswith(con_sot):
+            f.unlink()
+    if con_sot is None:
+        shutil.rmtree(cai)
+    return cai, home, cong_ty
+
+
+@windows_only
+@pytest.mark.parametrize("con_sot", [None, ("src/", "pyproject.toml"), ("deploy/",)])
+def test_cap_nhat_cai_lai_khi_thu_muc_cai_da_mat(tmp_path: Path, con_sot: tuple[str, ...] | None) -> None:
+    cai, home, cong_ty = _mat_thu_muc(tmp_path, con_sot)
+    moi = _make_engine(tmp_path / "Tai ve" / "VanPhongAI-v5.1.0", "5.1.0", node_modules=False)
     proc = _bam_dup(moi, home, *THU)
-    assert proc.returncode == 1 and "không còn" in proc.stdout
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "đã cài Văn phòng AI ở" in proc.stdout and "ĐÃ CÀI LẠI bản 5.1.0" in proc.stdout
+    assert "CAI-DAT-NHANH" not in proc.stdout
+    assert _engine_version(cai) == "VERSION = '5.1.0'" and (cai / "pixel-office/node_modules/fastify/index.js").is_file()
+    assert (cong_ty / ".memory" / "office_brain.db").read_bytes() == b"bo nho"
+    ban_cu = list((tmp_path / "VanPhongAI-cap-nhat" / "ban-cu").glob("*"))
+    assert len(ban_cu) == (0 if con_sot is None else 1)  # phần còn sót được cất, không xoá
+    goi = (home / "cai-dat.goi").read_text(encoding="utf-8").split()
+    assert goi == ["pixel-office|True", "vanphong-core|True"]  # không đụng biến môi trường của người dùng Windows
+    assert "không cần cập nhật" in _bam_dup(moi, home, *THU).stdout  # bấm lần nữa thì biết là đã xong
+
+
+@windows_only
+def test_cap_nhat_cai_lai_khi_goi_moi_nam_dung_cho_cu(tmp_path: Path) -> None:
+    """Xoá thư mục cũ rồi giải nén gói mới vào đúng tên đó và bấm CAP-NHAT ngay trong đó."""
+    cai, home, _ = _mat_thu_muc(tmp_path)
+    _make_engine(cai, "5.1.0", node_modules=False)
+    proc = _bam_dup(cai, home, *THU)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "ĐÃ CÀI LẠI bản 5.1.0" in proc.stdout and (cai / "pixel-office/node_modules/fastify/index.js").is_file()
+    assert not list((tmp_path / "VanPhongAI-cap-nhat").glob("goi-*"))
+
+
+@windows_only
+def test_cap_nhat_khong_treo_theo_tien_trinh_con_chay_mai(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Máy không có việc hẹn giờ thì web được bật ngay trong lượt cập nhật và chạy mãi: cửa sổ vẫn phải xong (22/12/2026)."""
+    import time
+
+    _, home, _ = _mat_thu_muc(tmp_path)
+    moi = _make_engine(tmp_path / "Tai ve" / "VanPhongAI-v5.1.0", "5.1.0", node_modules=False)
+    monkeypatch.setenv("THU_TIEN_TRINH_CON", "1")
+    luc = time.monotonic()
+    proc = _bam_dup(moi, home, *THU)
+    assert proc.returncode == 0 and "ĐÃ CÀI LẠI" in proc.stdout and time.monotonic() - luc < 85
+
+
+@windows_only
+def test_cap_nhat_cai_lai_mat_mang_thi_chua_doi_gi(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cai, home, _ = _mat_thu_muc(tmp_path, ("src/",))
+    moi = _make_engine(tmp_path / "Tai ve" / "VanPhongAI-v5.1.0", "5.1.0", node_modules=False)
+    monkeypatch.setenv("THU_MAT_MANG", "1")
+    proc = _bam_dup(moi, home, *THU)
+    assert proc.returncode == 1 and "Kiểm mạng" in proc.stdout and "còn nguyên" in proc.stdout
+    assert _engine_version(cai) == "VERSION = '5.0.0'" and not (cai / "pyproject.toml").exists()
+    monkeypatch.delenv("THU_MAT_MANG")
+    assert "ĐÃ CÀI LẠI" in _bam_dup(moi, home, *THU).stdout
+
+
+@windows_only
+def test_cap_nhat_cai_lai_khong_nhan_goi_cu_hon_va_khong_dung_thu_muc_la(tmp_path: Path) -> None:
+    cai, home, _ = _mat_thu_muc(tmp_path)
+    (home / "state").mkdir(exist_ok=True)
+    (home / "state" / "cap-nhat.json").write_text(json.dumps({"ket_qua": "xong", "ban_moi": "5.2.0", "thu_muc_cai": str(cai)}), encoding="utf-8")
+    moi = _make_engine(tmp_path / "Tai ve" / "VanPhongAI-v5.1.0", "5.1.0", node_modules=False)
+    proc = _bam_dup(moi, home, *THU)
+    assert proc.returncode == 1 and "cũ hơn bản đang dùng 5.2.0" in proc.stdout and not cai.exists()
+    (home / "state" / "cap-nhat.json").unlink()
+    cai.mkdir()
+    (cai / "anh-gia-dinh.jpg").write_bytes(b"x")
+    proc = _bam_dup(moi, home, *THU)
+    assert proc.returncode == 1 and "đang chứa thứ khác" in proc.stdout
+    assert [p.name for p in cai.iterdir()] == ["anh-gia-dinh.jpg"]
+
+
+@windows_only
+def test_cap_nhat_cai_lai_khi_phan_con_sot_dang_bi_giu(tmp_path: Path) -> None:
+    """Xoá không hết vì có chương trình đang mở tệp trong đó: không dời được thì chép bản mới đè lên."""
+    cai, home, _ = _mat_thu_muc(tmp_path, ("templates/", "src/"))
+    moi = _make_engine(tmp_path / "Tai ve" / "VanPhongAI-v5.1.0", "5.1.0", node_modules=False)
+    (cai / "templates").mkdir()
+    with (cai / "templates" / "dang-mo.txt").open("w", encoding="utf-8"):
+        proc = _bam_dup(moi, home, *THU)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "ĐÃ CÀI LẠI" in proc.stdout and _engine_version(cai) == "VERSION = '5.1.0'"
 
 
 def test_bo_cai_co_tep_cap_nhat() -> None:

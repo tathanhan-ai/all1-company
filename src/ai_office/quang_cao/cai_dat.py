@@ -83,6 +83,53 @@ def ket_noi(conn: sqlite3.Connection, *, slug: str, ten: str, token: str, now: d
     return [{"ma": t.ma, "ten": t.ten, "tien_te": t.tien_te, "lech_gio_utc": t.lech_gio_utc} for t in ds]
 
 
+
+# Mức an toàn đặt sẵn ngay khi nối mã lần đầu, để chủ không phải tự điền mới thử được. Chỉ đặt chỗ còn trống:
+# chủ đã đặt gì thì giữ nguyên. Trần chỉ có sẵn cho tiền đã biết mức hợp lý; tiền khác chủ tự đặt.
+TRAN_SAN: dict[str, tuple[int, int]] = {"VND": (100_000, 150_000)}
+NGHI_SAN = (5, 30)
+KHOA_DAT_SAN_TK = "dat_san_tai_khoan"  # bật sẵn tài khoản, chọn sẵn Trang: chỉ một lần, lần nối sau giữ ý chủ
+
+
+def dat_san_an_toan(conn: sqlite3.Connection, ds: list[dict], goc: str | None = None) -> list[str]:
+    """Sau ket_noi: bật Chạy thử nếu chủ chưa từng đặt, đặt trần còn trống, bật tài khoản và chọn Trang khi chỉ có một.
+
+    Trả các câu báo chủ đã đặt sẵn những gì (rỗng nếu không đặt gì). Không bao giờ nâng trần chủ đã đặt.
+    """
+    da: list[str] = []
+    if conn.execute("SELECT 1 FROM qc_trang_thai WHERE khoa = ?", (bao_ve.KHOA_CHAY_THU,)).fetchone() is None:
+        bao_ve.dat_chay_thu(conn, True)
+        da.append("bật Chạy thử (chưa gửi gì lên Facebook)")
+    for tt in sorted({str(t.get("tien_te") or "").upper() for t in ds}):
+        if tt not in TRAN_SAN or conn.execute("SELECT 1 FROM qc_tran WHERE tien_te = ?", (tt,)).fetchone():
+            continue
+        ngay, cung = TRAN_SAN[tt]
+        dat_tran(conn, tien_te=tt, tran_ngay=ngay, tran_cung=cung, nghi_min=NGHI_SAN[0], nghi_max=NGHI_SAN[1])
+        da.append(f"trần ngày {tien.viet(ngay, tt)}, trần cứng {tien.viet(cung, tt)}, "
+                  f"nghỉ {NGHI_SAN[0]}–{NGHI_SAN[1]} giây giữa hai lần sửa")
+    da_lam = conn.execute("SELECT 1 FROM qc_trang_thai WHERE khoa = ?", (KHOA_DAT_SAN_TK,)).fetchone()
+    if da_lam is None:
+        conn.execute("INSERT INTO qc_trang_thai (khoa, gia_tri) VALUES (?, 'true')", (KHOA_DAT_SAN_TK,))
+        conn.commit()
+    if da_lam is None and len(ds) == 1 and conn.execute("SELECT 1 FROM qc_tai_khoan WHERE bat = 1").fetchone() is None:
+        ma = str(ds[0]["ma"])
+        try:
+            bat_tai_khoan(conn, ma, True)
+            da.append(f"bật tài khoản {ma}")
+        except ValueError:
+            pass  # tiền chưa hỗ trợ: để chủ thấy lời báo ở bước 3
+        h = conn.execute("SELECT bat, trang_id FROM qc_tai_khoan WHERE ma = ?", (ma,)).fetchone()
+        if h and h[0] == 1 and not h[1]:
+            try:
+                trang = ds_trang(conn, ma, goc)
+            except ValueError:
+                trang = []  # chưa giao Trang: chủ chọn sau ở bước 3
+            if len(trang) == 1:
+                chon_trang(conn, ma, trang[0]["ma"], goc)
+                da.append(f"chọn Trang {trang[0]['ten']}")
+    return da
+
+
 def bat_tai_khoan(conn: sqlite3.Connection, ma: str, bat: bool) -> None:
     tien_te = (_tk(conn, ma)[2] or "").upper()
     if bat and (tien_te not in tien.SO_MU or tien_te not in META_OFFSET):

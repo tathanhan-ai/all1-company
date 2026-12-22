@@ -351,6 +351,7 @@ export async function createWorkspaceApi(
     active_company?: string;
     workspace_path?: string;
     ceo_session?: CeoSessionInfo;
+    chay_rieng?: boolean;
     detail?: string;
   }>(
     '/api/v4/workspaces/create',

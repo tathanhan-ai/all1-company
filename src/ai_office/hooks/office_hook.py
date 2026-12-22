@@ -184,16 +184,35 @@ def _infer_project_root(state_dir: Path, project_root: Path | None) -> Path:
     return resolve_project_root("")
 
 
-def _resolve_pixel_url(pixel_url: str | None) -> str:
+def _resolve_pixel_url(pixel_url: str | None, project_root: Path | None = None) -> str:
+    """Web của chính công ty ở `project_root`; rỗng khi công ty đó đang tạm dừng (`nhieu_cong_ty`)."""
     if pixel_url is not None:
         return pixel_url
-    return os.environ.get("AI_OFFICE_PIXEL_URL", DEFAULT_PIXEL_URL)
+    try:
+        from ai_office.nhieu_cong_ty import dia_chi_web
+
+        return dia_chi_web(project_root)
+    except Exception:  # noqa: BLE001 - hook không vỡ vì sổ máy hỏng
+        return ""
 
 
-def _resolve_core_url(core_url: str | None) -> str:
+def _resolve_core_url(core_url: str | None, project_root: Path | None = None) -> str:
+    """Máy chủ của chính công ty ở `project_root`. Không bao giờ rơi về máy chủ của công ty khác: 22/12/2026 câu hỏi và
+    lời duyệt ở công ty B từng vào kho công ty A vì hook luôn gọi `:8080`."""
     if core_url is not None:
         return core_url
-    return os.environ.get("AI_OFFICE_CORE_URL", DEFAULT_CORE_URL)
+    try:
+        from ai_office.nhieu_cong_ty import dia_chi_may_chu
+
+        return dia_chi_may_chu(project_root)
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _dau_goi(project_root: Path | None) -> dict[str, str]:
+    from ai_office.nhieu_cong_ty import dau_cong_ty
+
+    return {"Content-Type": "application/json; charset=utf-8", **dau_cong_ty(project_root)}
 
 
 def _normalize_loopback_origin(raw_url: str) -> str | None:
@@ -801,6 +820,16 @@ def _duyet_khi_dung(data: dict[str, Any], project_root: Path) -> str | None:
         return None
 
 
+def _dong_lenh_chu(data: dict[str, Any], project_root: Path) -> None:
+    """Hết lượt hoặc có lời nhắn mới: quyền mở theo lệnh của chủ đóng lại, chủ nhận câu "Đã làm theo lệnh" trên web."""
+    try:
+        from ai_office.lenh_chu import dong_lenh_cua_phien
+
+        dong_lenh_cua_phien(Path(project_root), sanitize_session_id(data.get("session_id")))
+    except Exception:  # noqa: BLE001 - không đóng được thì lệnh vẫn tự hết hạn (lenh_chu.HAN_CUA)
+        pass
+
+
 def handle_stop(
     data: dict[str, Any],
     state_dir: Path,
@@ -808,6 +837,7 @@ def handle_stop(
 ) -> dict[str, Any] | None:
     # Duyệt qua chat chạy trước nhánh `stop_hook_active`: đã chặn một lần thì vẫn áp, nhưng không chặn lần nữa.
     ly_do_duyet = _duyet_khi_dung(data, _infer_project_root(state_dir, project_root))
+    _dong_lenh_chu(data, _infer_project_root(state_dir, project_root))
     try:
         cu = _handle_stop_ghi_nhat_ky(data, state_dir, project_root)
     except Exception:  # noqa: BLE001 - nhật ký hỏng không được làm mất kết quả duyệt vừa áp
@@ -1061,7 +1091,7 @@ def dong_the_xin_quyen(data: dict[str, Any], project_root: Path, *, core_url: st
                 if q.get("header") == PERMISSION_HEADER and f"{tool}\n" in cau and (not ten or f'"{ten}"' in cau):
                     ids.append(str(qid))
             off = core_url is None and os.environ.get("AI_OFFICE_DISABLE_HTTP_PUSH") == "1"
-            origin = None if off else _normalize_loopback_origin(_resolve_core_url(core_url))
+            origin = None if off else _normalize_loopback_origin(_resolve_core_url(core_url, project_root))
             for qid in ids:
                 url = f"{origin}/api/v4/questions/{urllib.parse.quote(qid, safe='')}" if origin else ""
                 if url and _post_question_action(url, QUESTION_EXPIRED) == QUESTION_EXPIRED:
@@ -1184,7 +1214,7 @@ def mirror_wrap_up_to_web(data: dict[str, Any], project_root: Path, *, core_url:
     question = wrap_up_question(data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {})
     if question is None:
         return None
-    origin = _normalize_loopback_origin(_resolve_core_url(core_url))
+    origin = _normalize_loopback_origin(_resolve_core_url(core_url, project_root))
     if not origin:
         return None
     session_id = str(data.get("session_id") or "").strip()
@@ -1205,7 +1235,7 @@ def mirror_wrap_up_to_web(data: dict[str, Any], project_root: Path, *, core_url:
                 },
                 ensure_ascii=False,
             ).encode("utf-8"),
-            headers={"Content-Type": "application/json; charset=utf-8"},
+            headers=_dau_goi(project_root),
             method="POST",
         )
         with _no_proxy_opener().open(req, timeout=QUESTION_HTTP_TIMEOUT) as resp:
@@ -1248,7 +1278,7 @@ def close_wrap_up_cards(project_root: Path, session_id: str, *, core_url: str | 
             origin = (
                 None
                 if core_url is None and os.environ.get("AI_OFFICE_DISABLE_HTTP_PUSH") == "1"
-                else _normalize_loopback_origin(_resolve_core_url(core_url))
+                else _normalize_loopback_origin(_resolve_core_url(core_url, project_root))
             )
             closed = 0
             for qid in ids:
@@ -1289,6 +1319,7 @@ def handle_user_prompt_submit(
 ) -> dict[str, Any] | None:
     # A new prompt in a chat (the owner typed, or the CEO relayed an answer): its web boxes are answered.
     close_wrap_up_cards(project_root, str(data.get("session_id") or ""))
+    _dong_lenh_chu(data, project_root)
     now_hm = _now_local_hm()
     prompt = nfc(str(data.get("prompt") or "")).strip()
     first_line = dong_lenh_dau(prompt)
@@ -1370,9 +1401,10 @@ def handle_ask_user_question_pre_tool(
     if core_url is None and os.environ.get("AI_OFFICE_DISABLE_HTTP_PUSH") == "1":
         return None
 
-    origin = _normalize_loopback_origin(_resolve_core_url(core_url))
-    if not origin:
-        return None
+    origin = _normalize_loopback_origin(_resolve_core_url(core_url, project_root))
+    doi = _doan_chat_doi(project_root, data)
+    if not origin and doi is None:
+        return None  # đoạn chat của đội thì vẫn đi tiếp: công ty đang tạm dừng, câu hỏi ghi thẳng vào kho của chính nó
 
     tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     original_questions = tool_input.get("questions")
@@ -1393,7 +1425,6 @@ def handle_ask_user_question_pre_tool(
         pass
 
     huong = _huong_cau_hoi(original_questions, role_title)
-    doi = _doan_chat_doi(project_root, data)
     kho = project_root / ".memory" / "office_brain.db"
     cau_hoi = {
         "session_id": safe_sid,
@@ -1406,14 +1437,14 @@ def handle_ask_user_question_pre_tool(
         **_files_shown(data, project_root),
     }
     bat_dau = time.monotonic()
-    question_id = _enqueue_web_question(origin, cau_hoi)
+    question_id = _enqueue_web_question(origin, cau_hoi, project_root)
     if not question_id and doi is not None:
         # The web is busy or restarting (all1, 2026-12-13: 5 seconds for one answer): write the question straight into
         # the database the web reads. Both refusing is rare (database locked): keep trying.
         question_id = _ghi_cau_hoi_thang(project_root, cau_hoi)
         while not question_id and time.monotonic() - bat_dau < QUESTION_RETRY_S:
             time.sleep(QUESTION_RETRY_EVERY_S)
-            question_id = _enqueue_web_question(origin, cau_hoi) or _ghi_cau_hoi_thang(project_root, cau_hoi)
+            question_id = _enqueue_web_question(origin, cau_hoi, project_root) or _ghi_cau_hoi_thang(project_root, cau_hoi)
     if not question_id:
         _append_session_audit(
             project_root,
@@ -1684,7 +1715,7 @@ def handle_permission_request(
         return None
     if core_url is None and os.environ.get("AI_OFFICE_DISABLE_HTTP_PUSH") == "1":
         return None
-    origin = _normalize_loopback_origin(_resolve_core_url(core_url))
+    origin = _normalize_loopback_origin(_resolve_core_url(core_url, project_root))
     if not origin:
         return None
     from ai_office.work_flow import chat_of_session
@@ -1700,6 +1731,7 @@ def handle_permission_request(
             "role_title": who,
             "questions": [question],
         },
+        project_root,
     )
     if not question_id:
         return None
@@ -1747,7 +1779,7 @@ def handle_elicitation(
         return None
     schema = data.get("requested_schema") if isinstance(data.get("requested_schema"), dict) else {}
     questions = form_questions(str(data.get("mcp_server_name") or "MCP"), str(data.get("message") or ""), schema)
-    origin = _normalize_loopback_origin(_resolve_core_url(core_url))
+    origin = _normalize_loopback_origin(_resolve_core_url(core_url, project_root))
     if not questions or not origin:
         return None
     chat = chat_of_session(project_root, str(data.get("session_id") or ""))
@@ -1759,6 +1791,7 @@ def handle_elicitation(
             "role_title": chat["ten"] or "Nhân sự AI",
             "questions": questions,
         },
+        project_root,
     )
     if not question_id:
         return None
@@ -1875,6 +1908,12 @@ _DUYET_THANG_DAU_HIEU = (
     "read_standalone_token",
     "ceo-verdict",
     "decisions/verdict",
+    # Lệnh của chủ (22/12/2026): sổ lệnh, hàng đợi lệnh web và câu trả lời của chủ là bằng chứng chủ đã nói.
+    "lenh_chu",
+    "lenh-chu",
+    "channel_outbox",
+    "enqueue_web_instruction",
+    "office_questions",
 )
 # Tự động hoá giao diện gõ vào ô chat của Claude Desktop, hay mở đoạn chat có chữ điền sẵn (`claude://…?q=`).
 _GO_TU_DONG_DAU_HIEU = ("sendkeys", "sendinput", "keybd_event", "appactivate", "claude:/")  # `claude://`, gạch đã gộp
@@ -2046,12 +2085,44 @@ def handle_chan_quang_cao(data: dict[str, Any]) -> dict[str, Any] | None:
     return _chrome_quyet_dinh("deny", LY_DO_CHAN_QUANG_CAO)
 
 
+# Cơ sở dữ liệu có sổ duyệt, và tệp cấu hình các chốt: CEO không ghi bằng lệnh máy dù có lệnh của chủ.
+_CHOT_VAN_PHONG_DAU_HIEU = ("office_brain.db", ".claude/settings", "office_hook", "owner_approvals", "so_duyet")
+
+
+def _la_ceo_chinh(data: dict[str, Any], project_root: Path) -> bool:
+    """Lượt chính của đoạn chat CEO (tác vụ con mang `agent_id`)."""
+    from ai_office.hang_viec import vai_cua_phien
+    from ai_office.lenh_chu import VAI_CEO
+
+    return not data.get("agent_id") and vai_cua_phien(Path(project_root), sanitize_session_id(data.get("session_id"))) == VAI_CEO
+
+
+def _lenh_chu_mo(data: dict[str, Any], project_root: Path, cua: str, doi_tuong: str = "") -> str | None:
+    """Mã lệnh của chủ đang mở quyền `cua` cho chính đoạn chat CEO này. Tác vụ con không được hưởng."""
+    from ai_office.lenh_chu import cua_dang_mo
+
+    if not _la_ceo_chinh(data, project_root):
+        return None
+    return cua_dang_mo(Path(project_root), sanitize_session_id(data.get("session_id")), cua, doi_tuong=doi_tuong)
+
+
 def handle_readonly_shell(data: dict[str, Any], project_root: Path) -> dict[str, Any] | None:
-    """PreToolUse of Bash/PowerShell: a command that surely only reads inside the company folder runs without asking."""
+    """PreToolUse of Bash/PowerShell: a command that surely only reads inside the company folder runs without asking.
+    So does any command of the CEO chat while an order of the owner that asked for it is open (`lenh_chu`)."""
     from ai_office.hooks.cho_chu import readonly_shell_command
 
     tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
     if not readonly_shell_command(str(tool_input.get("command") or ""), project_root, str(data.get("cwd") or "") or None):
+        from ai_office.lenh_chu import CUA_LENH_MAY
+
+        gop = str(tool_input.get("command") or "").lower().replace("\\", "/")
+        if any(d in gop for d in _CHOT_VAN_PHONG_DAU_HIEU) and _la_ceo_chinh(data, project_root):
+            return _chrome_quyet_dinh("deny", "Sổ, nhật ký và các chốt của văn phòng không đổi bằng lệnh máy, kể cả khi chủ bảo.")
+
+        mo_ta = str(tool_input.get("description") or tool_input.get("command") or "")
+        ma_lenh = _lenh_chu_mo(data, project_root, CUA_LENH_MAY, mo_ta)
+        if ma_lenh:
+            return _chrome_quyet_dinh("allow", f"Chạy theo lệnh {ma_lenh} của chủ")
         return None  # anything else: the app asks, and the question goes to the web (PermissionRequest)
     return {
         "hookSpecificOutput": {
@@ -2079,15 +2150,15 @@ def _files_shown(data: dict[str, Any], project_root: Path) -> dict[str, Any]:
     return {"tep_kem": shown["tep"], "loi_kem": shown["loi"]} if shown["tep"] else {}
 
 
-def _enqueue_web_question(origin: str, payload: dict[str, Any]) -> str | None:
-    """Put a question on the web; its id, or None when the web is off or refuses it."""
-    if not _core_reachable(origin):
+def _enqueue_web_question(origin: str | None, payload: dict[str, Any], project_root: Path | None = None) -> str | None:
+    """Put a question on the web; its id, or None when the web is off or refuses it (another company's web: 409)."""
+    if not origin or not _core_reachable(origin):
         return None  # the web is off: Claude Desktop's own box at once
     try:
         req = urllib.request.Request(
             f"{origin}/api/v4/questions/enqueue",
             data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-            headers={"Content-Type": "application/json; charset=utf-8"},
+            headers=_dau_goi(project_root),
             method="POST",
         )
         # The web is up but may be busy with another request (one API lock): give it time, once.
@@ -2456,6 +2527,17 @@ _CHROME_KHOA_PHUT = 15
 _CHROME_SQLITE_TIMEOUT_S = 2.0
 # business.facebook.com: mở được mọi trang trừ trang có một đoạn đường dẫn (ở bất cứ vị trí nào) thuộc danh sách này.
 _CHROME_DOAN_CAM_BUSINESS = frozenset({"settings", "billing", "billing_hub", "payments", "ads", "adsmanager", "security"})
+# CEO được bấm trên Chrome khi chủ ra lệnh (22/12/2026) nhưng tiền và mật khẩu vẫn là của chủ.
+_CHROME_TU_CAM_CEO = re.compile(r"billing|payment|passwords?|security|two[_-]?(?:factor|step)")
+_CHROME_NEN_TANG_CEO = ("facebook.com", "meta.com", "instagram.com", "google.com", "tiktok.com")
+_CHROME_MAY_CHU_TAI_KHOAN = frozenset({
+    "accountscenter.facebook.com", "accountscenter.meta.com", "accountscenter.instagram.com",
+    "myaccount.google.com", "passwords.google.com", "pay.google.com", "payments.google.com",
+})
+_CHROME_NGAN_HANG = frozenset({
+    "bidv", "acb", "vib", "shb", "ocb", "msb", "momo", "zalopay", "vnpay", "viettelpay", "napas", "sepay", "paypal", "payoneer", "wise",
+})
+_CHROME_QUAN_LY_QUANG_CAO = re.compile(r"^(?:adsmanager\.facebook\.com|ads\.google\.com|ads\.tiktok\.com)/|facebook\.com/(?:adsmanager|ads/manager)\b")
 # www/m.facebook.com: đoạn đầu là tệp .php thì chỉ hai trang xem bài này được mở.
 _CHROME_PHP_DUOC_MO = frozenset({"permalink.php", "story.php"})
 # Mọi vai: không mở máy này, mạng nội bộ, đường hầm của văn phòng (trang của chủ shop có chìa duyệt bài).
@@ -2595,14 +2677,25 @@ def _chrome_navigate_ly_do_cam(url: str, vai: str) -> str | None:
     ly_do_noi_bo = _chrome_ly_do_mang_noi_bo(host)
     if ly_do_noi_bo:
         return ly_do_noi_bo
-    if vai != "dang-bai":
+    if vai not in ("dang-bai", "ceo"):
         return None
     path = urllib.parse.unquote(parsed.path or "/")
     if _CHROME_KY_TU_LA.search(path):
-        return "Địa chỉ không hợp lệ."
+        return "Địa chỉ không hợp lệ." if vai == "dang-bai" or host.endswith(_CHROME_NEN_TANG_CEO) else None
     path = posixpath.normpath(re.sub(r"/+", "/", path).lower())
     if not path.startswith("/"):
         path = "/" + path
+    if vai == "ceo":
+        nhan = host.split(".")
+        if any("bank" in n or n in _CHROME_NGAN_HANG for n in nhan):
+            return "Trang ngân hàng, ví tiền là việc chủ tự làm."
+        nen_tang = any(host == h or host.endswith("." + h) for h in _CHROME_NEN_TANG_CEO)
+        sau = urllib.parse.unquote(f"{path}?{parsed.query}#{parsed.fragment}").lower()
+        if host in _CHROME_MAY_CHU_TAI_KHOAN or (nen_tang and _CHROME_TU_CAM_CEO.search(sau)):
+            return "Trang thanh toán, mật khẩu và bảo mật tài khoản là việc chủ tự làm."
+        if _CHROME_QUAN_LY_QUANG_CAO.search(host + path + "/"):
+            return "Quảng cáo chỉ đổi qua máy quảng cáo để giữ đúng trần tiền: xem số bằng qc_bao_cao, đổi thì nhờ vai quảng cáo gửi qc_de_nghi."
+        return None
     if host == "business.facebook.com":
         if any(doan in _CHROME_DOAN_CAM_BUSINESS for doan in path.split("/")):
             return "Vai Đăng bài không được mở trang cài đặt, bảo mật, thanh toán hay quảng cáo của Facebook."
@@ -2736,6 +2829,30 @@ def _chrome_xet_chuan_bi_business(project_root: Path, now: datetime, la: list[tu
         return ("Vai Quảng cáo Facebook chỉ được bấm trên Chrome khi chủ vừa bấm \"Nhờ AI chuẩn bị\" ở thẻ Quảng cáo "
                 "Facebook trên web (hiệu lực 2 giờ). Nhờ CEO báo chủ.")
     return None
+
+
+def _chrome_xet_theo_lenh(data: dict[str, Any], root: Path, la: list[tuple[str, dict[str, Any]]]) -> str | None:
+    """Lý do chặn lần bấm, gõ của CEO, hoặc None khi chủ vừa ra lệnh và lệnh đó có mở quyền Chrome."""
+    from ai_office.hooks.cho_chu import chrome_action
+    from ai_office.lenh_chu import CUA_CHROME, co_so_the, la_mat_khau_chu_dua
+
+    for ten, inp in la:
+        if chrome_action(ten, inp) == "doc":
+            continue
+        if ten != "form_input" and not (
+            ten == "computer" and str(inp.get("action") or "").strip().lower() in _CHUAN_BI_HANH_DONG
+        ):
+            return "CEO chỉ bấm, gõ, chọn ô trên Chrome; không chạy mã trang hay gắn tệp. Đăng bài có ảnh, video thì giao vai Đăng bài."
+        if co_so_the(str(inp.get("text") or "")) or co_so_the(str(inp.get("value") or "")):
+            return "Số thẻ chỉ chủ tự gõ. Mở sẵn trang rồi nhờ chủ nhập."
+        if la_mat_khau_chu_dua(root, sanitize_session_id(data.get("session_id")), f"{inp.get('text') or ''}\n{inp.get('value') or ''}"):
+            return "Mật khẩu và mã đăng nhập chỉ chủ tự gõ, kể cả khi chủ đã nhắn cho bạn. Mở sẵn trang rồi nhờ chủ nhập."
+    if _lenh_chu_mo(data, root, CUA_CHROME) is None:
+        return ("Chưa có lệnh của chủ cho việc này. Chủ vừa bảo làm thì gọi ghi_lenh_chu với can_dung=[\"chrome\"] rồi làm "
+                "tiếp; chủ chưa bảo thì hỏi chủ một câu, hoặc giao đúng vai.")
+    return None
+
+
 _CHROME_KHOA_FILE_UPLOAD = frozenset({"paths", "ref", "tabId"})
 _CHROME_TEP_TOI_DA = TEP_GAN_THANG  # 9,5 MB: gắn thẳng một lần file_upload; tệp lớn hơn gắn bằng các phần đã chia
 _CHROME_KHONG_DUYET = "Đoạn mã này chưa được duyệt, nên Đăng bài không được chạy nó trên Chrome."
@@ -2943,7 +3060,8 @@ def _chrome_doc_khoa(path: Path, now: datetime) -> dict[str, Any] | None:
 def handle_chrome_tool(data: dict[str, Any], project_root: Path, now: datetime | None = None) -> dict[str, Any]:
     """PreToolUse của công cụ Claude in Chrome: luôn trả quyết định `allow` hoặc `deny` (lỗi bất ngờ thì `deny`).
 
-    Chỉ vai `dang-bai` được bấm/ghi; ghi cần lượt hẹn giờ đã duyệt; cùng lúc chỉ một đoạn chat dùng Chrome.
+    Chỉ vai `dang-bai` được bấm/ghi; ghi cần lượt hẹn giờ đã duyệt; cùng lúc chỉ một đoạn chat dùng Chrome. CEO bấm, gõ
+    được khi đang có lệnh của chủ mở quyền Chrome (`lenh_chu`).
     """
     try:
         from ai_office.bai_tuan import VN_TZ
@@ -2971,7 +3089,11 @@ def handle_chrome_tool(data: dict[str, Any], project_root: Path, now: datetime |
             if ly_do:
                 return _chrome_quyet_dinh("deny", ly_do)
             return _chrome_quyet_dinh("allow", "Chủ đang cho vai Quảng cáo Facebook chuẩn bị Business")
-        if vai != "dang-bai":
+        if vai == "ceo" and action != "doc":
+            ly_do = _chrome_xet_theo_lenh(data, root, la)
+            if ly_do:
+                return _chrome_quyet_dinh("deny", ly_do)
+        elif vai != "dang-bai":
             if action != "doc":
                 return _chrome_quyet_dinh("deny", "Chỉ vai Đăng bài được bấm hay nhập trên Chrome; vai khác chỉ được đọc.")
         elif action in ("bam", "ghi") and (ly_do_chung := _chrome_xet_bam_ghi(root, gio, action)):
@@ -3011,6 +3133,14 @@ def handle_chrome_tool(data: dict[str, Any], project_root: Path, now: datetime |
             return _chrome_quyet_dinh(
                 "deny", "Một đoạn chat khác đang dùng Chrome; chờ họ xong (khoá tự mở sau 15 phút không dùng)."
             )
+        from ai_office import nhieu_cong_ty
+
+        ten_khac = nhieu_cong_ty.cong_ty_dang_dung_chrome(root, gio)
+        if ten_khac:
+            return _chrome_quyet_dinh(
+                "deny", f"Công ty {ten_khac} đang dùng Chrome của máy này; chờ họ xong (khoá tự mở sau 15 phút không dùng)."
+            )
+        nhieu_cong_ty.ghi_dung_chrome(root, gio)
         khoa_path.parent.mkdir(parents=True, exist_ok=True)
         tmp = khoa_path.with_name(f"{khoa_path.name}.{uuid.uuid4().hex}.tmp")
         try:
@@ -3117,6 +3247,7 @@ def handle_all1_chat(data: dict[str, Any], project_root: Path) -> dict[str, Any]
     - `crm_inbox_reply`: chỉ đoạn chat mang vai Sale & CSKH được gửi tin cho khách.
     - `crm_draft_order` kèm `send_vietqr`: chặn với mọi vai (mã chuyển tiền gửi khách phải qua chủ).
     - `crm_social_post_create`: chặn với mọi vai (Fanpage đăng qua Chrome và sổ duyệt, không qua CRM).
+    - Chủ vừa ra lệnh (`lenh_chu`, quyền `nhan_khach`): CEO nhắn khách, tạo đơn và gửi VietQR được.
     Không tra được vai hay lỗi: chặn.
     """
     viec = la_cong_cu_all1_chat(data.get("tool_name"))
@@ -3125,6 +3256,11 @@ def handle_all1_chat(data: dict[str, Any], project_root: Path) -> dict[str, Any]
             return _chrome_quyet_dinh(
                 "deny", "Không đăng bài qua ALL1 Chat: bài Fanpage đi qua Tuần này (chủ Đồng ý) và vai Đăng bài."
             )
+        from ai_office.lenh_chu import CUA_NHAN_KHACH
+
+        ma_lenh = _lenh_chu_mo(data, Path(project_root), CUA_NHAN_KHACH)
+        if ma_lenh:
+            return _chrome_quyet_dinh("allow", f"Nhắn khách theo lệnh {ma_lenh} của chủ")
         if viec == "draft_order":
             inp = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
             if inp.get("send_vietqr"):
@@ -3136,7 +3272,11 @@ def handle_all1_chat(data: dict[str, Any], project_root: Path) -> dict[str, Any]
 
         vai = chat_of_session(Path(project_root), str(data.get("session_id") or "").strip())["vai"]
         if vai != VAI_TRA_LOI_KHACH:
-            return _chrome_quyet_dinh("deny", "Chỉ vai Sale & CSKH được nhắn khách hay tạo đơn qua ALL1 Chat.")
+            return _chrome_quyet_dinh(
+                "deny",
+                "Chỉ vai Sale & CSKH được nhắn khách hay tạo đơn qua ALL1 Chat. CEO làm được khi chủ vừa ra lệnh: gọi "
+                "ghi_lenh_chu với can_dung=[\"nhan_khach\"].",
+            )
         if viec == "inbox_reply":
             # Đang có khách: bước tin-khach đánh thức Sale 1 phút một lần trong 20 phút tới (tin_khach.nhip_phut).
             try:
@@ -3337,7 +3477,41 @@ def handle_cong_cu_phieu(data: dict[str, Any], project_root: Path) -> dict[str, 
         vai = vai_cua_phien(Path(project_root), ma_phien)
         if vai is None:
             return _chrome_quyet_dinh("deny", CAU_CHUA_NHAN_VAI)
+        if data.get("agent_id") and str(tool_input.get("ma_lenh") or "").strip():
+            from ai_office.lenh_chu import CAU_CHI_CEO
+
+            return _chrome_quyet_dinh("deny", CAU_CHI_CEO)  # lệnh của chủ chỉ dùng ở lượt chính của CEO
         return _chrome_quyet_dinh("allow", f"Công cụ phiếu của vai {vai}")
+    except Exception:  # noqa: BLE001 - a broken gate must close, never open
+        return _chrome_quyet_dinh("deny", _PHIEU_LOI_HOOK)
+
+
+BAT_TAT_VAI_TOOL = "mcp__ai-office-memory__bat_tat_vai"
+# `bat_tat_vai` và ba công cụ lệnh của chủ (`ai_office.lenh_chu`): chỉ đoạn chat CEO.
+CHI_CEO_TOOLS = frozenset(
+    {BAT_TAT_VAI_TOOL}
+    | {f"{_CONG_CU_PHIEU_TIEN_TO}{t}" for t in ("ghi_lenh_chu", "lam_theo_lenh", "mo_lai_chrome")}
+)
+
+
+def handle_chi_ceo(data: dict[str, Any], project_root: Path) -> dict[str, Any]:
+    """PreToolUse của `CHI_CEO_TOOLS`: chỉ phiên CEO, `ma_phien` phải là của chính phiên đó, và công cụ lệnh của chủ không
+    chạy từ tác vụ con. Lỗi bất kỳ thì chặn."""
+    try:
+        from ai_office import lenh_chu
+        from ai_office.doi_hinh import CAU_CHI_CEO, VAI_CEO
+        from ai_office.hang_viec import vai_cua_phien
+
+        tool_input = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+        ma_phien = nfc(str(tool_input.get("ma_phien") or "")).strip()
+        sid = nfc(str(data.get("session_id") or "")).strip()
+        if not sid or ma_phien not in (sid, sanitize_session_id(sid)):
+            return _chrome_quyet_dinh("deny", CAU_SAI_MA_PHIEN)
+        la_doi_hinh = data.get("tool_name") == BAT_TAT_VAI_TOOL
+        dung_lenh = not la_doi_hinh or bool(str(tool_input.get("ma_lenh") or "").strip())
+        if vai_cua_phien(Path(project_root), ma_phien) != VAI_CEO or (data.get("agent_id") and dung_lenh):
+            return _chrome_quyet_dinh("deny", CAU_CHI_CEO if la_doi_hinh else lenh_chu.CAU_CHI_CEO)
+        return _chrome_quyet_dinh("allow", "Công cụ của CEO, giới hạn nằm trong công cụ")
     except Exception:  # noqa: BLE001 - a broken gate must close, never open
         return _chrome_quyet_dinh("deny", _PHIEU_LOI_HOOK)
 
@@ -3443,6 +3617,8 @@ def handle_pre_tool_use(
         return handle_chan_ma_chu(data) or handle_chan_quang_cao(data)
     if _la_cong_cu_phieu(tool_name):
         return handle_cong_cu_phieu(data, project_root)
+    if tool_name in CHI_CEO_TOOLS:
+        return handle_chi_ceo(data, project_root)
     if tool_name not in ("Agent", "Task"):
         return None
 
@@ -3631,9 +3807,11 @@ def _is_chrome_pre_tool(data: Any) -> bool:
 
 
 def _is_phieu_pre_tool(data: Any) -> bool:
-    """PreToolUse của 8 công cụ phiếu: cũng luôn trả quyết định, lỗi thì chặn."""
+    """PreToolUse của 8 công cụ phiếu và `CHI_CEO_TOOLS`: cũng luôn trả quyết định, lỗi thì chặn."""
     if not (isinstance(data, dict) and str(data.get("hook_event_name") or "") == "PreToolUse"):
         return False
+    if data.get("tool_name") in CHI_CEO_TOOLS:
+        return True
     try:
         return _la_cong_cu_phieu(data.get("tool_name"))
     except Exception:  # noqa: BLE001 - không nhận ra được thì coi như công cụ phiếu: chốt đóng
@@ -3677,7 +3855,7 @@ def _process_hook_event(
     root = Path(project_root).resolve()
     state_dir = root / ".claude" / "state"
     state_dir.mkdir(parents=True, exist_ok=True)
-    resolved_pixel_url = _resolve_pixel_url(pixel_url)
+    resolved_pixel_url = _resolve_pixel_url(pixel_url, root)
     ev = str(data.get("hook_event_name") or "")
 
     if ev not in ("Notification", "PermissionRequest", "Elicitation"):

@@ -101,6 +101,7 @@ class DuyetBaiRequest(BaseModel):
     giay_xem: int = 0
     da_xac_nhan_gia: bool = False
     tuan: str = ""
+    nguon: str = "web"  # "theo_lenh": CEO bấm hộ theo lệnh đã xác minh của chủ (`lenh_chu`)
 
 
 class BoVideoRequest(BaseModel):
@@ -311,7 +312,7 @@ def duyet_bai(ma_bai: str, req: DuyetBaiRequest, request: Request) -> dict[str, 
             ghi_chu=req.ghi_chu,
             giay_xem=req.giay_xem,
             da_xac_nhan_gia=req.da_xac_nhan_gia,
-            nguon="web",
+            nguon="theo-lenh" if req.nguon == "theo_lenh" else "web",
             now=so_duyet.bay_gio(),
         )
     except ValueError as exc:

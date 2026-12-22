@@ -565,7 +565,7 @@ Ba nguyên tắc:
    - Telegram: **✅ Duyệt** rồi **✅ Xác nhận duyệt** (hoặc **Huỷ**); **🛑 Bỏ**.
 4. Lời duyệt được ký: chỉ trang web của chủ (qua link có mã) và bot Telegram ký được, mỗi yêu cầu dùng một lần. Gõ `Duyệt QC-…` trong chat **không có hiệu lực**. Báo "Em chưa chắc đây là anh/chị bấm, nên chưa làm…": chủ shop mở lại trang rồi bấm lại.
 5. Sau 10 giây, máy đọc lại đối tượng; số đã đổi thì huỷ và vai đề nghị lại. Đề nghị quá 24 giờ thì hết hạn, CEO nhắc một lần. CEO báo kết quả đúng một lần ("Phòng Quảng cáo báo kết quả").
-6. Chỉ công ty đang mở trên :8080 mới duyệt hoặc dừng được từ web và Telegram. Máy có nhiều công ty thì mở đúng công ty trước (`ai-office switch <mã công ty>`).
+6. Máy có nhiều công ty đang chạy: trên web, chủ chọn đúng công ty ở góc trên trái rồi duyệt; trên Telegram, nút của tin nào đi về công ty ghi ở đầu tin đó (`docs/35-nhieu-cong-ty-mot-cua.md`). Công ty đang tạm dừng thì không duyệt được.
 
 ### 7.4 Dừng, Chạy lại, Tắt hết
 

@@ -443,7 +443,7 @@ class OfficeOperationsEngine:
         self.store = store
         self.conn = store.conn
         self.office_root = store.office_root
-        self.pixel_server_url = pixel_server_url or os.environ.get("PIXEL_OFFICE_INTERNAL_URL", "http://127.0.0.1:3100")
+        self._pixel_server_url = pixel_server_url
 
         company_cfg = self._load_company_config()
         resolved_preset = roster_preset
@@ -464,6 +464,15 @@ class OfficeOperationsEngine:
         self._init_ops_schema()
         self._seed_office_roster()
         self._seed_onboarding_steps()
+
+    @property
+    def pixel_server_url(self) -> str:
+        """Web của chính công ty này; rỗng khi công ty đang tạm dừng."""
+        if self._pixel_server_url:
+            return self._pixel_server_url
+        from .nhieu_cong_ty import dia_chi_web
+
+        return dia_chi_web(self.office_root)  # đọc lại mỗi lần: công ty có thể vừa được bật hay tạm dừng
 
     def _load_company_config(self) -> dict[str, Any]:
         if self.store.is_memory_db:
@@ -1502,10 +1511,10 @@ class OfficeOperationsEngine:
             "created_at": created,
         }
         # Best-effort non-blocking loopback push to Pixel Office WebSocket server if running
-        if os.environ.get("AI_OFFICE_DISABLE_HTTP_PUSH") != "1":
+        if os.environ.get("AI_OFFICE_DISABLE_HTTP_PUSH") != "1" and (web := self.pixel_server_url):
             try:
                 req = urllib.request.Request(
-                    f"{self.pixel_server_url.rstrip('/')}/api/internal/choreography",
+                    f"{web.rstrip('/')}/api/internal/choreography",
                     data=json.dumps(evt, ensure_ascii=False).encode("utf-8"),
                     headers={"Content-Type": "application/json; charset=utf-8"},
                     method="POST",
@@ -2297,7 +2306,7 @@ class OfficeOperationsEngine:
             assignee_row = self._find_roster_row(assignee_slug)
             if assignee_row is None or int(assignee_row["active"]) == 0:
                 raise ValueError(
-                    f"Vai '{assignee_slug}' đang TẮT hoặc chưa có — hãy bật bằng lệnh "
+                    f"Vai '{assignee_slug}' đang TẮT hoặc chưa có — CEO bật bằng công cụ bat_tat_vai, hoặc chủ bật ở trang Nhân sự hay bằng lệnh "
                     f"/them-nhan-su {assignee_slug} hoặc ai-office enable-role {assignee_slug}"
                 )
             resolved_assignee = str(assignee_row["slug"])
@@ -2332,7 +2341,7 @@ class OfficeOperationsEngine:
                 delegator_row = self._find_roster_row(delegated_by)
                 if delegator_row is not None and int(delegator_row["active"]) == 0:
                     raise ValueError(
-                        f"Vai '{delegated_by}' đang TẮT — hãy bật bằng lệnh "
+                        f"Vai '{delegated_by}' đang TẮT — CEO bật bằng công cụ bat_tat_vai, hoặc chủ bật ở trang Nhân sự hay bằng lệnh "
                         f"/them-nhan-su {delegator_row['slug']} hoặc ai-office enable-role {delegator_row['slug']}"
                     )
                 if delegator_row is None or int(delegator_row["is_department_head"]) != 1:
@@ -2592,7 +2601,7 @@ class OfficeOperationsEngine:
                 if r_row is None or int(r_row["active"]) == 0:
                     raise ValueError(
                         f"Vai '{canonical_slug}' đang TẮT hoặc chưa có cho chuỗi '{preset_type}' — "
-                        f"hãy bật bằng lệnh /them-nhan-su {canonical_slug} hoặc ai-office enable-role {canonical_slug}"
+                        f"CEO bật bằng công cụ bat_tat_vai, hoặc chủ bật ở trang Nhân sự hay bằng lệnh /them-nhan-su {canonical_slug} hoặc ai-office enable-role {canonical_slug}"
                     )
                 resolved_steps.append(
                     (
@@ -2621,7 +2630,7 @@ class OfficeOperationsEngine:
                     if r_row is None or int(r_row["active"]) == 0:
                         raise ValueError(
                             f"Vai '{raw_slug}' đang TẮT hoặc chưa có cho chuỗi '{preset_type}' — "
-                            f"hãy bật bằng lệnh /them-nhan-su {raw_slug} hoặc ai-office enable-role {raw_slug}"
+                            f"CEO bật bằng công cụ bat_tat_vai, hoặc chủ bật ở trang Nhân sự hay bằng lệnh /them-nhan-su {raw_slug} hoặc ai-office enable-role {raw_slug}"
                         )
                     resolved_steps.append(
                         (
