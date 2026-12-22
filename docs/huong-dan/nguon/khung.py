@@ -39,8 +39,18 @@ def cat_het():
     c15('t-tuan-nay', 232, 0, 1360, 700)
     c15('t-bai', 320, 150, 1040, 690)
     c15('t-3d', 0, 0, 1360, 850)
+    c15('t-ceo', 232, 40, 1040, 700)
+    c15('t-cai-dat', 232, 0, 1360, 800)
+    c15('t-hop-thu-2', 232, 0, 1360, 470)
+    c15('t-vai-mo-rong', 240, 60, 1352, 690)
+    c15('t-bat-vai', 330, 250, 1030, 600)
+    c15('n-ds-hai', 0, 0, 760, 270)
+    c15('n-xem-b', 0, 0, 1360, 440)
+    cat('s-qc', (0, 0, 1152, 775), 's-qc-a')
+    cat('s-qc', (0, 775, 1152, 1508), 's-qc-b')
+    cat('s-qc', (0, 1508, 1152, 2051), 's-qc-c')
     for t in ('s-tele-1 s-tele-2 s-tele-3 s-tx-1 s-tx-2 s-tx-3 s-gh-1 s-gh-2 t-giao-viec '
-              'm-doi m-hop-thu m-ceo m-bai m-dang-nhap').split():
+              'm-doi m-hop-thu m-ceo m-bai m-dang-nhap m-cong-ty n-tao-cty s-qc-hom-nay').split():
         Image.open(A / f'{t}.png').convert('RGB').save(C / f'{t}.png')
     im = Image.open(C / 's-tx-1.png')
     im.crop((0, 0, im.width, im.height - 8)).save(C / 's-tx-1.png')
@@ -94,7 +104,7 @@ def form(tieu, ds, nut):
             + f'<div class="nut">{nut}</div></div>')
 
 
-CHAN = 'Hướng dẫn cài đặt và sử dụng · bản 5.3.71'
+CHAN = 'Hướng dẫn cài đặt và sử dụng · bản 5.3.79'
 
 
 def vo(n, chuong, tieu, dan, than):
@@ -152,9 +162,9 @@ td{border-bottom:.25mm solid #e1e5ee;padding:1.6mm 1.6mm;vertical-align:top}
 .gh .o{border:.3mm solid #d0d7de;border-radius:1.2mm;padding:1.1mm 2mm;background:#f6f8fa}.gh .chon{border-color:#d92d20;box-shadow:0 0 0 .3mm #d92d20;background:#fff}
 .gh .nut{background:#1a7f37;color:#fff;font-weight:600;border-radius:1.2mm;padding:1.2mm 3mm;width:fit-content;margin:2.4mm 0 0 auto}
 .rongform{width:86%;margin:0 auto 3mm}
-.ml{display:grid;grid-template-columns:1fr 1fr;gap:6mm 9mm;margin:5mm 0 8mm}.nm h2{margin:0 0 1.5mm;font-size:13pt}
+.ml{display:grid;grid-template-columns:1fr 1fr;gap:4.5mm 9mm;margin:3mm 0 5mm}.nm h2{margin:0 0 1.5mm;font-size:13pt}
 .nm h2 i{font-style:normal;display:inline-block;background:#1e3a9c;color:#fff;border-radius:1.3mm;width:7mm;height:7mm;line-height:6.8mm;text-align:center;margin-right:2.4mm;font-size:11pt}
-.nm a{display:flex;gap:2.4mm;color:inherit;text-decoration:none;padding:1.7mm 0;border-bottom:.25mm solid #e1e5ee}
+.nm a{display:flex;gap:2.4mm;color:inherit;text-decoration:none;padding:1.25mm 0;font-size:10.8pt;border-bottom:.25mm solid #e1e5ee}
 .nm a span{color:#1e3a9c;font-weight:700;flex:0 0 7mm}.nm a b{margin-left:auto;color:#5d667a}
 ul.kiem{list-style:none;padding:0}ul.kiem li{padding:1.3mm 0 1.3mm 8mm;position:relative;border-bottom:.25mm solid #e1e5ee}
 ul.kiem li:before{content:"";position:absolute;left:.5mm;top:1.8mm;width:4mm;height:4mm;border:.4mm solid #1e3a9c;border-radius:.8mm}
@@ -167,15 +177,15 @@ ul.kiem li:before{content:"";position:absolute;left:.5mm;top:1.8mm;width:4mm;hei
 
 def xuat(ra):
     TRANG[0] = ('<section class="bia"><div class="bt"><small>Hướng dẫn có hình, từng bước</small><h1>Văn phòng AI</h1>'
-                '<p>Cài đặt, kết nối Telegram, mở web từ xa,<br>sao lưu GitHub và sử dụng hằng ngày</p></div>'
+                '<p>Cài đặt, kết nối, ra lệnh cho CEO,<br>quảng cáo Facebook và quản lý nhiều công ty</p></div>'
                 '<img src="cat/t-3d.png"><div class="bd"><div><b>Dành cho</b>Chủ cửa hàng và người cài đặt</div>'
-                '<div><b>Phiên bản</b>5.3.71</div><div><b>Ngày</b>16/12/2026</div></div></section>')
+                '<div><b>Phiên bản</b>5.3.79</div><div><b>Ngày</b>22/12/2026</div></div></section>')
     ml = ''
-    for k, t in {'A': 'Cài đặt', 'B': 'Kết nối', 'C': 'Sử dụng hằng ngày', 'D': 'Bảo trì'}.items():
+    for k, t in {'A': 'Cài đặt', 'B': 'Kết nối', 'C': 'Sử dụng hằng ngày', 'D': 'Quảng cáo Facebook', 'E': 'Nhiều công ty', 'F': 'Bảo trì'}.items():
         ml += f'<div class="nm"><h2><i>{k}</i>{t}</h2>' + ''.join(
             f'<a href="#p{s}"><span>{m}</span>{ti}<b>{s}</b></a>' for m, ti, s in MUC if m[0] == k) + '</div>'
     TRANG[1] = vo(2, 'MỤC LỤC', 'Làm theo thứ tự này',
-                  'Cài lần đầu: làm hết phần A, rồi B1, B2, B4. Phần B3 chỉ dành cho người có tên miền riêng.',
+                  'Cài lần đầu: làm hết phần A, rồi B1, B2, B4. Phần B3, D và E chỉ làm khi cần.',
                   f'<div class="ml">{ml}</div>' + hop('luu', 'Ảnh chụp dùng công ty mẫu “Mỹ Phẩm Xanh”. Chấm đỏ có số trong ảnh ứng với '
                   'số đỏ trong lời hướng dẫn. Hình ghi “Hình minh hoạ” là hình vẽ lại, màn hình thật có thể khác đôi chút.'))
     (S / 'sach.html').write_text('<!doctype html><html lang="vi"><meta charset="utf-8"><title>Văn phòng AI: hướng dẫn cài đặt và sử dụng</title>'
