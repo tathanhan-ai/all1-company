@@ -8,7 +8,7 @@ trang(P, 'Chuẩn bị trước khi cài',
       bang(['Cần có', 'Ghi chú'], [
           ['<b>Máy Windows</b>', 'Windows 10, 11 hoặc Windows Server 2022. Máy phải bật suốt ngày thì đội AI mới làm việc suốt ngày.'],
           ['<b>Claude Desktop</b>', 'Tải ở <b>claude.ai/download</b>, cài và đăng nhập trước. Cần gói Claude trả phí, nên dùng gói Max vì cả đội cùng làm.'],
-          ['<b>Gói cài</b>', 'Tệp <code>VanPhongAI-v5.3.79.zip</code> do người cài đặt gửi.'],
+          ['<b>Gói cài</b>', 'Tệp <code>VanPhongAI-v5.3.81.zip</code> do người cài đặt gửi.'],
           ['<b>Điện thoại có Telegram</b>', 'Để nhận việc cần duyệt và giao việc từ xa.'],
           ['<b>Tài khoản GitHub</b>', 'Miễn phí, đăng ký bằng email của doanh nghiệp. Dùng để sao lưu bộ nhớ AI mỗi đêm.'],
           ['<b>Thông tin cửa hàng</b>', 'Link fanpage, website, bảng giá, chính sách đổi trả. AI đọc trước thì hỏi ít hơn.']], '27% 73%'),
@@ -20,7 +20,7 @@ trang(P, 'Chuẩn bị trước khi cài',
       muc='A1', dan='Chuẩn bị đủ các thứ dưới đây thì phần cài đặt chỉ còn bấm và chờ.')
 
 trang(P, 'Bước 1. Giải nén gói cài',
-      buoc('Nhấp chuột phải vào <code>VanPhongAI-v5.3.79.zip</code>, chọn <b>Extract All…</b>, chọn ổ <code>C:\\</code>.',
+      buoc('Nhấp chuột phải vào <code>VanPhongAI-v5.3.81.zip</code>, chọn <b>Extract All…</b>, chọn ổ <code>C:\\</code>.',
            'Đổi tên thư mục vừa giải nén thành <code>C:\\VanPhongAI</code>. Từ nay không dời và không xoá thư mục này.',
            'Mở thư mục ra, kiểm thấy bốn tệp được đánh số trong ảnh.'),
       anh('w0-thumuc', chu='Thư mục cài sau khi giải nén', dau=[(1, 34, 63.5), (2, 37.3, 67.8), (3, 34, 72), (4, 37.3, 76.2)]),
@@ -33,7 +33,7 @@ trang(P, 'Bước 1. Giải nén gói cài',
 
 trang(P, 'Bước 2. Chạy bộ cài',
       buoc('Nhấp đúp <b>CAI-DAT-NHANH</b>. Nếu Windows hiện cảnh báo màu xanh, bấm <b>More info</b> → <b>Run anyway</b>.',
-           'Cửa sổ đen hiện ra và tự tải những thứ còn thiếu. Để yên, đừng đóng. Lần cài thử gần nhất mất khoảng 3 phút; mạng chậm thì lâu hơn.',
+           'Cửa sổ đen hiện ra và tự tải những thứ còn thiếu: Python, Node.js, Git, công cụ video. Để yên, đừng đóng. Thường mất vài phút; mạng chậm thì lâu hơn.',
            'Thấy dòng <b>Hoàn tất</b> ' + so(1) + ' là xong phần mềm. Cửa sổ sẽ hỏi tiếp tên thương hiệu ở bước 3.'),
       anh('w1-cai', chu='Bộ cài đang chạy. Số bản và đường dẫn trên máy anh/chị có thể khác', dau=[(1, 91, 93)]),
       hop('ok', 'Có dòng <b>Hoàn tất</b> và không có dòng nào bắt đầu bằng chữ <b>LỖI</b>.'),
@@ -278,7 +278,7 @@ trang(P, 'Dùng trên điện thoại',
       '<h2>Các lệnh trong bot Telegram</h2>',
       bang(['Gõ', 'Để làm gì'], [
           ['Tin nhắn bình thường', 'Giao việc hoặc hỏi CEO. CEO trả lời ngay trong Telegram.'], ['<code>/duyet</code>', 'Xem mọi việc đang chờ anh/chị.'],
-          ['<code>/web</code>', 'Lấy địa chỉ web đang dùng.'], ['<code>/congty</code>', 'Chọn công ty đang nói chuyện (khi có nhiều công ty).'], ['<code>/trangthai</code>', 'Xem CEO có đang trực không.'],
+          ['<code>/web</code>', 'Lấy địa chỉ web đang dùng.'], ['<code>/trangthai</code>', 'Xem CEO có đang trực không.'],
           ['<code>/dungqc</code>', 'AI thôi tự làm quảng cáo. Cho làm lại: <code>/chaylaiqc</code>.'],
           ['<code>/tathetqc</code>', 'Tắt hết quảng cáo văn phòng đang quản lý.']], '30% 70%'),
       '<h2>Một ngày của anh/chị</h2>',
@@ -286,7 +286,7 @@ trang(P, 'Dùng trên điện thoại',
 
 P = 'PHẦN D · QUẢNG CÁO FACEBOOK'
 trang(P, 'Quảng cáo Facebook: chuẩn bị',
-      hop('cam', 'Bản 5.3.79 mới thử bằng tài khoản giả lập, <b>chưa chạy với tiền thật</b>. Lần đầu hãy để chế độ Chạy thử và đặt trần nhỏ, ví dụ 100.000đ một ngày.'),
+      hop('cam', 'Bản 5.3.81 mới thử bằng tài khoản giả lập, <b>chưa chạy với tiền thật</b>. Lần đầu hãy để chế độ Chạy thử và đặt trần nhỏ, ví dụ 100.000đ một ngày.'),
       '<h2>Cần có trước</h2>',
       bang(['Cần có', 'Ghi chú'], [
           ['<b>Meta Business của shop</b>', 'Anh/chị là người quản trị.'],
@@ -327,11 +327,11 @@ trang(P, 'Quảng cáo Facebook: duyệt và dừng',
 P = 'PHẦN E · NHIỀU CÔNG TY'
 trang(P, 'Thêm công ty thứ hai',
       hai(buoc('Trên web, bấm tên công ty ở góc trên trái, chọn <b>Tạo công ty / thương hiệu mới</b>.', 'Gõ tên ' + so(1) + ', chọn ngành ' + so(2) + '.', 'Bấm <b>Tạo &amp; Mở văn phòng mới</b> ' + so(3) + '. Chờ khoảng nửa phút, web tự chuyển sang công ty mới.',
-               'Trên Claude Desktop, vào đoạn chat CEO đang có, bấm <b>Mở ngay</b>. Hoặc bấm <b>Mở Claude Desktop</b> trên web rồi nhấn <b>Enter</b>.', 'CEO mới vào ca. Trả lời phỏng vấn và duyệt hồ sơ như phần A7.'),
+               'Web tự mở Claude Desktop ở thư mục công ty mới; trình duyệt hỏi thì bấm <b>Open Claude</b>. Ô chat đã có chữ <code>/truc-ban</code>, nhấn <b>Enter</b>.', 'CEO mới vào ca. Trả lời phỏng vấn và duyệt hồ sơ như phần A7.'),
           anh('n-tao-cty', chu='Tạo công ty mới', dau=[(1, 93, 27), (2, 96, 57), (3, 97, 90)])),
       '<h2>Riêng và chung</h2>',
       bang(['Mỗi công ty có riêng', 'Dùng chung cả máy'], [
-          ['CEO và đội AI', 'Địa chỉ web và mật khẩu từ xa'], ['Bộ nhớ, sổ tay, phiếu việc, cách làm đã học', 'Bot Telegram'],
+          ['CEO và đội AI', 'Địa chỉ web và mật khẩu từ xa'], ['Bộ nhớ, sổ tay, phiếu việc, cách làm đã học', 'App làm video: mỗi lúc một video'], ['Bot Telegram (cài riêng từng công ty)', 'ALL1 Chat: chỉ công ty chính dùng, trừ khi người cài đặt giao cho công ty khác'],
           ['Lịch tự chạy, bài đăng, quảng cáo', 'Chrome: công ty kia đợi tới khi không ai dùng trong 15 phút'], ['Kho sao lưu GitHub (làm phần B4 cho từng công ty)', 'Tài khoản Claude, tối đa 4 nhân sự làm cùng lúc, không tính CEO']], '50% 50%'),
       hop('ok', 'Bấm tên công ty thấy cả hai đều ghi <b>Đang chạy</b>.'),
       hop('luu', 'Máy 16 GB hợp với 2 đến 3 công ty. Hai khách hàng khác nhau thì nên dùng hai máy riêng.'), muc='E1',
@@ -349,15 +349,17 @@ trang(P, 'Quản lý nhiều công ty trên web',
           anh('m-cong-ty', '72%', chu='Trên điện thoại: <b>Thêm</b> → tên công ty', cls='giua'), 'rong'), muc='E2')
 
 trang(P, 'Telegram khi có nhiều công ty',
-      hai(chat('Văn phòng AI của anh/chị', [('ho', '🏢 Cà Phê Lá<br>Bài thứ Sáu chưa được anh/chị đồng ý.'), ('ho', '🏢 Mỹ Phẩm Xanh<br>Đề xuất chờ duyệt: tặng mẫu thử cho 50 khách cũ<br><br><b>✅ Duyệt</b> &nbsp; <b>✏️ Yêu cầu sửa</b> &nbsp; <b>⛔ Bác bỏ</b>'), ('toi', '/congty'), ('ho', 'Tin anh/chị gõ đang gửi tới CEO của Mỹ Phẩm Xanh.<br><br><b>Mỹ Phẩm Xanh</b><br><b>Cà Phê Lá</b>')]) + mh('Một bot, tin nào cũng ghi tên công ty'),
-          '<h2 style="margin-top:0">Tin đi về đâu</h2>' + buoc('<b>Bấm nút</b> trên tin nào thì về công ty ghi ở đầu tin đó.', '<b>Trả lời thẳng</b> vào một tin (Reply) thì câu đó tới CEO của công ty ấy.', '<b>Gõ tin mới</b> thì tới công ty đang chọn. Gõ <code>/congty</code> để đổi.')),
-      bang(['Gõ', 'Khi có nhiều công ty'], [
-          ['<code>/duyet</code>, <code>/trangthai</code>', 'Trả lời cho mọi công ty, mỗi công ty một tin.'], ['<code>/web</code>', 'Vẫn một địa chỉ chung.'],
-          ['<code>/dungqc</code>, <code>/tathetqc</code>', 'Cho công ty đang chọn. Tin hỏi lại có ghi tên công ty, đọc kỹ trước khi xác nhận.'],
-          ['Link trong tin', 'Mở đúng công ty của tin đó.']], '36% 64%'),
-      hop('luu', 'Công ty đang tạm dừng thì bot không nhận lệnh và nhắc anh/chị bật lại. Bot không bao giờ chuyển lệnh sang công ty khác.'),
+      hai(chat('Bot Cà Phê Lá', [('ho', 'Đã ghép xong. Đây là bot của công ty Cà Phê Lá. Từ giờ bot chỉ nghe tài khoản này.'), ('ho', 'Đề xuất chờ duyệt: tặng mẫu thử cho 50 khách cũ<br><br><b>✅ Duyệt</b> &nbsp; <b>✏️ Yêu cầu sửa</b> &nbsp; <b>⛔ Bác bỏ</b>'), ('toi', 'Báo cáo hôm nay')]) + mh('Mỗi công ty một bot, một khung chat riêng'),
+          '<h2 style="margin-top:0">Cài bot cho công ty mới</h2>' + buoc('Trong Telegram, nhắn <b>@BotFather</b> lệnh <code>/newbot</code>, đặt tên theo công ty, ví dụ “Bot Cà Phê Lá”.', 'Trên web, chọn đúng công ty đó ở góc trên trái, mở <b>Cài đặt → Bot Telegram</b>, dán mã, bấm <b>Cài bot</b>.', 'Quét mã QR bằng điện thoại, bấm <b>Bắt đầu</b>.')),
+      bang(['Muốn', 'Làm thế nào'], [
+          ['Giao việc cho công ty nào', 'Nhắn vào bot của công ty đó. CEO của đúng công ty đó nhận.'],
+          ['Duyệt', 'Bấm nút ngay trong bot. Lời duyệt chỉ vào công ty của bot.'],
+          ['Mở web', 'Link trong tin mở đúng công ty của bot.'],
+          ['Không muốn nhận tin của một công ty', 'Không cài bot, hoặc tắt bot trong Cài đặt của công ty đó. Việc chờ duyệt vẫn nằm trên web.']], '36% 64%'),
+      hop('luu', 'Một bot không dùng được cho hai công ty: dán mã bot đang dùng ở công ty khác thì web báo và không lưu.'),
+      hop('luu', 'Công ty đang tạm dừng thì bot của nó báo là chưa gửi được. Bật lại công ty trên web rồi nhắn lại.'),
       '<h2>Trong Claude Desktop</h2><p>Mỗi công ty là một thư mục riêng ở thanh bên trái, bên trong có CEO và các phòng của công ty đó. CEO chỉ làm việc của thư mục mình. Nhờ CEO công ty này làm việc của công ty kia thì CEO sẽ mời anh/chị sang đúng chỗ.</p>',
-      hop('ok', 'Gõ <code>/trangthai</code> cho bot và nhận được trả lời của từng công ty.'), muc='E3')
+      hop('ok', 'Gõ <code>/trangthai</code> cho từng bot, bot nào trả lời đúng tên công ty của bot đó.'), muc='E3')
 
 P = 'PHẦN F · BẢO TRÌ'
 trang(P, 'Cập nhật lên bản mới',
@@ -384,6 +386,7 @@ trang(P, 'Khi gặp trục trặc',
           ['Web trên máy chủ không mở được', 'Nhấp đúp <b>KHOI-DONG-VAN-PHONG</b>, chờ khoảng 1 phút.'],
           ['Lỡ xoá thư mục <code>C:\\VanPhongAI</code>', 'Giải nén gói mới, nhấp đúp <b>CAP-NHAT</b>. Phần mềm được cài lại, công ty giữ nguyên.'],
           ['Web báo “Trực ban chưa trực”', 'Mở Claude Desktop, vào đoạn chat CEO, gõ <code>/truc-ban</code>, nhấn Enter.'],
+          ['Gõ <code>/truc-ban</code> mà CEO không vào ca', 'Hay gặp ở bản cũ hơn 5.3.80 trên máy chưa có Git. Cập nhật bằng <b>CAP-NHAT</b> rồi mở lại Claude Desktop.'],
           ['Lỡ xoá đoạn chat CEO', 'Nhờ người cài đặt chạy <code>KHOI-DONG-VAN-PHONG.cmd -CeoMoi</code> để mở CEO mới.'],
           ['Giao việc nhưng chưa ai làm', 'Xem Claude Desktop có đang chờ bấm cho phép không. Đội chỉ chạy khoảng 5 đoạn chat cùng lúc nên có thể đang xếp hàng.'],
           ['Bot báo “Đang khởi động” quá 2 phút', 'Nhấp đúp <b>KHOI-DONG-VAN-PHONG</b>, bấm <b>Yes</b> khi Windows hỏi quyền.'],
