@@ -86,9 +86,10 @@ def chay(monkeypatch: pytest.MonkeyPatch):
 
     dang: list[tuple[Any, threading.Thread]] = []
 
-    def mo(root: Path) -> int:
+    def mo(root: Path, mo_hinh: Any = None) -> int:
         cong = _cong_ranh()
         app = create_app(office_root=root, enable_neural=False, seed_if_empty=False, roster_preset="modular_v5", chu_secret=MA_CHU)
+        app.state.store.embedder = mo_hinh
         sv = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=cong, log_level="error"))
         t = threading.Thread(target=sv.run, daemon=True)
         t.start()
@@ -250,6 +251,44 @@ def test_tao_cong_ty_moi_khong_dung_cong_ty_dang_mo(web, hai: dict[str, Path]) -
     assert c.post("/api/v4/workspaces/switch", json={"slug": "tiem-banh-may"}).status_code == 409
 
 
+def test_so_may_dang_bi_doc_thi_ghi_lai_chu_khong_hong(hai: dict[str, Path]) -> None:
+    """22/12/2026: tạo công ty thứ hai hỏng vì đúng lúc ghi sổ máy có tiến trình khác đang mở đọc tệp."""
+    import threading
+    import time
+
+    dang_doc = open(_registry_file_path(), encoding="utf-8")  # noqa: SIM115 - Windows không cho thay tệp đang mở
+    threading.Thread(target=lambda: (time.sleep(0.5), dang_doc.close())).start()
+    assert nct.bat("cty-b").ma == "cty-b"
+    assert list_registered_companies()["companies"]["cty-b"]["status"] == "active"
+    assert not list(_registry_file_path().parent.glob("*.tmp"))
+
+
+def test_chua_bat_duoc_may_chu_thi_cong_ty_van_tao_xong(web, monkeypatch: pytest.MonkeyPatch) -> None:
+    c, goi = web
+
+    def hong(ma: str) -> None:
+        raise PermissionError(5, "Access is denied")
+
+    monkeypatch.setattr(nct, "bat", hong)
+    kq = c.post("/api/v4/workspaces/create", json={"display_name": "Tiệm Hoa", "industry_template": "an-uong"})
+    assert kq.status_code == 200 and kq.json()["created"] and kq.json()["chay_rieng"] and not kq.json()["dang_chay"] and goi == []
+    lai = c.post("/api/v4/workspaces/create", json={"display_name": "Tiệm Hoa", "industry_template": "an-uong"})
+    assert lai.status_code == 409 and "góc trên bên trái" in lai.json()["detail"]
+
+
+def test_chu_ngoi_o_may_chu_thi_web_tu_mo_claude_khong_nho_ceo_kia(web, hai: dict[str, Path]) -> None:
+    from ai_office.desktop_bridge import TRUC_BAN_ROLE, touch_heartbeat
+
+    c, _goi = web
+    touch_heartbeat(hai["cty-a"] / ".memory" / "office_brain.db", session_id="S1", role=TRUC_BAN_ROLE, state="cho_lenh")
+    tao = lambda ten, tai_may: c.post(  # noqa: E731
+        "/api/v4/workspaces/create", json={"display_name": ten, "industry_template": "an-uong", "mo_tai_may": tai_may}
+    ).json()["ceo_session"]
+    o_may = tao("Tiệm Trà", True)
+    assert o_may["cach"] == "thu_cong" and "inbox_id" not in o_may and o_may["deeplink"].startswith("claude://code/new?folder=")
+    assert tao("Tiệm Kem", False)["cach"] == "truc_ban"  # chủ ở điện thoại: nhờ CEO đang trực mở
+
+
 def test_danh_sach_bat_tam_dung(web) -> None:
     c, goi = web
     ds = {x["slug"]: x for x in c.get("/api/v5/cong-ty").json()["cong_ty"]}
@@ -274,132 +313,158 @@ def test_so_viec_cho_cua_cong_ty_khac(hai: dict[str, Path], chay) -> None:
     assert _hoi(b) == ("cty-b", True, 1)  # đúng một phiếu đang chờ chủ
 
 
-# --- bot Telegram: một bot, nhiều công ty ------------------------------------------------------------------------------
+# --- bot Telegram: mỗi công ty một bot ----------------------------------------------------------------------------------
 
-
-@pytest.fixture()
-def bot_hai(tmp_path: Path):
-    from test_29_owner_telegram import OWNER, TOKEN, Clock, FakeOffice, FakeTelegram
-
-    nha = tmp_path / "nha-bot"
-    tg.save_config({"token": TOKEN, "bot_username": "b", "owner_id": OWNER, "owner_chat_id": OWNER}, nha)
-    a, b, fake = FakeOffice(), FakeOffice(), FakeTelegram()
-    goc_b = b.get
-    b.get = lambda path: {**goc_b(path), **({"thu_muc": "C:/CongTyAI/cty-b"} if path.endswith("cay-phien") else {})}  # type: ignore[method-assign]
-    ds = [tg.CongTyBot("cty-a", "Công ty A", a), tg.CongTyBot("cty-b", "Công ty B", b)]
-    bot = tg.OwnerBot(tg=fake, office=a, home=nha, clock=Clock(), cac_cong_ty=lambda: list(ds))  # type: ignore[arg-type]
-    return bot, fake, a, b, ds
+MA_BOT_B = "987654321:" + "B" * 35
 
 
 def _de_xuat_do(ten: str) -> dict[str, Any]:
     return {"decision_id": "RED-20261222-01", "state": "pending", "proposal": ten, "department": "Marketing", "lane": "Làn Đỏ", "date": "2026-12-22"}
 
 
-def test_bot_moi_the_ve_dung_cong_ty(bot_hai) -> None:
-    from test_29_owner_telegram import _cb
+@pytest.fixture()
+def bot_a(hai: dict[str, Path]):
+    """Bot của công ty A trên máy đang chạy hai công ty."""
+    from test_29_owner_telegram import OWNER, TOKEN, Clock, FakeOffice, FakeTelegram
 
-    bot, fake, a, b, ds = bot_hai
-    a.decisions, b.decisions = [_de_xuat_do("việc của A")], [_de_xuat_do("việc của B")]  # hai công ty trùng mã đề xuất
-    bot.sync(force=True)
-    the = [m for m in fake.sent() if "RED-20261222-01" in m["text"]]
-    assert [m["text"].splitlines()[0] for m in the] == ["🏢 Công ty A", "🏢 Công ty B"]
-    nut = [m["reply_markup"]["inline_keyboard"][0][0]["callback_data"] for m in the]
-    assert nut[0] != nut[1]
-    bot.handle_update(_cb(nut[1]))  # Duyệt trên thẻ của B
-    bot.handle_update(_cb(fake.sent()[-1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"]))
-    assert (len(a.verdicts), len(b.verdicts)) == (0, 1) and b.verdicts[0]["action"] == "approve"
-    bot.handle_update(_cb(nut[0]))
-    ds.reverse()  # đổi công ty chính: thẻ cũ vẫn thuộc công ty cũ, kể cả khi gửi lại thẻ cùng mã
-    b.decisions = [_de_xuat_do("việc mới của B")]
-    bot.state["cong_ty"]["C:/CongTyAI/cty-b"]["da_gui"] = []
-    bot.sync(force=True)
-    assert bot._thuoc(nut[0].split(":")[2]) == "cty-a"
-    ds.reverse()
-    ds.pop()  # chỉ còn công ty A chạy: thẻ của B bấm vào không được ghi sang A
-    bot.handle_update(_cb(nut[1]))
-    assert "tạm dừng" in fake.sent()[-1]["text"] and (len(a.verdicts), len(b.verdicts)) == (0, 1)
+    nct.bat("cty-b")
+    tg.save_config({"token": TOKEN, "bot_username": "a_bot", "owner_id": OWNER, "owner_chat_id": OWNER})
+    a, fake = FakeOffice(), FakeTelegram()
+    bot = tg.OwnerBot(tg=fake, office=a, clock=Clock(), ma="cty-a", ten="Công ty A", nhieu=lambda: True)  # type: ignore[arg-type]
+    return bot, fake, a
 
 
-def test_bot_tin_go_ve_cong_ty_dang_chon_hay_tin_dang_tra_loi(bot_hai) -> None:
-    from test_29_owner_telegram import _cb, _msg
+def test_moi_cong_ty_mot_bot_rieng(hai: dict[str, Path]) -> None:
+    from test_29_owner_telegram import TOKEN
 
-    bot, fake, a, b, _ = bot_hai
-    bot.handle_update(_msg("Báo cáo hôm nay"))
-    assert (len(a.instructions), len(b.instructions)) == (1, 0) and fake.sent()[-1]["text"].startswith("🏢 Công ty A")
-    bot.handle_update(_msg("/congty"))
-    chon_b = fake.sent()[-1]["reply_markup"]["inline_keyboard"][1][0]
-    assert chon_b["text"] == "Công ty B"
-    bot.handle_update(_cb(chon_b["callback_data"]))
-    bot.handle_update(_msg("Đăng bài đi"))
-    assert (len(a.instructions), len(b.instructions)) == (1, 1)
-    bot.state["thuoc"]["tin:77"] = "cty-a"
-    tra_loi = _msg("Ừ, làm đi")
-    tra_loi["message"]["reply_to_message"] = {"message_id": 77}
-    bot.handle_update(tra_loi)
-    assert (len(a.instructions), len(b.instructions)) == (2, 1)
+    nct.bat("cty-b")
+    goc = tg._home()
+    tg.save_config({"token": TOKEN, "bot_username": "a_bot", "owner_id": 1, "owner_chat_id": 1})  # tệp của bản cũ, chưa ghi của ai
+    a, b = tg.nha_bot_cua(hai["cty-a"]), tg.nha_bot_cua(hai["cty-b"])
+    assert a == goc and b == tg.NhaBot(goc, "cty-b")
+    assert tg.public_status(a)["da_ghep"] and not tg.public_status(b)["da_co_token"]  # công ty mới không thừa hưởng bot cũ
+    assert len({tg.config_path(x) for x in (a, b)} | {tg.state_path(x) for x in (a, b)} | {tg.nhip_path(x) for x in (a, b)}) == 6
+    with pytest.raises(ValueError, match="Bot này đang dùng cho công ty Công ty A"):
+        tg.set_token(TOKEN, "a_bot", b)
+    tg.set_token(MA_BOT_B, "b_bot", b)
+    with pytest.raises(ValueError, match="Công ty B"):
+        tg.set_token(MA_BOT_B, "b_bot", a)
+    assert tg.load_config(a)["token"] == TOKEN and tg.load_config(b)["token"] == MA_BOT_B
+    assert not tg.public_status(b)["da_ghep"]  # tài khoản ghép cũng riêng
 
 
-def test_bot_khong_chuyen_loi_cua_cong_ty_dang_tam_dung_sang_cong_ty_khac(bot_hai) -> None:
-    from test_29_owner_telegram import _cb, _msg
+def test_doi_cong_ty_chinh_thi_bot_van_theo_cong_ty_cua_no(hai: dict[str, Path]) -> None:
+    from test_29_owner_telegram import TOKEN
 
-    bot, fake, a, b, ds = bot_hai
-    b.decisions = [_de_xuat_do("việc của B")]
-    bot.sync(force=True)
-    the_b = next(m for m in fake.sent() if "RED-20261222-01" in m["text"])["reply_markup"]["inline_keyboard"][0]
-    bot.handle_update(_cb(next(n["callback_data"] for n in the_b if n["callback_data"].startswith("d:s:"))))  # Yêu cầu sửa: chờ ghi chú
-    bot.state["thuoc"]["tin:88"] = bot.state["cong_ty_chon"] = "cty-b"
+    from ai_office.workspace_manager import switch_active_company
+
+    nct.bat("cty-b")
+    tg.save_config({"token": TOKEN, "bot_username": "a_bot"})
+    tg._dong_dau(tg._home())
+    switch_active_company("cty-b")
+    assert tg.nha_bot("cty-a") == tg._home() and tg.nha_bot("cty-b") == tg.NhaBot(tg._home(), "cty-b")
+
+
+def test_bot_chi_goi_may_chu_cua_cong_ty_minh(hai: dict[str, Path]) -> None:
+    b = nct.bat("cty-b")
+    cua = tg._cua_cong_ty("cty-b")
+    assert cua._doc_base() == b.may_chu and cua.cong_ty == "cty-b"
+    nct.tam_dung("cty-b")  # bot vẫn sống: lời gọi báo công ty đang nghỉ, không sang nhờ công ty kia
+    with pytest.raises(tg.OfficeError, match="tạm dừng"):
+        cua.get("/api/decisions")
+    nct.bat("cty-b")
+    assert cua._doc_base() == b.may_chu
+
+
+def test_giu_moi_bot_moi_cong_ty_mot_luong(hai: dict[str, Path]) -> None:
+    import threading
+
+    mo: list[Any] = []
+    nghi: list[str] = []
+    khoa = threading.Lock()
+
+    def giu(nha: Any, *, dung: Any, ngu: Any, **_k: Any) -> int:
+        with khoa:
+            mo.append(nha)
+        while not dung():
+            ngu(0.01)
+        with khoa:
+            nghi.append(getattr(nha, "ma", "dau"))
+        return 0
+
+    vong = iter(range(4))
+    so = _registry_file_path()
+
+    def ngu(_s: float) -> None:
+        n = next(vong)
+        if n == 1:  # gỡ công ty B khỏi máy
+            d = list_registered_companies()
+            d["companies"].pop("cty-b")
+            _write_json_atomic(so, d)
+
+    dem = iter([False, False, False, True])
+    assert tg.giu_moi_bot(dung=lambda: next(dem), ngu=ngu, giu=giu, log=lambda _m: None) == 0
+    assert mo == [tg._home(), tg.NhaBot(tg._home(), "cty-b")]  # luồng còn sống thì không mở thêm
+    assert sorted(nghi) == ["cty-b", "dau"]
+
+
+def test_bot_link_mo_dung_cong_ty_va_khong_ghi_ten_cong_ty_khac(bot_a) -> None:
+    bot, fake, a = bot_a
+    bot.doc_tunnel = lambda: {"public_url": "https://vp.example", "connector_registered": True}
     a.decisions = [_de_xuat_do("việc của A")]
-    a_dang_chay = ds.pop(0)
-    b_dang_chay = ds.pop()
-    bot.handle_update(_msg("Đổi giá lại nhé"))  # sổ máy đang được ghi lại: chưa biết của ai thì chưa gửi
-    assert a.verdicts == a.instructions == []
-    bot.state["cho_ghi_chu"] = {"cty": b_dang_chay.ma, "id": "RED-20261222-01", "het_han": bot.clock() + 60, "the": 1}
-    ds.append(a_dang_chay)  # chủ tạm dừng công ty B
-    bot.handle_update(_msg("Đổi giá lại nhé"))  # ghi chú của thẻ B
-    assert "tạm dừng" in fake.sent()[-1]["text"]
+    bot.sync(force=True)
+    chu = [m["text"] for m in fake.sent()]
+    assert "https://vp.example/?cong_ty=cty-a\n" in chu[0]
+    assert not any("🏢" in c or "Công ty B" in c for c in chu)
+    nut = [x for m in fake.sent() for d in (m.get("reply_markup") or {}).get("inline_keyboard", []) for x in d if x.get("url")]
+    assert nut and all(x["url"].endswith("&cong_ty=cty-a") for x in nut)
+    bot.nhieu = lambda: False  # máy một công ty: link gọn như cũ
+    assert bot._link_web("https://vp.example") == "https://vp.example"
+
+
+def test_the_cong_ty_khac_tu_bot_chung_cu_khong_ghi_sang_cong_ty_nay(bot_a) -> None:
+    """All1 còn thẻ của công ty "test" do bản 5.3.80 gửi bằng bot chung."""
+    from test_29_owner_telegram import _cb, _msg
+
+    bot, fake, a = bot_a
+    a.decisions = [_de_xuat_do("việc của A")]
+    did = "RED-20261222-01"
+    cua_b, cua_a, rat_cu = tg._card_key(f"cty-b\n{did}"), tg._card_key(f"cty-a\n{did}"), tg._card_key(did)
+    bot.state.update({"the": dict.fromkeys((cua_b, cua_a, rat_cu), did), "thuoc": {cua_b: "cty-b", "tin:88": "cty-b", "b1": "cty-b"}})
+    bot.handle_update(_cb(f"d:r:{cua_b}"))
+    assert "công ty khác" in fake.sent()[-1]["text"] and a.verdicts == []
+    bot.state["thuoc"].pop(cua_b)  # sổ cũ đã tỉa mất dòng này: khoá thẻ vẫn cho biết không phải của mình
+    bot.handle_update(_cb(f"d:r:{cua_b}"))
+    assert "công ty khác" in fake.sent()[-1]["text"] and a.verdicts == []
     tra_loi = _msg("Ừ, làm đi")
     tra_loi["message"]["reply_to_message"] = {"message_id": 88}
     bot.handle_update(tra_loi)
-    bot.handle_update(_msg("Đăng bài đi"))  # công ty đang chọn đã nghỉ
-    assert "Công ty A" in fake.sent()[-1]["text"]
-    assert a.verdicts == a.instructions == b.verdicts == b.instructions == []
-    bot.handle_update(_msg("Đăng bài đi"))
-    assert len(a.instructions) == 1
-    bot.state["thuoc"].clear()
-    bot.handle_update(_cb(the_b[0]["callback_data"]))  # sổ không còn ghi thẻ của ai
-    assert "đã cũ" in fake.sent()[-1]["text"] and a.verdicts == []
-
-
-def test_bot_cau_hoi_cua_cong_ty_nay_khong_bi_cong_ty_kia_dong(bot_hai) -> None:
-    from test_29_owner_telegram import _cb
-
-    bot, fake, a, b, _ = bot_hai
-    hoi = {"question_id": "q-b1", "role_title": "CEO", "questions": [{"question": "Giảm giá nhé?", "options": [{"label": "Có"}, {"label": "Không"}]}], "status": "pending"}
-    b.cau_hoi["q-b1"] = hoi
-    b.viec = [{"khoa": "cau_hoi:q-b1", "loai": "cau_hoi", "tieu_de": "x", "cau_hoi": hoi}]
-    for _ in range(2):  # lần hai: công ty A không có câu này, không được coi là đã trả lời
-        bot.sync(force=True)
-    assert "b1" in bot.state["cau_hoi"] and bot._thuoc("b1") == "cty-b"
-    the = next(m for m in fake.sent() if "Giảm giá nhé?" in m["text"])
-    assert the["text"].startswith("🏢 Công ty B")
-    nut = [x["callback_data"] for d in the["reply_markup"]["inline_keyboard"] for x in d if x.get("callback_data")]
-    for n in nut[:1]:
-        bot.handle_update(_cb(n))
-    gui = [x["callback_data"] for m in fake.calls if isinstance(m, tuple) for d in (m[1].get("reply_markup") or {}).get("inline_keyboard", []) for x in d if "Gửi" in str(x.get("text")) and x.get("callback_data")]
-    if gui:
-        bot.handle_update(_cb(gui[-1]))
-    assert a.tra_loi == [] and [m for m, _ in b.tra_loi] in ([], ["q-b1"])
-
-
-def test_bot_may_mot_cong_ty_khong_them_ten(bot_hai) -> None:
-    from test_29_owner_telegram import _msg
-
-    bot, fake, a, _, ds = bot_hai
-    ds.pop()
+    bot.state["cho_ghi_chu"] = {"cty": "cty-b", "id": did, "het_han": bot.clock() + 60, "the": 1}
+    bot.handle_update(_msg("Đổi giá lại nhé"))
+    assert a.instructions == a.verdicts == [] and "cho_ghi_chu" not in bot.state
+    bot.state["cau_hoi"] = {"b1": {"id": "q-b1"}}
+    bot.sync(force=True)
+    assert "b1" in bot.state["cau_hoi"]  # câu của công ty khác: không báo "đã trả lời"
+    for khoa in (cua_a, rat_cu):  # thẻ của chính công ty này vẫn bấm được
+        a.decisions = [_de_xuat_do("việc của A")]
+        bot.handle_update(_cb(f"d:r:{khoa}"))
+    assert len(a.verdicts) == 2
     bot.handle_update(_msg("Báo cáo hôm nay"))
-    assert len(a.instructions) == 1 and "🏢" not in fake.sent()[-1]["text"]
-    bot.handle_update(_msg("/congty"))
-    assert "chỉ có một công ty" in fake.sent()[-1]["text"]
+    assert len(a.instructions) == 1
+
+
+def test_the_telegram_tren_web_theo_cong_ty(hai: dict[str, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from test_29_owner_telegram import TOKEN
+
+    from ai_office.webapp import telegram_routes as r
+
+    nct.bat("cty-b")
+    tg.save_config({"token": TOKEN, "bot_username": "a_bot"})
+    yc = lambda ma: SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(office_root=hai[ma])))  # noqa: E731
+    assert r.telegram_trang_thai(yc("cty-a"))["bot"] == "a_bot"
+    assert r.telegram_trang_thai(yc("cty-b"))["da_co_token"] is False
 
 
 # --- thứ cả máy dùng chung ----------------------------------------------------------------------------------------------
@@ -496,20 +561,21 @@ def test_bo_gac_bat_lai_dung_cong_ty(hai: dict[str, Path], monkeypatch: pytest.M
     assert vong(hai["cty-a"], 1000.0) == "bo_qua"  # công ty chính chưa có pids.json trong máy thử này
 
 
-def test_tin_gui_chu_ghi_ten_cong_ty_va_link_dung_cong_ty(hai: dict[str, Path], tmp_path: Path) -> None:
+def test_tin_gui_chu_di_bang_bot_cua_dung_cong_ty(hai: dict[str, Path]) -> None:
     from test_29_owner_telegram import OWNER, TOKEN, FakeTelegram
 
     from ai_office import thong_bao
 
-    nha = tmp_path / "nha-tin"
-    tg.save_config({"token": TOKEN, "owner_chat_id": OWNER, "public_url": "https://vp.example"}, nha)
+    tg.save_config({"token": TOKEN, "owner_chat_id": OWNER, "office_url": "https://vp.example"})
     fake = FakeTelegram()
-    gui = lambda: thong_bao.gui_chu("Bài chờ xem", the="tuan-nay", can_duyet=True, api=fake, home=nha, root=hai["cty-b"])  # noqa: E731
-    assert gui() and "🏢" not in fake.sent()[-1]["text"] and "cong_ty" not in fake.sent()[-1]["text"]
+    gui = lambda ma: thong_bao.gui_chu("Bài chờ xem", the="tuan-nay", can_duyet=True, api=fake, root=hai[ma])  # noqa: E731
+    assert gui("cty-a") and fake.sent()[-1]["text"].endswith("/?the=tuan-nay")
     nct.bat("cty-b")
-    assert gui()
-    chu = fake.sent()[-1]["text"]
-    assert chu.startswith("🏢 Công ty B\n") and chu.endswith("/?the=tuan-nay&cong_ty=cty-b")
+    da_gui = len(fake.sent())
+    assert gui("cty-b") is False and len(fake.sent()) == da_gui  # B chưa cài bot: không gửi nhờ bot của A
+    tg.save_config({"token": MA_BOT_B, "owner_chat_id": 77, "cong_ty": "cty-b"}, tg.nha_bot_cua(hai["cty-b"]))
+    assert gui("cty-b") and fake.sent()[-1]["chat_id"] == 77
+    assert fake.sent()[-1]["text"] == fake.sent()[-1]["text"].replace("🏢", "") and fake.sent()[-1]["text"].endswith("/?the=tuan-nay&cong_ty=cty-b")
 
 
 def test_doi_cong_ty_chinh_khong_dung_cong_ty_dang_chay(hai: dict[str, Path]) -> None:
@@ -551,3 +617,148 @@ def test_lenh_ai_office_lam_cho_cong_ty_cua_thu_muc_dang_dung(hai: dict[str, Pat
     assert cli._resolve_root() == cli._cong_ty_cho_lenh() == hai["cty-b"].resolve()
     monkeypatch.chdir(may)
     assert cli._resolve_root() == cli._cong_ty_cho_lenh() == hai["cty-a"].resolve()
+
+
+# --- sức máy: đoạn chat mượn mô hình tìm kiếm của máy chủ công ty (23/12/2026) -------------------------------------------
+
+
+def test_doan_chat_muon_mo_hinh_cua_may_chu_cong_ty(hai: dict[str, Path], monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from ai_office import memory_store as ms
+
+    pytest.importorskip("sqlite_vec")
+    monkeypatch.setattr(ms, "get_shared_embedder", lambda: pytest.fail("đoạn chat không được tự nạp mô hình 450 MB"))
+    assert ms.mo_hinh_cho_doan_chat(tmp_path / "chua-ghi-so") is None  # bản phát triển: tự nạp như cũ
+    muon = ms.mo_hinh_cho_doan_chat(hai["cty-a"])
+    goi: list[tuple[str, int]] = []
+
+    def hoi(loai: str, van_ban: list[str]) -> list[list[float]]:
+        goi.append((loai, len(van_ban)))
+        return [[1.0] + [0.0] * (ms.EMBED_DIM - 1)] * len(van_ban)
+
+    monkeypatch.setattr(muon, "_hoi", hoi)
+    kho = ms.OfficeMemoryStore(db_path=hai["cty-a"] / ".memory" / "office_brain.db", office_root=hai["cty-a"], sync_wiki=False, embedder=muon)
+    if not kho.vec_enabled:
+        pytest.skip("Python này không nạp được sqlite-vec")
+    assert goi == []  # mở kho không hỏi gì
+    assert kho.remember(title="Giá áo", content="Áo khoác 350.000 đồng")["neural_indexed"] is True
+    kq = kho.recall(query="áo khoác bao nhiêu tiền")
+    assert kq["neural_active"] and kq["count"] == 1 and goi == [("passage", 1), ("query", 1)]
+
+    def nghi(_loai: str, _van_ban: list[str]) -> list[list[float]]:
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(muon, "_hoi", nghi)  # máy chủ đang khởi động lại: vẫn ghi, vẫn tìm theo chữ
+    assert kho.remember(title="Giá quần", content="Quần jean 420.000 đồng")["neural_indexed"] is False
+    kq = kho.recall(query="quần jean")
+    assert not kq["neural_active"] and kq["results"][0]["title"] == "Giá quần"
+    kho.close()
+
+
+def test_may_chu_tinh_ho_vec_to(hai: dict[str, Path], chay) -> None:
+    from ai_office import memory_store as ms
+    from ai_office.webapp.server import _is_lock_free_api_path
+
+    class MoHinhGia:
+        def embed_passages(self, passages: list[str]) -> list[list[float]]:
+            return [[float(len(p))] * ms.EMBED_DIM for p in passages]
+
+        def embed_query(self, query: str) -> list[float]:
+            return [-1.0] * ms.EMBED_DIM
+
+    def dat_cong(cong: int) -> None:
+        so = list_registered_companies()
+        so["companies"]["cty-b"].update(status="active", cong={"core": cong, "web": 9})
+        _write_json_atomic(_registry_file_path(), so)
+
+    assert _is_lock_free_api_path("POST", ms.DUONG_NHUNG)
+    muon = ms.mo_hinh_cho_doan_chat(hai["cty-b"])
+    with pytest.raises(OSError):  # công ty đang nghỉ: không mượn máy chủ của công ty khác
+        muon.embed_query("áo khoác")
+    dat_cong(chay(hai["cty-b"], MoHinhGia()))
+    assert muon.embed_query("áo khoác")[0] == -1.0
+    assert [v[0] for v in muon.embed_passages(["áo"] * 70 + ["quần jean"])] == [2.0] * 70 + [9.0]  # quá 64 đoạn thì chia lượt
+    dat_cong(chay(hai["cty-b"]))
+    with pytest.raises(OSError):  # máy chủ không có mô hình: đoạn chat lùi về tìm theo chữ
+        muon.embed_query("áo khoác")
+
+
+# --- tài khoản dùng chung: ALL1 Chat và Trang Facebook (23/12/2026) ------------------------------------------------------
+
+ALL1 = "mcp__e7e7b798-a2b5-4138-94a1-333c661b7b9c__crm_"
+
+
+def _hook_all1(root: Path, viec: str) -> dict[str, Any]:
+    d = {"hook_event_name": "PreToolUse", "tool_name": ALL1 + viec, "session_id": "x", "tool_input": {}, "cwd": str(root)}
+    return (office_hook.process_hook_event(d, root, pixel_url="http://127.0.0.1:1") or {}).get("hookSpecificOutput", {})
+
+
+def test_all1_chat_chi_cong_ty_giu_ket_noi_duoc_dung(hai: dict[str, Path]) -> None:
+    a, b = hai["cty-a"], hai["cty-b"]
+    assert _hook_all1(b, "social_posts_list") == {}  # chỉ một công ty chạy: như cũ, để app tự quyết
+    nct.bat("cty-b")
+    assert _hook_all1(a, "social_posts_list") == {}
+    for viec in ("social_channels_list", "inbox_read", "inbox_reply", "draft_order"):
+        kq = _hook_all1(b, viec)
+        assert kq["permissionDecision"] == "deny" and "của công ty Công ty A" in kq["permissionDecisionReason"], viec
+    may = _registry_file_path().parent / "cau-hinh-may.json"
+    may.write_text(json.dumps({"ket_noi_all1_chat": {ALL1.split("__")[1]: "cty-b"}}), encoding="utf-8")
+    assert _hook_all1(b, "inbox_read") == {} and "Công ty B" in _hook_all1(a, "inbox_read")["permissionDecisionReason"]
+
+
+def test_hook_phu_het_cong_cu_all1_chat_ma_khong_chay_hai_lan(tmp_path: Path) -> None:
+    import re
+
+    from ai_office.workspace_manager import ALL1_CHAT_DOC_MATCHER, ALL1_CHAT_MATCHER, _build_claude_settings
+
+    for viec in ("inbox_reply", "draft_order", "social_post_create", "inbox_read", "social_posts_list", "inbox_reply_draft"):
+        assert [bool(re.fullmatch(m, ALL1 + viec)) for m in (ALL1_CHAT_MATCHER, ALL1_CHAT_DOC_MATCHER)].count(True) == 1, viec
+    nhom = [g["matcher"] for g in _build_claude_settings(Path(__file__).resolve().parents[1], tmp_path)["hooks"]["PreToolUse"]]
+    assert ALL1_CHAT_MATCHER in nhom and ALL1_CHAT_DOC_MATCHER in nhom
+
+
+def _ghi_kenh(root: Path, dong: str) -> None:
+    (root / "wiki").mkdir(exist_ok=True)
+    (root / "wiki" / "kenh-tai-nguyen.md").write_text(
+        f"# Kênh\n\nMẫu https://www.facebook.com/khong-phai\n\n## 1. Kênh\n\n| Kênh | Link |\n|---|---|\n{dong}\n\n"
+        "## 5. Quảng cáo\n\n| Trang | https://facebook.com/trang-khac |\n", encoding="utf-8")
+
+
+def test_cong_ty_chua_ghi_trang_thi_khong_dung_facebook(hai: dict[str, Path]) -> None:
+    from datetime import datetime
+
+    from ai_office import vong_tuan
+    from ai_office.bai_tuan import VN_TZ
+
+    b = hai["cty-b"]
+    _ghi_kenh(b, "| chưa có dữ liệu | |")
+    assert nct.trang_facebook(b) == [] and nct.thieu_trang_rieng(b) == ""  # máy một công ty: không chặn gì
+    nct.bat("cty-b")
+    assert "chưa ghi Trang Facebook" in nct.thieu_trang_rieng(b)
+    kq = vong_tuan._so_lieu_kenh(b, None, datetime(2026, 12, 23, 6, 0, tzinfo=VN_TZ), {})  # type: ignore[arg-type]
+    assert kq["da_gui"] is False and "chưa ghi Trang" in kq["ly_do"]
+    _ghi_kenh(b, "| Fanpage B | [xem](https://www.facebook.com/shopb) |")
+    assert nct.trang_facebook(b) == [{"ten": "Fanpage B", "link": "https://www.facebook.com/shopb"}] and nct.thieu_trang_rieng(b) == ""
+
+
+def test_dang_bai_kem_trang_de_so_khi_may_nhieu_cong_ty(hai: dict[str, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from ai_office import dang_bai_cong_cu as db
+
+    a = hai["cty-a"]
+    muc = {"ma_bai": "T1", "ma_bam": "m", "tep": []}
+    monkeypatch.setattr(db, "doc_luot", lambda *_: {"loai": "hen-gio", "bai": [muc]})
+    monkeypatch.setattr(db, "canh_bao_con_han", lambda *_: None)
+    bai = SimpleNamespace(ma_bai="T1", gio_dang="2026-12-24T20:00:00+07:00", chu_thich="x", co_ai=False)
+    monkeypatch.setattr(db, "bai_khop_duyet", lambda *_: (bai, ""))
+    monkeypatch.setattr(db.so_duyet, "paused", lambda _c: (False, ""))
+    monkeypatch.setattr(db, "_gio_vn", lambda _g: __import__("datetime").datetime(2026, 12, 24, 20, 0, tzinfo=db.VN_TZ))
+    conn = sqlite3.connect(":memory:")
+    assert "kiem_trang" not in db.dang_bai_luot(a, conn)  # máy một công ty: lượt y như cũ
+    nct.bat("cty-b")
+    kq = db.dang_bai_luot(a, conn)
+    assert kq["bai"] == [] and "chưa ghi Trang Facebook" in kq["ly_do"]
+    assert "chưa ghi Trang Facebook" in db.dang_bai_kiem(a, conn, "T1", "m")["ly_do"]
+    _ghi_kenh(a, "| Fanpage A | https://www.facebook.com/shopa |")
+    kq = db.dang_bai_luot(a, conn)
+    assert len(kq["bai"]) == 1 and kq["kiem_trang"][0]["link"].endswith("/shopa")

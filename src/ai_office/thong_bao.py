@@ -3,6 +3,7 @@
 * `gui_chu`: tiếng Việt đời thường, có link tới trang điện thoại của chủ (không bao giờ kèm token). Chủ dặn 14/12/2026:
   điện thoại chỉ nhận địa chỉ web mới (bot tự gửi) và việc cần duyệt, nên chỉ tin có `can_duyet=True` mới đi. Tin báo
   trạng thái khác chỉ nằm trên web.
+  Tin của công ty nào đi bằng bot của công ty đó; công ty chưa cài bot thì không gửi đi đâu.
 * `gui_nguoi_cai_dat`: mọi lỗi kỹ thuật, chỉ gửi tới `installer_chat_ids`, không bao giờ tới chat của chủ.
 Chưa cấu hình hoặc Telegram lỗi thì trả `False`, không ném lỗi (trừ lỗi lời lẽ của `gui_chu`).
 """
@@ -19,6 +20,7 @@ from .owner_telegram import (
     TelegramError,
     _short,
     load_config,
+    nha_bot_cua,
 )
 from .text_vn import nfc
 from .tunnel import read_tunnel_state
@@ -68,13 +70,13 @@ def _api(cfg: dict[str, Any], api: Any) -> Any:
     return api if api is not None else TelegramApi(str(cfg.get("token") or ""))
 
 
-def nhan_cong_ty(root: Path) -> tuple[str, str]:
-    """(mã, tên) công ty ở `root` khi máy có từ hai công ty đang chạy; máy một công ty thì rỗng, tin như cũ."""
+def _ma_trong_link(root: Path) -> str:
+    """Mã công ty ở `root` khi máy có từ hai công ty đang chạy (các công ty chung một địa chỉ web); một công ty thì rỗng."""
     from .nhieu_cong_ty import dang_chay, ma_cong_ty
 
     ds = dang_chay()
     ma = ma_cong_ty(root) if len(ds) > 1 else ""
-    return next(((c.ma, c.ten) for c in ds if c.ma == ma), ("", ""))
+    return ma if any(c.ma == ma for c in ds) else ""
 
 
 def gui_chu(
@@ -82,7 +84,7 @@ def gui_chu(
     root: Path | None = None,
 ) -> bool:
     """Gửi tin cho chủ shop. `the` thêm link `<địa chỉ>/?the=<the>` (không kèm token). `root` là thư mục công ty của tin:
-    máy có nhiều công ty đang chạy thì tin ghi tên công ty và link mở đúng công ty đó.
+    tin đi bằng bot riêng của công ty đó, link mở đúng công ty đó.
 
     Không có `can_duyet` thì không gửi gì và trả True: tin coi như đã xử lý xong, bên gọi không thử lại."""
     bad = loi_ky_thuat(text)
@@ -90,12 +92,16 @@ def gui_chu(
         raise ValueError(WORDING_ERROR)
     if not can_duyet:
         return True
-    cfg = load_config(home)
+    try:
+        cfg = load_config(home if root is None else nha_bot_cua(root, home))
+    except ValueError as exc:
+        log.warning("Chưa gửi được tin cho chủ: %s", exc)
+        return False
     chat = cfg.get("owner_chat_id")
     if not cfg.get("token") or not chat:
         return False
-    ma, ten = nhan_cong_ty(root) if root is not None else ("", "")
-    body = nfc((f"🏢 {ten}\n" if ten else "") + text).strip()
+    ma = _ma_trong_link(root) if root is not None else ""
+    body = nfc(text).strip()
     if the:
         link = f"\n{_base_url(cfg)}/?the={the}" + (f"&cong_ty={ma}" if ma else "")
         body = _short(body, 3500 - len(link)) + link

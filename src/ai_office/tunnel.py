@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from .text_vn import nfc
+from .thay_tep import thay_tep
 from .version import ENGINE_VERSION
 
 PIXEL_AGENTS_DIR_NAME = ".pixel-agents"
@@ -142,7 +143,7 @@ def ensure_standalone_token(home_dir: Path | None = None) -> str:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(f"{token}\n")
-        os.replace(tmp_file, token_file)
+        thay_tep(tmp_file, token_file)
     finally:
         if tmp_file.exists():
             tmp_file.unlink(missing_ok=True)
@@ -279,7 +280,7 @@ def write_tunnel_state(state: dict[str, Any], home_dir: Path | None = None) -> P
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(payload)
-        os.replace(tmp_path, path)
+        thay_tep(tmp_path, path)
     finally:
         if tmp_path.exists():
             tmp_path.unlink(missing_ok=True)

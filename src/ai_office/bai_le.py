@@ -12,7 +12,6 @@ dung lượng chỉ nằm ở `bai_tuan.validate` / `kiem_tinh` (đường đăn
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
 import unicodedata
@@ -23,6 +22,7 @@ from typing import Any, Iterable
 
 from . import question_files, rui_ro, so_duyet
 from .bai_tuan import DONG_AI, VN_TZ, BaiDang, _gio_vn, monday_of, validate
+from .thay_tep import thay_tep
 
 KHOA_BAI_LE = "bai_le"
 LOAI_XEM_DUOC = frozenset({"hinh", "video"})  # âm thanh, PDF không đăng Fanpage
@@ -181,7 +181,7 @@ def _chep(src: Path, dich: Path) -> None:
     tmp = dich.with_name(dich.name + ".dang-chep")
     try:
         shutil.copyfile(src, tmp)
-        os.replace(tmp, dich)
+        thay_tep(tmp, dich)
     finally:
         tmp.unlink(missing_ok=True)
 
@@ -192,7 +192,7 @@ def _ghi_lo(root: Path, monday: date, data: dict[str, Any]) -> None:
     tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
-        os.replace(tmp, path)
+        thay_tep(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
 

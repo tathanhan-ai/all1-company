@@ -3,7 +3,7 @@ r"""Find the Claude Code process that started a hook, and tell whether it is sti
 The Trực ban `Stop` hook (`asyncRewake`) waits for hours. When its chat is archived or closed, Claude Code
 exits but nothing ends the hook: it kept refreshing the "chờ lệnh" heartbeat (the web showed a closed chat
 as on duty) and could claim a web instruction no chat would ever read. On Windows the hook runs as
-`claude.exe → bash → bash → cmd (ai-office-python.cmd) → python (venv launcher) → python`, so the hook
+`claude.exe → python (venv launcher) → python` (before 5.3.80 also through bash → bash → cmd), so the hook
 walks up its ancestors once, remembers the first Claude Code process, and checks it on every poll.
 
 A process is identified by pid **and** start time, so a recycled pid never passes for the old process.

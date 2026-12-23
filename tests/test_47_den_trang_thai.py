@@ -102,12 +102,6 @@ def test_do_khi_may_van_phong_mat_nhip_tim_qua_30_phut(conn, tmp_path, may):
     assert d["goi"] == {"ten": "Hoàng", "dien_thoai": "0901 234 567"}
 
 
-def test_may_chua_tung_bao_cung_la_hong(conn, tmp_path, may):
-    ws = _ws(tmp_path, [B19])
-    may(online=False, giay=None)
-    assert tinh_den(conn, ws, NOW)["mau"] == "do"
-
-
 def test_may_offline_chua_den_30_phut_chua_do(conn, tmp_path, may):
     ws = _ws(tmp_path, [B19])
     may(online=False, giay=1200)
@@ -197,14 +191,14 @@ def test_khong_co_nguoi_cai_dat(conn, tmp_path, may):
 def test_company_json_hong_khong_gay_loi(conn, tmp_path, may):
     ws = _ws(tmp_path, [B19], nguoi_cai=None)
     (ws / "company.json").write_text("{hỏng", encoding="utf-8")
-    may(online=False, giay=None)
+    may(online=False, giay=4000)
     d = tinh_den(conn, ws, NOW)
     assert d["mau"] == "do" and d["goi"] is None
 
 
 def test_xung_ho_chi(conn, tmp_path, may):
     ws = _ws(tmp_path, [B19], nguoi_cai={"ten": "Lan", "dien_thoai": "0912", "xung_ho": "chị"})
-    may(online=False, giay=None)
+    may(online=False, giay=4000)
     assert "chị Lan đã được báo" in tinh_den(conn, ws, NOW)["cau"]
 
 
@@ -224,14 +218,21 @@ def test_tam_dung_thang_moi_thu(conn, tmp_path, may):
 def test_facebook_thang_may_hong(conn, tmp_path, may):
     ws = _ws(tmp_path, [B19])
     _canh_bao(ws, "2026-12-16T09:00:00+07:00")
-    may(online=False, giay=None)
+    may(online=False, giay=4000)
     assert "Facebook" in tinh_den(conn, ws, NOW)["cau"]
 
 
 def test_may_hong_thang_bai_cho(conn, tmp_path, may):
     ws = _ws(tmp_path, [B19])
-    may(online=False, giay=None)
+    may(online=False, giay=4000)
     assert "máy văn phòng" in tinh_den(conn, ws, NOW)["cau"]
+
+
+def test_cong_ty_vua_tao_thi_moi_vao_ca_chu_khong_bao_su_co(conn, tmp_path, may):
+    ws = _ws(tmp_path, [B19])
+    may(online=False, giay=None)
+    den = tinh_den(conn, ws, NOW)
+    assert den["mau"] == "vang" and "/truc-ban" in den["cau"] and den["goi"] is None and "sự cố" not in den["cau"]
 
 
 # ---------- API ----------

@@ -365,6 +365,7 @@ foreach ($spec in $taskSpecs) {
         }
     }
 
+    $taskSettings.Priority = $(if ($script:DichVuUuTien -contains $spec.Name) { 5 } else { 7 })
     # Đăng ký lại đè việc cũ: việc chủ đã tắt thì giữ tắt.
     $dangTat = $false
     try { $dangTat = [string](Get-ScheduledTask -TaskName $spec.Name -ErrorAction SilentlyContinue).State -eq 'Disabled' } catch {}

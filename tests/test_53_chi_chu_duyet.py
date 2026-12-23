@@ -492,6 +492,79 @@ def test_hide_token_in_logs_rewrites_only_the_token(tmp_path):
     assert pixel.read_bytes() == again
 
 
+@pytest.mark.skipif(_POWERSHELL is None, reason="cần PowerShell")
+def test_nhat_ky_da_xoay_vong_chi_doc_mot_lan(tmp_path):
+    """22/12/2026: mỗi lần bật đọc lại 180 MB nhật ký cũ, máy bận thì web lên mất 12 phút."""
+    import subprocess
+
+    common = Path(__file__).resolve().parents[1] / "deploy" / "windows-vps" / "_common.ps1"
+    bak, dang_ghi = tmp_path / "pixel-3100.out.log.20261216-083338.bak", tmp_path / "pixel-3100.out.log"
+    bak.write_bytes(b"?token=cu111\n")
+    dang_ghi.write_bytes(b"?token=moi1\n")
+
+    def lam() -> None:
+        subprocess.run([_POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", f'. "{common}"; Hide-TokenInLogs -Folder "{tmp_path}"'],
+                       capture_output=True, timeout=60, check=True)
+
+    lam()
+    sach = bak.read_bytes()
+    assert b"cu111" not in sach and b"moi1" not in dang_ghi.read_bytes()
+    so = (tmp_path / "da-lam-sach.txt").read_text(encoding="utf-8")
+    assert so.split() == [f"{bak.name}|{len(sach)}"] and "cu111" not in so
+    # Cùng tên cùng cỡ: bỏ qua, không đọc lại. Tệp đang ghi thì lần nào cũng làm sạch.
+    gia = b"?token=abcde\n".ljust(len(sach), b".")
+    bak.write_bytes(gia)
+    dang_ghi.write_bytes(b"?token=moi2\n")
+    lam()
+    assert bak.read_bytes() == gia and b"moi2" not in dang_ghi.read_bytes()
+    bak.write_bytes(gia + b"them")  # khác cỡ: không phải tệp đã xem, làm sạch lại
+    lam()
+    assert b"abcde" not in bak.read_bytes()
+
+
+@pytest.mark.skipif(_POWERSHELL is None, reason="cần PowerShell")
+@pytest.mark.parametrize(
+    ("web_len_giay", "viec_xong_giay", "bat_them", "cho_toi_da"),
+    [(200, 999, 0, 210), (9999, 60, 1, 100), (9999, 9999, 1, 430)],
+    ids=["may_ban_thi_cho_tiep", "viec_da_dung_thi_bat_thang", "treo_han_thi_thoi"],
+)
+def test_cap_nhat_khong_bat_chong_luot_thu_hai(tmp_path, web_len_giay, viec_xong_giay, bat_them, cho_toi_da):
+    import subprocess
+
+    cap_nhat = (Path(__file__).resolve().parents[1] / "deploy" / "windows-vps" / "cap-nhat.ps1").read_text(encoding="utf-8-sig")
+    ham = cap_nhat[cap_nhat.index("function Start-DichVu") : cap_nhat.index("if (-not $BoQuaDichVu) {\n    $servicesWereUp")]
+    ham = ham.replace("([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)", "$true")
+    kich_ban = tmp_path / "thu.ps1"
+    kich_ban.write_text(
+        "\ufeff$script:t = 0; $script:them = 0; $BoQuaDichVu = $false; $servicesWereUp = $true\n"
+        "$taskState = @([pscustomobject]@{ Name = 'AI-Office-Startup'; Path = '\\'; WasEnabled = $true })\n"
+        "function Get-Date { ([datetime]'2026-12-22').AddSeconds($script:t) }\n"
+        "function Start-Sleep { param($Seconds) $script:t += $Seconds }\n"
+        "function Get-ScheduledTask { param($TaskName, $TaskPath, $ErrorAction) [pscustomobject]@{\n"
+        f"  State = $(if ($script:t -lt {viec_xong_giay}) {{ 'Running' }} else {{ 'Ready' }}); Actions = @([pscustomobject]@{{ Arguments = '-File C:\\VP\\x.ps1' }}) }} }}\n"
+        "function Enable-ScheduledTask { param($TaskName, $TaskPath, $ErrorAction) }\n"
+        "function Start-ScheduledTask { param($TaskName, $TaskPath, $ErrorAction) }\n"
+        "function Set-UuTienDichVu { }\nfunction Write-CapNhat { param($m) }\n"
+        "function Get-NetTCPConnection { param($State, $LocalPort, $ErrorAction)\n"
+        f"  if ($script:t -ge {web_len_giay}) {{ 8080, 3100 | ForEach-Object {{ [pscustomobject]@{{ LocalPort = $_ }} }} }} }}\n"
+        "function Test-LoopbackOverview { param($TimeoutSec) 1 }\n"
+        "function Invoke-EngineScript { $script:them++; 0 }\n"
+        + ham + "\n$rc = Start-DichVu 'C:\\VP'\n\"$rc $script:them $script:t\"\n",
+        encoding="utf-8",
+    )
+    ra = subprocess.run([_POWERSHELL, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(kich_ban)], capture_output=True, text=True, timeout=60)
+    rc, them, giay = ra.stdout.split()[-3:]
+    assert (rc, int(them)) == ("0", bat_them) and int(giay) <= cho_toi_da, ra.stdout + ra.stderr
+
+
+def test_dich_vu_chu_cho_tra_loi_khong_chay_muc_uu_tien_thap():
+    goc = Path(__file__).resolve().parents[1] / "deploy" / "windows-vps"
+    chung, dang_ky, cap_nhat = ((goc / f).read_text(encoding="utf-8-sig") for f in ("_common.ps1", "register-tasks.ps1", "cap-nhat.ps1"))
+    assert "$script:DichVuUuTien = @('AI-Office-Startup', 'AI-Office-Telegram', 'AI-Office-TuXa')" in chung
+    assert dang_ky.index("$taskSettings.Priority = $(if ($script:DichVuUuTien -contains $spec.Name) { 5 }") < dang_ky.index("    Register-ScheduledTask `")
+    assert cap_nhat.index("Set-UuTienDichVu | Out-Null") < cap_nhat.index("Start-ScheduledTask -TaskName $k.Name")
+
+
 def test_start_office_hides_tokens_before_starting_servers():
     text = (Path(__file__).resolve().parents[1] / "deploy" / "windows-vps" / "start-office.ps1").read_text(encoding="utf-8-sig")
     assert text.index("Hide-TokenInLogs -Folder $runtimeLogDir") < text.index("Start-DetachedOfficeProcess")

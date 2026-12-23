@@ -26,7 +26,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\deploy\windows-vps\cai-dat
 
 # Bước 2: Cài đặt theo nhu cầu
 #   -Muc 0 : Lõi VanPhongAI Python [neural,web,creative] + cài/dựng pixel-office
-#   -Muc 1 : Văn phòng 2D/3D (Node.js + VanPhongAI core + build pixel-office)
+#   -Muc 1 : Văn phòng 2D/3D (Node.js + VanPhongAI core + pixel-office + Git Bash nếu máy chưa có + công cụ video cơ bản)
 #   -Muc 2 : Video cơ bản (FFmpeg + Python autovideo + VanPhongAI core)
 #   -Muc 3 : Đầy đủ Video + Văn phòng 2D/3D (khuyên dùng cho VPS vận hành)
 #   -Muc 4 : Đầy đủ + PortableGit + GitHub CLI

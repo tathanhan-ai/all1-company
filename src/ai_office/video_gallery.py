@@ -22,6 +22,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+from .thay_tep import thay_tep
+
 VIDEO_DIRS = ("thanh-pham", "ban-giao", "campaigns")
 VIDEO_TYPES = {".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".m4v": "video/mp4"}
 THU_MUC_BIA = ".memory/anh-bia"
@@ -189,7 +191,7 @@ def anh_bia(root: Path, rel: str) -> Path | None:
             except (OSError, subprocess.SubprocessError):
                 continue
             if tam.is_file() and tam.stat().st_size > 0:
-                os.replace(tam, anh)
+                thay_tep(tam, anh)
                 return anh
         tam.unlink(missing_ok=True)
     return None

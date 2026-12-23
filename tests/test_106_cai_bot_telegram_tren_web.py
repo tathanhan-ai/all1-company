@@ -49,6 +49,7 @@ def _client(home: Path) -> TestClient:
     app = FastAPI()
     app.include_router(router)
     app.state.ai_office_home = home
+    app.state.office_root = home
     app.state.chu_secret = MA_CHU
     return TestClient(app)
 

@@ -275,10 +275,10 @@ def test_generated_settings_register_async_stop_hook_and_permissions(tmp_path: P
 
     settings = _build_claude_settings(REPO_ROOT, tmp_path)
     stop_hooks = [h for g in settings["hooks"]["Stop"] for h in g["hooks"]]
-    truc = [h for h in stop_hooks if "truc_ban_hook.py" in h["command"]]
+    truc = [h for h in stop_hooks if "truc_ban_hook.py" in " ".join([h["command"], *h.get("args", [])])]
     assert len(truc) == 1 and truc[0]["asyncRewake"] is True and truc[0]["timeout"] >= 3600
     ups = [h for g in settings["hooks"]["UserPromptSubmit"] for h in g["hooks"]]
-    assert any("truc_ban_hook.py" in h["command"] for h in ups)
+    assert any("truc_ban_hook.py" in " ".join([h["command"], *h.get("args", [])]) for h in ups)
     for tool in TRUC_BAN_MCP_TOOLS:
         assert f"mcp__ai-office-memory__{tool}" in settings["permissions"]["allow"]
 
@@ -297,7 +297,7 @@ def test_ensure_truc_ban_settings_merges_idempotently_and_keeps_custom_keys(tmp_
     assert ensure_truc_ban_settings(tmp_path, REPO_ROOT) is True
     merged = json.loads(settings_path.read_text(encoding="utf-8"))
     assert merged["model"] == "opus"
-    stop_cmds = [h["command"] for g in merged["hooks"]["Stop"] for h in g["hooks"]]
+    stop_cmds = [" ".join([h["command"], *h.get("args", [])]) for g in merged["hooks"]["Stop"] for h in g["hooks"]]
     assert "my-own-hook" in stop_cmds and sum("truc_ban_hook.py" in c for c in stop_cmds) == 1
     assert "Read(**)" in merged["permissions"]["allow"]
     assert ensure_truc_ban_settings(tmp_path, REPO_ROOT) is False

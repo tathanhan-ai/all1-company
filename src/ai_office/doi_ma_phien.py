@@ -43,6 +43,7 @@ from .desktop_bridge import (
     write_truc_ban_state,
 )
 from .text_vn import nfc
+from .thay_tep import thay_tep
 
 DOC_TOI_DA_DONG = 60
 DOC_TOI_DA_BYTE = 512 * 1024
@@ -200,7 +201,7 @@ def _doi_o_ma_phien(path: Path, vai: str, cu: str, moi: str) -> bool:
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     try:
         tmp.write_bytes((b"\xef\xbb\xbf" if bom else b"") + du_lieu)
-        os.replace(tmp, path)
+        thay_tep(tmp, path)
     except OSError:
         try:
             tmp.unlink()

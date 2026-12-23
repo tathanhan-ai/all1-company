@@ -23,7 +23,6 @@ import hashlib
 import hmac
 import html
 import json
-import os
 import re
 import time
 import urllib.request
@@ -36,6 +35,7 @@ import yaml
 
 from .security import RedLaneApprovalRequiredError, redact_secrets, require_red_lane_approval
 from .text_vn import nfc, slugify_vn
+from .thay_tep import thay_tep
 
 HttpTransport = Callable[[str, str, dict[str, str], bytes | None], dict[str, Any]]
 
@@ -286,7 +286,7 @@ def build_llms_txt_bundle(
             tmp_md = md_target.with_suffix(".md.tmp")
             clean_body = redact_secrets(nfc(doc.full_markdown))
             tmp_md.write_text(clean_body + "\n", encoding="utf-8")
-            os.replace(tmp_md, md_target)
+            thay_tep(tmp_md, md_target)
             written_mirrors.append(str(md_target))
 
             full_blocks.extend(
@@ -310,7 +310,7 @@ def build_llms_txt_bundle(
     ):
         tmp = target.with_suffix(".txt.tmp")
         tmp.write_text(text_content, encoding="utf-8")
-        os.replace(tmp, target)
+        thay_tep(tmp, target)
 
     return {
         "ok": True,

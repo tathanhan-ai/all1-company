@@ -58,7 +58,7 @@ Plugin cục bộ tại `.claude-plugin/` chỉ đăng ký đúng **9 lệnh vò
 
 1. **Giải nén gói bàn giao** `VanPhongAI-v5.0.0.zip` vào một thư mục cố định (ví dụ `C:\VanPhongAI` hoặc `D:\VanPhongAI`). Không đặt workspace công ty bên trong thư mục này.
 2. **Chạy trình cài đặt 1-click:**
-   - **Windows:** Nhấp đúp tệp **`CAI-DAT-NHANH.cmd`** ngay tại thư mục vừa giải nén (tự chạy `deploy\windows-vps\cai-dat.ps1 -Muc 1 -DangKyPlugin` để tự kiểm/cài Node.js LTS >= 20 nếu máy sạch chưa có, dựng môi trường Python bền vững ở `%USERPROFILE%\.ai-office`, cài nhanh gói runtime Fastify cho bản `pixel-office/dist` dựng sẵn, đặt biến `AI_OFFICE_ENGINE_ROOT`, và tự đăng ký Plugin nội bộ `vanphong-ai`; nếu gọi riêng `-Muc 0` thì script vẫn tự động cài Node.js LTS portable nếu máy thiếu `npm`).
+   - **Windows:** Nhấp đúp tệp **`CAI-DAT-NHANH.cmd`** ngay tại thư mục vừa giải nén (tự chạy `deploy\windows-vps\cai-dat.ps1 -Muc 1 -DangKyPlugin` để tự kiểm/cài Node.js LTS >= 20 nếu máy sạch chưa có, cài Git kèm Git Bash cho Claude nếu máy chưa có, dựng môi trường Python bền vững ở `%USERPROFILE%\.ai-office`, cài nhanh gói runtime Fastify cho bản `pixel-office/dist` dựng sẵn, đặt biến `AI_OFFICE_ENGINE_ROOT`, và tự đăng ký Plugin nội bộ `vanphong-ai`; nếu gọi riêng `-Muc 0` thì script vẫn tự động cài Node.js LTS portable nếu máy thiếu `npm`).
    - **macOS / Linux:**
      ```bash
      AI_OFFICE_DANG_KY_PLUGIN=1 bash deploy/windows-vps/cai-dat.sh 1

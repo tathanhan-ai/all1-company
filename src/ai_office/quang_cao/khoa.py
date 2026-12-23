@@ -15,6 +15,8 @@ from pathlib import Path
 
 from ai_office.workspace_manager import resolve_registry_dir
 
+from ..thay_tep import thay_tep
+
 TEN_HEADER_KY = "X-VanPhong-Ky"
 CUA_SO_GIAY = 120
 _ENTROPY = b"VanPhongAI-quang-cao"
@@ -38,7 +40,7 @@ def _ghi_nguyen_tu(dich: Path, data: bytes) -> None:
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
-        os.replace(tmp, dich)
+        thay_tep(tmp, dich)
     except BaseException:
         try:
             os.unlink(tmp)

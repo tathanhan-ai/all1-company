@@ -36,6 +36,7 @@ from typing import Any
 
 from .roster_catalog import CANONICAL_ROLE_BY_SLUG, CORE_ROLE_SLUGS, FIXED_MODEL_ROLES, resolve_canonical_slug
 from .text_vn import nfc
+from .thay_tep import thay_tep
 from .version import read_engine_version
 from .workspace_manager import _SLUG_RE, _TEXT_TEMPLATE_SUFFIXES
 
@@ -163,7 +164,7 @@ def _write_text_nfc(path: Path, text: str) -> None:
     tmp_path = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     try:
         tmp_path.write_bytes(normalized.encode("utf-8"))
-        os.replace(tmp_path, path)
+        thay_tep(tmp_path, path)
     except Exception:
         try:
             tmp_path.unlink(missing_ok=True)

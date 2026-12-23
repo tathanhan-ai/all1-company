@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from .text_vn import nfc
+from .thay_tep import thay_tep
 
 SO_REL = Path("ops") / "so-phien.md"
 KHOA_REL = Path(".claude") / "state" / "so-phien.lock"
@@ -71,15 +72,10 @@ def khoa_tep(tep_khoa: Path, *, cho_s: float = CHO_KHOA_S, cu_s: float = KHOA_CU
 def _thay_tep(path: Path, text: str) -> None:
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     tmp.write_bytes(text.encode("utf-8"))
-    for lan in range(40):
-        try:
-            os.replace(tmp, path)
-            return
-        except PermissionError:  # Windows: có tiến trình đang đọc tệp
-            if lan == 39:
-                tmp.unlink(missing_ok=True)
-                raise
-            time.sleep(0.05)
+    try:
+        thay_tep(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def _o(v: Any, macdinh: str = CHUA_CO) -> str:

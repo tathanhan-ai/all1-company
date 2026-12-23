@@ -16,6 +16,7 @@
        luu-tru/truoc-nang-cap-<ngày>/ và không ghi đè file chủ đã sửa.
     7. Máy chưa có công cụ dựng video (FFmpeg, giọng đọc edge-tts) thì cài bổ sung bằng
        cai-dat.ps1 -Phan video-co-ban của bản mới (docs/26). Bỏ bằng -KhongVideo. Lỗi chỉ cảnh báo.
+     Máy chưa có Git thì cài Git Bash cho Claude cùng lúc (-Phan git-bash). Lỗi chỉ cảnh báo.
   Script tự chép mình ra <thư mục cài>-cap-nhat\chay\ trước khi làm, vì thư mục cài sẽ bị dời đi.
   Không đụng bí mật, không đụng thư mục có .git (thư mục code của người phát triển).
 
@@ -403,11 +404,13 @@ try {
 }
 $newEngine = Join-Path $staging $topDir
 
-function Invoke-CaiPhan([string]$Engine, [string]$Phan, [string]$EngineRoot) {
+function Invoke-CaiPhan([string]$Engine, [string]$Phan, [string]$EngineRoot, [switch]$SuaBien) {
     $prev = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Engine 'deploy\windows-vps\cai-dat.ps1') -Phan $Phan -ThuMuc $AiOfficeHome -EngineRoot $EngineRoot -KhongSuaPath 2>&1 |
+        $ts = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $Engine 'deploy\windows-vps\cai-dat.ps1'), '-Phan', $Phan, '-ThuMuc', $AiOfficeHome, '-EngineRoot', $EngineRoot)
+        if (-not $SuaBien) { $ts += '-KhongSuaPath' }
+        & powershell.exe @ts 2>&1 |
             ForEach-Object { Write-CapNhat ('  ' + "$_") }
         return $LASTEXITCODE
     } finally {
@@ -472,10 +475,14 @@ function Start-DichVu([string]$Engine) {
             $k = $khoiDong[0]
             $viec = Get-ScheduledTask -TaskName $k.Name -TaskPath $k.Path -ErrorAction Stop
             if (([string]@($viec.Actions)[0].Arguments).IndexOf($Engine + '\', [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                Set-UuTienDichVu | Out-Null
                 Enable-ScheduledTask -TaskName $k.Name -TaskPath $k.Path -ErrorAction Stop | Out-Null
                 Start-ScheduledTask -TaskName $k.Name -TaskPath $k.Path -ErrorAction Stop
-                $han = (Get-Date).AddSeconds(90)
-                while ((Get-Date) -lt $han) {
+                # Máy bận thì bật lâu hơn 90 giây: việc hẹn giờ còn chạy thì chờ tiếp, bật chồng thêm một lượt nữa chỉ chậm hơn.
+                $batDau = Get-Date
+                while (((Get-Date) - $batDau).TotalSeconds -lt 420) {
+                    if (((Get-Date) - $batDau).TotalSeconds -ge 90 -and
+                        [string](Get-ScheduledTask -TaskName $k.Name -TaskPath $k.Path -ErrorAction SilentlyContinue).State -ne 'Running') { break }
                     Start-Sleep -Seconds 2
                     $cong = @(Get-NetTCPConnection -State Listen -LocalPort 8080, 3100 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalPort -Unique)
                     if ($cong.Count -eq 2 -and $null -ne (Test-LoopbackOverview -TimeoutSec 3)) {
@@ -705,6 +712,20 @@ if (-not $KhongVideo) {
             Write-CapNhat ('Cảnh báo: ' + $note)
         }
     }
+}
+
+# ---------------------------------------------------------------------------
+# 5b2. Git Bash cho Claude (5.3.80). Hook của văn phòng không cần Git, nhưng AI làm việc với lệnh máy đều tay hơn khi có.
+# ---------------------------------------------------------------------------
+function Test-CoGitBash {
+    $cho = @($env:CLAUDE_CODE_GIT_BASH_PATH, [Environment]::GetEnvironmentVariable('CLAUDE_CODE_GIT_BASH_PATH', 'User'), (Join-Path $AiOfficeHome 'tools\git\bin\bash.exe'))
+    foreach ($g in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, (Join-Path $env:USERPROFILE 'AppData\Local\Programs'))) { if ($g) { $cho += (Join-Path $g 'Git\bin\bash.exe') } }
+    return [bool]@($cho | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) }).Count
+}
+$caiGit = Join-Path (Join-Path (Join-Path $ThuMucCai 'deploy') 'windows-vps') 'cai-dat.ps1'
+if (-not (Test-CoGitBash) -and (Test-Path -LiteralPath $caiGit -PathType Leaf) -and (Select-String -LiteralPath $caiGit -Pattern "'git-bash'" -SimpleMatch -Quiet)) {
+    $rcGit = Invoke-CaiPhan $ThuMucCai 'git-bash' $ThuMucCai -SuaBien
+    if ($rcGit -ne 0) { Write-CapNhat ("Cảnh báo: chưa kiểm được Git (mã {0}); văn phòng vẫn chạy." -f $rcGit) }
 }
 
 # ---------------------------------------------------------------------------

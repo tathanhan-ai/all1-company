@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import all1_workflow
+from .thay_tep import thay_tep
 
 TEN_MCP = "tta-videoflow"
 SKILL_TTA: tuple[str, ...] = ("tta-flow", "autovideo", "humanizer")
@@ -66,7 +67,7 @@ def noi_mcp_claude_code(claude_json: Path, exe: Path, *, dry_run: bool = False) 
         st1 = claude_json.stat()
         if st1.st_mtime_ns != st0.st_mtime_ns or st1.st_size != st0.st_size:
             return "doi_trong_luc_ghi"
-        os.replace(tmp, claude_json)
+        thay_tep(tmp, claude_json)
     except OSError:
         return "loi_ghi"
     finally:
@@ -118,7 +119,7 @@ def ghi_video_flow_cong_ty(root: Path, thu_muc: Path, *, dry_run: bool = False) 
         tmp = tep.with_name(tep.name + f".{os.getpid()}.tmp")
         try:
             tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-            os.replace(tmp, tep)
+            thay_tep(tmp, tep)
         except OSError:
             return None
         finally:

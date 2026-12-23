@@ -28,7 +28,8 @@ Ghi đúng số nhìn thấy, kèm nguồn và giờ lấy. Số không lấy đ
 
 ## Phần 1: Số liệu từng bài
 
-1. Gọi `crm_social_channels_list`, lấy `id` của kênh `FACEBOOK_PAGE`.
+1. Gọi `crm_social_channels_list`, lấy `id` của kênh `FACEBOOK_PAGE` đúng Trang ghi ở `wiki/kenh-tai-nguyen.md`. Công cụ báo
+   kết nối là của công ty khác: dừng, báo chủ; không mở Business Suite đọc Trang của công ty kia.
 2. Gọi `crm_social_posts_sync` với `channel_id` đó để lấy số mới nhất, rồi `crm_social_posts_list` với
    `channel_type: FACEBOOK_PAGE`, `limit: 50`.
 3. MCP báo lỗi, không có công cụ, hay trả danh sách rỗng khi Trang đã có bài:

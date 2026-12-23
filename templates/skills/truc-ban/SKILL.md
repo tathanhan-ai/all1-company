@@ -55,7 +55,7 @@ Chủ vừa bấm tạo công ty mới trên web. Trang web đã dựng sẵn th
 7. `tra_loi_web(loai="hoan_tat", inbox_id=<lệnh nhận ở bước 1>)` kèm mã `local_…` vừa mở. Không ghi vào `so-phien.md` của công ty mới: CEO mới tự ghi ở bước 2 mục 1. Không ghi gì vào sổ phiên của công ty đang trực.
 8. App vẫn từ chối, hoặc hỏi chủ tin cậy thư mục mới: không vượt, báo `loai="loi"` kèm việc chủ cần bấm. Chủ đã mở bằng nút trên web (thư mục mới đã có `.claude/state/truc_ban.json`): không mở thêm, báo `hoan_tat`.
 
-Các công ty trên máy chạy cùng lúc, mỗi công ty một CEO, một máy chủ, một kho; mở công ty mới không dừng công ty này. Chỉ làm việc của công ty ở thư mục này: chủ nhắc tên công ty khác thì mời chủ chọn công ty đó trên web hoặc trả lời vào tin của công ty đó trên Telegram, không sang thư mục kia làm thay. Công cụ Chrome báo "Công ty … đang dùng Chrome": làm việc khác trước rồi thử lại, không gọi dồn.
+Các công ty trên máy chạy cùng lúc, mỗi công ty một CEO, một máy chủ, một kho; mở công ty mới không dừng công ty này. Chỉ làm việc của công ty ở thư mục này: chủ nhắc tên công ty khác thì mời chủ chọn công ty đó trên web hoặc nhắn bot Telegram riêng của công ty đó, không sang thư mục kia làm thay. Công cụ Chrome báo "Công ty … đang dùng Chrome": làm việc khác trước rồi thử lại, không gọi dồn.
 
 Lời `[ĐÁNH THỨC #…]` gửi ＠[CEO] với lý do "Nhân viên báo Kẹt": CEO tự xử lý theo skill `dieu-phoi-bang-viec` mục "Nhân viên báo Kẹt", không chuyển cho vai khác. Chủ nhắn "cho chạy lại phiếu <mã>": phiếu Kẹt do vai AI đặt thì CEO gỡ bằng `doi_trang_thai(trang_thai="dang_lam")`; Kẹt chủ đặt thì nhắc chủ bấm **Cho chạy lại** ở thẻ "Cần anh/chị" trên web.
 

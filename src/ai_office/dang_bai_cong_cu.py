@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import sqlite3
 import urllib.parse
 import uuid
@@ -16,7 +15,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
-from . import dang_bai_phan, so_duyet, thong_bao
+from . import dang_bai_phan, nhieu_cong_ty, so_duyet, thong_bao
 from .bai_tuan import (
     DONG_AI,
     TEP_GAN_THANG,
@@ -32,6 +31,7 @@ from .bai_tuan import (
 )
 from .chrome_ma_duyet import khuon_doan_ghep
 from .luot_hen_gio import doc_luot
+from .thay_tep import thay_tep
 
 CANH_BAO_REL = ".memory/canh-bao-facebook.json"
 CACH_GIO_HEN_PHUT = 20
@@ -155,6 +155,7 @@ def dang_bai_luot(root: Path, conn: sqlite3.Connection | None = None, *, now: da
     Mỗi bài có `tep` (đường dẫn tuyệt đối, như cũ) và `tep_chi_tiet` (`duong`, `sha256`, `co`, `phan`, `doan_ghep`):
     tệp lớn hơn 9,5 MB được chia sẵn thành các phần trong `.memory/dang-bai/phan/<sha256>/` để gắn từng phần rồi ghép
     trong trang bằng `doan_ghep`. Bài không chia được (đĩa đầy, tệp đổi giữa chừng) nằm trong `bo_qua` kèm lý do.
+    Máy có từ hai công ty thì kèm `kiem_trang`: Trang của công ty này, để so với Trang trình soạn đang mở.
     """
     now = _gio(now)
     if conn is not None:
@@ -204,6 +205,10 @@ def dang_bai_luot(root: Path, conn: sqlite3.Connection | None = None, *, now: da
     them = {"bo_qua": bo_qua} if bo_qua else {}
     if not out:
         return {"bai": [], "ly_do": "Lượt không có bài nào khớp bản chủ đã duyệt.", **them}
+    if thieu := nhieu_cong_ty.thieu_trang_rieng(root):
+        return {"bai": [], "ly_do": thieu, **them}
+    if len(nhieu_cong_ty.dang_chay()) > 1:
+        them["kiem_trang"] = nhieu_cong_ty.trang_facebook(root)
     return {"bai": out, **them}
 
 
@@ -225,6 +230,8 @@ def dang_bai_kiem(
         return khong("Không có lượt hẹn giờ đang mở.")
     if not any(b["ma_bai"] == ma_bai and b["ma_bam"] == ma_bam for b in luot["bai"]):
         return khong("Bài này không nằm trong lượt hẹn giờ đang mở.")
+    if thieu := nhieu_cong_ty.thieu_trang_rieng(root):
+        return khong(thieu)
     muc = next(b for b in luot["bai"] if b["ma_bai"] == ma_bai and b["ma_bam"] == ma_bam)
     b, ly_do_khop = bai_khop_duyet(root, conn, muc, now)
     if b is None:
@@ -464,7 +471,7 @@ def dang_bai_canh_bao(
     tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         tmp.write_text(json.dumps(body, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp, path)
+        thay_tep(tmp, path)
     finally:
         if tmp.exists():
             tmp.unlink(missing_ok=True)

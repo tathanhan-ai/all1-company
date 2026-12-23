@@ -119,6 +119,7 @@ Mỗi mục của `tep_chi_tiet` ứng với một tệp: `duong` (đường d�
 1. Mở `https://business.facebook.com/latest/composer/`.
 2. Đọc trang trước khi làm gì. Thấy trang hay hộp thoại báo "tài khoản bị hạn chế", "checkpoint", "xác minh", kiểm tra bảo mật hay bị khoá tính năng: gọi `dang_bai_canh_bao` với lý do ghi đúng điều thấy, rồi DỪNG CẢ LƯỢT. Không thử lại, không bấm gì trên trang cảnh báo.
 3. Trang yêu cầu đăng nhập: dừng, ghi sổ `loi` cho các bài chưa làm; không nhập mật khẩu.
+4. `dang_bai_luot` có trả `kiem_trang` (máy có nhiều công ty chung một Chrome): đọc Trang đang chọn ở ô "Đăng lên" (Post to), so với `ten` và `link` trong `kiem_trang`. Khác Trang thì chọn lại đúng Trang trong ô đó rồi đọc lại. Không chắc tên hiển thị: mở `link` để đọc tên Trang rồi so. Không có đúng Trang trong danh sách: DỪNG CẢ LƯỢT, ghi sổ `loi` với ghi chú "không thấy Trang của công ty". Không bao giờ đăng lên Trang khác. Ở mục "Đã lên lịch" (bước a0) cũng phải đứng đúng Trang này.
 
 ### 2. Với từng bài (tối đa 4)
 

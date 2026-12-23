@@ -43,7 +43,7 @@ from .desktop_bridge import (
     touch_heartbeat,
     wait_for_instruction,
 )
-from .memory_store import OfficeMemoryStore
+from .memory_store import OfficeMemoryStore, mo_hinh_cho_doan_chat
 from .web_interview import (
     TOPIC_SLUGS,
     create_proposal,
@@ -712,6 +712,7 @@ def run_stdio_server(
         mem_store = OfficeMemoryStore(
             db_path=root / ".memory" / "office_brain.db",
             office_root=root,
+            embedder=mo_hinh_cho_doan_chat(root),
         )
     else:
         mem_store = store

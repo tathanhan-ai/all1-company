@@ -3,7 +3,7 @@ Atomic Red-Lane Decision Blackboard Manager (`ai_office.bridges.decision_writer`
 =================================================================================
 Reads, enqueues, and atomically updates CEO approvals in `ops/DECISIONS.md`
 using OS file locking (`fcntl.flock`), Unicode `NFC` normalization, and atomic
-`os.replace()` so mobile bridges (Telegram, Lark, Zalo) and the Web Command
+`thay_tep()` so mobile bridges (Telegram, Lark, Zalo) and the Web Command
 Center never corrupt the Markdown blackboard under concurrent writes.
 """
 
@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 import datetime as dt
-import os
 import re
 from pathlib import Path
 from typing import Any, Iterator
@@ -30,6 +29,7 @@ from ..security import (
     trang_thai_o_quyet_dinh,
 )
 from ..text_vn import nfc
+from ..thay_tep import thay_tep
 
 DECISION_ID_RE = re.compile(r"\b((?:DEC|RED|YEL)-[A-Za-z0-9_-]+)\b", flags=re.IGNORECASE)
 
@@ -137,7 +137,7 @@ def enqueue_decision_request(
         )
         tmp = decisions_file.with_suffix(".md.tmp")
         tmp.write_text(base_txt + row, encoding="utf-8")
-        os.replace(tmp, decisions_file)
+        thay_tep(tmp, decisions_file)
 
     return {"ok": True, "decision_id": did, "decisions_file": str(decisions_file)}
 
@@ -210,7 +210,7 @@ def apply_ceo_decision_to_blackboard(
 
         tmp = decisions_file.with_suffix(".md.tmp")
         tmp.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
-        os.replace(tmp, decisions_file)
+        thay_tep(tmp, decisions_file)
 
     return {
         "ok": True,

@@ -40,7 +40,7 @@ Nhắc tới trưởng phòng là nhắc tới đoạn chat phòng.
 
 ## Nhật ký tự động
 
-Hook trong `.claude/settings.json` chạy `src/ai_office/hooks/office_hook.py` (qua launcher `bin/ai-office-python.cmd` hoặc `bin/ai-office-python.sh`) và ghi mỗi sự kiện một dòng vào `ops/phien-tu-dong.jsonl`:
+Hook trong `.claude/settings.json` chạy `src/ai_office/hooks/office_hook.py` (Windows: gọi thẳng Python của văn phòng, không cần Git Bash) và ghi mỗi sự kiện một dòng vào `ops/phien-tu-dong.jsonl`:
 
 | `su_kien` | Ghi gì |
 |---|---|

@@ -14,7 +14,6 @@ tệp. Hook chỉ cho `file_upload` đúng những tệp đó, đúng mã băm.
 from __future__ import annotations
 
 import json
-import os
 import re
 import uuid
 from datetime import datetime
@@ -22,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from .bai_tuan import VN_TZ
+from .thay_tep import thay_tep
 
 LOAI_HOP_LE = ("hen-gio", "go-khoi-lich")
 TEN_TEP = "luot-hen-gio.json"
@@ -74,7 +74,7 @@ def ghi_luot(root: Path, *, loai: str, bai: list[dict[str, Any]], het_han: datet
     tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         tmp.write_text(json.dumps(body, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp, path)
+        thay_tep(tmp, path)
     finally:
         if tmp.exists():
             tmp.unlink(missing_ok=True)

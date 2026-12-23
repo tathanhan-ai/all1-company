@@ -20,13 +20,14 @@
   kiem  Chỉ kiểm tra môi trường, hoàn toàn chỉ đọc (mặc định)
   0     Lõi VanPhongAI: Python venv [neural,web,creative] + cài/dựng pixel-office (tự cài Node.js LTS nếu thiếu npm)
   1     Văn phòng trực quan 2D/3D + dựng video cơ bản (mặc định của CAI-DAT-NHANH.cmd):
-        node, vanphong-core, pixel-office, ffmpeg, giong-doc. Thêm -KhongVideo để bỏ ffmpeg, giong-doc
+        node, vanphong-core, pixel-office, git-bash, ffmpeg, giong-doc. Thêm -KhongVideo để bỏ ffmpeg, giong-doc
   2     Video cơ bản + lõi: ffmpeg, python, vanphong-core
   3     Video đầy đủ + Văn phòng 2D/3D: ffmpeg, python, python-day-du, node, vanphong-core, pixel-office
   4     Đầy đủ VPS 24/7: mức 3 cộng git (PortableGit + GitHub CLI)
 
 .PARAMETER Phan
   Chọn từng phần riêng lẻ thay cho -Muc: node, ffmpeg, python, python-day-du, git, zerotts, vanphong-core, pixel-office,
+  git-bash (chỉ Git kèm Git Bash cho Claude, không có GitHub CLI; chưa cài được thì chỉ cảnh báo),
   giong-doc (edge-tts ghim phiên bản, cho giọng đọc tiếng Việt), video-co-ban (= ffmpeg + giong-doc, docs/26),
   videoflow (kiểm và nối vào VanPhongAI: người cài tự cài ứng dụng ALL1 WorkFlow / TTA VideoFlow và MCP tta-videoflow;
   bộ cài đăng ký MCP vào Claude Code, dời skill TTA mức máy, tạo thư mục làm việc, docs/26).
@@ -57,7 +58,7 @@
 param(
     [ValidateSet('kiem', '0', '1', '2', '3', '4')]
     [string]$Muc = 'kiem',
-    [ValidateSet('node', 'ffmpeg', 'python', 'python-day-du', 'git', 'zerotts', 'vanphong-core', 'pixel-office', 'giong-doc', 'video-co-ban', 'videoflow')]
+    [ValidateSet('node', 'ffmpeg', 'python', 'python-day-du', 'git', 'git-bash', 'zerotts', 'vanphong-core', 'pixel-office', 'giong-doc', 'video-co-ban', 'videoflow')]
     [string[]]$Phan,
     [switch]$KhongVideo,
     [string]$ThuMuc = '',
@@ -141,6 +142,7 @@ $LinkChinhThuc = @{
     python          = 'https://www.python.org/downloads/windows/'
     'python-day-du' = 'https://pypi.org'
     git             = 'https://git-scm.com/download/win  và  https://cli.github.com'
+    'git-bash'      = 'https://git-scm.com/download/win'
     zerotts         = 'https://pypi.org/project/zerotts/'
     'giong-doc'     = 'https://pypi.org/project/edge-tts/'
     'vanphong-core' = 'pyproject.toml ([neural,web,creative])'
@@ -402,6 +404,19 @@ function Get-PythonChon {
     return $null
 }
 
+# Git Bash mà Claude dùng được: biến người dùng chỉ sẵn, bản do bộ cài đặt, chỗ cài mặc định, hay cạnh git.exe trên PATH.
+function Get-GitBash {
+    $cho = @($env:CLAUDE_CODE_GIT_BASH_PATH, [Environment]::GetEnvironmentVariable('CLAUDE_CODE_GIT_BASH_PATH', 'User'),
+        (Join-Path $Tools 'git\bin\bash.exe'))
+    foreach ($g in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, (Join-Path $env:USERPROFILE 'AppData\Local\Programs'))) {
+        if ($g) { $cho += (Join-Path $g 'Git\bin\bash.exe') }
+    }
+    $git = Get-Lenh 'git'
+    if ($git) { $cho += (Join-Path (Split-Path -Parent (Split-Path -Parent $git)) 'bin\bash.exe') }
+    foreach ($c in $cho) { if ($c -and (Test-Path -LiteralPath $c -PathType Leaf)) { return $c } }
+    return ''
+}
+
 # FFmpeg do bộ cài đặt nằm ở tools\ffmpeg\bin. Tiến trình mở trước lúc cài (Claude Desktop và mọi lệnh con)
 # chưa thấy PATH mới, nên kiểm thêm đúng chỗ đó.
 function Get-LenhFfmpeg([string]$ten) {
@@ -482,6 +497,7 @@ function Get-TrangThai {
         'vanphong-core' = [pscustomobject]@{ co = $coreOk; noi = $py; phienBan = $(if ($coreNote) { "$pyVer $coreNote".Trim() } else { $pyVer }) }
         'pixel-office'  = [pscustomobject]@{ co = $pixelOk; noi = $pixelCli }
         git             = [pscustomobject]@{ co = [bool]($git -and $gh); noi = $git; phienBan = $(if ($git) { Get-PhienBan $git @('--version') } else { '' }); gh = $gh }
+        'git-bash'      = [pscustomobject]@{ co = [bool](Get-GitBash); noi = (Get-GitBash) }
         zerotts         = [pscustomobject]@{ co = $zerotts }
         'giong-doc'     = [pscustomobject]@{ co = $giongDoc; noi = $py }
     }
@@ -508,6 +524,7 @@ function Show-TrangThai($t) {
         @('pixel-office', 'Pixel Office 2D/3D (dist/cli.js + webview)', $t.'pixel-office'.co, ''),
         @('python', 'Python + thư viện video cơ bản (autovideo)', $t.python.co, $t.python.phienBan),
         @('python-day-du', 'Thư viện video đầy đủ (Pillow, rembg, torch...)', $t.'python-day-du'.co, ''),
+        @('git-bash', 'Git Bash cho Claude', $t.'git-bash'.co, $t.'git-bash'.noi),
         @('git', 'Git + GitHub CLI', $t.git.co, $t.git.phienBan),
         @('giong-doc', "Giọng đọc edge-tts (dựng video, bản $PhienBanEdgeTts)", $t.'giong-doc'.co, ''),
         @('zerotts', 'ZeroTTS (giọng đọc offline dự phòng)', $t.zerotts.co, '')
@@ -860,8 +877,8 @@ function Install-Zerotts {
     Invoke-Uv @('pip', 'install', '--python', $py, 'zerotts')
 }
 
-function Install-Git {
-    if ($TaiMoi -or -not (Get-Lenh 'git')) {
+function Install-GitBash {
+    if ($TaiMoi -or -not (Get-GitBash)) {
         $a = Get-TaiSanGitHub 'git-for-windows/git' "^PortableGit-[\d.]+-$(if ($Arch -eq 'arm64') { 'arm64' } else { '64-bit' })\.7z\.exe$"
         $exe = Join-Path (New-ThuMucTai) $a.Ten
         Write-Ghi "Tải $($a.Ten) từ github.com/git-for-windows/git (kiểm SHA256)"
@@ -871,7 +888,15 @@ function Install-Git {
         $p = Start-Process $exe -ArgumentList @("-o`"$dich`"", '-y') -Wait -PassThru -WindowStyle Hidden
         if ($p.ExitCode -ne 0) { throw "Giải nén PortableGit lỗi (mã $($p.ExitCode))" }
         Add-DuongDan (Join-Path $dich 'cmd')
+        # Bản portable không nằm ở chỗ Claude tự tìm: chỉ đường cho nó. Claude Desktop đọc biến này ở lần mở sau.
+        $bash = Join-Path $dich 'bin\bash.exe'
+        if (-not (Test-Path -LiteralPath $bash -PathType Leaf)) { throw 'Giải nén xong nhưng thiếu bin\bash.exe' }
+        Set-BienNguoiDung 'CLAUDE_CODE_GIT_BASH_PATH' $bash
     }
+}
+
+function Install-Git {
+    Install-GitBash
     if ($TaiMoi -or -not (Get-Lenh 'gh')) {
         $a = Get-TaiSanGitHub 'cli/cli' "^gh_[\d.]+_windows_$(if ($Arch -eq 'arm64') { 'arm64' } else { 'amd64' })\.zip$"
         $zip = Join-Path (New-ThuMucTai) $a.Ten
@@ -1031,7 +1056,7 @@ if ($Phan) {
     switch ($Muc) {
         '0' { $canCai = @('vanphong-core', 'pixel-office') }
         '1' {
-            $canCai = @('node', 'vanphong-core', 'pixel-office')
+            $canCai = @('node', 'vanphong-core', 'pixel-office', 'git-bash')
             if (-not $KhongVideo) { $canCai += @('ffmpeg', 'giong-doc') }
         }
         '2' { $canCai = @('ffmpeg', 'python', 'vanphong-core') }
@@ -1085,11 +1110,19 @@ foreach ($p in $canCai) {
             'vanphong-core' { Install-VanPhongCore }
             'pixel-office'  { Install-PixelOffice }
             'git'           { Install-Git }
+            'git-bash'      { Install-GitBash }
             'zerotts'       { Install-Zerotts }
             'giong-doc'     { Install-GiongDoc }
         }
         [void]$KetQua.Add([pscustomobject]@{ phan = $p; ketQua = 'đã cài' })
     } catch {
+        if ($p -eq 'git-bash') {
+            # Văn phòng chạy được khi chưa có Git (hook gọi thẳng Python): thiếu thì vài việc phụ chưa dùng được, không phải lỗi.
+            Write-Host "    Chưa cài được Git: $($_.Exception.Message)"
+            Write-Host "    Văn phòng vẫn chạy bình thường. Muốn có thì tải tại $($LinkChinhThuc[$p]) rồi mở lại Claude Desktop."
+            [void]$KetQua.Add([pscustomobject]@{ phan = $p; ketQua = 'chưa cài được' })
+            continue
+        }
         $loi++
         Write-Host "    LỖI: $($_.Exception.Message)"
         Write-Host "    Hướng dẫn thủ công: $($LinkChinhThuc[$p])"

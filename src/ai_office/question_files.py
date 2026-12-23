@@ -10,13 +10,14 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 import shutil
 from pathlib import Path
 from typing import Any
 
 from ai_office.text_vn import nfc
+
+from .thay_tep import thay_tep
 
 FILE_KINDS: dict[str, tuple[str, str]] = {
     ".png": ("hinh", "image/png"),
@@ -101,7 +102,7 @@ def _copy_in(root: Path, raw: str) -> Path | None:
             dest_dir.mkdir(parents=True, exist_ok=True)
             tmp = dest.with_name(dest.name + ".dang-chep")
             shutil.copyfile(src, tmp)
-            os.replace(tmp, dest)
+            thay_tep(tmp, dest)
         return dest
     except (OSError, ValueError, RuntimeError):
         return None

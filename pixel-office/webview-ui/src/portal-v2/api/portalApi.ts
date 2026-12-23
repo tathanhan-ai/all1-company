@@ -166,7 +166,9 @@ export async function saveBackupConfigApi(
       clear_github_token: Boolean(payload.clear_github_token),
       hub_url: payload.hub_url ? normalizeNfc(payload.hub_url.trim()) : '',
       hub_token:
-        payload.hub_token && payload.hub_token.trim() ? normalizeNfc(payload.hub_token.trim()) : null,
+        payload.hub_token && payload.hub_token.trim()
+          ? normalizeNfc(payload.hub_token.trim())
+          : null,
       clear_hub_token: Boolean(payload.clear_hub_token),
     },
     fetchImpl,
@@ -342,6 +344,8 @@ export async function createWorkspaceApi(
     display_name: string;
     slug?: string;
     industry_template: string;
+    /** Chủ đang ngồi ở máy chủ: trang này tự mở Claude Desktop, không nhờ CEO của công ty đang mở. */
+    mo_tai_may?: boolean;
   },
   fetchImpl: typeof fetch = fetch,
 ) {
@@ -359,6 +363,7 @@ export async function createWorkspaceApi(
       display_name: normalizeNfc(payload.display_name.trim()),
       slug: payload.slug ? suggestCompanySlug(payload.slug) : '',
       industry_template: normalizeNfc(payload.industry_template.trim() || 'ban-hang-online'),
+      mo_tai_may: payload.mo_tai_may === true,
     },
     fetchImpl,
   );
@@ -450,21 +455,14 @@ export async function fetchSkillDetailApi(
   return getJson<SkillDetailPayload>(`/api/v4/skills/${encodeURIComponent(slug)}`, fetchImpl);
 }
 
-export async function rollbackSkillOverlayApi(
-  slug: string,
-  fetchImpl: typeof fetch = fetch,
-) {
+export async function rollbackSkillOverlayApi(slug: string, fetchImpl: typeof fetch = fetch) {
   return postJson<{
     ok?: boolean;
     skill_slug?: string;
     version_no?: number;
     restored_has_overlay?: boolean;
     overlay_markdown?: string;
-  }>(
-    `/api/v4/skills/${encodeURIComponent(slug)}/rollback`,
-    { actor_name: 'CEO' },
-    fetchImpl,
-  );
+  }>(`/api/v4/skills/${encodeURIComponent(slug)}/rollback`, { actor_name: 'CEO' }, fetchImpl);
 }
 
 export async function fetchSafetyAuditApi(

@@ -49,6 +49,7 @@ import { type InterviewProposal, useHoSoChoDuyet } from '@v2/components/onboardi
 import { OnboardingModalV2 } from '@v2/components/onboarding/OnboardingModalV2.js';
 import { DaiNhacDuyetHoSo } from '@v2/components/onboarding/TheDeXuat.js';
 import { TeamOpenBanner } from '@v2/components/org-chart/TeamOpenBanner.js';
+import { laTrenMayChu } from '@v2/components/tu-xa/tuXaApi.js';
 import { Button } from '@v2/components/ui/button.js';
 import {
   Credenza,
@@ -64,7 +65,11 @@ import { AgentsPage } from '@v2/features/agents/AgentsPage.js';
 import { dangChayVai, nhanSuHienCo } from '@v2/features/agents/nhanSu.js';
 import { CuaSoKyNang } from '@v2/features/approvals/CuaSoKyNang.js';
 import { CuaSoSoTay } from '@v2/features/approvals/CuaSoSoTay.js';
-import { chonKyNangBatLen, KHOA_KY_NANG_DE_SAU, kyNangChoDuyet } from '@v2/features/approvals/kyNangBatLen.js';
+import {
+  chonKyNangBatLen,
+  KHOA_KY_NANG_DE_SAU,
+  kyNangChoDuyet,
+} from '@v2/features/approvals/kyNangBatLen.js';
 import {
   chonDeXuatBatLen,
   deXuatChoDuyet,
@@ -112,7 +117,7 @@ import { GiaoViecDialog } from '@v2/features/giao-viec/GiaoViecDialog.js';
 import { ThongBaoDaGiao } from '@v2/features/giao-viec/ThongBaoDaGiao.js';
 import { GoalsPage } from '@v2/features/goals/GoalsPage.js';
 import { GoalViewLive } from '@v2/features/goals/GoalView.js';
-import { inboxCountOf,InboxPage } from '@v2/features/inbox/InboxPage.js';
+import { inboxCountOf, InboxPage } from '@v2/features/inbox/InboxPage.js';
 import { IssueDetailLive } from '@v2/features/issues/IssueDetailView.js';
 import { IssuesPageLive } from '@v2/features/issues/IssuesPage.js';
 import { useIssueMeta } from '@v2/features/issues/useIssueMeta.js';
@@ -129,7 +134,12 @@ import { RoutinesPage } from '@v2/features/routines/RoutinesPage.js';
 import { SkillsPage } from '@v2/features/skills/SkillsPage.js';
 import { ThuVienPage } from '@v2/features/thu-vien/ThuVienPage.js';
 import { CuaSoLenCap } from '@v2/features/workforce/CuaSoLenCap.js';
-import { choLenCap, KHOA_LEN_CAP_DE_SAU, khoaLenCap, moCuaSoLenCap } from '@v2/features/workforce/lenCap.js';
+import {
+  choLenCap,
+  KHOA_LEN_CAP_DE_SAU,
+  khoaLenCap,
+  moCuaSoLenCap,
+} from '@v2/features/workforce/lenCap.js';
 import {
   classifyViewportTier,
   resolveAutoSidebarOpen,
@@ -151,7 +161,12 @@ import {
   viewTuThe,
   writeThemeChoice,
 } from '@v2/lib/portalNav.js';
-import { laySauKhiVao, nhoSauKhiVao, type SauKhiVao } from '@v2/lib/sauKhiVaoCongTy.js';
+import {
+  laySauKhiVao,
+  lienKetTuMo,
+  nhoSauKhiVao,
+  type SauKhiVao,
+} from '@v2/lib/sauKhiVaoCongTy.js';
 import { soViecChoChu, tieuDeVoiSoCho } from '@v2/lib/tieuDeTab.js';
 import { cn } from '@v2/lib/utils.js';
 import { Copy, Network, X } from 'lucide-react';
@@ -361,7 +376,10 @@ function renderPortalView(
         return <RoutinesPage ctx={ctx} />;
       case 'videos':
         return (
-          <KhungTrang tieuDe="Video sắp đăng" moTa="Video của bài chờ duyệt, chờ hẹn giờ và đã hẹn giờ">
+          <KhungTrang
+            tieuDe="Video sắp đăng"
+            moTa="Video của bài chờ duyệt, chờ hẹn giờ và đã hẹn giờ"
+          >
             <VideoGallery onXemBai={ctx.lichTuan?.onXemBai} />
           </KhungTrang>
         );
@@ -380,7 +398,9 @@ function renderPortalView(
         return (
           <ProjectsPage
             duAn={ctx.duAn ?? []}
-            soBuocKhoiTao={(ctx.v4State?.onboarding ?? []).filter((s) => s.status === 'done').length}
+            soBuocKhoiTao={
+              (ctx.v4State?.onboarding ?? []).filter((s) => s.status === 'done').length
+            }
             onOpenProject={(id) => onNavigate({ kind: 'project', duAnId: id })}
             onOpenOnboarding={() => ctx.onOpenOnboarding?.()}
             onTaoDuAn={() => ctx.onTaoNhanh?.('du_an')}
@@ -441,7 +461,9 @@ export function PortalV2App({
   // Màn đang xem trong khung 3 cột. Mục cũ (CrmSectionId) vẫn là nguồn cho App/CrmAppShell.
   const [view, setView] = useState<PortalView>(() => {
     const tuLink = typeof window === 'undefined' ? null : viewTuThe(window.location.search);
-    return tuLink && sectionForView(tuLink) === activeSection ? tuLink : viewFromSection(activeSection);
+    return tuLink && sectionForView(tuLink) === activeSection
+      ? tuLink
+      : viewFromSection(activeSection);
   });
   // Thẻ mở sẵn của trang Sơ đồ tổ chức (nút + của NHÂN SỰ AI); mọi lần điều hướng khác đặt lại null.
   const [orgThe, setOrgThe] = useState<TheSoDo | null>(null);
@@ -527,7 +549,9 @@ export function PortalV2App({
   const [activeCompanySlug, setActiveCompanySlug] = useState('vanphong-ai');
   const [backupStatus, setBackupStatus] = useState<BackupHubStatusPayload | null>(null);
   // Thẻ mở sẵn của Cài đặt; dải nhắc sao lưu đổi sang 'backup_hub'.
-  const [theCaiDat, setTheCaiDat] = useState<'wiki_tree' | 'backup_hub' | 'memory_sales'>('wiki_tree');
+  const [theCaiDat, setTheCaiDat] = useState<'wiki_tree' | 'backup_hub' | 'memory_sales'>(
+    'wiki_tree',
+  );
   const [retrospective, setRetrospective] = useState<WorkflowRetrospectivePayload | null>(null);
   const [chat, setChat] = useState<ChatSnapshot>(EMPTY_CHAT);
   const issueCode = view.kind === 'issue' ? view.taskCode : null;
@@ -792,7 +816,7 @@ export function PortalV2App({
   }, []);
 
   const handleSwitchCompany = useCallback(
-    async (slug: string) => {
+    async (slug: string): Promise<boolean> => {
       setSwitchingCompany(true);
       setLoiCongTy('');
       try {
@@ -800,11 +824,11 @@ export function PortalV2App({
         if (vao.kq === 'da_vao') {
           // Trang mới nói chuyện với máy chủ của công ty kia từ đầu, không giữ lại dữ liệu của công ty này.
           window.location.assign(window.location.pathname);
-          return;
+          return true;
         }
         if (vao.kq === 'loi') {
           setLoiCongTy(vao.loi);
-          return;
+          return false;
         }
         const res = await switchWorkspaceApi(slug);
         if (res.ok) {
@@ -814,6 +838,7 @@ export function PortalV2App({
           setActiveCompanySlug(slug);
           await refreshAll();
         }
+        return false;
       } finally {
         setSwitchingCompany(false);
         setDangBatCongTy(false);
@@ -832,14 +857,17 @@ export function PortalV2App({
 
   const baoMoDoanChatCeo = useCallback(
     (viec: SauKhiVao) => {
-      // App Claude Desktop chỉ mở phiên mới khi chủ bấm: hoặc "Mở ngay" trong đoạn chat CEO đang trực, hoặc liên kết
-      // kèm theo (mở Desktop ở thư mục mới, /truc-ban điền sẵn, chủ nhấn Enter).
+      // Chủ ngồi ở máy chủ: tự mở Claude Desktop ở thư mục mới, /truc-ban điền sẵn, chủ nhấn Enter. Ở máy khác thì
+      // CEO đang trực hỏi "Mở ngay" trên Claude Desktop, hoặc chủ bấm liên kết kèm theo.
       if (!viec.thuMuc) return;
+      const tuMo = lienKetTuMo(viec);
       notifyCeoCommand(
         viec.thuMuc,
-        viec.cach === 'truc_ban'
-          ? `Đã dựng xong "${viec.ten}" — bấm "Mở ngay" trong đoạn chat CEO trên Claude Desktop, hoặc bấm "Mở Claude Desktop" rồi nhấn Enter`
-          : `Đã dựng xong "${viec.ten}" — bấm "Mở Claude Desktop" rồi nhấn Enter để CEO nhận ca`,
+        tuMo
+          ? `Đã dựng xong "${viec.ten}". Claude Desktop đang mở đoạn chat mới: nhấn Enter ở dòng /truc-ban để CEO nhận ca. Trình duyệt hỏi thì bấm "Open Claude"`
+          : viec.cach === 'truc_ban'
+            ? `Đã dựng xong "${viec.ten}" — bấm "Mở ngay" trong đoạn chat CEO trên Claude Desktop, hoặc bấm "Mở Claude Desktop" rồi nhấn Enter`
+            : `Đã dựng xong "${viec.ten}" — bấm "Mở Claude Desktop" rồi nhấn Enter để CEO nhận ca`,
       );
       const href = viec.deeplink;
       if (href) {
@@ -847,6 +875,7 @@ export function PortalV2App({
           prev ? { ...prev, link: { href, label: 'Mở Claude Desktop' } } : prev,
         );
       }
+      if (tuMo) window.location.assign(tuMo); // giao cho Windows mở app, trang này đứng yên
     },
     [notifyCeoCommand],
   );
@@ -856,7 +885,8 @@ export function PortalV2App({
     const viec = laySauKhiVao();
     if (!viec) return;
     baoMoDoanChatCeo(viec);
-    setShowOnboarding(true);
+    // Đang mời nhấn Enter bên Claude Desktop thì không bật hộp hồ sơ che lời nhắn; hồ sơ còn mở được từ trang này.
+    if (!lienKetTuMo(viec)) setShowOnboarding(true);
   }, [baoMoDoanChatCeo]);
 
   const copyCeoCommand = async () => {
@@ -943,7 +973,9 @@ export function PortalV2App({
   });
   /** Có bài chờ thì bật cửa sổ duyệt ngay tại chỗ (đúng bài của phiếu nếu biết); không còn bài chờ thì mở trang Tuần này. */
   const moDuyetBai = (maPhieu?: string): void => {
-    const cuaPhieu = maPhieu ? boDuyetBai.duLieu?.bai.find((b) => b.ma_phieu === maPhieu) : undefined;
+    const cuaPhieu = maPhieu
+      ? boDuyetBai.duLieu?.bai.find((b) => b.ma_phieu === maPhieu)
+      : undefined;
     if (cuaPhieu) cuaSoBai.moBai(cuaPhieu.ma_bai);
     else if (moBaiTuDauTrang(cuaSoBai.soCho) === 'bat-len') cuaSoBai.moLaiTuDau();
     else navigate({ kind: 'page', page: 'tuan-nay' });
@@ -978,7 +1010,8 @@ export function PortalV2App({
     ghiDeSau(KHOA_KY_NANG_DE_SAU, ds);
   };
   const coCuaSoGap =
-    showOnboarding || Boolean(activeHeadQuestion || deXuatBatLen || cuaSoBai.bai || cuaSoQc.mo || canChuBatLen);
+    showOnboarding ||
+    Boolean(activeHeadQuestion || deXuatBatLen || cuaSoBai.bai || cuaSoQc.mo || canChuBatLen);
   const kyNangBatLen = chonKyNangBatLen(coCuaSoGap, kyNangDeSau, kyNangCho);
   // Trang Sổ tay chờ xác nhận: bật lên sau mọi cửa sổ khác; Để sau thì vẫn chờ ở Hộp thư.
   const [soTayDeSau, setSoTayDeSau] = useState<ReadonlySet<string>>(() =>
@@ -988,14 +1021,12 @@ export function PortalV2App({
     setSoTayDeSau(ds);
     ghiDeSau(KHOA_SO_TAY_DE_SAU, ds);
   };
-  const soTayBatLen = chonSoTayBatLen(
-    coCuaSoGap || Boolean(kyNangBatLen),
-    soTayDeSau,
-    soTayCho,
-  );
+  const soTayBatLen = chonSoTayBatLen(coCuaSoGap || Boolean(kyNangBatLen), soTayDeSau, soTayCho);
   // Nhân sự đủ điều kiện lên Lv.4, Lv.5: không gấp nhất nên bật sau cùng; mở lại bằng ô Lv. màu vàng trên sơ đồ.
   const lenCapCho = useMemo(() => choLenCap(v4State?.trust_roster), [v4State?.trust_roster]);
-  const [lenCapDeSau, setLenCapDeSau] = useState<ReadonlySet<string>>(() => docDeSau(KHOA_LEN_CAP_DE_SAU));
+  const [lenCapDeSau, setLenCapDeSau] = useState<ReadonlySet<string>>(() =>
+    docDeSau(KHOA_LEN_CAP_DE_SAU),
+  );
   const datLenCapDeSau = (ds: ReadonlySet<string>): void => {
     setLenCapDeSau(ds);
     ghiDeSau(KHOA_LEN_CAP_DE_SAU, ds);
@@ -1137,7 +1168,11 @@ export function PortalV2App({
     setLanDoThuGon(next);
     ghiLanDoThuGon(next);
   };
-  const phanQuyetBatLen = async (id: string, action: HanhDongPhanQuyet, note: string): Promise<void> => {
+  const phanQuyetBatLen = async (
+    id: string,
+    action: HanhDongPhanQuyet,
+    note: string,
+  ): Promise<void> => {
     setLanDoBan(true);
     try {
       const chu = await ghiPhanQuyet(ctx, id, action, note);
@@ -1155,235 +1190,237 @@ export function PortalV2App({
       )}
       data-testid="crm-app-shell"
     >
-        <SidebarProvider
-          open={sidebarOpen}
-          onOpenChange={(nextOpen) => setSidebarManualOverride(nextOpen)}
-          className="h-full min-h-0 w-full"
-          style={SIDEBAR_STYLE}
-        >
-          <PortalSidebar
-            activeView={view}
+      <SidebarProvider
+        open={sidebarOpen}
+        onOpenChange={(nextOpen) => setSidebarManualOverride(nextOpen)}
+        className="h-full min-h-0 w-full"
+        style={SIDEBAR_STYLE}
+      >
+        <PortalSidebar
+          activeView={view}
+          onNavigate={navigate}
+          onNewIssue={() => moGiaoViec()}
+          onOpenCommand={() => setCommandOpen(true)}
+          viewLayout={viewLayout}
+          onViewLayoutChange={onViewLayoutChange}
+          onOpenOnboarding={() => setShowOnboarding(true)}
+          onOpenCreateCompany={() => setShowCreateCompany(true)}
+          workspaces={workspaces}
+          activeCompanySlug={activeCompanySlug}
+          switchingCompany={switchingCompany}
+          switchingLabel={dangBatCongTy ? 'Đang bật công ty, khoảng một phút...' : undefined}
+          tinhTrangCongTy={congTyTrenMay?.cong_ty}
+          onPauseCompany={(slug) => void handlePauseCompany(slug)}
+          onSwitchCompany={(slug) => void handleSwitchCompany(slug)}
+          roster={effectiveRoster}
+          chatThreads={chat.threads}
+          onAddAgent={() => {
+            navigate({ kind: 'page', page: 'org' });
+            setOrgThe('them_vai');
+          }}
+          nhanSu={nhanSuV6}
+          badges={{
+            inboxCount: inboxCountOf(ctx),
+            openTasksCount,
+            baiCho: cuaSoBai.soCho,
+            dangChay: nhanSuV6.filter((n) =>
+              dangChayVai(n.slug, nhanSuV6, chat.threads[agentThreadKey(n.slug)]),
+            ).length,
+          }}
+        />
+
+        {/* Cột giữa: thanh breadcrumb mảnh + vùng đọc cuộn riêng */}
+        <SidebarInset className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <BreadcrumbBar
+            crumbs={crumbs}
             onNavigate={navigate}
-            onNewIssue={() => moGiaoViec()}
-            onOpenCommand={() => setCommandOpen(true)}
+            propertiesAvailable={propertiesAvailable}
+            propertiesOpen={propertiesShown}
+            onToggleProperties={() => setPropertiesShown(!propertiesShown)}
             viewLayout={viewLayout}
             onViewLayoutChange={onViewLayoutChange}
-            onOpenOnboarding={() => setShowOnboarding(true)}
-            onOpenCreateCompany={() => setShowCreateCompany(true)}
-            workspaces={workspaces}
-            activeCompanySlug={activeCompanySlug}
-            switchingCompany={switchingCompany}
-            switchingLabel={dangBatCongTy ? 'Đang bật công ty, khoảng một phút...' : undefined}
-            tinhTrangCongTy={congTyTrenMay?.cong_ty}
-            onPauseCompany={(slug) => void handlePauseCompany(slug)}
-            onSwitchCompany={(slug) => void handleSwitchCompany(slug)}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            loading={loading}
+            onRefresh={() => void refreshAll()}
+            pendingQuestionsCount={mergedPendingQuestions.length}
+            onOpenQuestionModal={() => setQuestionModalMinimized(false)}
+            pendingDecisionsCount={pendingDecisionsCount + soTayCho.length + cuaSoQc.soCho}
+            onOpenApprovals={() => {
+              datSoTayDeSau(new Set());
+              datKyNangDeSau(new Set());
+              cuaSoQc.moLai();
+              const soKhac = soTayCho.length + kyNangCho.length + cuaSoQc.soCho;
+              if (moLanDoTuDauTrang(deXuatLanDo, soKhac) === 'hop-thu') {
+                navigateSection('approvals');
+                return;
+              }
+              const conLai = new Set<string>();
+              setLanDoThuGon(conLai);
+              ghiLanDoThuGon(conLai);
+            }}
+            pendingPostsCount={cuaSoBai.soCho}
+            onOpenPosts={() => moDuyetBai()}
+            commandOpen={commandOpen}
+            onCommandOpenChange={setCommandOpen}
             roster={effectiveRoster}
-            chatThreads={chat.threads}
-            onAddAgent={() => {
-              navigate({ kind: 'page', page: 'org' });
-              setOrgThe('them_vai');
-            }}
-            nhanSu={nhanSuV6}
-            badges={{
-              inboxCount: inboxCountOf(ctx),
-              openTasksCount,
-              baiCho: cuaSoBai.soCho,
-              dangChay: nhanSuV6.filter((n) => dangChayVai(n.slug, nhanSuV6, chat.threads[agentThreadKey(n.slug)])).length,
-            }}
+            tasks={v4State?.tasks ?? []}
+            wikiPages={v4State?.wiki_status ?? []}
+            onNavigateSection={navigateSection}
+            onJumpToAgentDesk={onJumpToAgentDesk}
           />
 
-          {/* Cột giữa: thanh breadcrumb mảnh + vùng đọc cuộn riêng */}
-          <SidebarInset className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-            <BreadcrumbBar
-              crumbs={crumbs}
-              onNavigate={navigate}
-              propertiesAvailable={propertiesAvailable}
-              propertiesOpen={propertiesShown}
-              onToggleProperties={() => setPropertiesShown(!propertiesShown)}
-              viewLayout={viewLayout}
-              onViewLayoutChange={onViewLayoutChange}
-              theme={theme}
-              onToggleTheme={toggleTheme}
-              loading={loading}
-              onRefresh={() => void refreshAll()}
-              pendingQuestionsCount={mergedPendingQuestions.length}
-              onOpenQuestionModal={() => setQuestionModalMinimized(false)}
-              pendingDecisionsCount={pendingDecisionsCount + soTayCho.length + cuaSoQc.soCho}
-              onOpenApprovals={() => {
-                datSoTayDeSau(new Set());
-                datKyNangDeSau(new Set());
-                cuaSoQc.moLai();
-                const soKhac = soTayCho.length + kyNangCho.length + cuaSoQc.soCho;
-                if (moLanDoTuDauTrang(deXuatLanDo, soKhac) === 'hop-thu') {
-                  navigateSection('approvals');
-                  return;
-                }
-                const conLai = new Set<string>();
-                setLanDoThuGon(conLai);
-                ghiLanDoThuGon(conLai);
-              }}
-              pendingPostsCount={cuaSoBai.soCho}
-              onOpenPosts={() => moDuyetBai()}
-              commandOpen={commandOpen}
-              onCommandOpenChange={setCommandOpen}
-              roster={effectiveRoster}
-              tasks={v4State?.tasks ?? []}
-              wikiPages={v4State?.wiki_status ?? []}
-              onNavigateSection={navigateSection}
-              onJumpToAgentDesk={onJumpToAgentDesk}
-            />
-
-            <main
-              ref={mainScrollRef}
-              className="@container/main min-h-0 flex-1 overflow-y-auto p-3.5 pb-20 sm:px-5 sm:py-3.5 md:pb-3.5"
-            >
-              <div className="mx-auto w-full max-w-380">
-                <TeamOpenBanner />
-                {/* Sự cố đăng bài phải thấy ngay ở bất kỳ trang nào, kèm nút xử lý. */}
-                <DenTrangThaiTuDong onDaDoi={ctx.lichTuan?.onDaDoiTamDung} />
-                <DesktopWaitBanner />
-                {/* Hộp thư và khung nhắn CEO đã có sẵn thẻ duyệt, không nhắc lại. */}
-                {(view.kind === 'page' && view.page === 'inbox') ||
-                (view.kind === 'agent' && view.roleSlug === 'ceo') ? null : (
-                  <DaiNhacDuyetHoSo
-                    soCho={hoSoCho.length}
-                    onMo={() => {
-                      navigateSection('approvals');
-                      mainScrollRef.current?.scrollTo({ top: 0 });
-                    }}
-                  />
-                )}
-                {thongBaoGiao ? (
-                  <ThongBaoDaGiao
-                    dong={thongBaoGiao.dong}
-                    ma={thongBaoGiao.ma}
-                    moDoanChat={thongBaoGiao.moDoanChat}
-                    onMoPhieu={(ma) => {
-                      setThongBaoGiao(null);
-                      navigate({ kind: 'issue', taskCode: ma });
-                    }}
-                    onDong={() => setThongBaoGiao(null)}
-                  />
-                ) : null}
-                {loiCongTy ? (
-                  <div
-                    role="alert"
-                    className="mb-3.5 flex items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/8 px-4 py-2.5 text-sm"
-                    data-testid="v2-loi-cong-ty"
+          <main
+            ref={mainScrollRef}
+            className="@container/main min-h-0 flex-1 overflow-y-auto p-3.5 pb-20 sm:px-5 sm:py-3.5 md:pb-3.5"
+          >
+            <div className="mx-auto w-full max-w-380">
+              <TeamOpenBanner />
+              {/* Sự cố đăng bài phải thấy ngay ở bất kỳ trang nào, kèm nút xử lý. */}
+              <DenTrangThaiTuDong onDaDoi={ctx.lichTuan?.onDaDoiTamDung} />
+              <DesktopWaitBanner />
+              {/* Hộp thư và khung nhắn CEO đã có sẵn thẻ duyệt, không nhắc lại. */}
+              {(view.kind === 'page' && view.page === 'inbox') ||
+              (view.kind === 'agent' && view.roleSlug === 'ceo') ? null : (
+                <DaiNhacDuyetHoSo
+                  soCho={hoSoCho.length}
+                  onMo={() => {
+                    navigateSection('approvals');
+                    mainScrollRef.current?.scrollTo({ top: 0 });
+                  }}
+                />
+              )}
+              {thongBaoGiao ? (
+                <ThongBaoDaGiao
+                  dong={thongBaoGiao.dong}
+                  ma={thongBaoGiao.ma}
+                  moDoanChat={thongBaoGiao.moDoanChat}
+                  onMoPhieu={(ma) => {
+                    setThongBaoGiao(null);
+                    navigate({ kind: 'issue', taskCode: ma });
+                  }}
+                  onDong={() => setThongBaoGiao(null)}
+                />
+              ) : null}
+              {loiCongTy ? (
+                <div
+                  role="alert"
+                  className="mb-3.5 flex items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/8 px-4 py-2.5 text-sm"
+                  data-testid="v2-loi-cong-ty"
+                >
+                  <span>{loiCongTy}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 text-xs"
+                    onClick={() => setLoiCongTy('')}
                   >
-                    <span>{loiCongTy}</span>
+                    Đóng
+                  </Button>
+                </div>
+              ) : null}
+              {ceoCommandNotice ? (
+                <div
+                  className="mb-3.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/8 px-4 py-2.5 text-sm"
+                  data-testid="crm-ceo-channel-banner"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-foreground">{ceoCommandNotice.message}</div>
+                    <div className="truncate font-mono text-xs text-muted-foreground">
+                      {ceoCommandNotice.cmd}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8 gap-1.5 text-xs"
+                      data-testid="crm-jump-org-flow-btn"
+                      onClick={() => {
+                        navigateSection('departments');
+                        setOrgThe('luong');
+                        if (lastDispatchedSlugsRef.current.size > 0) {
+                          triggerDispatchBurst(lastDispatchedSlugsRef.current);
+                        } else {
+                          const activeSlugs = new Set<string>();
+                          for (const t of v4State?.tasks ?? []) {
+                            if (t.status === 'done' || t.status === 'cancelled') continue;
+                            const s = (t.assignee_slug ?? '').trim().toLowerCase();
+                            if (s && s !== 'ceo' && s !== 'chief-of-staff') activeSlugs.add(s);
+                          }
+                          triggerDispatchBurst(activeSlugs);
+                        }
+                      }}
+                    >
+                      <Network className="size-3.5" />
+                      Xem luồng giao việc (Sơ đồ 2D)
+                    </Button>
+                    {ceoCommandNotice.link ? (
+                      <Button asChild size="sm" variant="outline" className="h-8 gap-1.5 text-xs">
+                        <a href={ceoCommandNotice.link.href} data-testid="crm-open-desktop-link">
+                          {ceoCommandNotice.link.label}
+                        </a>
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-8 gap-1.5 text-xs"
+                      onClick={() => void copyCeoCommand()}
+                    >
+                      <Copy className="size-3.5" />
+                      {ceoCommandNotice.copied ? 'Đã sao chép!' : 'Sao chép lệnh ＠[CEO]'}
+                    </Button>
                     <Button
                       type="button"
                       variant="ghost"
-                      size="sm"
-                      className="h-8 text-xs"
-                      onClick={() => setLoiCongTy('')}
+                      size="icon"
+                      className="size-8"
+                      onClick={() => setCeoCommandNotice(null)}
                     >
-                      Đóng
+                      <X className="size-3.5" />
                     </Button>
                   </div>
-                ) : null}
-                {ceoCommandNotice ? (
-                  <div
-                    className="mb-3.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/8 px-4 py-2.5 text-sm"
-                    data-testid="crm-ceo-channel-banner"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-foreground">{ceoCommandNotice.message}</div>
-                      <div className="truncate font-mono text-xs text-muted-foreground">
-                        {ceoCommandNotice.cmd}
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-8 gap-1.5 text-xs"
-                        data-testid="crm-jump-org-flow-btn"
-                        onClick={() => {
-                          navigateSection('departments');
-                          setOrgThe('luong');
-                          if (lastDispatchedSlugsRef.current.size > 0) {
-                            triggerDispatchBurst(lastDispatchedSlugsRef.current);
-                          } else {
-                            const activeSlugs = new Set<string>();
-                            for (const t of v4State?.tasks ?? []) {
-                              if (t.status === 'done' || t.status === 'cancelled') continue;
-                              const s = (t.assignee_slug ?? '').trim().toLowerCase();
-                              if (s && s !== 'ceo' && s !== 'chief-of-staff') activeSlugs.add(s);
-                            }
-                            triggerDispatchBurst(activeSlugs);
-                          }
-                        }}
-                      >
-                        <Network className="size-3.5" />
-                        Xem luồng giao việc (Sơ đồ 2D)
-                      </Button>
-                      {ceoCommandNotice.link ? (
-                        <Button asChild size="sm" variant="outline" className="h-8 gap-1.5 text-xs">
-                          <a href={ceoCommandNotice.link.href} data-testid="crm-open-desktop-link">
-                            {ceoCommandNotice.link.label}
-                          </a>
-                        </Button>
-                      ) : null}
-                      <Button
-                        type="button"
-                        size="sm"
-                        className="h-8 gap-1.5 text-xs"
-                        onClick={() => void copyCeoCommand()}
-                      >
-                        <Copy className="size-3.5" />
-                        {ceoCommandNotice.copied ? 'Đã sao chép!' : 'Sao chép lệnh ＠[CEO]'}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="size-8"
-                        onClick={() => setCeoCommandNotice(null)}
-                      >
-                        <X className="size-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                ) : null}
+                </div>
+              ) : null}
 
-                {renderPortalView(view, ctx, navigate, chat.threads, issueMeta, phieuKq, orgThe)}
-              </div>
-            </main>
+              {renderPortalView(view, ctx, navigate, chat.threads, issueMeta, phieuKq, orgThe)}
+            </div>
+          </main>
 
-            <MobileBottomNav
-              activeView={view}
-              activeSection={activeSection}
-              onNavigate={navigate}
-              onSelectSection={navigateSection}
-              onNewIssue={() => moGiaoViec()}
-              badges={{ inboxCount: inboxCountOf(ctx), openTasksCount }}
-            />
-          </SidebarInset>
-
-          {/* Cột phải: Thuộc tính của phiếu / nhân sự đang xem */}
-          <PropertiesPanel
-            open={propertiesAvailable && propertiesShown}
-            onOpenChange={setPropertiesShown}
-            title="Thuộc tính"
-            docked={propertiesDocked}
-          >
-            {propertiesContent}
-          </PropertiesPanel>
-          <GiaoViecDialog
-            mau={giaoViec}
-            roster={effectiveRoster}
-            duAn={duAnV6}
-            nhanSu={nhanSuV6}
-            onClose={() => setGiaoViec(null)}
-            onDaGiao={(dong, ma, moDoanChat) => {
-              setThongBaoGiao({ dong, ma, moDoanChat });
-              void refreshSauGhi();
-            }}
+          <MobileBottomNav
+            activeView={view}
+            activeSection={activeSection}
+            onNavigate={navigate}
+            onSelectSection={navigateSection}
+            onNewIssue={() => moGiaoViec()}
+            badges={{ inboxCount: inboxCountOf(ctx), openTasksCount }}
           />
-        </SidebarProvider>
+        </SidebarInset>
+
+        {/* Cột phải: Thuộc tính của phiếu / nhân sự đang xem */}
+        <PropertiesPanel
+          open={propertiesAvailable && propertiesShown}
+          onOpenChange={setPropertiesShown}
+          title="Thuộc tính"
+          docked={propertiesDocked}
+        >
+          {propertiesContent}
+        </PropertiesPanel>
+        <GiaoViecDialog
+          mau={giaoViec}
+          roster={effectiveRoster}
+          duAn={duAnV6}
+          nhanSu={nhanSuV6}
+          onClose={() => setGiaoViec(null)}
+          onDaGiao={(dong, ma, moDoanChat) => {
+            setThongBaoGiao({ dong, ma, moDoanChat });
+            void refreshSauGhi();
+          }}
+        />
+      </SidebarProvider>
 
       {/* Auto-popup Claude Cowork Question Modal (Dialog on Desktop <-> Vaul Drawer on Mobile/Compact) */}
       <Credenza
@@ -1407,9 +1444,7 @@ export function PortalV2App({
               busy={submittingQuestion}
               guiHong={traLoiHong === activeHeadQuestion.question_id}
               onSubmit={(qid, ans) => void handleAnswerQuestion(qid, 'answer', ans)}
-              onDelegateToClaude={(qid) =>
-                void handleAnswerQuestion(qid, 'claude_tu_quyet', {})
-              }
+              onDelegateToClaude={(qid) => void handleAnswerQuestion(qid, 'claude_tu_quyet', {})}
               onAnswerInDesktop={(qid) => void handleAnswerQuestion(qid, 'delegate_to_claude', {})}
               onMinimize={() => setQuestionModalMinimized(true)}
             />
@@ -1427,7 +1462,9 @@ export function PortalV2App({
         <CredenzaContent className="overflow-hidden p-0 sm:max-w-xl" showCloseButton={false}>
           <CredenzaHeader className="sr-only">
             <CredenzaTitle>Làn Đỏ chờ anh/chị duyệt</CredenzaTitle>
-            <CredenzaDescription>Duyệt, yêu cầu sửa hoặc bác bỏ đề xuất này; Thu gọn thì đề xuất vẫn chờ ở Hộp thư.</CredenzaDescription>
+            <CredenzaDescription>
+              Duyệt, yêu cầu sửa hoặc bác bỏ đề xuất này; Thu gọn thì đề xuất vẫn chờ ở Hộp thư.
+            </CredenzaDescription>
           </CredenzaHeader>
           {deXuatBatLen ? (
             <LanDoBatLen
@@ -1471,7 +1508,9 @@ export function PortalV2App({
         <CredenzaContent className="overflow-hidden p-0 sm:max-w-lg" showCloseButton={false}>
           <CredenzaHeader className="sr-only">
             <CredenzaTitle>Cần anh/chị</CredenzaTitle>
-            <CredenzaDescription>Một việc đang dừng chờ anh/chị: cho chạy lại, huỷ, hoặc nhắn CEO.</CredenzaDescription>
+            <CredenzaDescription>
+              Một việc đang dừng chờ anh/chị: cho chạy lại, huỷ, hoặc nhắn CEO.
+            </CredenzaDescription>
           </CredenzaHeader>
           {canChuBatLen ? (
             <TheCanChu
@@ -1480,7 +1519,11 @@ export function PortalV2App({
               phieu={canChuBatLen}
               viTri={{ thuTu: canChuDs.indexOf(canChuBatLen) + 1, tong: canChuDs.length }}
               busy={hanhDongCanChu.dangGui === canChuBatLen.ma}
-              thongBao={hanhDongCanChu.thongBao?.ma === canChuBatLen.ma ? hanhDongCanChu.thongBao.cau : undefined}
+              thongBao={
+                hanhDongCanChu.thongBao?.ma === canChuBatLen.ma
+                  ? hanhDongCanChu.thongBao.cau
+                  : undefined
+              }
               onChoChayLai={(ma) => void hanhDongCanChu.choChayLai(ma)}
               onHuy={(ma) => void hanhDongCanChu.huy(ma)}
               onNhanCeo={hanhDongCanChu.nhanCeo}
@@ -1512,7 +1555,11 @@ export function PortalV2App({
       />
 
       <CuaSoLenCap
-        mo={moCuaSoLenCap(coCuaSoGap || Boolean(kyNangBatLen || soTayBatLen), lenCapDeSau, lenCapCho)}
+        mo={moCuaSoLenCap(
+          coCuaSoGap || Boolean(kyNangBatLen || soTayBatLen),
+          lenCapDeSau,
+          lenCapCho,
+        )}
         ds={lenCapCho}
         onXong={refreshSauGhi}
         onDeSau={() => datLenCapDeSau(new Set(lenCapCho.map(khoaLenCap)))}
@@ -1540,7 +1587,9 @@ export function PortalV2App({
         onDaTao={(id) => {
           const loai = taoNhanh;
           setTaoNhanh(null);
-          navigate(loai === 'muc_tieu' ? { kind: 'goal', mucTieuId: id } : { kind: 'project', duAnId: id });
+          navigate(
+            loai === 'muc_tieu' ? { kind: 'goal', mucTieuId: id } : { kind: 'project', duAnId: id },
+          );
         }}
       />
 
@@ -1567,11 +1616,16 @@ export function PortalV2App({
             ten: displayName,
             cach: ceoSession?.cach ?? 'thu_cong',
             deeplink: ceoSession?.deeplink,
+            tuMo: laTrenMayChu(window.location.hostname),
           };
           if (chayRieng) {
             // Công ty mới có máy chủ riêng: nhớ lời nhắn, bật nó lên rồi mở trang của nó. Công ty này chạy tiếp.
+            // Mở Claude Desktop ở trang mới: hộp hỏi của trình duyệt sẽ tắt mất nếu trang tải lại giữa chừng.
             nhoSauKhiVao(viec);
-            void handleSwitchCompany(activeSlug);
+            void handleSwitchCompany(activeSlug).then((daSang) => {
+              const con = daSang ? null : laySauKhiVao();
+              if (con) baoMoDoanChatCeo(con);
+            });
             return;
           }
           seenTaskCodesRef.current = null;

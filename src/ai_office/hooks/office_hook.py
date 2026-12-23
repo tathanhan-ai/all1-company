@@ -48,6 +48,7 @@ if __package__ in (None, ""):
     _SRC_DIR = str(Path(__file__).resolve().parents[2])
     if _SRC_DIR not in sys.path:
         sys.path.insert(0, _SRC_DIR)
+    os.environ.setdefault("PYTHONUTF8", "1")  # hook gọi thẳng python.exe: tiến trình con vẫn đọc ghi UTF-8 như qua ai-office-python.cmd
 
 from ai_office.bai_tuan import TEP_GAN_THANG
 from ai_office.memory_store import OfficeMemoryStore
@@ -56,6 +57,7 @@ from ai_office.roster_catalog import (
     SIXTEEN_CANONICAL_ROLES,
     resolve_canonical_slug,
 )
+from ai_office.thay_tep import thay_tep
 from ai_office.text_vn import fold_vn, nfc, slugify_vn
 from ai_office.wiki_sync import ingest_canonical_wiki_page, is_canonical_wiki_page
 
@@ -2455,7 +2457,7 @@ def record_started_sessions(data: dict[str, Any], state_dir: Path) -> None:
     state_dir.mkdir(parents=True, exist_ok=True)
     tmp = state_dir / f"{STARTED_SESSIONS_FILE}.tmp"
     tmp.write_text(json.dumps({"local_ids": ids[-_MAX_STARTED_IDS:]}, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, state_dir / STARTED_SESSIONS_FILE)
+    thay_tep(tmp, state_dir / STARTED_SESSIONS_FILE)
 
 
 def record_team_message_flow(data: dict[str, Any], project_root: Path) -> None:
@@ -3145,7 +3147,7 @@ def handle_chrome_tool(data: dict[str, Any], project_root: Path, now: datetime |
         tmp = khoa_path.with_name(f"{khoa_path.name}.{uuid.uuid4().hex}.tmp")
         try:
             tmp.write_text(json.dumps({"session_id": sid, "vai": vai, "luc": gio.isoformat()}, ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp, khoa_path)
+            thay_tep(tmp, khoa_path)
         finally:
             tmp.unlink(missing_ok=True)
         return _chrome_quyet_dinh("allow", "Được dùng Chrome")
@@ -3232,6 +3234,7 @@ QC_DE_NGHI_TOOLS = frozenset({QC_DE_NGHI_TOOL, "mcp__ai-office-memory__qc_viec",
 
 # ALL1 Chat (connector của claude.ai, tên máy chủ là một mã riêng mỗi nơi cài): ba công cụ nói ra ngoài hay tạo việc tiền.
 _ALL1_CHAT_RE = re.compile(r"^mcp__[A-Za-z0-9_.-]+__crm_(inbox_reply|draft_order|social_post_create)$")
+_KET_NOI_ALL1_CHAT_RE = re.compile(r"^mcp__([A-Za-z0-9_.-]+)__crm_\w+$")
 VAI_TRA_LOI_KHACH = "sale-cskh"
 
 
@@ -3239,6 +3242,25 @@ def la_cong_cu_all1_chat(tool_name: Any) -> str | None:
     """Tên việc (`inbox_reply`, `draft_order`, `social_post_create`) nếu đây là công cụ ALL1 Chat có chốt, không thì None."""
     m = _ALL1_CHAT_RE.match(str(tool_name or ""))
     return m.group(1) if m else None
+
+
+def chan_all1_chat_cong_ty_khac(tool_name: Any, project_root: Path) -> dict[str, Any] | None:
+    """Mọi công cụ ALL1 Chat, kể cả chỉ đọc: kết nối gắn với tài khoản Claude nên công ty nào trên máy cũng gọi được. Công ty
+    không giữ kết nối thì chặn, không thì đọc khách và số liệu Fanpage của công ty khác. Được dùng thì None."""
+    m = _KET_NOI_ALL1_CHAT_RE.match(str(tool_name or ""))
+    if m is None:
+        return None
+    from ai_office.nhieu_cong_ty import chu_ket_noi_all1_chat
+
+    ten = chu_ket_noi_all1_chat(project_root, m.group(1))
+    if ten is None:
+        return None
+    return _chrome_quyet_dinh(
+        "deny",
+        f"Kết nối ALL1 Chat này là của công ty {ten}, công ty ở thư mục này không dùng được: khách và Fanpage trong đó không phải "
+        "của mình. Không chuyển sang mở Trang của công ty kia trên Chrome. Báo chủ: công ty này có ALL1 Chat riêng thì nối thêm "
+        f"kết nối đó, rồi người cài đặt ghi mã kết nối vào cau-hinh-may.json (mã đang gọi: {m.group(1)}).",
+    )
 
 
 def handle_all1_chat(data: dict[str, Any], project_root: Path) -> dict[str, Any]:
@@ -3252,6 +3274,9 @@ def handle_all1_chat(data: dict[str, Any], project_root: Path) -> dict[str, Any]
     """
     viec = la_cong_cu_all1_chat(data.get("tool_name"))
     try:
+        chan = chan_all1_chat_cong_ty_khac(data.get("tool_name"), Path(project_root))
+        if chan is not None:
+            return chan
         if viec == "social_post_create":
             return _chrome_quyet_dinh(
                 "deny", "Không đăng bài qua ALL1 Chat: bài Fanpage đi qua Tuần này (chủ Đồng ý) và vai Đăng bài."
@@ -3350,7 +3375,7 @@ def ghi_da_goi_tta_flow(data: dict[str, Any], project_root: Path, now: datetime 
         tmp = p.with_name(f"{p.name}.{uuid.uuid4().hex}.tmp")
         try:
             tmp.write_text(json.dumps(giu, ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp, p)
+            thay_tep(tmp, p)
         finally:
             tmp.unlink(missing_ok=True)
     except Exception:  # noqa: BLE001 - ghi sổ hỏng không được chặn việc gọi skill
@@ -3588,6 +3613,8 @@ def handle_pre_tool_use(
         return handle_dang_bai_ghi_so(data, project_root)
     if la_cong_cu_all1_chat(tool_name):
         return handle_all1_chat(data, project_root)
+    if isinstance(tool_name, str) and _KET_NOI_ALL1_CHAT_RE.match(tool_name):
+        return chan_all1_chat_cong_ty_khac(tool_name, project_root)  # công cụ chỉ đọc: được dùng thì để app tự quyết
     if tool_name in QC_DE_NGHI_TOOLS:
         return handle_qc_de_nghi(data, project_root)
     if isinstance(tool_name, str) and _la_cong_cu_cam_theo_vai(tool_name):

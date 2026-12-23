@@ -59,7 +59,16 @@ def _may_hong(conn: sqlite3.Connection) -> bool:
     if st.get("online"):
         return False
     giay = st.get("seconds_since_seen")
-    return giay is None or giay > MAY_HONG_SAU_GIAY
+    return giay is not None and giay > MAY_HONG_SAU_GIAY
+
+
+def _chua_tung_truc(conn: sqlite3.Connection) -> bool:
+    """Công ty vừa tạo, CEO chưa vào ca lần nào: việc của chủ, không phải máy hỏng nên không báo người cài đặt."""
+    try:
+        st = bridge_status(conn)
+    except Exception:  # noqa: BLE001
+        return False
+    return not st.get("online") and st.get("seconds_since_seen") is None
 
 
 def _ceo_cho_tra_loi(conn: sqlite3.Connection, root: Path, now: datetime) -> str | None:
@@ -142,6 +151,10 @@ def tinh_den(conn: sqlite3.Connection, root: Path, now: datetime, *, hien_thi: b
     if _may_hong(conn):
         cau = f"Đang tạm dừng đăng bài · máy văn phòng đang gặp sự cố, {_da_bao(goi, xung_ho)}"
         return {"mau": "do", "cau": cau, "viec": None, "goi": goi}
+
+    if _chua_tung_truc(conn):
+        cau = "CEO chưa vào ca. Anh/chị mở Claude Desktop, vào đoạn chat của công ty này, gõ /truc-ban rồi nhấn Enter"
+        return {"mau": "vang", "cau": cau, "viec": None, "goi": None}
 
     wf = _den_workflow(root, goi, xung_ho, now)
     if wf is not None and wf["mau"] == "do":

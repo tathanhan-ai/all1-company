@@ -29,6 +29,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .thay_tep import thay_tep
+
 TEP_CAU_HINH = "web-truy-cap.json"
 TEP_MA_TUNNEL = "cloudflare-tunnel.env"
 TEP_MAT_KHAU = "web-dang-nhap.json"
@@ -67,7 +69,7 @@ def ghi_cau_hinh(home: Path | None = None, **doi: Any) -> dict[str, Any]:
     h.mkdir(parents=True, exist_ok=True)
     tmp = h / f"{TEP_CAU_HINH}.tmp"
     tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
-    os.replace(tmp, h / TEP_CAU_HINH)
+    thay_tep(tmp, h / TEP_CAU_HINH)
     return cfg
 
 
@@ -228,7 +230,7 @@ def cai_cloudflared(home: Path | None = None, *, tai: Callable[[str, Path], None
         (tai or (lambda url, p: urllib.request.urlretrieve(url, p)))(URL_CLOUDFLARED, tam_p)  # noqa: S310 - địa chỉ cố định
         if not _chu_ky_cloudflare(tam_p):
             raise RuntimeError("Tệp tải về không có chữ ký số hợp lệ của Cloudflare, đã xoá, chưa cài.")
-        os.replace(tam_p, dich)
+        thay_tep(tam_p, dich)
         return str(dich)
     finally:
         tam_p.unlink(missing_ok=True)

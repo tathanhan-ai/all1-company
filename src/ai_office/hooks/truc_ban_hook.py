@@ -42,6 +42,7 @@ if __package__ in (None, ""):
     _SRC_DIR = str(Path(__file__).resolve().parents[2])
     if _SRC_DIR not in sys.path:
         sys.path.insert(0, _SRC_DIR)
+    os.environ.setdefault("PYTHONUTF8", "1")  # như office_hook.py
 
 from ai_office import luot_chay  # noqa: E402
 from ai_office.desktop_bridge import (  # noqa: E402

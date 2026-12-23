@@ -16,9 +16,13 @@ Combines:
 from __future__ import annotations
 
 import datetime as dt
+import http.client
+import importlib.util
+import json
 import os
 import sqlite3 as _stdlib_sqlite3
 import struct
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -132,6 +136,55 @@ def get_shared_embedder() -> _OnnxMultilingualE5Embedder | None:
         return None
 
 
+DUONG_NHUNG = "/api/v5/nhung"  # máy chủ công ty tính véc-tơ hộ các đoạn chat của công ty đó
+NHUNG_TOI_DA = 64  # số đoạn chữ mỗi lần hỏi
+
+
+class MuonMoHinhMayChu:
+    """Mô hình tìm kiếm mượn của máy chủ công ty, cho công cụ bộ nhớ chạy trong từng đoạn chat.
+
+    Mỗi đoạn chat tự nạp một bản thì tốn khoảng 450 MB RAM: đội của một công ty là hơn 4 GB, máy 16 GB cạn bộ nhớ và Claude
+    Desktop tự đóng các đoạn chat rảnh, kể cả CEO của công ty khác (all1, 23/12/2026). Máy chủ của công ty vốn đã có sẵn một
+    bản. Máy chủ không trả lời thì ném `OSError`: lần tìm đó chỉ dùng tìm theo chữ, không nạp bản riêng."""
+
+    def __init__(self, root: Path | str) -> None:
+        self.root = Path(root)
+
+    def _hoi(self, loai: str, van_ban: list[str]) -> list[list[float]]:
+        from .nhieu_cong_ty import dau_cong_ty, dia_chi_may_chu
+
+        goc = dia_chi_may_chu(self.root)
+        if not goc:
+            raise OSError("máy chủ công ty đang nghỉ")
+        req = urllib.request.Request(
+            goc.rstrip("/") + DUONG_NHUNG,
+            data=json.dumps({"loai": loai, "van_ban": van_ban}, ensure_ascii=False).encode("utf-8"),
+            headers={"Content-Type": "application/json; charset=utf-8", **dau_cong_ty(self.root)},
+            method="POST",
+        )
+        try:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=10) as resp:
+                vec = json.loads(resp.read())["vec"]
+        except (ValueError, KeyError, TypeError, http.client.HTTPException) as exc:
+            raise OSError("máy chủ công ty trả lời không đúng dạng") from exc
+        if len(vec) != len(van_ban) or any(len(v) != EMBED_DIM for v in vec):
+            raise OSError("máy chủ công ty trả thiếu véc-tơ")
+        return vec
+
+    def embed_passages(self, passages: list[str]) -> list[list[float]]:
+        return [v for i in range(0, len(passages), NHUNG_TOI_DA) for v in self._hoi("passage", passages[i : i + NHUNG_TOI_DA])]
+
+    def embed_query(self, query: str) -> list[float]:
+        return self._hoi("query", [query])[0]
+
+
+def mo_hinh_cho_doan_chat(root: Path | str) -> MuonMoHinhMayChu | None:
+    """Công ty có trong sổ máy thì mượn mô hình của máy chủ; thư mục khác (bản phát triển) thì None: tự nạp như cũ."""
+    from .nhieu_cong_ty import cua_thu_muc
+
+    return MuonMoHinhMayChu(root) if cua_thu_muc(root)[1] else None
+
+
 class OfficeMemoryStore:
     """Bi-Temporal Vietnamese Institutional Memory & Coaching Store (v3.0)."""
 
@@ -160,6 +213,7 @@ class OfficeMemoryStore:
         *,
         enable_neural: bool = True,
         sync_wiki: bool = True,
+        embedder: MuonMoHinhMayChu | None = None,
     ) -> None:
         default_root = Path(os.environ.get("AI_OFFICE_ROOT", Path(__file__).resolve().parents[2]))
         self.office_root = Path(office_root) if office_root else default_root
@@ -182,22 +236,24 @@ class OfficeMemoryStore:
         self.conn.execute("PRAGMA foreign_keys=ON;")
 
         self.vec_enabled = False
-        self.embedder: _OnnxMultilingualE5Embedder | None = None
+        self.embedder: _OnnxMultilingualE5Embedder | MuonMoHinhMayChu | None = None
         if enable_neural and hasattr(self.conn, "enable_load_extension"):
             try:
-                import sqlite_vec
-
+                # Nạp thẳng tệp mở rộng: `import sqlite_vec` kéo theo numpy, mỗi đoạn chat giữ thêm hơn 200 MB bộ nhớ ảo.
+                goi = importlib.util.find_spec("sqlite_vec")
+                if goi is None or not goi.origin:
+                    raise ImportError("sqlite_vec")
                 self.conn.enable_load_extension(True)
-                sqlite_vec.load(self.conn)
+                self.conn.load_extension(str(Path(goi.origin).with_name("vec0")))
                 self.conn.enable_load_extension(False)
-                self.embedder = get_shared_embedder()
+                self.embedder = embedder or get_shared_embedder()
                 if self.embedder is not None:
                     self.vec_enabled = True
             except Exception:
                 self.vec_enabled = False
 
         self._init_schema()
-        if self.vec_enabled:
+        if self.vec_enabled and not isinstance(self.embedder, MuonMoHinhMayChu):  # mượn: máy chủ tự bù lúc nó khởi động
             self._backfill_missing_vectors()
 
     def close(self) -> None:
@@ -512,6 +568,12 @@ class OfficeMemoryStore:
             superseded_ids = [int(r["id"]) for r in old_rows]
 
         norm_blob = fold_vn(f"{title_nfc} {content_nfc} {tags_str} {norm_key or ''}")
+        vec = None  # tính trước khi mở giao dịch ghi: hỏi máy chủ mà giữ khoá kho thì nơi khác phải đứng chờ
+        if self.vec_enabled and self.embedder is not None:
+            try:
+                vec = self.embedder.embed_passages([self._format_embedding_passage(dept, title_nfc, content_nfc, tags_str)])[0]
+            except OSError:
+                pass  # máy chủ công ty chưa trả lời: ghi nhớ vẫn xong, máy chủ bù véc-tơ lần khởi động sau
         cur = self.conn.execute(
             """
             INSERT INTO memories (
@@ -564,9 +626,7 @@ class OfficeMemoryStore:
                     (new_id, effective_until, old_id),
                 )
 
-        if self.vec_enabled and self.embedder is not None:
-            passage = self._format_embedding_passage(dept, title_nfc, content_nfc, tags_str)
-            vec = self.embedder.embed_passages([passage])[0]
+        if vec is not None:
             self.conn.execute(
                 "INSERT OR REPLACE INTO memories_vec(rowid, embedding) VALUES (?, ?)",
                 (new_id, _pack_f32(vec)),
@@ -582,7 +642,7 @@ class OfficeMemoryStore:
             "subject_key": norm_key,
             "status": initial_status,
             "confidence_tier": conf_tier,
-            "neural_indexed": self.vec_enabled,
+            "neural_indexed": vec is not None,
             "superseded_old_ids": superseded_ids,
             "wiki_page": wiki_page,
         }
@@ -692,7 +752,13 @@ class OfficeMemoryStore:
         fts_ranked_ids: list[int] = list(strict_ids)
         seen_fts = set(fts_ranked_ids)
         # Gate out weak single-syllable Vietnamese collisions (e.g. lone 'hàng' or 'trình') when neural is active
-        bm25_gate = 4.5 if self.vec_enabled else 1.2
+        qv = None
+        if self.vec_enabled and self.embedder is not None:
+            try:
+                qv = self.embedder.embed_query(q_nfc)
+            except OSError:
+                qv = None  # máy chủ công ty chưa trả lời: lần này chỉ tìm theo chữ
+        bm25_gate = 4.5 if qv is not None else 1.2
         for mid, score in hybrid_scored:
             if mid not in seen_fts and score >= bm25_gate:
                 fts_ranked_ids.append(mid)
@@ -700,8 +766,7 @@ class OfficeMemoryStore:
 
         # 2. Neural `sqlite-vec` Candidate Ranking (Multilingual-E5-Small INT8 ONNX)
         vec_ranked_ids: list[int] = []
-        if self.vec_enabled and self.embedder is not None:
-            qv = self.embedder.embed_query(q_nfc)
+        if qv is not None:
             total_docs = max(30, int(self.conn.execute("SELECT COUNT(*) FROM memories").fetchone()[0]))
             k_search = min(total_docs, max(30, limit * 5))
             v_rows = self.conn.execute(
@@ -790,7 +855,7 @@ class OfficeMemoryStore:
             "as_of": as_of,
             "verified_only": verified_only,
             "mode": mode,
-            "neural_active": self.vec_enabled,
+            "neural_active": qv is not None,
             "count": len(results),
             "results": results,
         }

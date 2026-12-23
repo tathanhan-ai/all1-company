@@ -12,7 +12,8 @@
   script này. Script giữ lại cho người cài đặt làm bằng dòng lệnh:
     1. Trên Telegram, nhắn @BotFather lệnh /newbot, đặt tên, nhận token.
     2. Chạy script này với -CaiToken và dán token (chữ không hiện ra). Token lưu ở
-       <AI_OFFICE_HOME>\secrets\telegram.json, ngoài thư mục công ty, không in ra log.
+       <AI_OFFICE_HOME>\secrets\telegram.json, ngoài thư mục công ty, không in ra log. Mỗi công ty một bot: script này lo bot
+       của công ty chính, công ty khác cài trên web của nó hoặc ai-office telegram cai-token --cong-ty <mã>.
     3. Chạy với -Bat: bật công tắc và đăng ký task AI-Office-Telegram nếu máy chưa có.
     4. Chạy với -MaGhep rồi nhắn /start <mã> cho bot trong 10 phút. Từ đó bot chỉ nghe đúng tài khoản Telegram này.
 

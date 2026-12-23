@@ -40,6 +40,7 @@ from . import cau_lenh, duyet_chat
 from .cau_lenh import cac_tien, so_tien
 from .hang_viec import vai_cua_phien
 from .text_vn import fold_vn, nfc
+from .thay_tep import thay_tep
 
 if TYPE_CHECKING:
     from .office_ops import OfficeOperationsEngine
@@ -1142,7 +1143,7 @@ def _ghi_tep(dich: Path, data: bytes) -> None:
     tam = dich.with_name(f"{dich.name}.{os.getpid()}.tmp")
     try:
         tam.write_bytes(data)
-        os.replace(tam, dich)
+        thay_tep(tam, dich)
     finally:
         tam.unlink(missing_ok=True)
 

@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .text_vn import fold_vn, nfc
+from .thay_tep import thay_tep
 
 # Phần đầu do ứng dụng gắn vào prompt (so sau `lstrip()`): tin chuyển tới, thông báo hệ thống, lệnh nội bộ.
 PHAN_DAU_HE_THONG: tuple[str, ...] = (
@@ -408,7 +409,7 @@ def _ghi_nguyen_tu(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, path)
+    thay_tep(tmp, path)
 
 
 def _doc_json(path: Path) -> Any:

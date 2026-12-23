@@ -36,6 +36,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from .thay_tep import thay_tep
+
 TAC_VU_KHOI_DONG = "AI-Office-Startup"
 TRANG_THAI_REL = Path(".claude") / "state" / "gac-web.json"
 BIEN_TAT = "AI_OFFICE_GAC_WEB"
@@ -80,7 +82,7 @@ def _ghi_trang_thai(root: Path, st: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(st, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, path)
+    thay_tep(tmp, path)
 
 
 def _so(v: Any) -> int:

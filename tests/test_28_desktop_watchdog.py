@@ -90,7 +90,7 @@ def test_plan_covers_every_situation() -> None:
     assert _plan(machine={"gui": None, "desktop_chay": None})["viec"] == "goi_lai"
     assert _plan(watch={"tries": 1, "last_try": 10_000.0 - 60})["viec"] == "dang_cho"
     assert _plan(watch={"tries": 1, "last_try": 10_000.0 - wd.COOLDOWN_S - 1})["viec"] == "goi_lai"
-    gave_up = _plan(watch={"tries": wd.MAX_TRIES, "last_try": 0})
+    gave_up = _plan(watch={"tries": wd.MAX_TRIES, "last_try": 10_000.0 - wd.COOLDOWN_S - 1})
     assert gave_up["viec"] == "can_chu" and gave_up["link"].endswith("local_ceo")
     for viec, text in wd.ACTIONS.items():
         assert text.strip(), viec
@@ -164,8 +164,10 @@ def test_watchdog_calls_the_truc_ban_back_with_limits(
     assert plan["viec"] == "mo_desktop" and opened[-1] == "claude://claude.ai/epitaxy/local_ceo" and len(opened) == 3
 
     # After MAX_TRIES the owner is asked; nothing else is opened.
-    wd._write_watch_state(tmp_path, {"tries": wd.MAX_TRIES, "last_try": 0})
+    wd._write_watch_state(tmp_path, {"tries": wd.MAX_TRIES, "last_try": 99_000.0})
     assert wd.run_once(tmp_path, opener=opened.append, sleep=naps.append, now=99_999.0)["viec"] == "can_chu"
+    # Half an hour later it tries once more: the app may have refused only because the machine was out of memory.
+    assert wd.run_once(tmp_path, dry_run=True, opener=opened.append, now=99_000.0 + wd.THU_LAI_S)["viec"] in ("goi_lai", "mo_desktop")
     assert len(opened) == 3
 
     # Back on duty: counters reset.
@@ -243,7 +245,7 @@ def test_settings_register_session_start_rearm(tmp_path: Path) -> None:
     from ai_office.workspace_manager import _build_claude_settings, ensure_truc_ban_settings
 
     wanted = _build_claude_settings(tmp_path / "engine", tmp_path / "ws")
-    rearm = [g for g in wanted["hooks"]["SessionStart"] if any("truc_ban_hook.py" in h["command"] for h in g["hooks"])]
+    rearm = [g for g in wanted["hooks"]["SessionStart"] if any("truc_ban_hook.py" in " ".join([h["command"], *h.get("args", [])]) for h in g["hooks"])]
     assert len(rearm) == 1 and rearm[0]["matcher"] == "startup|resume"
     assert rearm[0]["hooks"][0]["asyncRewake"] is True
 
@@ -257,7 +259,7 @@ def test_settings_register_session_start_rearm(tmp_path: Path) -> None:
     assert ensure_truc_ban_settings(tmp_path / "ws", tmp_path / "engine") is True
     merged = json.loads(settings.read_text(encoding="utf-8"))["hooks"]["SessionStart"]
     assert any(h["command"] == "my-own-hook" for g in merged for h in g["hooks"])
-    added = [g for g in merged if any("truc_ban_hook.py" in h["command"] for h in g["hooks"])]
+    added = [g for g in merged if any("truc_ban_hook.py" in " ".join([h["command"], *h.get("args", [])]) for h in g["hooks"])]
     assert len(added) == 1 and added[0]["matcher"] == "startup|resume"
     assert ensure_truc_ban_settings(tmp_path / "ws", tmp_path / "engine") is False  # idempotent
 

@@ -168,12 +168,16 @@ def test_cap_nhat_installs_missing_video_tools(tmp_path: Path, khong_video: bool
     t30 = _nap_test_30()
     engine = t30._make_engine(tmp_path / "VanPhongAI", "5.0.0")
     zip_path = t30._make_release(tmp_path, "5.1.0")
-    # Thêm cai-dat.ps1 giả (ghi lại tham số) vào gói.
+    # Đổi cai-dat.ps1 trong gói thành bản giả ghi lại tham số (ghi đè, không thêm trùng tên: bản giải nén sẽ hỏng).
     import hashlib
     import zipfile
 
-    with zipfile.ZipFile(zip_path, "a") as zf:
-        zf.writestr("VanPhongAI-v5.1.0/deploy/windows-vps/cai-dat.ps1", STUB_CAI_DAT.encode("utf-8"))
+    ten = "VanPhongAI-v5.1.0/deploy/windows-vps/cai-dat.ps1"
+    with zipfile.ZipFile(zip_path) as zf:
+        tep = {i.filename: zf.read(i) for i in zf.infolist() if not i.is_dir()}
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for k, v in {**tep, ten: STUB_CAI_DAT.encode("utf-8")}.items():
+            zf.writestr(k, v)
     digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
     Path(f"{zip_path}.sha256").write_text(f"{digest}  {zip_path.name}\n", encoding="utf-8")
 

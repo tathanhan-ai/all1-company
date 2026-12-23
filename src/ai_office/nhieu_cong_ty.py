@@ -18,6 +18,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import re
 import socket
 import sqlite3
 import subprocess
@@ -243,14 +244,20 @@ LUOT_TREO = dt.timedelta(hours=2)  # lượt chưa đóng quá bấy lâu là l�
 CHROME_NGHI = dt.timedelta(minutes=15)  # như khoá Chrome trong một công ty (`office_hook._CHROME_KHOA_PHUT`)
 
 
-def so_vai_cung_luc() -> int:
-    """Người cài đặt đổi được bằng khoá `so_vai_cung_luc` trong `<AI_OFFICE_HOME>/cau-hinh-may.json`."""
+def _cau_hinh_may() -> dict[str, Any]:
+    """`<AI_OFFICE_HOME>/cau-hinh-may.json`, người cài đặt sửa tay; không có hay hỏng thì rỗng."""
     from .workspace_manager import resolve_registry_dir
 
     try:
-        so = json.loads((resolve_registry_dir() / "cau-hinh-may.json").read_text(encoding="utf-8-sig")).get("so_vai_cung_luc")
-    except (OSError, ValueError, AttributeError):
-        so = None
+        data = json.loads((resolve_registry_dir() / "cau-hinh-may.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def so_vai_cung_luc() -> int:
+    """Người cài đặt đổi được bằng khoá `so_vai_cung_luc` trong `cau-hinh-may.json`."""
+    so = _cau_hinh_may().get("so_vai_cung_luc")
     return so if isinstance(so, int) and not isinstance(so, bool) and 1 <= so <= 40 else SO_VAI_CUNG_LUC
 
 
@@ -305,6 +312,51 @@ def ghi_dung_chrome(root: Path | str, now: dt.datetime) -> None:
 
     if len(dang_chay()) > 1 and (ma := ma_cong_ty(root)):
         _write_json_atomic(_tep_chrome(), {"cong_ty": ma, "luc": now.isoformat()})
+
+
+# --- Tài khoản dùng chung: ALL1 Chat và Trang Facebook ------------------------------------------------------------------
+# Kết nối ALL1 Chat gắn với tài khoản Claude, Trang Facebook gắn với Chrome của máy: công ty nào trên máy cũng gọi và mở
+# được. Không chốt thì công ty mới đọc số liệu, trả lời khách hay đăng bài lên Trang của công ty đang có (23/12/2026).
+
+
+def chu_ket_noi_all1_chat(root: Path | str, ma_ket_noi: str) -> str | None:
+    """Tên công ty KHÁC đang giữ kết nối ALL1 Chat này, None nếu công ty ở `root` được dùng. Mặc định là của công ty chính;
+    công ty khác có ALL1 Chat riêng thì người cài đặt ghi `{"ket_noi_all1_chat": {"<mã kết nối>": "<mã công ty>"}}`."""
+    ds = dang_chay()
+    if len(ds) < 2:
+        return None
+    so = _cau_hinh_may().get("ket_noi_all1_chat")
+    ma = str((so.get(ma_ket_noi) if isinstance(so, dict) else "") or next((c.ma for c in ds if c.chinh), ""))
+    if not ma or ma == ma_cong_ty(root):
+        return None
+    return next((c.ten for c in ds if c.ma == ma), ma)
+
+
+_LINK_FACEBOOK_RE = re.compile(r"https?://(?:www\.|m\.|web\.)?(?:facebook|fb)\.com/[^\s|)>\]\"']+", re.IGNORECASE)
+
+
+def trang_facebook(root: Path | str) -> list[dict[str, str]]:
+    """Trang Facebook của công ty, theo bảng Kênh (mục 1) trong `wiki/kenh-tai-nguyen.md`: `{"ten", "link"}`."""
+    try:
+        chu = (Path(root) / "wiki" / "kenh-tai-nguyen.md").read_text(encoding="utf-8-sig")
+    except (OSError, ValueError):
+        return []
+    muc = re.search(r"^## 1\..*?(?=^## |\Z)", chu, re.MULTILINE | re.DOTALL)
+    ra = []
+    for dong in (muc.group(0) if muc else "").splitlines():
+        if dong.lstrip().startswith("|") and (link := _LINK_FACEBOOK_RE.search(dong)):
+            ra.append({"ten": dong.strip().strip("|").split("|")[0].strip(), "link": link.group(0).rstrip(".,;")})
+    return ra
+
+
+def thieu_trang_rieng(root: Path | str) -> str:
+    """Lý do chưa được đụng Facebook: máy có từ hai công ty mà công ty này chưa ghi Trang của mình. Rỗng là được."""
+    if len(dang_chay()) < 2 or trang_facebook(root):
+        return ""
+    return (
+        "Máy này có nhiều công ty dùng chung một Chrome, mà công ty này chưa ghi Trang Facebook của mình. Hỏi chủ link Trang, "
+        "ghi vào bảng Kênh (mục 1) của wiki/kenh-tai-nguyen.md rồi làm lại. Không dùng Trang của công ty khác."
+    )
 
 
 # --- Hỏi thăm công ty khác trên cùng máy ------------------------------------------------------------------------------

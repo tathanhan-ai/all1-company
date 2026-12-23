@@ -716,7 +716,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_tg.add_argument("--chat-id", default=None, help="Với `nguoi-cai-dat`: chat id Telegram của người cài đặt")
     p_tg.add_argument("--xoa", action="store_true", help="Với `nguoi-cai-dat`: bỏ chat id này khỏi danh sách")
-    p_tg.add_argument("--may-chu", default="http://127.0.0.1:8080", help="Địa chỉ máy chủ văn phòng")
+    p_tg.add_argument("--cong-ty", default="", help="Mã công ty của bot (mỗi công ty một bot; không ghi: bot của công ty chính)")
     p_tg.add_argument("--xac-nhan", action="store_true", help="Bắt buộc với `xoa`")
 
     p_serve = sub.add_parser("serve", help="Khởi chạy Singleton Python FastAPI Core (:8080)")
@@ -1401,12 +1401,23 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "telegram":
         from . import owner_telegram as tg
 
+        if args.viec == "chay":
+            # pythonw (tác vụ AI-Office-Telegram) không có màn hình: print khi đó không làm gì.
+            return tg.giu_moi_bot()
+        try:
+            chinh, cac = tg._so_cong_ty()
+            if args.cong_ty and args.cong_ty not in cac:
+                raise ValueError(f"Chưa có công ty {args.cong_ty} trên máy này.")
+            nha = tg.nha_bot(args.cong_ty or chinh)
+        except (OSError, ValueError) as exc:
+            print(str(exc))
+            return 1
         if args.viec == "trang-thai":
-            print(json.dumps(tg.public_status(), ensure_ascii=False))
+            print(json.dumps(tg.public_status(nha), ensure_ascii=False))
             return 0
         if args.viec == "ma-ghep":
             try:
-                code = tg.new_pair_code()
+                code = tg.new_pair_code(nha)
             except ValueError as exc:
                 print(str(exc))
                 return 1
@@ -1414,7 +1425,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.viec in ("bat", "tat"):
             try:
-                tg.dat_cong_tac(args.viec == "bat")
+                tg.dat_cong_tac(args.viec == "bat", nha)
             except ValueError as exc:
                 print(str(exc))
                 return 1
@@ -1425,7 +1436,7 @@ def main(argv: list[str] | None = None) -> int:
 
             token = getpass.getpass("Dán token bot do @BotFather cấp (chữ không hiện ra), rồi nhấn Enter: ")
             try:
-                status = tg.cai_bot(token)["trang_thai"]
+                status = tg.cai_bot(token, nha)["trang_thai"]
             except ValueError as exc:
                 print(f"{exc} Chưa lưu gì.")
                 return 1
@@ -1453,11 +1464,10 @@ def main(argv: list[str] | None = None) -> int:
             if not args.xac_nhan:
                 print("Thêm --xac-nhan để xoá token và tài khoản đã ghép.")
                 return 1
-            tg.config_path().unlink(missing_ok=True)
+            tg.config_path(nha).unlink(missing_ok=True)
             print("Đã xoá cấu hình bot Telegram.")
             return 0
-        # pythonw (tác vụ AI-Office-Telegram) không có màn hình: print khi đó không làm gì.
-        return tg.giu_bot(office_url=args.may_chu)
+        return 1
 
     if args.cmd == "desktop-watch":
         from .desktop_watchdog import run_once

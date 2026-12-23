@@ -39,11 +39,14 @@ from ai_office.desktop_bridge import (
     touch_heartbeat,
 )
 
+from .thay_tep import thay_tep
+
 WATCHDOG_ROLE = "watchdog"
 WATCHDOG_SESSION_ID = "watchdog"
 WATCH_STATE_REL = Path(".claude") / "state" / "watchdog.json"
 COOLDOWN_S = 300
 MAX_TRIES = 3
+THU_LAI_S = 1800  # hết ba lần thì vẫn thử lại mỗi 30 phút: app từ chối vì máy cạn RAM, lát sau có chỗ (23/12/2026)
 DETOUR_WAIT_S = 3.0
 SESSION_LINK_PREFIX = "claude://claude.ai/epitaxy/"
 
@@ -115,7 +118,7 @@ def _write_watch_state(root: Path, state: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, path)
+    thay_tep(tmp, path)
 
 
 def _desktop_session_dirs() -> list[Path]:
@@ -203,7 +206,7 @@ def plan_action(
         return out("can_chu")
     tries = int(watch.get("tries") or 0)
     last = float(watch.get("last_try") or 0.0)
-    if tries >= MAX_TRIES:
+    if tries >= MAX_TRIES and now - last < THU_LAI_S:
         return out("can_chu", link)
     if last and now - last < COOLDOWN_S:
         return out("dang_cho", link)

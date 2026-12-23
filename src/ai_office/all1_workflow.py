@@ -18,6 +18,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .bai_tuan import _gio_vn
+from .thay_tep import thay_tep
 
 CONG_CU_CHI_DOC: tuple[str, ...] = ("videoflow_version", "flow_status", "flow_get_plan")
 _CONG_CU_MO_DU_AN: tuple[str, ...] = ("project_open",)
@@ -236,7 +237,7 @@ def _ghi_json_nguyen_tu(dich: Path, data: dict) -> None:
     dich.parent.mkdir(parents=True, exist_ok=True)
     tmp = dich.with_name(dich.name + f".{os.getpid()}.tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, dich)
+    thay_tep(tmp, dich)
 
 
 def doc_cau_hinh_may(home: Path | None = None) -> dict:

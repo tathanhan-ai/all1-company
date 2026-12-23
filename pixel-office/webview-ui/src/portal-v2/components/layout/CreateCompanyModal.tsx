@@ -1,6 +1,7 @@
 // typescript ~5.9 / src/portal-v2/components/layout/CreateCompanyModal.tsx / Zero-CLI Company Workspace Provisioning Modal
 import type { CeoSessionInfo } from '@v2/api/portalApi.js';
 import { createWorkspaceApi, suggestCompanySlug } from '@v2/api/portalApi.js';
+import { laTrenMayChu } from '@v2/components/tu-xa/tuXaApi.js';
 import { Button } from '@v2/components/ui/button.js';
 import {
   Credenza,
@@ -17,11 +18,19 @@ import { Building2, CheckCircle2, FolderPlus } from 'lucide-react';
 import { useState } from 'react';
 
 const INDUSTRY_OPTIONS = [
-  { id: 'ban-hang-online', label: 'Bán hàng online / TMĐT', desc: 'Shop đa kênh, TikTok, Facebook' },
+  {
+    id: 'ban-hang-online',
+    label: 'Bán hàng online / TMĐT',
+    desc: 'Shop đa kênh, TikTok, Facebook',
+  },
   { id: 'an-uong', label: 'Nhà hàng & Quán cà phê', desc: 'F&B, chuỗi quán, bếp trung tâm' },
   { id: 'b2b-dich-vu', label: 'B2B & Agency dịch vụ', desc: 'Tư vấn, phần mềm B2B, dịch vụ' },
   { id: 'dich-vu-dia-phuong', label: 'Spa, Phòng khám & Cơ sở', desc: 'Nha khoa, thẩm mỹ, salon' },
-  { id: 'giao-duc-chuyen-gia', label: 'Giáo dục & Khóa học', desc: 'Trung tâm, coaching, chuyên gia' },
+  {
+    id: 'giao-duc-chuyen-gia',
+    label: 'Giáo dục & Khóa học',
+    desc: 'Trung tâm, coaching, chuyên gia',
+  },
   { id: 'phan-mem-ung-dung', label: 'Phần mềm & Sản phẩm số', desc: 'SaaS, ứng dụng, công cụ AI' },
 ] as const;
 
@@ -69,6 +78,7 @@ export function CreateCompanyForm({ onClose, onCreated, onBusyChange }: CreateCo
         display_name: cleanName,
         slug: effectiveSlug,
         industry_template: industry,
+        mo_tai_may: laTrenMayChu(window.location.hostname),
       });
       if (!res.ok) {
         setErrorMsg(res.data.detail || 'Không thể tạo không gian công ty mới.');

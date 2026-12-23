@@ -1,4 +1,5 @@
-"""Thẻ "Bot Telegram" trong trang Cài đặt (xem `ai_office.owner_telegram`).
+"""Thẻ "Bot Telegram" trong trang Cài đặt (xem `ai_office.owner_telegram`). Mỗi công ty một bot: máy chủ của công ty nào
+thì xem và đổi bot của công ty đó.
 
 - `GET  /api/v5/telegram`          trạng thái (không có mã bot, không có số tài khoản Telegram của chủ).
 - `GET  /api/v5/telegram/viec-cho` mọi việc web đang chờ chủ (`viec_cho_chu`), cho bot báo lên điện thoại.
@@ -27,8 +28,12 @@ from .chu_routes import chi_chu
 router = APIRouter(prefix="/api/v5/telegram", tags=["telegram"])
 
 
-def _home(request: Request) -> Path | None:
-    return getattr(request.app.state, "ai_office_home", None)
+def _home(request: Request) -> Path | tg.NhaBot:
+    st = request.app.state
+    try:
+        return tg.nha_bot_cua(st.office_root, getattr(st, "ai_office_home", None))
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 class CaiRequest(BaseModel):

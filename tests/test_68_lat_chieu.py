@@ -203,7 +203,7 @@ def test_settings_moi(tmp_path: Path) -> None:
     nhom = [g for g in st["hooks"]["PreToolUse"] if g.get("matcher") == CONG_CU_PHIEU_MATCHER]
     assert len(nhom) == 1
     shell = next(g for g in st["hooks"]["PreToolUse"] if g.get("matcher") == "Bash|PowerShell")
-    assert nhom[0]["hooks"] == [{"type": "command", "command": shell["hooks"][0]["command"], "timeout": 30}]
+    assert nhom[0]["hooks"] == [{**shell["hooks"][0], "timeout": 30}]
     for ten in CONG_CU_PHIEU:
         assert re.fullmatch(CONG_CU_PHIEU_MATCHER, f"mcp__ai-office-memory__{ten}"), ten
     assert not re.fullmatch(CONG_CU_PHIEU_MATCHER, "mcp__ai-office-memory__office_brief")

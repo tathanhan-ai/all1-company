@@ -358,6 +358,8 @@ function Hide-TokenInLogs {
       Thay mọi `token=<giá trị>` trong các tệp nhật ký (*.log*) của thư mục bằng `token=<ẩn>`.
       Giá trị chạy đến `&`, khoảng trắng, `"`, `'` hoặc hết dòng. Không bao giờ in giá trị ra.
       Đọc/ghi UTF-8 không BOM; tệp không đổi thì không ghi lại.
+      Tệp đã xoay vòng (*.bak) không ai ghi thêm nữa: làm sạch một lần, ghi tên và cỡ vào da-lam-sach.txt rồi bỏ qua. Đọc lại
+      hết mỗi lần bật thì nhật ký vài trăm MB làm web lên rất chậm khi máy bận (22/12/2026: 12 phút).
     #>
     param(
         [Parameter(Mandatory = $true)]
@@ -368,18 +370,48 @@ function Hide-TokenInLogs {
     }
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     $hidden = 'token=<ẩn>'
-    $pattern = 'token=[^&\s"'']+'
+    $pattern = 'token=(?!<ẩn>)[^&\s"'']+'
+    $soDaSach = Join-Path $Folder 'da-lam-sach.txt'
+    $daSach = @{}
+    try { foreach ($d in [System.IO.File]::ReadAllLines($soDaSach)) { $daSach[$d] = $true } } catch {}
+    $conLai = New-Object System.Collections.Generic.List[string]
     $files = Get-ChildItem -LiteralPath $Folder -File -Filter '*.log*' -ErrorAction SilentlyContinue
     foreach ($f in $files) {
+        $laBak = $f.Name.EndsWith('.bak', [System.StringComparison]::OrdinalIgnoreCase)
+        $khoa = '{0}|{1}' -f $f.Name, $f.Length
+        if ($laBak -and $daSach.ContainsKey($khoa)) {
+            $conLai.Add($khoa)
+            continue
+        }
         try {
             $text = [System.IO.File]::ReadAllText($f.FullName, $utf8NoBom)
-            $new = [regex]::Replace($text, $pattern, $hidden)
-            if ($new -ne $text) {
-                [System.IO.File]::WriteAllText($f.FullName, $new, $utf8NoBom)
+            if ([regex]::IsMatch($text, $pattern)) {
+                [System.IO.File]::WriteAllText($f.FullName, [regex]::Replace($text, $pattern, $hidden), $utf8NoBom)
             }
+            if ($laBak) { $conLai.Add(('{0}|{1}' -f $f.Name, (Get-Item -LiteralPath $f.FullName).Length)) }
         } catch {
             Write-Host ("[start] CẢNH BÁO: không làm sạch được mã trong {0}." -f $f.Name)
         }
+    }
+    if ($conLai.Count -gt 0) {
+        try { [System.IO.File]::WriteAllLines($soDaSach, $conLai, $utf8NoBom) } catch {}
+    }
+}
+
+# Tác vụ hẹn giờ của Windows mặc định ở mức 7: CPU và đĩa đều ưu tiên thấp, tiến trình con thừa hưởng. Web, bot Telegram và
+# truy cập từ xa là thứ chủ đang chờ trả lời, nên chạy ở mức 5 (bình thường).
+$script:DichVuUuTien = @('AI-Office-Startup', 'AI-Office-Telegram', 'AI-Office-TuXa')
+
+function Set-UuTienDichVu {
+    param([string[]]$Ten = $script:DichVuUuTien)
+    foreach ($t in $Ten) {
+        try {
+            $viec = Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue
+            if ($null -eq $viec -or $viec.Settings.Priority -le 6) { continue }
+            $viec.Settings.Priority = 5
+            Set-ScheduledTask -TaskName $viec.TaskName -TaskPath $viec.TaskPath -Settings $viec.Settings -ErrorAction Stop | Out-Null
+            Write-Output $t
+        } catch {}
     }
 }
 

@@ -10,7 +10,6 @@ from __future__ import annotations
 import contextlib
 import copy
 import json
-import os
 import sqlite3
 import sys
 import threading
@@ -26,6 +25,7 @@ from .bai_tuan import VN_TZ, BaiDang, _gio_vn, content_hash, gio_bang_chu, kiem_
 from .den_trang_thai import tinh_den
 from .desktop_bridge import enqueue_web_instruction
 from .luot_hen_gio import doc_luot, ghi_luot
+from .thay_tep import thay_tep
 
 BUOC = (
     "lap-ke-hoach", "san-xuat", "gui-lo", "hen-gio", "kiem-da-len", "nhac", "gac", "tin-khach", "so-lieu-kenh", "pheu-tu-khoa",
@@ -237,7 +237,7 @@ def _ghi(root: Path, st: dict[str, Any]) -> None:
         tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
         try:
             tmp.write_text(json.dumps(cur, ensure_ascii=False, indent=2), encoding="utf-8")
-            os.replace(tmp, path)
+            thay_tep(tmp, path)
         finally:
             if tmp.exists():
                 tmp.unlink(missing_ok=True)
@@ -1340,6 +1340,10 @@ def _so_lieu_kenh(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[
     """
     if now.hour < GIO_SO_LIEU_SOM:
         return _kq("so-lieu-kenh", False, f"xếp từ {GIO_SO_LIEU_SOM:02d}:00")
+    from .nhieu_cong_ty import thieu_trang_rieng
+
+    if thieu_trang_rieng(root):  # chưa có Trang riêng mà đi thu thì chỉ thu được số của công ty khác trên máy
+        return _kq("so-lieu-kenh", False, "công ty này chưa ghi Trang Facebook của mình")
     return _theo_ngay(
         root, st, "so-lieu-kenh", now,
         lambda: _xep_lich(root, conn, "social", _text_so_lieu_kenh(now)),

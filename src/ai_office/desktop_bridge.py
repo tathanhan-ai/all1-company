@@ -33,6 +33,7 @@ from typing import Any
 
 from .channel_outbox import enqueue_channel_notification, ensure_channel_outbox_schema
 from .text_vn import nfc
+from .thay_tep import thay_tep
 
 TRUC_BAN_ROLE = "ceo"
 # Nhịp tim của các đoạn chat khác (phòng, thành viên) dùng vai riêng để không làm sai trạng thái Trực ban.
@@ -984,7 +985,7 @@ def write_truc_ban_state(project_root: Path, data: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, path)
+    thay_tep(tmp, path)
 
 
 def start_duty(project_root: Path, session_id: str) -> dict[str, Any]:

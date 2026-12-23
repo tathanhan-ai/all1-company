@@ -23,6 +23,7 @@ from typing import Any
 from .bridges.decision_writer import apply_ceo_decision_to_blackboard, enqueue_decision_request
 from .security import SECRET_PATTERNS, redact_secrets
 from .text_vn import fold_vn, nfc
+from .thay_tep import thay_tep
 
 MAX_OVERLAY_BYTES = 2500
 MAX_WORKFLOW_NOTES = 3
@@ -97,7 +98,7 @@ def _write_text_nfc(path: Path, text: str) -> None:
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     try:
         tmp.write_bytes(normalized.encode("utf-8"))
-        os.replace(tmp, path)
+        thay_tep(tmp, path)
     except Exception:
         try:
             tmp.unlink(missing_ok=True)

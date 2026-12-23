@@ -21,7 +21,7 @@ from pathlib import Path
 import re
 import threading
 import urllib.parse
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
@@ -106,7 +106,7 @@ from ..finance_reconciliation import (
     get_finance_ledger_snapshot,
     import_bank_statement_csv_text,
 )
-from ..memory_store import OfficeMemoryStore
+from ..memory_store import DUONG_NHUNG, NHUNG_TOI_DA, OfficeMemoryStore
 from ..office_ops import (
     INBOX_OBJECTION_PLAYBOOK,
     NINE_ELITE_STAFF,
@@ -529,10 +529,17 @@ class WorkspaceSwitchRequest(BaseModel):
     slug: str
 
 
+class NhungRequest(BaseModel):
+    loai: Literal["passage", "query"]
+    van_ban: list[str] = Field(..., min_length=1, max_length=NHUNG_TOI_DA)
+
+
 class WorkspaceCreateRequest(BaseModel):
     display_name: str = Field(..., min_length=1, max_length=120)
     slug: str = Field(default="", max_length=64)
     industry_template: str = Field(default="ban-hang-online", max_length=64)
+    # Chủ đang ngồi ở chính máy này: web tự mở Claude Desktop ở thư mục mới, không nhờ CEO của công ty đang mở nữa.
+    mo_tai_may: bool = False
 
 
 _ALLOWED_INDUSTRY_TEMPLATES: frozenset[str] = frozenset(
@@ -811,6 +818,7 @@ _LOCK_FREE_API_PATHS = frozenset(
     {
         "/api/v5/truc-ban/su-kien", "/api/v5/video/tep", "/api/v5/video/bia", "/api/v5/phieu/tep", "/api/v5/telegram/cai",
         "/api/v6/thu-vien/anh",  # tải và xem ảnh thư viện: chỉ đụng tệp
+        DUONG_NHUNG,  # chỉ tính trên CPU, không đụng SQLite
         "/api/v5/cong-ty",  # hỏi máy chủ của các công ty khác: giữ khoá trong lúc hỏi thì hai bên cùng đứng
         "/api/v6/tao-nhan-vat/ma", "/api/v6/tao-nhan-vat/anh",  # chờ Google tới hơn một phút, không đụng SQLite
     }
@@ -2489,6 +2497,16 @@ def create_app(
         except Exception:  # noqa: BLE001 - the tree must never fail because of the hint
             return None
 
+    @app.post(DUONG_NHUNG)
+    def api_v5_nhung(req: NhungRequest) -> dict[str, Any]:
+        """Tính véc-tơ hộ công cụ bộ nhớ của các đoạn chat, để mỗi đoạn chat khỏi tự nạp mô hình 450 MB."""
+        mo_hinh = store.embedder
+        if mo_hinh is None:
+            raise HTTPException(status_code=503, detail="Máy chủ này không nạp mô hình tìm kiếm.")
+        van_ban = [v[:20_000] for v in req.van_ban]
+        vec = [mo_hinh.embed_query(v) for v in van_ban] if req.loai == "query" else mo_hinh.embed_passages(van_ban)
+        return {"vec": [[float(x) for x in v] for v in vec]}
+
     @app.get("/api/v5/truc-ban/status")
     def api_v5_truc_ban_status() -> dict[str, Any]:
         cur = app.state.store
@@ -3247,7 +3265,7 @@ def create_app(
         if clean_slug in (reg.get("companies") or {}):
             raise HTTPException(
                 status_code=409,
-                detail=f"Công ty '{clean_slug}' đã tồn tại trong danh sách. Hãy chọn tên hoặc mã khác.",
+                detail=f"Công ty '{clean_slug}' đã có trên máy. Bấm tên công ty ở góc trên bên trái rồi chọn nó, hoặc đặt tên khác.",
             )
 
         default_eng_root = Path(__file__).resolve().parents[3].resolve()
@@ -3289,12 +3307,20 @@ def create_app(
 
         # Giai đoạn 3 (docs/21): Trực ban của công ty đang mở (nếu đang trực) tự mở đoạn chat CEO trong
         # thư mục mới. Phải xếp lệnh vào kho CŨ trước khi đổi sang công ty mới.
-        ceo_session = _queue_new_company_ceo_session(clean_name, target_ws, clean_slug)
+        ceo_session = _queue_new_company_ceo_session(clean_name, target_ws, clean_slug, nho_truc_ban=not req.mo_tai_may)
         if chay_rieng():
             # Công ty mới có máy chủ riêng; công ty đang mở và CEO của nó chạy tiếp như không có gì.
             app.state.cong_ty_nho = None
+            try:
+                bat = bat_rieng(clean_slug)
+            except (HTTPException, OSError) as exc:
+                # Công ty đã dựng xong: trang web bật lại ngay sau đây, không báo hỏng cả việc tạo.
+                import logging
+
+                logging.getLogger(__name__).warning("Tạo %s xong nhưng chưa bật được máy chủ: %s", clean_slug, exc)
+                bat = {"ok": True, "dang_chay": False}
             return {
-                **bat_rieng(clean_slug),
+                **bat,
                 "created": True,
                 "chay_rieng": True,
                 "active_company": clean_slug,
@@ -3309,7 +3335,7 @@ def create_app(
             "ceo_session": ceo_session,
         }
 
-    def _queue_new_company_ceo_session(display_name: str, workspace: Path, slug: str) -> dict[str, Any]:
+    def _queue_new_company_ceo_session(display_name: str, workspace: Path, slug: str, *, nho_truc_ban: bool = True) -> dict[str, Any]:
         path_text = nfc(str(workspace))
         deeplink = "claude://code/new?" + urllib.parse.urlencode(
             {"folder": path_text, "q": "/truc-ban"}, quote_via=urllib.parse.quote
@@ -3323,6 +3349,8 @@ def create_app(
                 "mới với lệnh /truc-ban đã điền sẵn, rồi nhấn Enter."
             ),
         }
+        if not nho_truc_ban:
+            return manual  # hai đường cùng mở thì công ty mới có hai CEO
         try:
             cur = app.state.store
             if not bridge_status(cur.conn).get("online"):

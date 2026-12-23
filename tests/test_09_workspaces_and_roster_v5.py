@@ -178,7 +178,8 @@ def test_workspace_path_with_vietnamese_diacritics_and_spaces(
     settings_cfg = json.loads(settings_txt)
     assert "PreToolUse" in settings_cfg["hooks"]
     assert "SessionStart" in settings_cfg["hooks"]
-    assert "office_hook.py" in settings_cfg["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+    dau = settings_cfg["hooks"]["SessionStart"][0]["hooks"][0]
+    assert "office_hook.py" in " ".join([dau["command"], *dau.get("args", [])])
     assert any("CLAUDE.md" in rule for rule in settings_cfg["permissions"]["ask"])
     assert any(".claude/hooks" in rule for rule in settings_cfg["permissions"]["ask"])
     assert any("rm -rf" in rule for rule in settings_cfg["permissions"]["deny"])

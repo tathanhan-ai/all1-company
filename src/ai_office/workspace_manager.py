@@ -15,11 +15,13 @@ import re
 import shutil
 import sqlite3
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
 from .roster_catalog import CORE_ROLE_SLUGS, resolve_canonical_slug
 from .text_vn import nfc
+from .thay_tep import kien_tri, thay_tep
 from .version import ENGINE_VERSION
 
 # Format version of company.json and backup bundles. Not the engine version:
@@ -236,7 +238,7 @@ def write_company_secrets(slug: str, secrets: dict[str, str]) -> Path:
                 os.chmod(tmp_path, 0o600)
             except OSError:
                 pass
-        os.replace(tmp_path, secret_path)
+        thay_tep(tmp_path, secret_path)
     finally:
         if tmp_path.exists():
             try:
@@ -683,16 +685,19 @@ def sync_role_files_to_workspace(
 def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     text = nfc(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
-    tmp_path = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-    tmp_path.write_text(text, encoding="utf-8")
-    os.replace(tmp_path, path)
+    tmp_path = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        tmp_path.write_text(text, encoding="utf-8")
+        thay_tep(tmp_path, path)
+    finally:
+        tmp_path.unlink(missing_ok=True)
 
 
 def _load_registry() -> dict[str, Any]:
     reg_path = _registry_file_path()
     if not reg_path.exists():
         return {"engine_root": None, "active_company": None, "companies": {}}
-    data = json.loads(reg_path.read_text(encoding="utf-8"))
+    data = json.loads(kien_tri(lambda: reg_path.read_text(encoding="utf-8")))
     if not isinstance(data, dict):
         return {"engine_root": None, "active_company": None, "companies": {}}
     data.setdefault("engine_root", None)
@@ -781,6 +786,60 @@ def _resolve_runtime_env(engine_root: Path) -> dict[str, str]:
     return env
 
 
+# --- Lệnh hook không qua shell -----------------------------------------------------------------------------------------
+#
+# Trước 5.3.80 hook ghi dạng `"…ai-office-python.cmd" "…office_hook.py"`: Claude Code trên Windows đưa chuỗi đó cho Git Bash,
+# máy không có Git thì đưa cho PowerShell, mà PowerShell không chạy lệnh mở đầu bằng chuỗi trong ngoặc kép. Mọi hook lỗi: CEO
+# không vào ca, chốt không chạy. Nay dùng dạng `command` + `args` (Claude Code 2.1.139 trở lên): gọi thẳng python.exe, không
+# qua shell nào, có Git hay không cũng như nhau và bớt ba tiến trình trung gian mỗi lần gọi.
+
+_TEP_HOOK_RE = re.compile(r"[\\/]src[\\/]ai_office[\\/]hooks[\\/](office_hook|truc_ban_hook)\.py$", re.IGNORECASE)
+_LENH_HOOK_CU_RE = re.compile(r'^\s*"?[^"]*ai-office-python\.(?:cmd|sh)"?\s+"?([^"]+?)"?\s*$', re.IGNORECASE)
+
+
+def lenh_hook(engine_root: Path, ten_tep: str) -> dict[str, Any]:
+    """Phần `command` (và `args`) của một hook chạy `src/ai_office/hooks/<ten_tep>` của bản cài này."""
+    engine = Path(engine_root)
+    script = engine / "src" / "ai_office" / "hooks" / ten_tep
+    python_exe = _resolve_runtime_env(engine).get("AI_OFFICE_PYTHON") if os.name == "nt" else None
+    if python_exe:
+        return {"command": python_exe, "args": ["-X", "utf8", str(script)]}
+    return {"command": f'"{_engine_python_launcher(engine)}" "{script}"'}
+
+
+def chuoi_lenh_hook(hook: Any) -> str:
+    """Cả dòng lệnh của một hook, dù ghi ở dạng nào, để dò tên tệp."""
+    if not isinstance(hook, dict):
+        return ""
+    args = hook.get("args")
+    return " ".join([str(hook.get("command") or ""), *(str(a) for a in args if a is not None)] if isinstance(args, list) else [str(hook.get("command") or "")])
+
+
+def doi_lenh_hook(settings: Any, engine_root: Path) -> bool:
+    """Đưa hook của văn phòng trong `settings.json` về đúng lệnh của bản cài này; giữ timeout, matcher và mọi hook khác."""
+    hooks = settings.get("hooks") if isinstance(settings, dict) else None
+    doi = False
+    for nhom in (hooks.values() if isinstance(hooks, dict) else ()):
+        for g in nhom if isinstance(nhom, list) else ():
+            for h in (g.get("hooks") if isinstance(g, dict) and isinstance(g.get("hooks"), list) else ()):
+                if not isinstance(h, dict) or h.get("type", "command") != "command":
+                    continue
+                args = h.get("args")
+                cu = _LENH_HOOK_CU_RE.match(str(h.get("command") or "")) if args is None else None
+                tep = cu.group(1) if cu else str(args[-1]) if isinstance(args, list) and args else ""
+                khop = _TEP_HOOK_RE.search(tep)
+                if khop is None:
+                    continue
+                moi = lenh_hook(engine_root, f"{khop.group(1).lower()}.py")
+                if h.get("command") == moi["command"] and args == moi.get("args"):
+                    continue
+                h.pop("args", None)
+                h.pop("shell", None)
+                h.update(moi)
+                doi = True
+    return doi
+
+
 def _build_mcp_config(engine_root: Path, workspace_root: Path) -> dict[str, Any]:
     launcher = _engine_python_launcher(engine_root)
     mcp_script = engine_root / "mcp" / "office_memory_mcp.py"
@@ -813,7 +872,7 @@ def ensure_truc_ban_settings(workspace_root: Path, engine_root: Path) -> bool:
     if not isinstance(data, dict):
         return False
     wanted = _build_claude_settings(Path(engine_root), Path(workspace_root))
-    changed = False
+    changed = doi_lenh_hook(data, Path(engine_root))
 
     hooks = data.setdefault("hooks", {})
     if not isinstance(hooks, dict):
@@ -823,7 +882,7 @@ def ensure_truc_ban_settings(workspace_root: Path, engine_root: Path) -> bool:
         if not isinstance(groups, list):
             continue
         present = any(
-            "truc_ban_hook.py" in str(h.get("command", ""))
+            "truc_ban_hook.py" in chuoi_lenh_hook(h)
             for g in groups
             if isinstance(g, dict)
             for h in (g.get("hooks") or [])
@@ -832,7 +891,7 @@ def ensure_truc_ban_settings(workspace_root: Path, engine_root: Path) -> bool:
         if present:
             continue
         for wanted_group in wanted["hooks"][event]:
-            new_hooks = [h for h in wanted_group["hooks"] if "truc_ban_hook.py" in str(h.get("command", ""))]
+            new_hooks = [h for h in wanted_group["hooks"] if "truc_ban_hook.py" in chuoi_lenh_hook(h)]
             if not new_hooks:
                 continue
             group: dict[str, Any] = {"hooks": new_hooks}
@@ -953,8 +1012,11 @@ def refresh_workspace_runtime_env(workspace_root: Path, engine_root: Path) -> bo
         try:
             data = json.loads(settings_path.read_text(encoding="utf-8-sig"))
             env = data.setdefault("env", {}) if isinstance(data, dict) else None
+            doi = doi_lenh_hook(data, Path(engine_root))  # mỗi lần bật văn phòng: công ty cũ tự chuyển sang lệnh không qua shell
             if isinstance(env, dict) and any(env.get(k) != v for k, v in runtime.items()):
                 env.update(runtime)
+                doi = True
+            if doi:
                 _write_json_atomic(settings_path, data)
                 changed = True
         except (OSError, ValueError):
@@ -1003,6 +1065,8 @@ QC_DE_NGHI_MATCHER = "mcp__ai-office-memory__qc_(de_nghi|viec|doc)"
 # ALL1 Chat (connector, tên máy chủ khác nhau mỗi nơi cài): chỉ vai Sale nhắn khách, chặn VietQR và đăng bài qua CRM
 # (office_hook.handle_all1_chat).
 ALL1_CHAT_MATCHER = "mcp__.*__crm_(inbox_reply|draft_order|social_post_create)"
+# Các công cụ ALL1 Chat còn lại, kể cả chỉ đọc: máy nhiều công ty thì chỉ công ty giữ kết nối được dùng.
+ALL1_CHAT_DOC_MATCHER = "mcp__.*__crm_(?!inbox_reply$|draft_order$|social_post_create$).*"
 # Làm video qua ALL1 WorkFlow phải gọi skill tta-flow trước (11/12/2026): hook ghi lần gọi Skill và chặn mọi công cụ ghi
 # của MCP tta-videoflow khi phiên chưa gọi (office_hook.handle_flow_can_skill).
 TTA_FLOW_SKILL_MATCHER = "Skill|mcp__tta-videoflow__.*"
@@ -1112,11 +1176,8 @@ def secrets_deny_rules() -> list[str]:
 def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str, Any]:
     from .cong_cu_phieu import CONG_CU_PHIEU
 
-    launcher = _engine_python_launcher(engine_root)
-    hook_script = engine_root / "src" / "ai_office" / "hooks" / "office_hook.py"
-    hook_cmd = f'"{launcher}" "{hook_script}"'
-    truc_ban_script = engine_root / "src" / "ai_office" / "hooks" / "truc_ban_hook.py"
-    truc_ban_cmd = f'"{launcher}" "{truc_ban_script}"'
+    hook_cmd = lenh_hook(engine_root, "office_hook.py")
+    truc_ban_cmd = lenh_hook(engine_root, "truc_ban_hook.py")
     return {
         "agent": "ceo",
         "idleCompaction": False,
@@ -1181,7 +1242,7 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
             "SessionStart": [
                 {
                     "matcher": "startup|compact|resume",
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 15}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": 15}],
                 },
                 # Trực ban: Claude Desktop restarted the chat's process (app/machine restart, chat reopened)
                 # → go straight back to waiting for web instructions; only acts for the session on duty.
@@ -1190,7 +1251,7 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
                     "hooks": [
                         {
                             "type": "command",
-                            "command": truc_ban_cmd,
+                            **truc_ban_cmd,
                             "timeout": TRUC_BAN_HOOK_TIMEOUT_S,
                             "asyncRewake": True,
                         }
@@ -1200,94 +1261,98 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
             "UserPromptSubmit": [
                 {
                     "hooks": [
-                        {"type": "command", "command": hook_cmd, "timeout": 10},
-                        {"type": "command", "command": truc_ban_cmd, "timeout": 10},
+                        {"type": "command", **hook_cmd, "timeout": 10},
+                        {"type": "command", **truc_ban_cmd, "timeout": 10},
                     ],
                 }
             ],
             "PreToolUse": [
                 {
                     "matcher": "Agent|Task",
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 {
                     "matcher": "AskUserQuestion",
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 600}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": 600}],
                 },
                 # The team opens its chats and messages itself without asking the owner for every call
                 # (only inside this company; anything else still asks).
                 {
                     "matcher": TEAM_SESSION_TOOLS_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 # AI không soạn lời duyệt thay chủ vào việc hẹn giờ (office_hook.handle_chan_duyet_ho).
                 {
                     "matcher": CHAN_DUYET_HO_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 {
                     "matcher": MONITOR_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 # Read-only shell commands inside the company folder run without asking (hooks/cho_chu.py).
                 {
                     "matcher": SHELL_TOOLS_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 # Chrome tools: only the posting role writes, only with an approved round, one chat at a time.
                 {
                     "matcher": CHROME_TOOLS_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 30}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": 30}],
                 },
                 {
                     "matcher": DANG_BAI_GHI_SO_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 {
                     "matcher": DANG_BAI_CAM_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 {
                     "matcher": QC_DE_NGHI_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 {
                     "matcher": ALL1_CHAT_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
+                },
+                {
+                    "matcher": ALL1_CHAT_DOC_MATCHER,
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 {
                     "matcher": TTA_FLOW_SKILL_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 # Bài lẻ vào Tuần này: vai Đăng bài bị chặn (office_hook._cam_theo_vai), vai khác đi tiếp.
                 {
                     "matcher": THEM_BAI_LE_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 # Công cụ phiếu: `ma_phien` phải là mã phiên của chính đoạn chat gọi, và phiên đó có vai.
                 {
                     "matcher": CONG_CU_PHIEU_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 # Bật, tắt vai và làm theo lệnh của chủ: chỉ phiên CEO.
                 {
                     "matcher": CHI_CEO_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
             ],
             "PostToolUse": [
                 {
                     "matcher": "Edit|Write",
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 {
                     "matcher": TEAM_START_TOOL_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
                 # The CEO's end-of-turn box (question + buttons) is copied to the web for the owner.
                 {
                     "matcher": WRAP_UP_TOOL_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": HOOK_CHAN_TIMEOUT_S}],
                 },
             ],
             # Claude Desktop is about to ask the owner ("Cho phép Claude chạy lệnh…?"): the request goes to the web
@@ -1295,54 +1360,54 @@ def _build_claude_settings(engine_root: Path, workspace_root: Path) -> dict[str,
             "PermissionRequest": [
                 {
                     "matcher": PERMISSION_REQUEST_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 600}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": 600}],
                 }
             ],
             # An MCP server asks the owner to fill a small form: the form goes to the web.
             "Elicitation": [
                 {
                     "matcher": ELICITATION_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 600}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": 600}],
                 }
             ],
             # Something still waits inside the app (a dialog the web could not take): the web says so.
             "Notification": [
                 {
                     "matcher": NOTIFICATION_MATCHER,
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": 10}],
                 }
             ],
             "SubagentStart": [
                 {
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": 10}],
                 }
             ],
             "SubagentStop": [
                 {
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": 10}],
                 }
             ],
             "PreCompact": [
                 {
                     "matcher": "manual|auto",
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 25}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": 25}],
                 }
             ],
             "PostCompact": [
                 {
                     "matcher": "manual|auto",
-                    "hooks": [{"type": "command", "command": hook_cmd, "timeout": 10}],
+                    "hooks": [{"type": "command", **hook_cmd, "timeout": 10}],
                 }
             ],
             "Stop": [
                 {
                     "hooks": [
-                        {"type": "command", "command": hook_cmd, "timeout": 10},
+                        {"type": "command", **hook_cmd, "timeout": 10},
                         # Trực ban: waits for web instructions in the background and wakes the idle
                         # session (exit 2) — only acts for the session that ran /truc-ban.
                         {
                             "type": "command",
-                            "command": truc_ban_cmd,
+                            **truc_ban_cmd,
                             "timeout": TRUC_BAN_HOOK_TIMEOUT_S,
                             "asyncRewake": True,
                         },
