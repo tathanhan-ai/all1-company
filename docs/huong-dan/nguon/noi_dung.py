@@ -70,7 +70,7 @@ trang(P, 'Bước 5. Cho đội AI vào ca',
       '<h2>Tải plugin lên Claude Desktop</h2>',
       buoc('Trong Claude Desktop, mở <b>Plugins</b>, bấm <b>Tải lên Plugin</b>.',
            'Chọn đúng tệp <code>C:\\VanPhongAI\\vanphong-ai-plugin.zip</code>. Không chọn gói cài <code>VanPhongAI-v….zip</code>.'),
-      hop('ok', 'Trên web không còn dòng “Trực ban chưa trực”. Từ lúc này anh/chị giao việc trên web hoặc Telegram, không cần gõ trong Claude Desktop nữa.'),
+      hop('ok', 'Trên web không còn dòng “Trực ban chưa trực”. Từ lúc này anh/chị giao việc ở đâu cũng được: trên web, Telegram hoặc ngay đoạn chat CEO.'),
       hop('luu', 'Claude Desktop phải luôn mở trên máy chủ. App chỉ cho khoảng 5 đoạn chat chạy cùng lúc, nên đội làm lần lượt là bình thường.'), muc='A6')
 
 trang(P, 'Bước 6. Trả lời phỏng vấn và duyệt hồ sơ',
@@ -175,7 +175,7 @@ trang(P, 'Sao lưu GitHub: gắn vào văn phòng',
            'Bấm <b>Sao lưu lên GitHub ngay</b> ' + so(5) + ' để có bản đầu tiên.'),
       hop('ok', 'Nhãn đổi thành <b>Đã kết nối GitHub</b> ' + so(6) + '. Mở kho trên GitHub thấy thư mục <code>wiki</code>, <code>tasks</code>, và mục <b>Releases</b> có <code>latest-backup</code>.'),
       bang(['Có trong bản sao lưu', 'Không có, phải nhập lại khi đổi máy'],
-           [['Bộ nhớ AI, sổ tay doanh nghiệp, phiếu việc, kỹ năng đã học, bài viết dạng chữ', 'Mã bot Telegram, mật khẩu truy cập từ xa, mã Google, kết nối quảng cáo, ảnh và video']], '50% 50%'))
+           [['Bộ nhớ AI, kinh nghiệm riêng của từng nhân sự, điều anh/chị đã chốt, sổ tay, phiếu việc, kỹ năng đã học, bài viết dạng chữ', 'Mã bot Telegram, mật khẩu truy cập từ xa, mã Google, kết nối quảng cáo, ảnh và video']], '50% 50%'))
 
 P = 'PHẦN C · SỬ DỤNG HẰNG NGÀY'
 trang(P, 'Làm quen màn hình chính',
@@ -240,12 +240,32 @@ trang(P, 'Duyệt việc',
       anh('t-tuan-nay', '60%', dau=[(4, 84.5, 22.7), (5, 79.5, 82.7)], cls='giua'),
       '<p>Cần dừng gấp mọi bài sắp đăng thì bấm <b>Tạm dừng đăng bài</b> ' + so(5) + '. Bài đã nằm trong lịch của Facebook thì phải gỡ trên Facebook.</p>', muc='C4')
 
+trang(P, 'Duyệt ngay trong đoạn chat CEO',
+      hai(chat('CEO · Claude Desktop', [('toi', 'Còn gì cần duyệt không?'),
+               ('ho', 'Còn 4 việc chờ anh/chị:<br>1. Hỏi: Khiếu nại (chờ 1 giờ), Chốt Sale: khách báo hũ kem hở nắp, xin đổi. Chọn: Đổi hũ mới / Để tôi gọi<br>'
+                      '2. <b>⚠ Duyệt</b> (ra ngoài hoặc động tới tiền): Tặng mẫu thử cho 50 khách cũ<br>3. Duyệt sổ tay: Sản phẩm, 1 dòng mới<br>4. Duyệt kết quả: Kế hoạch bài tháng 1'),
+               ('toi', '1 đổi hũ mới cho khách. Duyệt 3, 4, bỏ 2'), ('ho', 'Đã làm theo lệnh của anh/chị: …')]) + mh('Danh sách thật của mỗi công ty sẽ khác'),
+          bang(['Anh/chị gõ', 'CEO làm'], [
+              ['“Còn gì cần duyệt không?”', 'Đọc danh sách có đánh số, mỗi lần 5 việc.'],
+              ['“Duyệt 1, 3, bỏ 2”', 'Duyệt và bỏ đúng các số đó.'],
+              ['“Số 4 sửa cho ngắn lại”', 'Trả về cho đội sửa, kèm lời dặn.'],
+              ['“1 đổi hũ mới cho khách”', 'Chuyển câu trả lời tới người đang hỏi.'],
+              ['“Duyệt hết”', 'Duyệt mọi việc, <b>trừ</b> việc có dấu ⚠.']], '45% 55%')),
+      hop('cam', 'Việc có dấu ⚠ sẽ ra bên ngoài hoặc động tới tiền, nên phải gọi đúng số của nó. Bài Fanpage thì gọi tên bài (“duyệt bài thứ Tư”), đề nghị quảng cáo thì bấm trên web hoặc Telegram.'),
+      '<h2>Việc nào cần anh/chị duyệt</h2>',
+      bang(['Đội tự làm xong', 'Luôn chờ anh/chị'], [
+          ['Nghiên cứu, viết nháp, gom số liệu, soát lỗi. Một nhân sự khác chấm đạt là xong, anh/chị đọc trong báo cáo ngày.',
+           'Đăng bài, tiền và quảng cáo, giảm giá, tặng quà, hứa với khách, xoá dữ liệu, đổi luật và kỹ năng của đội.']], '50% 50%'),
+      '<p>Muốn tự duyệt từng việc như trước thì nhắn CEO: <b>“Từ nay việc nào cũng chờ tôi duyệt.”</b></p>',
+      hop('luu', 'Số chỉ đúng với danh sách CEO vừa đọc. Để qua hôm sau thì hỏi lại “còn gì cần duyệt” để lấy số mới.'), muc='C5',
+      dan='Không cần mở web. Hỏi CEO còn việc gì chờ, rồi trả lời bằng số.')
+
 trang(P, 'Theo dõi công việc',
       '<h2>Phiếu việc</h2><p>Mỗi việc là một phiếu. Bấm vào phiếu để đọc kết quả, viết bình luận hoặc yêu cầu làm lại.</p>', anh('t-phieu', '84%', cls='giua'),
       '<h2>Tổng quan và Lịch tự chạy</h2>',
       hai(anh('t-tong-quan', chu='Tổng quan: số việc đang làm, chi tiêu, việc chờ duyệt'), anh('t-lich', chu='Lịch tự chạy: những việc đội tự làm theo giờ')),
       '<h2>Phiếu bị kẹt</h2><p>Phiếu kẹt vì cần anh/chị sẽ nằm ở <b>Hộp thư → Cần anh/chị</b>. Làm xong phần của mình thì bấm <b>Cho chạy lại</b>, không cần nữa thì bấm <b>Huỷ việc</b>.</p>',
-      hop('luu', 'Muốn biết nhanh tình hình, nhắn CEO: “Hôm nay đội làm được gì, còn vướng gì?”'), muc='C5')
+      hop('luu', 'Muốn biết nhanh tình hình, nhắn CEO: “Hôm nay đội làm được gì, còn vướng gì?”'), muc='C6')
 
 trang(P, 'Bật, tắt nhân sự AI',
       '<p>Vào <b>Đội AI làm việc → Vai mở rộng và kỹ năng</b>. Sáu vai lõi luôn bật. Mười một vai còn lại bật khi cần.</p>',
@@ -258,19 +278,40 @@ trang(P, 'Bật, tắt nhân sự AI',
           ['Chốt Sale &amp; CSKH, Sản xuất video', 'Anh/chị bật lần đầu, sau đó CEO tự bật, tắt.'],
           ['Các vai mở rộng khác', 'CEO tự bật khi có việc, rồi báo anh/chị trên web. Tối đa 3 lần đổi mỗi ngày.'],
           ['Vai anh/chị đã tắt', 'CEO không tự bật lại.']], '40% 60%'),
-      hop('luu', 'Nói thẳng với CEO “bật vai…” thì vai nào cũng bật được ngay. Nên bật ít một: Claude Desktop chỉ chạy khoảng 5 đoạn chat cùng lúc.'), muc='C6')
+      hop('luu', 'Nói thẳng với CEO “bật vai…” thì vai nào cũng bật được ngay. Nên bật ít một: Claude Desktop chỉ chạy khoảng 5 đoạn chat cùng lúc.'), muc='C7')
 
 trang(P, 'Dạy AI hiểu cửa hàng',
       '<h2>Sổ tay doanh nghiệp</h2><p>Vào <b>Cài đặt → Sổ tay doanh nghiệp</b>. Mọi nhân sự AI đọc sổ này trước khi làm, nên sổ đúng thì bài mới đúng.</p>',
-      anh('t-cai-dat', '82%', dau=[(1, 4, 83.8), (2, 62, 31.5), (3, 83, 31.5)], cls='giua'),
+      anh('t-cai-dat', '64%', dau=[(1, 4, 83.8), (2, 62, 31.5), (3, 83, 31.5)], cls='giua'),
       buoc('Chọn trang cần xem ' + so(1) + ', ví dụ <b>Hồ sơ Doanh nghiệp</b>.', 'Bấm <b>Giao 01. CEO Điều hành soạn trang này</b> ' + so(2) + ' để AI viết nháp, hoặc <b>Tự điền trực tiếp</b> ' + so(3) + '.',
-           'Đọc lại và xác nhận. Trang chưa xác nhận thì AI vẫn coi là bản nháp.'),
+           'Đọc lại và xác nhận. Dòng mới chưa xác nhận thì AI chưa dùng; phần đã duyệt vẫn dùng bình thường.'),
       '<h2>Ba cách dạy nhanh nhất</h2>',
       bang(['Cách', 'Ví dụ'], [
-          ['Nói một câu cho CEO', '“Từ nay gọi khách là <b>chị</b>, không gọi <b>bạn</b>.”'],
+          ['Nói một câu cho CEO', '“Từ nay gọi khách là <b>chị</b>, không gọi <b>bạn</b>.” CEO ghi lại ngay, cả đội theo luôn.'],
           ['Yêu cầu sửa có lý do', '“Câu mở đầu dài quá, khách lướt mất. Ngắn dưới 12 chữ.”'],
           ['Đưa bảng giá, chính sách mới', 'Dán vào ô nhắn CEO, dặn “cập nhật sổ tay”.']], '36% 64%'),
-      hop('ok', 'Hỏi CEO “chính sách đổi trả của shop là gì?” và CEO trả lời đúng.'), muc='C7')
+      '<h2>Đội tự học từ lỗi</h2><p>Một lỗi lặp ở hai việc trở lên thì CEO viết thành quy tắc và xin anh/chị duyệt trong danh sách việc chờ. Duyệt rồi, lần sau cả đội làm theo.</p>',
+      hop('ok', 'Hỏi CEO “chính sách đổi trả của shop là gì?” và CEO trả lời đúng.'), muc='C8')
+
+trang(P, 'AI trả lời tin nhắn của khách',
+      hai('<h2 style="margin-top:0">Bật lần đầu</h2>' + buoc('Nhờ người cài đặt nối <b>ALL1 Chat</b> với Claude.', 'Điền đủ giá, phí giao, đổi trả vào <b>Sổ tay doanh nghiệp</b> (phần C8).',
+               'Nhắn CEO: <b>“Bật vai Chốt Sale”</b>, rồi vào đoạn chat CEO bấm <b>Mở đội ngay</b>.',
+               'Nhắn tiếp: <b>“Soát xem ai đang nhắn khách trên Fanpage”</b>. AI kê hết các bên đang trả lời khách và chỉ ra chỗ báo sai giá.'),
+          chat('CEO · Claude Desktop', [('ho', '1 khiếu nại của khách chờ anh/chị quyết đã quá 2 giờ: khách báo hũ kem hở nắp, xin đổi.'), ('toi', 'Đổi hũ mới, shop chịu phí giao'),
+                                        ('ho', 'Đã chuyển cho Chốt Sale trả lời khách.')]) + mh('CEO nhắc khi khách chờ lâu')),
+      bang(['AI tự trả lời', 'AI hỏi anh/chị trước'], [
+          ['Giá, còn hàng, phí giao, cách đặt, giờ làm việc. Khách đủ thông tin thì lên đơn nháp trả tiền khi nhận hàng.',
+           'Xin giảm giá, khiếu nại, đổi trả, hoàn tiền, đơn chuyển khoản, chuyện sức khoẻ, câu chưa có trong sổ tay.']], '50% 50%'),
+      '<h2>Máy canh giúp anh/chị</h2>',
+      bang(['Lúc nào', 'Làm gì'], [
+          ['Mỗi giờ, ban ngày', 'Tìm khách đã cho đủ thông tin mà chưa có đơn, và khách nhân viên hẹn trả lời mà quên.'],
+          ['Khiếu nại quá 2 giờ', 'Bot Telegram nhắn và CEO nhắc trong đoạn chat, tối đa 3 lần. Ban đêm thì đợi tới 7 giờ sáng.'],
+          ['Khách đã mua, đã huỷ, đang khiếu nại', 'AI không mời mua thêm.'],
+          ['Khách hỏi rồi im', 'AI chỉ nhắc bằng bộ câu anh/chị đã duyệt. Chưa duyệt thì không nhắc.']], '34% 66%'),
+      hop('luu', 'Đoạn chat Chốt Sale phải đang mở trên Claude Desktop. AI xem tin mỗi 5 phút ban ngày, 1 phút khi đang có khách, 15 phút ban đêm; lượt nào cũng tính vào gói Claude.'),
+      hop('cam', 'Phần rà mỗi giờ và nhắc khiếu nại mới thử bằng tình huống giả lập. Tuần đầu hãy đọc lại các câu AI đã trả lời khách.'), muc='C9',
+      dan='Không bắt buộc. Dùng khi cửa hàng nhận tin Zalo, Fanpage, Telegram qua ALL1 Chat.')
+
 
 trang(P, 'Dùng trên điện thoại',
       '<div class="bon">' + anh('m-doi', chu='Đội AI') + anh('m-hop-thu', chu='Hộp thư') + anh('m-ceo', chu='Nhắn CEO') + anh('m-bai', chu='Duyệt bài') + '</div>',
@@ -282,7 +323,7 @@ trang(P, 'Dùng trên điện thoại',
           ['<code>/dungqc</code>', 'AI thôi tự làm quảng cáo. Cho làm lại: <code>/chaylaiqc</code>.'],
           ['<code>/tathetqc</code>', 'Tắt hết quảng cáo văn phòng đang quản lý.']], '30% 70%'),
       '<h2>Một ngày của anh/chị</h2>',
-      bang(['Lúc', 'Việc'], [['Sáng, 5 phút', 'Mở Hộp thư, duyệt những gì đang chờ.'], ['Trong ngày', 'Trả lời câu hỏi của đội khi bot nhắn.'], ['Tối, 5 phút', 'Đọc báo cáo của CEO, giao việc cho hôm sau.']], '30% 70%'), muc='C8')
+      bang(['Lúc', 'Việc'], [['Sáng, 5 phút', 'Mở Hộp thư, duyệt những gì đang chờ.'], ['Trong ngày', 'Trả lời câu hỏi của đội khi bot nhắn.'], ['Tối, 5 phút', 'Đọc báo cáo của CEO, giao việc cho hôm sau.']], '30% 70%'), muc='C10')
 
 P = 'PHẦN D · QUẢNG CÁO FACEBOOK'
 trang(P, 'Quảng cáo Facebook: chuẩn bị',
@@ -364,7 +405,7 @@ trang(P, 'Telegram khi có nhiều công ty',
 P = 'PHẦN F · BẢO TRÌ'
 trang(P, 'Cập nhật lên bản mới',
       buoc('Giải nén gói <code>.zip</code> mới ra chỗ bất kỳ.', 'Nhấp đúp <b>CAP-NHAT</b> trong thư mục vừa giải nén.',
-           'Tệp tự nhận ra bản đang cài ' + so(1) + ' và làm luôn. Bấm <b>Yes</b> nếu Windows hỏi quyền, chờ tới dòng <b>ĐÃ CẬP NHẬT</b> ' + so(2) + '.', 'Khi đội rảnh, đóng hẳn rồi mở lại Claude Desktop.'),
+           'Tệp tự nhận ra bản đang cài ' + so(1) + ' và làm luôn. Bấm <b>Yes</b> nếu Windows hỏi quyền, chờ tới dòng <b>ĐÃ CẬP NHẬT</b> ' + so(2) + '.', 'Khi đội rảnh, đóng hẳn rồi mở lại Claude Desktop. Cửa sổ có dòng <b>Plugin đã đổi</b> thì vào <b>Plugins</b>, gỡ VanPhongAI cũ, tải lên lại <code>vanphong-ai-plugin.zip</code>.'),
       anh('w4-capnhat', chu='Cửa sổ cập nhật, số bản trong ảnh là ví dụ', dau=[(1, 20.5, 29.5), (2, 30.5, 78)]),
       bang(['Giữ nguyên', 'Thay đổi'], [['Dữ liệu công ty, bot Telegram, mật khẩu, kho sao lưu, các đoạn chat', 'Web ngừng khoảng 1 phút. Địa chỉ nhanh từ xa đổi, bot sẽ nhắn link mới.']], '50% 50%'),
       hop('luu', 'Bản mới được đặt vào đúng thư mục cũ nên tên thư mục không đổi. Từ lần sau, có thể nhấp đúp <b>CAP-NHAT</b> ngay trong <code>C:\\VanPhongAI</code>: tệp tự tìm gói mới ở Tải xuống và Màn hình nền.'),
