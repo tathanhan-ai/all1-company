@@ -14,12 +14,13 @@ import logging
 import re
 import sqlite3
 from collections.abc import Callable, Iterable
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .security import redact_secrets
 from .text_vn import nfc
+from .tin_khach import _cho_bao_lau, la_cau_khieu_nai
 
 if TYPE_CHECKING:
     from .office_ops import OfficeOperationsEngine
@@ -66,9 +67,20 @@ def _cau_hoi(ds: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         them = f" (và {len(cau) - 1} câu nữa)" if len(cau) > 1 else ""
         chon = " / ".join(str(o.get("label")) for o in cau[0].get("options") or [] if isinstance(o, dict) and o.get("label"))
-        muc = _muc("cau_hoi", q["question_id"], f"{ten}: {_gon(dau, 190)}{them}", f"Chọn: {chon}" if chon else "")
+        if la_cau_khieu_nai(cau):
+            ten = f"Khiếu nại{_da_cho(q.get('created_at'))}, {ten}"
+        muc = _muc("cau_hoi", q["question_id"], f"{ten}: {_gon(dau, 170)}{them}", f"Chọn: {chon}" if chon else "")
         ra.append({**muc, "cau_hoi": _de_bam(q)})
     return ra
+
+
+def _da_cho(tao: Any) -> str:
+    """" (chờ 3 giờ)" khi khiếu nại đã chờ từ một giờ."""
+    try:
+        cho = datetime.now(timezone.utc) - datetime.fromisoformat(str(tao or ""))
+    except (TypeError, ValueError):
+        return ""
+    return f" (chờ {_cho_bao_lau(cho)})" if cho >= timedelta(hours=1) else ""
 
 
 def _de_bam(q: dict[str, Any]) -> dict[str, Any]:

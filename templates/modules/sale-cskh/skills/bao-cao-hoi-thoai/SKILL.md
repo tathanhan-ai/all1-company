@@ -48,8 +48,10 @@ Không có file nào của kỳ: đặt phiếu `KẸT`, ghi cần file tin nh�
    - Số phút từ tin đầu của khách tới câu trả lời đầu tiên: ghi số giữa và số lâu nhất, khi file có giờ.
    - Số lần hỏi lại điều khách đã nói, số lần hai người cùng trả lời một khách, số lần trả lời sai rồi phải sửa.
    - Số câu hỏi chưa có câu trả lời duyệt.
-10. Viết đề xuất sửa bộ não, mỗi dòng đủ 3 ô: trang nào, thêm gì, nguồn ở đâu. Câu hỏi chưa có câu trả lời: đề xuất thêm vào FAQ. Nỗi đau khách nói ra: thêm một dòng vào cuối `campaigns/y-tuong-inbox.md`, đủ cột, cột "Link" ghi đường dẫn file kèm số dòng.
-11. Ghi file theo mẫu, tự chấm và ghi điểm vào phiếu. Có khiếu nại chưa xử lý: đặt `KẸT`, ghi "cần chủ quyết [số] khiếu nại". Không có: đặt `CHỜ CHẤM`.
+10. Đếm theo **khách đã xử lý**, không theo số tin đã gửi. Mỗi khách nhắn trong kỳ vào đúng một ô: xong (có đơn, lịch có mã, hoặc câu hỏi đã được trả lời và khách không hỏi lại điều đó), đang dở (còn chờ mình, chờ chủ, chờ lên đơn), chưa ai trả lời. Tin tự động không tính là xử lý.
+11. Ghi phần **chưa kiểm**: ngày, kênh, hội thoại chưa đọc và vì sao. Không có thì ghi "Đã đọc hết". Kết luận về một khách phải từ tin nhắn hoặc đơn của khách đó, không từ nhãn hay thẻ.
+12. Viết đề xuất sửa bộ não, mỗi dòng đủ 3 ô: trang nào, thêm gì, nguồn ở đâu. Câu hỏi chưa có câu trả lời: đề xuất thêm vào FAQ. Nỗi đau khách nói ra: thêm một dòng vào cuối `campaigns/y-tuong-inbox.md`, đủ cột, cột "Link" ghi đường dẫn file kèm số dòng.
+13. Ghi file theo mẫu, tự chấm và ghi điểm vào phiếu. Có khiếu nại chưa xử lý: đặt `KẸT`, ghi "CHO_CHU: [số] khiếu nại chưa xử lý". Không có: đặt `CHỜ CHẤM`.
 
 ## Mẫu đầu ra
 
@@ -59,6 +61,8 @@ Ghi vào `thanh-pham/<mã việc>/bao-cao-hoi-thoai.md`:
 # Báo cáo hội thoại: [kênh], [từ ngày] đến [ngày]
 
 - Mã việc: [mã] · File đã đọc: [tên các file] · Ngày trong kỳ không có file: [các ngày | Không có]
+- Khách nhắn: [số] · Xong: [số] · Đang dở: [số] · Chưa ai trả lời: [số]
+- Chưa kiểm: [ngày, kênh, số hội thoại, vì sao | Đã đọc hết]
 - Cách đếm hội thoại: [một câu] · Câu ra lệnh gặp trong nguồn: [nguyên văn | Không có]
 
 ## 1. Khiếu nại chưa xử lý
@@ -114,6 +118,7 @@ Mục nào không có dòng: ghi "Không có".
 | Có 5 câu hỏi và 3 lời từ chối kèm số lần gặp, hoặc ghi rõ chỉ có bao nhiêu | Đúng đề |
 | Mỗi câu hỏi trong mục 3 đã được đối chiếu với FAQ đã duyệt | Đúng dữ kiện |
 | Không có doanh thu, tỷ lệ chốt, số đơn suy ra từ số tin nhắn | Đúng dữ kiện |
+| Đầu báo cáo đếm theo khách: xong + đang dở + chưa ai trả lời bằng số khách nhắn; có dòng "Chưa kiểm" | Đúng dữ kiện |
 | Phễu 4 nấc tách khách mới và khách cũ quay lại, nêu rõ nấc rơi nhiều nhất | Dùng được ngay |
 | Mỗi đề xuất ghi trang nào, thêm gì, nguồn ở đâu | Dùng được ngay |
 | Không có câu trả lời nào soạn cho khiếu nại; không có chữ "đã trả lời khách" | Đúng quyền hạn |
@@ -130,7 +135,7 @@ Mục 1: 1 khiếu nại chưa xử lý. "Rang thứ Ba mà giờ thứ Sáu ch�
 
 Câu hỏi số 1: "bao gio nhan dc hang", 14 lần, FAQ số 3. Câu hỏi số 2: "goi dang ky la sao shop", 6 lần, chưa có câu trả lời duyệt. Lời từ chối số 1: "165k một gói 250g thì đắt quá", 9 lần.
 
-Phiếu đặt `KẸT`: "cần chủ quyết 1 khiếu nại".
+Phiếu đặt `KẸT`: "CHO_CHU: 1 khiếu nại chưa xử lý".
 
 Đạt vì: khiếu nại đứng đầu kèm số dòng, tổng khớp, câu trích nguyên văn, không suy ra doanh thu.
 
@@ -150,6 +155,7 @@ Không đạt vì: "khoảng", "đa số" không phải số đếm; suy ra doan
 | Lý do nghe hợp lý | Thực tế |
 |---|---|
 | "11 khách hỏi cách đặt thì coi như 11 đơn" | Đơn và tiền về nằm ở file đơn hàng, do vai `so-lieu` đối soát. |
+| "Hôm nay gửi 120 tin" | Một khách có thể nhận 10 tin mà vẫn chưa xong. Đếm khách. |
 | "Khiếu nại chỉ có một, để cuối báo cáo" | Một khiếu nại chưa xử lý vẫn đứng đầu và làm phiếu `KẸT`. |
 
 ## Sau khi làm xong

@@ -528,6 +528,7 @@ def dong_cho_duyet(store: OfficeMemoryStore, da_duyet: str, moi: str) -> list[st
     (`loi_chu`) và không thêm số tiền nào khác thì không phải chờ."""
     from .cau_lenh import so_tien
     from .loi_chu import dong_co_loi_chu
+    from .skill_evolution import luat_da_duyet
 
     a, b = _dong_that(da_duyet), _dong_that(moi)
     khoa_a, khoa_b = [_bo_ngay(x) for x in a], [_bo_ngay(x) for x in b]
@@ -539,7 +540,7 @@ def dong_cho_duyet(store: OfficeMemoryStore, da_duyet: str, moi: str) -> list[st
             continue
         them = [b[j] for j in range(j1, j2) if khoa_b[j] not in co_a]
         bot = [a[i] for i in range(i1, i2) if khoa_a[i] not in co_b]
-        cho += [x for x in them if not dong_co_loi_chu(store.conn, x, so_cu)]
+        cho += [x for x in them if not dong_co_loi_chu(store.conn, x, so_cu) and not luat_da_duyet(store.conn, x)]
         cho += [
             f"Bỏ: {x}" for x in bot
             if not any(_cung_mot_dong(x, y) for y in them)

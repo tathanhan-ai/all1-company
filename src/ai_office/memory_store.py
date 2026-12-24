@@ -346,6 +346,8 @@ class OfficeMemoryStore:
             """
         )
         # Ensure `external_id` and `confidence_tier` exist when upgrading an older SQLite DB
+        if "viec_mo" not in {r[1] for r in self.conn.execute("PRAGMA table_info(handoffs)").fetchall()}:
+            self.conn.execute("ALTER TABLE handoffs ADD COLUMN viec_mo TEXT NOT NULL DEFAULT '[]'")
         cols = {r[1] for r in self.conn.execute("PRAGMA table_info(memories)").fetchall()}
         if "external_id" not in cols:
             self.conn.execute("ALTER TABLE memories ADD COLUMN external_id TEXT;")
@@ -893,19 +895,25 @@ class OfficeMemoryStore:
         next_steps: str,
         completed: str = "",
         blocked_by: str = "Không có",
+        viec_mo: Any = None,
     ) -> dict[str, Any]:
+        from .ban_giao_ca import dong_doc, gio_vn, xet, xet_chu
+
         dept = nfc(department).strip().lower()
         ts = now_iso()
+        dong_mo, can_sua = xet(viec_mo, dt.datetime.now(dt.timezone.utc))
+        can_sua += xet_chu(working_on=working_on, next_steps=next_steps, blocked_by=blocked_by)
         self.conn.execute(
             """
-            INSERT INTO handoffs (department, working_on, completed, blocked_by, next_steps, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO handoffs (department, working_on, completed, blocked_by, next_steps, updated_at, viec_mo)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(department) DO UPDATE SET
                 working_on = excluded.working_on,
                 completed = excluded.completed,
                 blocked_by = excluded.blocked_by,
                 next_steps = excluded.next_steps,
-                updated_at = excluded.updated_at
+                updated_at = excluded.updated_at,
+                viec_mo = excluded.viec_mo
             """,
             (
                 dept,
@@ -914,6 +922,7 @@ class OfficeMemoryStore:
                 redact_secrets(nfc(blocked_by).strip()),
                 redact_secrets(nfc(next_steps).strip()),
                 ts,
+                json.dumps(dong_mo, ensure_ascii=False),
             ),
         )
         self.conn.commit()
@@ -928,19 +937,26 @@ class OfficeMemoryStore:
                 "",
                 "> Đồng bộ nguyên tử từ `office_brain.db`. Mỗi phòng sở hữu 1 dòng trạng thái.",
                 "",
-                "| Phòng ban | Đang thực hiện | Vướng mắc (Blocked) | Bước bàn giao tiếp theo | Cập nhật lúc |",
+                "| Phòng ban | Đang thực hiện | Vướng mắc (Blocked) | Bước bàn giao tiếp theo | Cập nhật lúc (giờ Việt Nam) |",
                 "| :--- | :--- | :--- | :--- | :--- |",
             ]
             for r in rows:
                 md_lines.append(
                     f"| `{r['department']}` | {r['working_on']} | {r['blocked_by'] or 'Không'} "
-                    f"| {r['next_steps']} | {r['updated_at'][:16].replace('T', ' ')} |"
+                    f"| {r['next_steps']} | {gio_vn(r['updated_at'])} |"
                 )
+            for r in rows:
+                if dong := dong_doc(r["viec_mo"], toi_da=20):
+                    md_lines += ["", f"## Việc còn dở của `{r['department']}`", "", *(f"- {d[4:]}" for d in dong)]
             md_lines.append("")
             state_file.write_text("\n".join(md_lines), encoding="utf-8")
             state_path = str(state_file)
 
-        return {"ok": True, "department": dept, "state_file": state_path, "updated_at": ts}
+        kq: dict[str, Any] = {"ok": True, "department": dept, "state_file": state_path, "updated_at": ts}
+        if can_sua:
+            kq["can_sua"] = can_sua
+            kq["cach_lam"] = "Đã lưu, nhưng người nhận sẽ không hiểu các chỗ trên. Sửa rồi gọi save_handoff lại một lần."
+        return kq
 
     def build_startup_brief(self, *, department: str = "global", max_chars: int = 7000) -> str:
         self.expire_outdated()
@@ -986,12 +1002,16 @@ class OfficeMemoryStore:
             sections += dieu
 
         if handoffs:
+            from .ban_giao_ca import dong_doc, gio_vn
+
             sections.append("\n[1. Bàn giao phiên trước & Trạng thái Blackboard]")
             for h in handoffs:
                 sections.append(
-                    f"- [{h['department']}] Đang làm: {h['working_on']} | Tiếp theo: {h['next_steps']}"
+                    f"- [{h['department']}, {gio_vn(h['updated_at'])}] Đang làm: {h['working_on']} | Tiếp theo: {h['next_steps']}"
                     + (f" | Nghẽn: {h['blocked_by']}" if h["blocked_by"] and h["blocked_by"] != "Không có" else "")
                 )
+                if h["department"] == dept or dept == "global":
+                    sections += dong_doc(h["viec_mo"], toi_da=10 if h["department"] == dept else 3)
 
         if lessons:
             sections.append("\n[2. Luật đã học từ bản sửa của CEO (BẮT BUỘC TUÂN THỦ)]")

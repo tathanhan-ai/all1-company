@@ -9,6 +9,7 @@ import pytest
 
 from ai_office.memory_store import OfficeMemoryStore
 from ai_office.office_ops import OfficeOperationsEngine
+from ai_office import so_loi
 from ai_office.skill_evolution import (
     MAX_OVERLAY_BYTES,
     apply_skill_proposal_verdict,
@@ -388,9 +389,15 @@ def test_gold_disagreement_golden_example_capture_and_three_task_canary_reverifi
         note="Luôn nêu rõ thời gian giao nội thành trong ngày ở đoạn kết bài",
     )
 
+    # Chủ bắt sửa một phiếu thì chưa thành luật; lặp ở phiếu thứ hai thì CEO viết luật chung (docs/36: D4, E7).
+    assert list_skill_proposals(store.conn, status="pending", skill_slug="bai-dang-mang-xa-hoi") == []
+    so_loi.ghi(
+        store.conn, ky_nang="bai-dang-mang-xa-hoi", vai="content", ma_phieu="261203-09", cac_loi=["Kết bài thiếu giờ giao hàng"], nguon="chu"
+    )
+    so_loi.ghi_luat(ops, cac_so=[1, 2], luat="Đoạn kết bài nêu thời gian giao, đúng như trang sản phẩm ghi")
     pending = list_skill_proposals(store.conn, status="pending", skill_slug="bai-dang-mang-xa-hoi")
     assert len(pending) == 1
-    assert pending[0]["trigger_source"] == "gold_disagreement"
+    assert pending[0]["trigger_source"] == "loi_lap"
 
     # Approve proposal -> activates 3-task Canary (`trust_level = 3`, `canary_target_level = 4`, `canary_remaining = 3`)
     apply_skill_proposal_verdict(

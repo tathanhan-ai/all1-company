@@ -100,7 +100,7 @@ Vai này lo khâu trả lời khách: kịch bản tư vấn, bộ câu hỏi th
 
 - **Luật cứng:**
   - Không soạn câu giải quyết khiếu nại. Việc của vai dừng ở bản chuyển.
-  - Ghi file xong thì đặt `KẸT`, ghi: cần chủ quyết khiếu nại.
+  - Ghi file xong thì đặt `KẸT`, ghi: `CHO_CHU: khiếu nại, mức …, khách nhắn lúc …`. Quá 2 giờ chưa có người nhận thì máy nhắc chủ.
 - **Nguồn phỏng theo:** `customer-escalation`, anthropics/knowledge-work-plugins, Apache-2.0.
 
 ## bao-cao-hoi-thoai
@@ -123,7 +123,8 @@ Vai này lo khâu trả lời khách: kịch bản tư vấn, bộ câu hỏi th
 
 - **Luật cứng:**
   - Không suy ra doanh thu hay tỷ lệ chốt từ số tin nhắn.
-  - Có khiếu nại chưa xử lý: ghi file xong thì đặt `KẸT`, ghi cần chủ quyết mấy khiếu nại.
+  - Có khiếu nại chưa xử lý: ghi file xong thì đặt `KẸT`, ghi `CHO_CHU: [số] khiếu nại chưa xử lý`.
+  - Đếm theo khách đã xử lý, không theo số tin; ghi rõ phần chưa kiểm.
 - **Nguồn phỏng theo:** `ticket-triage`, anthropics/knowledge-work-plugins, Apache-2.0.
 
 ## Thứ tự huấn luyện
@@ -160,6 +161,16 @@ Vai này lo khâu trả lời khách: kịch bản tư vấn, bộ câu hỏi th
   - Điều nào cũng có số lần thấy và số lần ngược lại; ít số thì ghi "nhận định".
   - Không ghi thông tin nhận dạng khách. Không sửa phần chung của bộ khung.
 
+## soat-ai-kenh-chat
+
+- **Dùng khi:** sắp cho AI hay bot trả lời khách trên một kênh; vừa đổi giá, tên gọi, cài đặt AI; khách nhận hai câu trả lời khác nhau; AI đáp sai mà chưa rõ sửa ở đâu.
+- **Đầu vào:** `wiki/san-pham.md`, `CURRENT_RULES.md`, mục 1 và 4 của `wiki/kenh-tai-nguyen.md`; người giữ tài khoản để mở cài đặt của kênh.
+- **Đầu ra:** `thanh-pham/<mã việc>/soat-ai-kenh-chat.md`, kết luận "Đủ để bật" hoặc "Chưa bật".
+- **Các bước chính:** kê đủ bên đang nhắn khách, mỗi hội thoại một bên giữ, một nguồn giá, đủ dữ kiện, thử 10 câu cố định, sai tài liệu thì sửa tài liệu, sai cài đặt thì sửa cài đặt.
+- **Luật cứng:**
+  - Không thử trên khách thật. Không tự bật, tắt AI.
+  - Câu trả lời thử phải chép từ lần thử thật.
+
 ## tra-loi-khach-all1
 
 - **Dùng khi:** lời đánh thức "Kiểm tin khách" (tác vụ AI-Office-TinKhach, 24/24: 1 phút khi đang có khách, 5 phút ban ngày, 15 phút ban đêm) hay chủ dặn kiểm tin khách.
@@ -168,4 +179,6 @@ Vai này lo khâu trả lời khách: kịch bản tư vấn, bộ câu hỏi th
 - **Luật cứng:**
   - Chỉ trả lời bằng dữ liệu có thật; không tự cho giảm giá, quà, cam kết.
   - Không gửi mã VietQR, không đăng bài qua CRM (hook chặn).
-  - Không có tin chờ thì dừng ngay.
+  - Không có tin chờ thì dừng ngay. Mỗi giờ ban ngày có một lượt rà theo `ra-moi-gio.md`.
+  - Khách đủ thông tin chưa phải là xong: xong khi đơn, lịch có mã.
+  - "Đã gửi" khác "đã tới". Khách đã mua, đã huỷ, đang khiếu nại thì không mời mua.

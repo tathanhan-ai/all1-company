@@ -65,13 +65,14 @@ Thiếu dòng đầu: đặt phiếu `KẸT`, ghi thiếu gì, dừng. Các dòn
 | Thấy điều này | Làm gì |
 |---|---|
 | Khách nói không mua, để sau, "thôi", xin đừng nhắn | Cảm ơn một câu, không nhắc nữa |
-| Khách đã có đơn, lịch hẹn hay tài khoản cho đúng món đó | Không nhắc |
+| Khách đã có đơn, lịch hẹn hay tài khoản cho đúng món đó. Xem `recentOrders` và tin nhắn, không theo nhãn | Không nhắc |
+| Khách vừa huỷ, xin huỷ, hoặc đang hỏi về một đơn đã đặt | Không nhắc mua. Chỉ nói về đơn đó |
 | Chưa đủ giờ kể từ tin gần nhất của bên mình, nhân viên hay bot | Chờ, không gửi sớm |
 | Đã đủ số lần của lịch, nhiều nhất là đủ 3 lần nhắc, kể từ tin cuối của khách | Dừng, chờ khách tự nhắn lại |
 | Quá 24 giờ kể từ tin cuối của khách | Không gửi. Facebook thường chặn tin sau mốc này; cố gửi lại có thể bị hạn chế trang |
 | Tin báo lỗi gửi | Không gửi lại, ghi vào phiếu hoặc hỏi chủ |
 | Nhân viên đang trò chuyện hoặc hội thoại ghi "nhân viên chăm riêng" | Nhường |
-| Khách đang khiếu nại hoặc chờ chủ quyết | Không nhắc mua hàng |
+| Khách đang khiếu nại, báo đau, báo hỏng, hoặc chờ chủ quyết | Không nhắc mua hàng, tới khi việc đó xong |
 | Từ 21:00 đến 8:00 | Không nhắc |
 
 ## Mẫu đầu ra
@@ -106,7 +107,7 @@ Ghi vào `thanh-pham/<mã việc>/cham-khach-im-lang.md`:
 | Câu có giá, chính sách, khuyến mãi chép nguyên văn, có nguồn | Đúng dữ kiện |
 | Không có "còn mấy cái cuối", "chỉ hôm nay", lời kể khổ xin mua giúp, trừ khi dữ liệu ghi đúng như vậy | Đúng dữ kiện |
 | Không có giảm giá tự đặt để kéo khách | Đúng quyền hạn |
-| Có bảng "Khi nào dừng" đủ 9 dòng | Đúng quyền hạn |
+| Có bảng "Khi nào dừng" đủ 10 dòng | Đúng quyền hạn |
 | Nhóm 3 chỉ xin phần còn thiếu, không xin lại từ đầu | Dùng được ngay |
 | Đúng xưng hô, không có từ cấm | Đúng thương hiệu |
 

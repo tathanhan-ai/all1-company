@@ -557,7 +557,7 @@ def classify_and_stage_skill_feedback(
                 "message": "Đề xuất tương tự từng được Chủ doanh nghiệp bỏ qua nên hệ thống không nhắc lặp lại.",
             }
 
-    weight = 2 if src in {"gold_disagreement", "incident_breaker", "owner_manual", "coaching_rule"} else 1
+    weight = 2 if src in {"gold_disagreement", "incident_breaker", "owner_manual", "coaching_rule", "loi_lap"} else 1
     formatted_bullet = _format_section_bullet(sec, axis_label, proposed_bullet)
     root_cause = "workflow_step" if sec == "workflow_notes" else "checklist_gap"
     now = _now_iso()
@@ -799,6 +799,36 @@ def _activate_canary_for_skill_update(conn: sqlite3.Connection, skill_slug: str,
     return len(high_rows)
 
 
+def _dong_bai_hoc_cho_duyet(conn: sqlite3.Connection, row: sqlite3.Row) -> str:
+    """Luật rút từ lỗi lặp (`so_loi`) đã có lời chủ: đóng mục trí nhớ "chờ duyệt". Trả câu luật, rỗng khi không phải loại này."""
+    from .so_loi import NGUON_DE_XUAT, khoa_nho
+
+    if str(row["trigger_source"]) != NGUON_DE_XUAT:
+        return ""
+    luat = re.sub(r"^\[[^\]]+\]\s*", "", str(row["proposed_bullet"]))
+    try:
+        conn.execute(
+            "UPDATE memories SET status = 'superseded' WHERE subject_key = ? AND status = 'active'",
+            (khoa_nho(str(row["skill_slug"]), luat),),
+        )
+    except sqlite3.OperationalError:
+        pass  # kho không có bảng trí nhớ
+    return luat
+
+
+def luat_da_duyet(conn: sqlite3.Connection, dong: str) -> bool:
+    """Dòng sổ bài học do máy ghi sau khi chủ duyệt đúng đề xuất đó (`SKP-…`): không phải trình chủ lần nữa."""
+    ma = re.findall(r"SKP-\d{6}-\d+", dong)
+    if not ma:
+        return False
+    try:
+        return conn.execute(
+            f"SELECT COUNT(*) FROM skill_overlay_proposals WHERE status = 'applied' AND proposal_code IN ({', '.join('?' * len(ma))})", ma
+        ).fetchone()[0] == len(set(ma))
+    except sqlite3.OperationalError:
+        return False
+
+
 def apply_skill_proposal_verdict(
     conn: sqlite3.Connection,
     office_root: Path,
@@ -877,6 +907,7 @@ def apply_skill_proposal_verdict(
                 now,
             ),
         )
+        _dong_bai_hoc_cho_duyet(conn, row)
         conn.commit()
         if sync_blackboard and not is_memory_db and did and decisions_path.is_file():
             apply_ceo_decision_to_blackboard(
@@ -963,6 +994,7 @@ def apply_skill_proposal_verdict(
         evidence=f"Đã duyệt tinh chỉnh `{skill_slug}/rieng-cong-ty.md` ({row['proposal_code']})",
         is_memory_db=is_memory_db,
     )
+    luat = _dong_bai_hoc_cho_duyet(conn, row)
     conn.commit()
 
     if not is_memory_db:
@@ -973,10 +1005,10 @@ def apply_skill_proposal_verdict(
         sync_lesson_to_wiki_so_bai_hoc(
             office_root,
             lesson_date=_today_iso(),
-            error_summary=str(row["reason_evidence"] or row["summary_title"]),
+            error_summary=luat or str(row["reason_evidence"] or row["summary_title"]),
             task_code=str(src_codes[0]) if src_codes else "chưa có dữ liệu",
             role_slug=str(row["agent_slug"] or "ceo"),
-            impact="Tinh chỉnh chuẩn riêng công ty",
+            impact=str(row["reason_evidence"]) if luat else "Tinh chỉnh chuẩn riêng công ty",
             root_cause=(
                 "Skill thiếu bước"
                 if str(row["root_cause_type"]) == "workflow_step"

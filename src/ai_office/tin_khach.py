@@ -10,15 +10,24 @@ theo nhịp thích ứng để mỗi lượt Claude đều đáng:
 
 Đoạn chat Sale không mở thì lời bị bỏ (không đẩy sang CEO). Đã có một lời đang chờ thì không xếp thêm.
 Mốc "vừa trả lời khách" do hook ghi khi Sale gọi `crm_inbox_reply` (`ghi_vua_tra_loi`).
+
+Hai việc thêm ngày 24/12/2026 (docs/36 mục 4: B1, B2, B8):
+
+* Ban ngày, mỗi giờ một lời là lượt rà (`DAU_RA`): Sale xem cả khách chờ nhân viên và khách nhân viên đang giữ, tìm người đã đủ
+  thông tin mà chưa có đơn. Danh sách "đang chờ" của ALL1 Chat bỏ qua những người này.
+* Khiếu nại quá 2 giờ chưa có câu trả lời của chủ: máy nhắc chủ qua bot và nhắc CEO nói với chủ (`nhac_khieu_nai`).
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from typing import Any
+
+from .text_vn import nfc
 
 VAI = "sale-cskh"
 LY_DO = "kiem_tin_khach"
@@ -29,6 +38,12 @@ PHUT_BAN_NGAY = 5
 PHUT_BAN_DEM = 15
 CON_KHACH_TRONG = timedelta(minutes=20)
 TEP_TRANG_THAI = Path(".memory") / "tin-khach.json"
+PHUT_GIUA_HAI_LAN_RA = 60
+DAU_RA = "RÀ MỖI GIỜ"
+LOI_RA = f"{DAU_RA}: kiểm tin khách và tìm khách rơi khỏi danh sách chờ"
+KHIEU_NAI_QUA = timedelta(hours=2)
+NHAC_KHIEU_NAI_TOI_DA = 3
+_RE_KHIEU_NAI = re.compile(r"(?<!\w)khiếu nại(?!\w)", re.IGNORECASE)
 
 
 def trong_gio_truc(luc: datetime) -> bool:
@@ -76,6 +91,14 @@ def nhip_phut(root: Path, now: datetime) -> int:
     return PHUT_BAN_NGAY if trong_gio_truc(now) else PHUT_BAN_DEM
 
 
+def toi_luot_ra(root: Path, now: datetime) -> bool:
+    """Ban ngày và đã một giờ từ lượt rà trước (hoặc chưa rà lần nào)."""
+    if not trong_gio_truc(now):
+        return False
+    truoc = _luc(_doc(root).get("lan_ra_cuoi"))
+    return truoc is None or now - truoc >= timedelta(minutes=PHUT_GIUA_HAI_LAN_RA) - timedelta(seconds=20)
+
+
 def _co_loi_dang_cho(conn: sqlite3.Connection) -> bool:
     try:
         r = conn.execute(
@@ -106,18 +129,121 @@ def xep(ops: Any, now: datetime) -> dict[str, Any]:
         return {"da_xep": False, "ly_do": "tam_dung", "nhip_phut": nhip}
     if _co_loi_dang_cho(conn):
         return {"da_xep": False, "ly_do": "dang_co_loi_cho", "nhip_phut": nhip}
-    kq = hang_viec.danh_thuc(ops, VAI, ly_do=LY_DO)
+    ra = toi_luot_ra(root, now)
+    kq = hang_viec.danh_thuc(ops, VAI, ly_do=LY_DO, noi_dung=LOI_RA if ra else "")
     da_xep = kq.get("duong") != "bo"
     if da_xep:
         data = _doc(root)
         data["lan_xep_cuoi"] = now.isoformat()
+        if ra:
+            data["lan_ra_cuoi"] = now.isoformat()
         _ghi(root, data)
-    return {"da_xep": da_xep, "ly_do": kq.get("duong") or "", "id": kq.get("id"), "nhip_phut": nhip}
+    return {"da_xep": da_xep, "ly_do": kq.get("duong") or "", "id": kq.get("id"), "nhip_phut": nhip, "ra_soat": ra and da_xep}
+
+
+# ---------- khiếu nại chờ quá lâu ----------
+
+
+def la_cau_khieu_nai(questions: Any) -> bool:
+    """Câu hỏi của Sale mang tiêu đề "Khiếu nại" (skill `tra-loi-khach-all1`), hoặc mở đầu bằng chữ đó."""
+    if isinstance(questions, str):
+        try:
+            questions = json.loads(questions or "[]")
+        except ValueError:
+            return False
+    for q in questions if isinstance(questions, list) else []:
+        if isinstance(q, dict) and any(
+            _RE_KHIEU_NAI.match(nfc(str(q.get(o) or "")).strip()) for o in ("header", "question")
+        ):
+            return True
+    return False
+
+
+def khieu_nai_dang_cho(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Khiếu nại chủ chưa quyết: câu hỏi của đội và phiếu kẹt chờ chủ. Mỗi mục: khoa, tom_tat, tu (giờ bắt đầu chờ)."""
+    ra: list[dict[str, Any]] = []
+    try:
+        for qid, cau, tao in conn.execute(
+            "SELECT question_id, questions_json, created_at FROM office_questions "
+            "WHERE status IN ('pending', 'cho_web') AND COALESCE(nguoi_nhan, 'chu') = 'chu'"
+        ).fetchall():
+            tu = _luc(tao)
+            if tu is not None and la_cau_khieu_nai(cau):
+                dau = next((str(q.get("question") or "") for q in json.loads(cau) if isinstance(q, dict)), "")
+                ra.append({"khoa": f"q:{qid}", "tom_tat": " ".join(nfc(dau).split()), "tu": tu})
+        for ma, ten, ly_do, luc in conn.execute(
+            "SELECT t.task_code, t.title, t.blocked_reason, COALESCE((SELECT h.tao_luc FROM phieu_hoat_dong h "
+            "WHERE h.ma_phieu = t.task_code AND h.den = 'blocked' ORDER BY h.id DESC LIMIT 1), t.updated_at) "
+            "FROM office_tasks t WHERE t.status = 'blocked' AND t.blocked_reason LIKE '%CHO_CHU%'"
+        ).fetchall():
+            tu = _luc(luc)
+            if tu is not None and _RE_KHIEU_NAI.search(nfc(f"{ly_do or ''}")):
+                ra.append({"khoa": f"p:{ma}", "tom_tat": " ".join(nfc(str(ten or "")).split()), "tu": tu})
+    except (sqlite3.OperationalError, ValueError):
+        return ra  # kho cũ chưa có bảng, hay một dòng câu hỏi hỏng
+    return ra
+
+
+def _cho_bao_lau(cho: timedelta) -> str:
+    gio = int(cho.total_seconds() // 3600)
+    return f"{gio} giờ" if gio < 24 else f"{gio // 24} ngày"
+
+
+def nhac_khieu_nai(root: Path, conn: sqlite3.Connection, now: datetime) -> int:
+    """Nhắc chủ khiếu nại đã chờ quá 2 giờ: tin qua bot, và một lời cho CEO để CEO nói với chủ trong đoạn chat. Mỗi khiếu nại
+    tối đa 3 lần, cách nhau 2 giờ, chỉ trong giờ ban ngày. Trả số khiếu nại vừa nhắc."""
+    if not trong_gio_truc(now):
+        return 0
+    dang = khieu_nai_dang_cho(conn)
+    data = _doc(root)
+    da_nhac = data.get("khieu_nai") if isinstance(data.get("khieu_nai"), dict) else {}
+    con = {d["khoa"]: da_nhac[d["khoa"]] for d in dang if isinstance(da_nhac.get(d["khoa"]), dict)}
+    den_luot = []
+    for d in dang:
+        m = con.get(d["khoa"]) or {}
+        truoc = _luc(m.get("luc"))
+        if now - d["tu"] < KHIEU_NAI_QUA or int(m.get("lan") or 0) >= NHAC_KHIEU_NAI_TOI_DA:
+            continue
+        if truoc is None or now - truoc >= KHIEU_NAI_QUA:
+            den_luot.append(d)
+            con[d["khoa"]] = {"luc": now.isoformat(), "lan": int(m.get("lan") or 0) + 1}
+    if con != da_nhac:
+        # Ghi trước khi gửi: máy tắt giữa chừng thì thà thiếu một lần nhắc còn hơn nhắn chủ mỗi phút.
+        data["khieu_nai"] = con
+        _ghi(root, data)
+    if not den_luot:
+        return 0
+    _gui_nhac(root, conn, den_luot, now)
+    return len(den_luot)
+
+
+def _gui_nhac(root: Path, conn: sqlite3.Connection, ds: list[dict[str, Any]], now: datetime) -> None:
+    from . import thong_bao
+    from .desktop_bridge import enqueue_web_instruction
+
+    dong = [f"- {d['tom_tat'][:160]} (chờ {_cho_bao_lau(now - d['tu'])})" for d in ds]
+    dau = f"{len(ds)} khiếu nại của khách chờ anh/chị quyết đã quá 2 giờ:"
+    for text in ("\n".join([dau, *dong]), f"{len(ds)} khiếu nại của khách chờ anh/chị quyết đã quá 2 giờ. Khách đang đợi trả lời."):
+        try:
+            thong_bao.gui_chu(text, can_duyet=True, root=root)
+            break
+        except ValueError:  # câu của đội có từ kỹ thuật: gửi câu chung
+            continue
+    enqueue_web_instruction(
+        conn,
+        "\n".join([
+            f"[KHIẾU NẠI CHỜ QUÁ 2 GIỜ] {dau}", *dong,
+            "Nói với chủ ngay trong đoạn chat này, một câu ngắn: khách gặp chuyện gì, đã chờ bao lâu, cần anh/chị quyết điều gì. Gọi "
+            "viec_cho_chu để lấy số. Không tự hứa đền bù, không trả lời khách thay chủ.",
+        ]),
+        kind="he_thong", meta={"vai": "ceo", "buoc": "khieu-nai"},
+    )
 
 
 def chay_buoc(root: Path, conn: sqlite3.Connection, now: datetime) -> dict[str, Any]:
     """Bước `tin-khach` của vòng tuần (máy, không AI)."""
     from .vong_tuan import _mo_ops
 
+    nhac = nhac_khieu_nai(root, conn, now)
     with _mo_ops(root, conn) as ops:
-        return {"buoc": "tin-khach", **xep(ops, now)}
+        return {"buoc": "tin-khach", **xep(ops, now), "nhac_khieu_nai": nhac}

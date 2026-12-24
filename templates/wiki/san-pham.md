@@ -24,7 +24,15 @@ Ngành nào khách cũng hỏi những điều này trước khi quyết. Điề
 
 - Câu hỏi then chốt (khách trả lời xong là chọn giúp được ngay, ví dụ mấy người ăn, bé mấy tuổi, chiều cao cân nặng, bao nhiêu người dùng): chưa có dữ liệu
 
-| Sản phẩm, dịch vụ | Các lựa chọn đang có | Chọn theo gì | Điều khách hay hỏi thêm (thành phần, thời lượng, chất liệu) | Giá đã gồm gì, chưa gồm gì | Cập nhật |
+| Sản phẩm, dịch vụ | Các lựa chọn đang có | Chọn theo gì | Điều khách hay hỏi thêm (thành phần, thời lượng, chất liệu, cỡ thật) | Giá đã gồm gì (trong hộp, trong gói có gì, mấy cái), chưa gồm gì | Cập nhật |
+|---|---|---|---|---|---|
+| chưa có dữ liệu | | | | | |
+
+### Riêng món liên quan sức khoẻ, đồ điện, đồ ăn uống, đồ trẻ em
+
+Không bán nhóm này thì ghi "không áp dụng". Chưa điền đủ thì AI không nói gì về công dụng và độ an toàn.
+
+| Sản phẩm | Làm bằng gì, từng phần | Xuất xứ, giấy tờ | Bảo hành, phụ kiện thay | Cách dùng | Ai không nên dùng |
 |---|---|---|---|---|---|
 | chưa có dữ liệu | | | | | |
 
@@ -38,7 +46,13 @@ Ngành nào khách cũng hỏi những điều này trước khi quyết. Điề
 | Thanh toán | chưa có dữ liệu | | |
 | Xem, thử trước khi trả tiền | chưa có dữ liệu | | |
 | Đổi ý, huỷ, không nhận: khách mất phí gì | chưa có dữ liệu | | |
-| Mua nhiều, đi đông, đăng ký dài: giảm bao nhiêu | chưa có dữ liệu | | |
+| Thiếu món, giao sai, làm sai: bù thế nào | chưa có dữ liệu | | |
+| Phí thêm tính theo món hay theo cả đơn | chưa có dữ liệu | | |
+| Mua nhiều, đi đông, đăng ký dài: giảm bao nhiêu, tính từ mấy | chưa có dữ liệu | | |
+| Nhân viên được bớt tối đa bao nhiêu, khi nào | chưa có dữ liệu | | |
+| Khuyến mãi có cộng dồn không | chưa có dữ liệu | | |
+| Hết hàng, hết chỗ, phải đợi: nói câu nào | chưa có dữ liệu | | |
+| Khiếu nại: ai nhận, trả lời trong bao lâu | chưa có dữ liệu | | |
 
 ## 3. Khuyến mãi đang chạy
 

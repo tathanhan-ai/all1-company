@@ -30,7 +30,8 @@ from typing import Any
 from .channel_outbox import ChannelOutboxPoller
 from .cong_cu_phieu import CONG_CU_PHIEU, MCP_CONG_CU_PHIEU, chay_cong_cu
 from .doi_hinh import CONG_CU_BAT_TAT_VAI, MCP_DOI_HINH, bat_tat_vai
-from . import loi_chu
+from . import loi_chu, so_loi
+from .ban_giao_ca import MO_TA_VIEC_MO
 from .lenh_chu import CONG_CU_LENH_CHU, MCP_LENH_CHU, chay_cong_cu_lenh_chu, tam_dong
 from .copy_qa import verify_vietnamese_copy
 from .desktop_bridge import (
@@ -135,7 +136,10 @@ MCP_TOOLS_V3: list[dict[str, Any]] = [
     },
     {
         "name": "save_handoff",
-        "description": "Lưu bàn giao cuối phiên & cập nhật nguyên tử bảng `ops/STATE.md`.",
+        "description": (
+            "Lưu bàn giao cuối phiên & cập nhật `ops/STATE.md`. Mỗi khách hay phiếu còn dở là một dòng trong `viec_mo`: việc gì, của "
+            "ai, mã chép đủ, hạn theo giờ Việt Nam. Kết quả có `can_sua` thì sửa rồi gọi lại."
+        ),
         "inputSchema": {
             "type": "object",
             "required": ["department", "working_on", "next_steps"],
@@ -145,6 +149,7 @@ MCP_TOOLS_V3: list[dict[str, Any]] = [
                 "completed": {"type": "string"},
                 "blocked_by": {"type": "string"},
                 "next_steps": {"type": "string"},
+                "viec_mo": MO_TA_VIEC_MO,
             },
         },
     },
@@ -481,6 +486,7 @@ MCP_TOOLS_V3 += MCP_CONG_CU_PHIEU
 MCP_TOOLS_V3 += MCP_DOI_HINH
 MCP_TOOLS_V3 += MCP_LENH_CHU
 MCP_TOOLS_V3.append(loi_chu.MCP_CONG_CU)
+MCP_TOOLS_V3.append(so_loi.MCP_CONG_CU)
 
 _OPS_CUA_TIEN_TRINH: tuple[OfficeMemoryStore, Any] | None = None
 
@@ -558,6 +564,7 @@ def dispatch_tool(store: OfficeMemoryStore, name: str, args: dict[str, Any]) -> 
             next_steps=args["next_steps"],
             completed=args.get("completed", ""),
             blocked_by=args.get("blocked_by", "Không có"),
+            viec_mo=args.get("viec_mo"),
         )
     if name == "verify_vietnamese_copy":
         return verify_vietnamese_copy(
@@ -701,6 +708,8 @@ def dispatch_tool(store: OfficeMemoryStore, name: str, args: dict[str, Any]) -> 
         return bat_tat_vai(_ops(store), args)
     if name == loi_chu.CONG_CU:
         return loi_chu.chay_cong_cu(_ops(store), args)
+    if name == so_loi.CONG_CU:
+        return so_loi.chay_cong_cu(_ops(store), args)
     if name in CONG_CU_LENH_CHU:
         return chay_cong_cu_lenh_chu(_ops(store), name, args)
     raise ValueError(f"Unknown MCP tool: {name}")

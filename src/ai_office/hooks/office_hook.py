@@ -3629,7 +3629,7 @@ BAT_TAT_VAI_TOOL = "mcp__ai-office-memory__bat_tat_vai"
 # `bat_tat_vai` và ba công cụ lệnh của chủ (`ai_office.lenh_chu`): chỉ đoạn chat CEO.
 CHI_CEO_TOOLS = frozenset(
     {BAT_TAT_VAI_TOOL}
-    | {f"{_CONG_CU_PHIEU_TIEN_TO}{t}" for t in ("ghi_lenh_chu", "lam_theo_lenh", "mo_lai_chrome", "viec_cho_chu", "ghi_loi_chu")}
+    | {f"{_CONG_CU_PHIEU_TIEN_TO}{t}" for t in ("ghi_lenh_chu", "lam_theo_lenh", "mo_lai_chrome", "viec_cho_chu", "ghi_loi_chu", "so_loi")}
 )
 
 

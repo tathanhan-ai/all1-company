@@ -23,7 +23,7 @@ import sqlite3
 import urllib.parse
 from typing import Any
 
-from . import loi_chu
+from . import loi_chu, so_loi
 from .company_backup import build_workflow_retrospective, resolve_company_identity
 from .memory_store import OfficeMemoryStore
 from .office_ops import OfficeOperationsEngine
@@ -453,6 +453,7 @@ def _export_company_ledger_files(conn: sqlite3.Connection, giu: frozenset[str] =
         ("onboarding_steps", "step_number ASC"),
         ("handoffs", "department ASC"),
         ("loi_chu", "ma ASC"),
+        ("so_loi", "id ASC"),
         ("phieu_binh_luan", "id ASC"),
         # Sổ duyệt và sổ lệnh của chủ: để đọc lại. Khôi phục thì chỉ lấy từ gói đầy đủ, không dựng lời duyệt từ tệp chữ.
         ("owner_approvals", "id ASC"),
@@ -648,6 +649,7 @@ _RESTORABLE_LEDGER_TABLES: frozenset[str] = frozenset(
         "model_eval_ledger",
         "office_questions",
         "loi_chu",
+        "so_loi",
         "phieu_binh_luan",
     }
 )
@@ -1866,6 +1868,7 @@ def restore_company_from_github(
     try:
         ensure_skill_evolution_schema(store.conn)
         loi_chu.ensure_schema(store.conn)
+        so_loi.ensure_schema(store.conn)
         ops = OfficeOperationsEngine(store)
         replay_stats = _replay_jsonl_into_store(store, fetched_tree)
         doan_chat_cu = _don_dau_vet_may_cu(ws_root, store.conn)

@@ -32,7 +32,7 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-from . import phan_lan
+from . import phan_lan, so_loi
 from .bridges.decision_writer import (
     apply_ceo_decision_to_blackboard,
     enqueue_decision_request,
@@ -47,7 +47,6 @@ from .finance_reconciliation import (
 )
 from .skill_evolution import (
     capture_golden_example,
-    classify_and_stage_skill_feedback,
     ensure_skill_evolution_schema,
 )
 from .memory_store import OfficeMemoryStore, now_iso, today_iso
@@ -61,6 +60,7 @@ from .roster_catalog import (
     department_slug_for_name,
     get_canonical_role,
     resolve_canonical_slug,
+    them_ky_nang_moi,
 )
 from .bots_tables import sync_bots_tables
 from .phieu_kho import PHIEU_COT_MOI, ensure_phieu_schema, ghi_hoat_dong
@@ -823,6 +823,12 @@ class OfficeOperationsEngine:
                         now,
                     ),
                 )
+            for r in self.conn.execute("SELECT slug, default_skills_json FROM office_roster").fetchall():
+                if moi := them_ky_nang_moi(str(r["slug"]), json.loads(r["default_skills_json"] or "[]")):
+                    self.conn.execute(
+                        "UPDATE office_roster SET default_skills_json = ?, updated_at = ? WHERE slug = ?",
+                        (json.dumps(moi, ensure_ascii=False), now, r["slug"]),
+                    )
             self.conn.commit()
 
             if existing_roster_count == 0:
@@ -1965,6 +1971,9 @@ class OfficeOperationsEngine:
             s_row = self._ensure_skill_trust_row(resolved_slug, clean_skill, commit=False)
             old_lvl = int(s_row["trust_level"])
             new_lvl = min(old_lvl, 3) if old_lvl >= 4 else old_lvl
+            so_loi.ghi(
+                self.conn, ky_nang=clean_skill, vai=resolved_slug, ma_phieu=f"su-co-{now[:16]}", cac_loi=[summary_nfc], nguon="su_co"
+            )
             self.conn.execute(
                 """
                 UPDATE skill_trust_levels
@@ -3121,6 +3130,7 @@ class OfficeOperationsEngine:
 
         new_round = int(row["review_round"]) + 1
         fixes = [nfc(f).strip() for f in (three_fixes or []) if str(f).strip()]
+        fixes_cham = list(fixes)  # sổ lỗi chỉ ghi điều người chấm nói, không ghi câu soạn sẵn máy chêm dưới đây
         if not passed and len(fixes) < 3:
             default_fixes: list[str] = []
             if du_kien == 0:
@@ -3305,31 +3315,7 @@ class OfficeOperationsEngine:
         if task_skill:
             self._ensure_skill_trust_row(author, task_skill, commit=False)
             self._ky_nang_hut(author, task_skill, now)
-            axis_pairs = (
-                (yeu_cau, "Đúng đề"),
-                (du_kien, "Đúng dữ kiện"),
-                (thuong_hieu, "Đúng thương hiệu"),
-                (dung_duoc_ngay, "Dùng được ngay"),
-                (trong_quyen_han, "Đúng quyền hạn"),
-            )
-            weakest_label = min(axis_pairs, key=lambda kv: kv[0])[1]
-            if fixes:
-                try:
-                    classify_and_stage_skill_feedback(
-                        self.conn,
-                        self.office_root,
-                        skill_slug=task_skill,
-                        proposed_bullet=fixes[0],
-                        trigger_source="repeated_peer_fix",
-                        target_section="extra_checks",
-                        axis_label=weakest_label,
-                        agent_slug=author,
-                        task_code=task_code,
-                        reason_evidence=f"Trượt chấm chéo vòng {new_round} ({total}/10) ở phiếu {task_code}",
-                        is_memory_db=self.store.is_memory_db,
-                    )
-                except ValueError:
-                    pass
+            so_loi.ghi(self.conn, ky_nang=task_skill, vai=author, ma_phieu=task_code, cac_loi=fixes_cham)
 
         if new_round >= 2:
             existing_did = row["decision_id"] if "decision_id" in row.keys() else None
@@ -3547,23 +3533,10 @@ class OfficeOperationsEngine:
             next_status = "needs_revision"
             if task_skill_ceo:
                 self._ky_nang_hut(assignee_ceo, task_skill_ceo, now)
-                if prev_review_score >= 8 and clean_note:
-                    try:
-                        classify_and_stage_skill_feedback(
-                            self.conn,
-                            self.office_root,
-                            skill_slug=task_skill_ceo,
-                            proposed_bullet=clean_note,
-                            trigger_source="gold_disagreement",
-                            target_section="extra_checks",
-                            axis_label="Đúng đề",
-                            agent_slug=assignee_ceo,
-                            task_code=clean_task_code,
-                            reason_evidence=f"Chủ yêu cầu sửa ở phiếu {clean_task_code} dù chấm chéo đạt {prev_review_score}/10",
-                            is_memory_db=self.store.is_memory_db,
-                        )
-                    except ValueError:
-                        pass
+                if clean_note:
+                    so_loi.ghi(
+                        self.conn, ky_nang=task_skill_ceo, vai=assignee_ceo, ma_phieu=clean_task_code, cac_loi=[clean_note], nguon="chu"
+                    )
             self.conn.execute(
                 """
                 UPDATE office_tasks
@@ -3576,23 +3549,10 @@ class OfficeOperationsEngine:
             next_status = "cancelled"
             if task_skill_ceo:
                 self._ky_nang_hut(assignee_ceo, task_skill_ceo, now)
-                if prev_review_score >= 8 and clean_note:
-                    try:
-                        classify_and_stage_skill_feedback(
-                            self.conn,
-                            self.office_root,
-                            skill_slug=task_skill_ceo,
-                            proposed_bullet=clean_note,
-                            trigger_source="gold_disagreement",
-                            target_section="extra_checks",
-                            axis_label="Đúng đề",
-                            agent_slug=assignee_ceo,
-                            task_code=clean_task_code,
-                            reason_evidence=f"Chủ bác bỏ phiếu {clean_task_code} dù chấm chéo đạt {prev_review_score}/10",
-                            is_memory_db=self.store.is_memory_db,
-                        )
-                    except ValueError:
-                        pass
+                if clean_note:
+                    so_loi.ghi(
+                        self.conn, ky_nang=task_skill_ceo, vai=assignee_ceo, ma_phieu=clean_task_code, cac_loi=[clean_note], nguon="chu"
+                    )
             self.conn.execute(
                 """
                 UPDATE office_tasks

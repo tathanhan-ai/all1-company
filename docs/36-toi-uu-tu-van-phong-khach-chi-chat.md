@@ -1,6 +1,6 @@
 # 36 · Tối ưu văn phòng và bộ nhớ, từ một khách chỉ nhắn trên Claude (24/12/2026)
 
-Trạng thái: **chủ dự án duyệt ngày 24/12/2026** (cả ba điều ở mục 10.1). Đợt 1 là bản 5.3.84, đã cài lên All1 ngày 24/12/2026, xem mục 11. Đợt 2 và 3 chưa làm.
+Trạng thái: **chủ dự án duyệt ngày 24/12/2026** (cả ba điều ở mục 10.1). Đợt 1 là bản 5.3.84, đã cài lên All1 ngày 24/12/2026, xem mục 11. Đợt 2 là bản 5.3.85 (24/12/2026), xem mục 12. Đợt 3 chưa làm.
 
 Nguồn: bản sao lưu bộ nhớ của một văn phòng khách, bản 5.3.62, ngày 22 đến 24/12/2026. Shop bán đồ chăm sóc sức khoẻ tại nhà, thu tiền khi giao hàng, 5 trang Facebook, khoảng 2.100 đơn một tháng. Chủ chỉ nhắn với CEO trên Claude. AI trả lời khách thật qua ALL1 Chat.
 
@@ -218,6 +218,49 @@ Phép thử 15 câu **thiếu 1 câu so với đích**. Ba câu còn thiếu: ph
 
 **Nâng cấp công ty đang chạy:** hai công cụ mới (`viec_cho_chu`, `ghi_loi_chu`) được thêm quyền, nhóm hook CEO của bản cũ được thay hẳn, hook chủ tự thêm giữ nguyên. Các phiếu đã nằm ở `CHỜ DUYỆT` từ trước không tự đóng: CEO đọc cho chủ theo danh sách.
 
-**Còn thiếu khi nâng cấp (sửa ở đợt 2):** bộ cập nhật chỉ chép tệp trong `forms/` khi công ty chưa có, nên `bao-cao-ngay.md` và `quyet-dinh.md` mới không vào công ty đã cài. Kỹ năng `bao-cao-dieu-hanh` đã chứa khối mẫu mới nên báo cáo không sai. Cách sửa: biểu mẫu còn nguyên gốc thì thay bản mới, đã sửa tay thì giữ.
+**Còn thiếu khi nâng cấp (đã sửa ở đợt 2, mục 12):** bộ cập nhật chỉ chép tệp trong `forms/` khi công ty chưa có, nên `bao-cao-ngay.md` và `quyet-dinh.md` mới không vào công ty đã cài. Kỹ năng `bao-cao-dieu-hanh` đã chứa khối mẫu mới nên báo cáo không sai. Cách sửa: biểu mẫu còn nguyên gốc thì thay bản mới, đã sửa tay thì giữ.
 
 **Giới hạn:** máy không nhận ra tên khách chỉ có một chữ hay không có xưng hô đi trước. Mẫu tin nhanh, chatbot, AI của kênh nằm ngoài máy nên không dò được điều cũ ở đó.
+
+## 12. Đợt 2 đã làm gì
+
+| Mục | Nằm ở | Cách làm |
+|---|---|---|
+| B1, B2 Tìm khách rơi khỏi danh sách chờ | `tin_khach`, tệp `ra-moi-gio.md` cạnh kỹ năng trả lời khách | Ban ngày, mỗi giờ một lượt đánh thức là lượt rà. Sale xem **bốn** danh sách, tìm khách đã đủ thông tin mà chưa có đơn. "Xong" là đơn hay lịch đã có mã |
+| B3, B9, B10 Soát AI trước khi cho gặp khách | Kỹ năng mới `soat-ai-kenh-chat` | Kê đủ 7 bên có thể đang nhắn khách, mỗi hội thoại một bên giữ, một nguồn giá, 9 dữ kiện phải có, thử 10 câu. Sửa tài liệu mà hỏi lại 3 lần vẫn sai thì là lỗi cài đặt |
+| B4 Đổi một điều thì sửa mọi bản sao | `bang-gia-va-chinh-sach` | Thêm bảng "Bản sao ngoài máy": kho và bộ não ALL1, mẫu tin, chuỗi tin, bot, ảnh, web, bài ghim |
+| B5, B6, B7 | `tra-loi-khach-all1`, `cham-khach-im-lang`, `LUAT-CHUNG` | Khách đã mua, đã huỷ, đang khiếu nại thì không mời mua. "Đã gửi" khác "đã tới". Kết luận từ tin nhắn và đơn, không theo nhãn |
+| B8 Đồng hồ khiếu nại | `tin_khach.nhac_khieu_nai` | Khiếu nại chờ chủ quá 2 giờ: bot nhắn chủ và CEO nói với chủ trong đoạn chat. Tối đa 3 lần, cách nhau 2 giờ, từ 7:00 tới 22:30. Khiếu nại đứng đầu danh sách việc chờ, có ghi đã chờ bao lâu |
+| B11 | `bao-cao-hoi-thoai` | Đếm theo khách đã xử lý, có dòng "Chưa kiểm" |
+| Mục 5 | `theo-nganh/ban-hang-online.md`, `wiki/san-pham.md` | Thêm nhóm đồ chăm sóc sức khoẻ thu tiền khi giao; trang sản phẩm thêm 7 dòng chính sách và bảng riêng cho đồ sức khoẻ, đồ điện, đồ ăn, đồ trẻ em |
+| D4, E7 Lỗi lặp thành luật chung | `so_loi`, công cụ `so_loi` | Máy ghi đủ các điểm bắt sửa, bỏ mã, tên, đường dẫn. Lặp ở từ 2 phiếu thì CEO viết một luật chung trong báo cáo ngày. Luật vào trí nhớ ngay, vào kỹ năng khi chủ duyệt. Tối đa 3 luật chờ duyệt một lúc. Lỗi cũ trong 45 ngày được nạp lại |
+| E8 Bàn giao ca | `ban_giao_ca`, `save_handoff` | Mỗi việc còn dở một dòng đủ bốn ô: việc gì, khách hay việc nào, mã đủ, hạn đủ ngày giờ. Thiếu vẫn lưu, và báo rõ dòng nào thiếu gì. Giờ trong `ops/STATE.md` là giờ Việt Nam |
+| Biểu mẫu khi nâng cấp | `workspace_upgrade` | Biểu mẫu chưa ai sửa thì thay bản mới, đã sửa tay thì giữ |
+
+**Khác đề xuất ban đầu**
+
+- B2 ghi ba danh sách. Khi dựng tình huống thử thì thấy khách được AI đáp "cảm ơn chị" mà chưa có đơn nằm ở danh sách thứ tư (trạng thái `AI`), nên lượt rà xem bốn danh sách.
+- Người chấm đưa chưa đủ ba điểm sửa thì máy tự chêm câu soạn sẵn, kể cả câu không hợp việc ("Cô đọng câu mở đầu 3 giây"). Sổ lỗi không ghi các câu này. Câu chêm vẫn tới tay người làm; bỏ nó là việc của đợt 3.
+- Kỹ năng thêm cho một vai sau khi đã dựng công ty trước đây không hiện trong danh sách kỹ năng của vai đó. Nay tự thêm, trừ khi chủ đã sửa danh sách.
+
+**Thử đối chứng (24/12/2026).** Bảy công ty hư cấu, sáu mẫu ngành, 31 hội thoại. Mỗi lượt là một AI cùng loại với vai Sale, không biết đang được so. Thang chấm viết trước khi chạy.
+
+| | Kỹ năng cũ | Kỹ năng mới |
+|---|---|---|
+| Bộ 1 (4 công ty), bản đầu, mỗi bên 2 lượt | 32 trên 44 | 42 trên 44 |
+| Bộ 1, sau khi sửa ba chỗ lộ ra, 1 lượt | | 22 trên 22 |
+| Bộ 2 (3 công ty, tình huống mới), mỗi bên 1 lượt | 7 trên 14 | 14 trên 14 |
+| Riêng khách rơi khỏi danh sách chờ, cả hai bộ | 0 trên 14 | 19 trên 19 |
+
+Với khách đang nằm trong danh sách chờ, kỹ năng cũ đã làm tốt: chỉ thua ở chỗ không đánh dấu khiếu nại để máy đếm giờ. Phần hơn thật sự là tìm ra khách bị bỏ rơi.
+
+Bản đầu của kỹ năng mới kém bản cũ ở ba chỗ, đã sửa: tự lên đơn khi nhân viên đang giữ khách; im luôn với khách vừa được bot khác báo sai giá; không đáp khách nói "để sau".
+
+- **`soat-ai-kenh-chat`:** thử 1 lượt trên một công ty hư cấu có gài 4 chỗ sai và 1 câu chưa thử. Tìm ra đủ, phân biệt được lỗi tài liệu với lỗi cài đặt, kết luận "Chưa bật".
+- **Luật từ lỗi lặp:** lấy lịch sử chấm thật của All1 (bản chép, 45 ngày): 2 kỹ năng có lỗi lặp ở 11 và 4 phiếu. CEO viết 9 luật, máy nhận cả 9. Vì vậy mới có mức tối đa 3 luật một lúc.
+
+**Kiểm thử:** bộ Python đầy đủ 3.173 đạt, 1 bỏ qua, không hỏng phép nào. Mã web không đổi nên không chạy bộ kiểm thử web.
+
+**Chưa chứng minh được:** tỷ lệ chốt có tăng không, và lượt rà tốn thêm bao nhiêu lượt dùng mỗi ngày trên một shop đông khách. Người viết đề xuất cũng là người ra đề và chấm. Chưa chạy với khách thật.
+
+**Khi cập nhật công ty đang chạy:** thêm công cụ `so_loi` cho CEO; trang `wiki/san-pham.md` của công ty giữ nguyên, các dòng mới chỉ có ở công ty dựng mới, còn công ty cũ được kỹ năng `soat-ai-kenh-chat` hỏi đủ 9 dữ kiện. Lượt rà chỉ chạy khi vai Sale & CSKH đang bật và đoạn chat Sale đang mở. Đồng hồ khiếu nại không cần hai điều đó.

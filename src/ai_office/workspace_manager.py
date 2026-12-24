@@ -457,17 +457,21 @@ def sync_role_files_to_workspace(
             ):
                 copied_wiki.append(wiki_src.name)
 
-    # 3. Operational forms (missing only)
+    # 3. Operational forms (missing only) + baseline, so a later upgrade can replace the ones nobody edited
     forms_src_dir = templates_resolved / "forms"
     if copy_forms_if_missing and forms_src_dir.is_dir():
         for form_src in sorted(forms_src_dir.glob("*.md")):
-            if _copy_template_file_if_missing(
+            copied, b_written = _sync_template_with_baseline(
                 form_src,
                 ws_root / "forms" / form_src.name,
+                baseline_root / "forms" / form_src.name,
                 templates_root=templates_resolved,
                 ws_root=ws_root,
-            ):
+            )
+            if copied:
                 copied_forms.append(form_src.name)
+            if b_written:
+                baseline_files += 1
 
     # 4. External vetted skill registry: templates/kho-skill-ngoai.md -> <ws>/ops/kho-skill-ngoai.md
     kho_src = templates_resolved / "kho-skill-ngoai.md"
@@ -1101,7 +1105,7 @@ CONG_CU_PHIEU_MATCHER = (
 )
 # CEO tự bật, tắt vai và làm theo lệnh của chủ (22/12/2026): cho phép sẵn, hook chốt đúng phiên CEO
 # (office_hook.handle_chi_ceo); giới hạn nằm trong ai_office.doi_hinh và ai_office.lenh_chu.
-CHI_CEO_MCP_TOOLS = ("bat_tat_vai", "ghi_lenh_chu", "lam_theo_lenh", "mo_lai_chrome", "viec_cho_chu", "ghi_loi_chu")
+CHI_CEO_MCP_TOOLS = ("bat_tat_vai", "ghi_lenh_chu", "lam_theo_lenh", "mo_lai_chrome", "viec_cho_chu", "ghi_loi_chu", "so_loi")
 CHI_CEO_MATCHER = f"mcp__ai-office-memory__({'|'.join(CHI_CEO_MCP_TOOLS)})"
 # Công cụ đưa chữ của AI thành prompt về sau (việc hẹn giờ): hook chặn dòng `Duyệt/Sửa/Bác bỏ <mã>` do AI soạn
 # (office_hook.handle_chan_duyet_ho). start_session / send_message / SendMessage đi qua TEAM_SESSION_TOOLS_MATCHER,

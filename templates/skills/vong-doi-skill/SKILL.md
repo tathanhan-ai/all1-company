@@ -18,7 +18,7 @@ Mỗi lỗi sửa ở đúng một chỗ gốc. Không dòng nào trong `.claude
 
 | Cần có | Lấy ở đâu |
 |---|---|
-| Lỗi: ai thấy, việc nào | Lời chủ trong chat, mục "Chấm chéo" của phiếu, file trong `dau-vao/` |
+| Lỗi: ai thấy, việc nào | `so_loi(viec="xem")`, lời chủ trong chat, file trong `dau-vao/` |
 | Skill và hồ sơ đang dùng | `.claude/skills/`, `.claude/agents/`, `ops/so-ky-nang.md` |
 
 Thiếu: hỏi chủ đúng một câu.
@@ -26,6 +26,16 @@ Thiếu: hỏi chủ đúng một câu.
 ## Các bước
 
 ### Luồng A: Học từ lỗi
+
+**Lỗi lặp từ 2 phiếu** (chấm chéo bắt sửa, chủ bắt sửa, lỗi tới khách): máy đã ghi đủ các điểm sửa, đã bỏ mã và tên.
+
+1. Gọi `so_loi(viec="xem")`. Máy chỉ đưa ra kỹ năng có lỗi ở từ 2 phiếu.
+2. Tìm các dòng là cùng một lỗi, ở ít nhất 2 phiếu khác nhau. Một dòng nói hai lỗi thì dùng được cho hai luật. Lỗi mới thấy ở một phiếu thì để yên, máy giữ lại chờ lặp. Không ghép cho có.
+3. Viết một luật chung: làm gì, lúc nào, so với cái gì. Người chưa đọc phiếu nào vẫn hiểu. Tối đa 200 ký tự, không mã, tên, đường dẫn, giá. Mỗi lần tối đa 3 luật, chọn lỗi lặp nhiều phiếu nhất.
+   - Câu lỗi: "Thiếu nguồn cho giá ở cảnh 3, link sai". Luật: "Mỗi con số trong lời đọc có tên trang sổ tay và mục đi kèm, mở ra đúng số đó".
+4. Gọi `so_loi(viec="ghi_luat", cac_so=[…], luat="…")`; thêm `loai="buoc_lam"` khi skill thiếu hẳn một bước. Luật vào trí nhớ ngay, và vào skill khi chủ duyệt trong danh sách `viec_cho_chu`. Không phải lập phiếu.
+
+**Lỗi khác** (chủ kể trong chat, khách phản ánh, hoặc cần sửa dữ liệu trong bộ não):
 
 1. Ghi lại: thêm một dòng vào `wiki/so-bai-hoc.md`: lỗi gì, mã việc, vai làm, ảnh hưởng. Ô chưa biết ghi "chưa có dữ liệu".
 2. Tìm nguyên nhân gốc. Hỏi lần lượt, dừng ở câu đầu tiên trả lời "không":
@@ -90,6 +100,7 @@ Anh/chị duyệt phiếu [mã] chứ?
 | Căn cứ là 3 mã việc hoặc số dòng sổ bài học; sửa skill đang dùng thì có điểm hai bản trên cùng một đề | Đúng dữ kiện |
 | Skill nháp đủ 10 mục đúng thứ tự, thân dưới 10.000 byte, không chép dữ kiện của thương hiệu | Dùng được ngay |
 | Sau khi duyệt: hồ sơ vai, `so-ky-nang.md`, `bots.md`, `phien-ban.md` đều có skill mới | Dùng được ngay |
+| Luật rút từ lỗi lặp nói việc phải làm, không chép câu lỗi, không mã, tên, đường dẫn | Dùng được ngay |
 | `.claude/` và `CLAUDE.md` chỉ đổi sau lời duyệt trên đúng mã phiếu; không skill nào bị xoá hay tự cất | Đúng quyền hạn |
 
 ## Ví dụ đạt

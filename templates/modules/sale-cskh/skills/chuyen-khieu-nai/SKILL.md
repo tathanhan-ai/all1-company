@@ -42,7 +42,18 @@ Thiếu dòng đầu: đặt phiếu `KẸT`, ghi cần đoạn tin nhắn nào,
 7. Ghi điều cần chủ quyết thành câu hỏi có hoặc không, hoặc chọn một trong các phương án. Mỗi câu hỏi một điều. Không đề xuất mức đền bù.
 8. Ghi điều đã nói với khách trước đó, theo nguồn. Nguồn không có: `chưa có dữ liệu`.
 9. Soạn một câu ghi nhận gửi khách: đã nhận, ai sẽ trả lời. Không xin lỗi nhận sai, không hứa kết quả, không hứa thời hạn ngoài chính sách. Chưa biết ai nhận: chỗ tên người ghi `chưa có dữ liệu`.
-10. Ghi file theo mẫu, tự chấm và ghi điểm vào phiếu, rồi đặt `KẸT`, ghi: "cần chủ quyết khiếu nại, mức [mức]".
+10. Ghi file theo mẫu, tự chấm và ghi điểm vào phiếu, rồi đặt `KẸT`, ghi: "CHO_CHU: khiếu nại, mức [mức], khách nhắn lúc [HH:mm DD/MM]".
+
+## Đồng hồ
+
+Giờ tính từ tin khiếu nại đầu tiên của khách, không tính từ lúc lập phiếu.
+
+| Mức | Bản chuyển tới chủ | Chưa có người nhận |
+|---|---|---|
+| gấp | Làm trước mọi việc khác, ghi tóm tắt 3 câu rồi chuyển ngay, phần còn lại bổ sung sau | Máy nhắc chủ sau 2 giờ |
+| cao, thường | Trong lượt nhận phiếu | Máy nhắc chủ sau 2 giờ |
+
+"Có người nhận" là chủ hay nhân viên đã trả lời khách, hoặc chủ đã quyết. Câu chờ của AI không tính. Khách đang nhắn trên ALL1 Chat thì hỏi chủ bằng `AskUserQuestion`, ô tiêu đề ghi đúng chữ `Khiếu nại`: đồng hồ của máy chạy theo chữ này.
 
 ## Mẫu đầu ra
 
@@ -89,6 +100,7 @@ Ghi vào `thanh-pham/<mã việc>/chuyen-khieu-nai.md`:
 | Kiểm | Trục |
 |---|---|
 | Có tóm tắt đúng 3 câu, đúng một mức, và ít nhất một điều cần chủ quyết | Đúng đề |
+| Lý do `KẸT` mở đầu bằng `CHO_CHU: khiếu nại`, có giờ khách nhắn | Dùng được ngay |
 | Mức khớp bảng dấu hiệu; có sức khoẻ, an toàn hoặc doạ đăng công khai thì là "gấp" | Đúng đề |
 | Dòng chính sách chép nguyên văn kèm nguồn, hoặc ghi `chưa có dữ liệu` | Đúng dữ kiện |
 | Lời khách là nguyên văn, không viết lại | Đúng dữ kiện |
@@ -109,7 +121,7 @@ Thương hiệu hư cấu Rang Sớm, tin nhắn Fanpage.
 - Cần chủ quyết: 1. Có hoàn tiền gói tuần này không? 2. Ai trả lời khách?
 - Câu ghi nhận: "Rang Sớm đã nhận được tin của bạn và đã chuyển cho người phụ trách, [chưa có dữ liệu] sẽ trả lời bạn."
 
-Phiếu đặt `KẸT`: "cần chủ quyết khiếu nại, mức cao".
+Phiếu đặt `KẸT`: "CHO_CHU: khiếu nại, mức cao, khách nhắn lúc 09:10 27/11".
 
 Đạt vì: 3 câu tóm tắt, chính sách nguyên văn, chỗ thiếu ghi `chưa có dữ liệu`, câu ghi nhận không hứa gì.
 

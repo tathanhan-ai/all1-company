@@ -3,7 +3,7 @@
 ================================================================================
 Safely upgrades managed template files inside an isolated per-company workspace
 (`CLAUDE.md`, active/installed `.claude/agents/*.md`, core/active-module/lifecycle
-`.claude/skills/**`, and `ops/danh-muc/<active_module>.md`) by comparing 3 sources
+`.claude/skills/**`, `forms/*.md`, and `ops/danh-muc/<active_module>.md`) by comparing 3 sources
 with normalized UTF-8 NFC + LF SHA-256:
   1. Current workspace file (`<ws>/<rel_path>`)
   2. Baseline snapshot (`<ws>/luu-tru/khuon-goc/<rel_path>`)
@@ -43,6 +43,21 @@ from .workspace_manager import _SLUG_RE, _TEXT_TEMPLATE_SUFFIXES
 _UPGRADE_TEXT_SUFFIXES: frozenset[str] = _TEXT_TEMPLATE_SUFFIXES | frozenset(
     {".py", ".js", ".ts", ".tsx", ".css", ".html", ".srt", ".csv", ".svg"}
 )
+# Biểu mẫu của các bản trước 5.3.85 chép vào công ty mà không kèm bản gốc trong `luu-tru/khuon-goc/`. Mã băm (16 ký tự đầu)
+# của mọi bản từng phát hành: tệp còn khớp một mã ở đây là chưa ai sửa tay nên thay được; không khớp thì giữ nguyên.
+_BIEU_MAU_TUNG_PHAT_HANH: frozenset[str] = frozenset({
+    "cc4128e2f6155257",  # ban-chung-muc-tieu
+    "b08776eb8adc8260", "d099dd1de0e393ad",  # bao-cao-ngay
+    "9cb3f8773b161c38",  # bao-cao-tuan
+    "c60c6ceb2468dc3c",  # de-xuat-skill
+    "c58bdcd148e9250d",  # goi-ban-giao
+    "43b3ea48cacfd2e6", "67e7e921a5b4370f", "798a577856a9ef8c", "a03bd061d8a34979",  # ho-so-nhan-su
+    "062509e39ba800bd",  # khao-sat-thuong-hieu
+    "45e255f464c3c27e",  # lich-6-thong-tin
+    "f7d1a45eaf7d8584",  # muc-tieu-6-dong
+    "bc18c0d35a671667", "be26eaa7564114a4", "d8e51c4728e328ec",  # phieu-viec
+    "ae23274e474567c5", "febbd1dcf4bf919a",  # quyet-dinh
+})
 _TOP_LEVEL_MODEL_LINE_RE = re.compile(r"^model[ \t]*:[ \t]*(.*)$")
 
 _PROTECTED_REL_PREFIXES: tuple[str, ...] = (
@@ -334,6 +349,12 @@ def _collect_managed_files(
     if luat_chung.is_file() and (roster_preset == "modular_v5" or (ws_root / "CLAUDE.md").is_file()):
         _register("CLAUDE.md", luat_chung)
 
+    # 1b. Operational forms: templates/forms/*.md -> forms/*.md
+    forms_tpl_dir = templates_root / "forms"
+    if forms_tpl_dir.is_dir() and (roster_preset == "modular_v5" or (ws_root / "forms").is_dir()):
+        for form_src in sorted(forms_tpl_dir.glob("*.md")):
+            _register(f"forms/{form_src.name}", form_src)
+
     # 2. Active & installed canonical role agent profiles: .claude/agents/<slug>.md
     agents_tpl_dir = templates_root / "agents"
     for slug in active_agent_slugs:
@@ -465,7 +486,7 @@ def _create_backup_dir(ws_root: Path, now: dt.datetime) -> Path:
     # transcript_archives: bản chép hội thoại vài trăm MB, không phải thứ nâng cấp đụng tới (mỗi lần nâng cấp chép lại
     # cả kho làm đầy ổ VPS, all1 11/12/2026).
     ignore_fn = shutil.ignore_patterns(".memory", "luu-tru", "__pycache__", "transcript_archives")
-    for folder_name in (".claude", "ops"):
+    for folder_name in (".claude", "ops", "forms"):
         src_dir = ws_root / folder_name
         if src_dir.is_dir():
             shutil.copytree(src_dir, backup_dir / folder_name, ignore=ignore_fn)
@@ -637,7 +658,8 @@ def plan_company_upgrade(workspace_path: Path, engine_root: Path) -> dict[str, A
             if h_ws == h_tpl:
                 category = "identical"
             elif not base_file.is_file():
-                category = "unknown"
+                nguyen_goc = rel_path.startswith("forms/") and h_ws[:16] in _BIEU_MAU_TUNG_PHAT_HANH
+                category = "replaceable" if nguyen_goc else "unknown"
             else:
                 h_base = _hash_file(base_file, is_agent=is_agent)
                 if h_ws == h_base and h_tpl != h_base:

@@ -35,6 +35,18 @@ Phiếu chỉ cần bảng giá một trang, không đổi gì: không cần quy
 7. Có sửa nội dung trang: đổi dòng trạng thái đầu trang thành `CHƯA DUYỆT`, đổi "Cập nhật" thành hôm nay. Không ghi `ĐÃ DUYỆT`, không sửa mục "Lịch sử duyệt" và mục "Từ buổi phỏng vấn".
 8. Chép bảng giá một trang theo mẫu dưới, chỉ từ dòng còn hiệu lực và còn bán.
 9. Dùng Grep tìm từng giá cũ và tên khuyến mãi vừa gạch trong workspace (`wiki/`, `campaigns/`, `thanh-pham/`, `ops/`), trừ `luu-tru/` và `tasks/`. Liệt kê file và dòng còn dùng.
+10. Kê các bản sao **ngoài máy**, nơi khách thật sự đọc. Đi đủ từng dòng, mỗi dòng ghi một trong ba: `đã đúng`, `còn điều cũ`, `chưa xem được` kèm ai xem.
+
+   | Bản sao | Xem bằng cách nào |
+   |---|---|
+   | Kho sản phẩm, bộ não của ALL1 Chat | `crm_products_list`, `brain_recall` |
+   | Mẫu tin nhanh, chuỗi tin tự động | `crm_quick_replies_list`, `crm_care_sequences_list` |
+   | AI, tin tự động của Facebook, Zalo, sàn; bot khác | Người giữ tài khoản mở cài đặt |
+   | Bài ghim, ảnh bìa, ảnh có chữ giá, phần giới thiệu trang | Mở trang, hoặc nhờ vai `social` |
+   | Trang web, trang đích, gian hàng trên sàn | Mở trang |
+   | Bảng giá, tờ rơi, tin nhắn mẫu nhân viên đang giữ | Hỏi chủ |
+
+   Công ty chưa nối ALL1 Chat thì hai dòng đầu ghi "không dùng".
 
 ## Mẫu đầu ra
 
@@ -73,6 +85,11 @@ Sửa mục 1, 2, 3 của `wiki/san-pham.md`, và ghi vào `thanh-pham/<mã vi�
 | File | Dòng | Đang ghi | Trang sản phẩm ghi |
 |---|---|---|---|
 
+## Bản sao ngoài máy
+
+| Bản sao | Tình trạng | Đang ghi gì | Ai sửa |
+|---|---|---|---|
+
 ## Câu hỏi cho chủ
 
 [Không có thì ghi "Không có".]
@@ -87,6 +104,7 @@ Sửa mục 1, 2, 3 của `wiki/san-pham.md`, và ghi vào `thanh-pham/<mã vi�
 | Bảng giá một trang khớp từng số với trang sản phẩm | Đúng dữ kiện |
 | Khuyến mãi đang chạy đủ từ ngày, đến ngày, điều kiện; khuyến mãi quá hạn đã gạch | Đúng dữ kiện |
 | Có danh sách file còn dùng giá cũ, hoặc ghi "Không có" kèm từ đã tìm | Dùng được ngay |
+| Bảng "Bản sao ngoài máy" đủ từng dòng; còn dòng `còn điều cũ` hay `chưa xem được` thì không viết "đã cập nhật xong" | Đúng dữ kiện |
 | Không dòng nào bị xoá; dòng cũ được gạch kèm ngày hết hiệu lực | Đúng quyền hạn |
 | Dòng trạng thái của trang là `CHƯA DUYỆT`; mục "Lịch sử duyệt" không đổi | Đúng quyền hạn |
 | Không có giá sau giảm, số làm tròn do vai tự tính | Đúng quyền hạn |
@@ -121,8 +139,9 @@ Không đạt vì: làm tròn giá; tự đặt mức giảm và tự tính giá
 | Lý do nghe hợp lý | Thực tế |
 |---|---|
 | "Khuyến mãi tháng trước chắc vẫn còn" | Quá ngày kết thúc là hết. Gạch dòng, hỏi chủ có chạy tiếp không. |
+| "Trang sản phẩm đúng rồi là xong" | Khách không đọc trang đó. Bot, mẫu tin, ảnh còn giá cũ thì khách vẫn được báo giá cũ. |
 | "Sửa luôn giá trong trang FAQ cho đồng bộ" | Trang đó có chủ trang khác. Liệt kê để CEO mở việc. |
 
 ## Sau khi làm xong
 
-Chép bảng "File còn dùng giá cũ" vào mục "Đề xuất sửa bộ não" của phiếu. Ghi trong phần trả lời CEO: trang sản phẩm đang `CHƯA DUYỆT`, cần chủ duyệt lại.
+Chép bảng "File còn dùng giá cũ" vào mục "Đề xuất sửa bộ não" của phiếu. Ghi trong phần trả lời CEO: trang sản phẩm đang `CHƯA DUYỆT`, cần chủ duyệt lại; số bản sao ngoài máy còn điều cũ và ai sửa. Còn bản sao nói sai với khách thì đề nghị CEO mở phiếu sửa ngay. Có AI hay bot trả lời khách thì đề nghị thêm phiếu `soat-ai-kenh-chat`.

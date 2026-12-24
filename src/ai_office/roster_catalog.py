@@ -503,6 +503,7 @@ SIXTEEN_CANONICAL_ROLES: tuple[dict[str, Any], ...] = (
             "bao-cao-hoi-thoai",
             "cham-khach-im-lang",
             "chung-cat-hoi-thoai",
+            "soat-ai-kenh-chat",
             "ban-giao-all1",
         ),
         avatar_2d_id=6,
@@ -656,6 +657,24 @@ def resolve_canonical_slug(slug_or_alias: str) -> str:
     """Resolve a v4.1 legacy alias or v5 canonical slug to its canonical v5 slug."""
     clean = nfc(slug_or_alias).strip().lower()
     return LEGACY_ALIAS_TO_CANONICAL.get(clean, clean)
+
+
+# Kỹ năng thêm vào một vai sau khi đã có công ty chạy vai đó. Bảng nhân sự của công ty chỉ gieo một lần, nên thêm ở đây thì
+# công ty cũ mới thấy (`them_ky_nang_moi`).
+KY_NANG_THEM_SAU: dict[str, frozenset[str]] = {
+    "sale-cskh": frozenset({"cham-khach-im-lang", "chung-cat-hoi-thoai", "soat-ai-kenh-chat"}),
+}
+
+
+def them_ky_nang_moi(slug: str, dang_co: list[str]) -> list[str] | None:
+    """Danh sách kỹ năng mới của vai, hoặc None khi không phải đổi. Danh sách chủ đã tự sửa (bớt kỹ năng gốc, thêm kỹ năng
+    riêng) thì giữ nguyên."""
+    vai = CANONICAL_ROLE_BY_SLUG.get(slug)
+    if vai is None:
+        return None
+    chuan = list(vai["default_skills"])
+    thieu = set(chuan) - set(dang_co)
+    return chuan if thieu and set(dang_co) <= set(chuan) and thieu <= KY_NANG_THEM_SAU.get(slug, frozenset()) else None
 
 
 def get_canonical_role(slug_or_alias: str) -> dict[str, Any] | None:

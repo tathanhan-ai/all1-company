@@ -93,7 +93,8 @@ def tu_web(viec: Iterable[Mapping[str, Any]], de_xuat: Iterable[Mapping[str, Any
             continue  # hộp xin quyền, hộp của Claude Desktop: chủ đang ngồi ở đoạn chat thì tự thấy
         ma, _, ban = con.partition("|" if loai == "bai" else ":")
         ra.append(Muc(loai, ma, nfc(str(v.get("tieu_de") or ma)), nfc(str(v.get("chi_tiet") or "")), ban))
-    return sorted(ra, key=lambda m: _THU_TU.index(m.loai))
+    # Khiếu nại của khách đứng đầu: chủ đọc năm dòng đầu, và đây là việc không được đợi.
+    return sorted(ra, key=lambda m: (not (m.loai in ("cau_hoi", "can_chu") and "khiếu nại" in f"{m.tieu_de} {m.chi_tiet}".lower()), _THU_TU.index(m.loai)))
 
 
 def lay(api: Any) -> list[Muc]:
