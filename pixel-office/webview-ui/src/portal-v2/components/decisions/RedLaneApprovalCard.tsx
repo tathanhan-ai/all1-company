@@ -4,6 +4,7 @@ import { Button } from '@v2/components/ui/button.js';
 import { Card } from '@v2/components/ui/card.js';
 import { Input } from '@v2/components/ui/input.js';
 import { parseDecisionForOwner } from '@v2/lib/humanizeBusinessText.js';
+import { cn } from '@v2/lib/utils.js';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -54,7 +55,14 @@ export function RedLaneApprovalCard({
       {/* Header: Human Department + Clean Vector Lane Badge + Status */}
       <div className="flex flex-wrap items-start justify-between gap-2.5">
         <div className="flex min-w-0 flex-1 items-start gap-3">
-          <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full border border-destructive/30 bg-destructive/10 text-destructive">
+          <div
+            className={cn(
+              'mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full border',
+              parsed.laneTone === 'red'
+                ? 'border-destructive/30 bg-destructive/10 text-destructive'
+                : 'border-amber-500/30 bg-amber-500/15 text-amber-700 dark:text-amber-400',
+            )}
+          >
             <ShieldAlert className="size-4" aria-hidden="true" />
           </div>
 

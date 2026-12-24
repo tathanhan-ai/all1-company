@@ -27,6 +27,7 @@ def root(tmp_path: Path) -> Path:
     eng = OfficeOperationsEngine(store, roster_preset="modular_v5")
     for vai in ("social", "leader"):
         eng.enable_role(vai)
+    eng.update_onboarding_step(2, status="done", evidence="chủ duyệt hồ sơ")
     store.close()
     return tmp_path
 
@@ -264,3 +265,40 @@ def test_cho_chu_chot_nhip_thi_khong_lap_ke_hoach(root: Path, monkeypatch) -> No
     tep.write_text(json.dumps({"gio": ["20:00"]}), encoding="utf-8")  # chủ đã chốt
     assert vong_tuan.chay(root, "lap-ke-hoach", datetime(2026, 12, 18, 15, 0, tzinfo=VN_TZ))["da_gui"] is True
     assert len(sau_lenh()) == 1
+
+
+def test_cong_ty_chua_phong_van_thi_lich_khong_tu_giao_viec(root: Path) -> None:
+    """23/12/2026: công ty "test" vừa tạo, chưa phỏng vấn, 09:00 lịch đã giao Social thu số liệu và phiếu nằm chờ chủ duyệt."""
+    db = root / ".memory" / "office_brain.db"
+
+    def sql(cau: str) -> None:
+        conn = sqlite3.connect(db)
+        with conn:
+            conn.execute(cau)
+        conn.close()
+
+    def hang() -> int:
+        conn = sqlite3.connect(db)
+        try:
+            return conn.execute("SELECT COUNT(*) FROM channel_outbox").fetchone()[0] + len(_loi(root, "social")) + len(_loi(root, "leader"))
+        finally:
+            conn.close()
+
+    sql("UPDATE onboarding_steps SET status = 'pending' WHERE step_number = 2")
+    thu_sau = datetime(2026, 12, 11, 7, 0, tzinfo=VN_TZ)
+    for buoc, gio in (("so-lieu-kenh", THU_TU), ("pheu-tu-khoa", THU_NAM.replace(hour=15)), ("lap-ke-hoach", thu_sau), ("san-xuat", thu_sau)):
+        kq = vong_tuan.chay(root, buoc, gio)
+        assert kq["da_gui"] is False and "chưa duyệt hồ sơ phỏng vấn" in kq["ly_do"], buoc
+    for gio in (THU_NAM.replace(hour=16), thu_sau.replace(hour=12)):  # người gác cũng không gọi bù thay lịch
+        vong_tuan.chay(root, "gac", gio)
+    assert hang() == 0
+    # Công ty dùng từ trước khi có phỏng vấn: đã có lần chủ bấm duyệt thì lịch chạy như cũ.
+    from ai_office import so_duyet
+
+    conn = sqlite3.connect(db)
+    so_duyet.ensure_so_duyet_schema(conn)
+    cot = [r[1] for r in conn.execute("PRAGMA table_info(owner_approvals)") if r[3] and not r[5]]
+    with conn:
+        conn.execute(f"INSERT INTO owner_approvals ({', '.join(cot)}) VALUES ({', '.join('?' for _ in cot)})", ["x"] * len(cot))
+    conn.close()
+    assert vong_tuan.chay(root, "so-lieu-kenh", THU_TU)["da_gui"] is True

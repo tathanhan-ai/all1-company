@@ -110,6 +110,29 @@ def test_nhieu_doan_chat_nhan_vai_cung_luc_khong_mat_vai(cty) -> None:
     assert len(office_hook._load_session_roles(st)) == 24
 
 
+def test_so_vai_dang_bi_giu_thi_khong_ghi_de_thanh_so_rong(cty, monkeypatch) -> None:
+    from ai_office import thay_tep as tt
+
+    root, _ = cty
+    st = root / ".claude" / "state"
+    office_hook._save_session_role(st, "s1", title="Leader", role_slug="leader")
+    tep = office_hook._session_roles_path(st)
+    monkeypatch.setattr(tt, "CHO_TOI_DA_GIAY", 0.1)
+    that = Path.read_text
+
+    def bi_giu(self: Path, *a, **k):
+        if self == tep:
+            raise PermissionError(5, "Access is denied")
+        return that(self, *a, **k)
+
+    monkeypatch.setattr(Path, "read_text", bi_giu)
+    office_hook._save_session_role(st, "s2", title="Content", role_slug="content")
+    monkeypatch.setattr(Path, "read_text", that)
+    assert set(office_hook._load_session_roles(st)) == {"s1"}  # không đọc được thì không ghi, vai cũ còn nguyên
+    office_hook._save_session_role(st, "s2", title="Content", role_slug="content")
+    assert set(office_hook._load_session_roles(st)) == {"s1", "s2"}
+
+
 def test_ca_doi_ghi_so_cung_luc_khong_de_nhau(cty) -> None:
     root, _ = cty
     ds = role_chats(root)

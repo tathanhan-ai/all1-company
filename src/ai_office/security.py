@@ -29,8 +29,9 @@ class RedLaneApprovalRequiredError(PermissionError):
 
 
 SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
-    (re.compile(r"sk-ant-[a-zA-Z0-9_-]{12,}"), "«REDACTED_ANTHROPIC_TOKEN»"),
-    (re.compile(r"sk-(?:proj-)?[a-zA-Z0-9_-]{20,}"), "«REDACTED_OPENAI_KEY»"),
+    # Khoá không dính liền sau chữ hay số: "#ask-a-question-about-…" trong đường link không phải khoá (all1, 23/12/2026).
+    (re.compile(r"(?<![A-Za-z0-9])sk-ant-[a-zA-Z0-9_-]{12,}"), "«REDACTED_ANTHROPIC_TOKEN»"),
+    (re.compile(r"(?<![A-Za-z0-9])sk-(?:proj-)?[a-zA-Z0-9_-]{20,}"), "«REDACTED_OPENAI_KEY»"),
     (re.compile(r"github_pat_[A-Za-z0-9_]{22,}"), "«REDACTED_GITHUB_TOKEN»"),
     (re.compile(r"gh[pousr]_[A-Za-z0-9_]{20,}"), "«REDACTED_GITHUB_TOKEN»"),
     (re.compile(r"glpat-[A-Za-z0-9_-]{20,}"), "«REDACTED_GITLAB_TOKEN»"),

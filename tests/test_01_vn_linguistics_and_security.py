@@ -105,3 +105,13 @@ def test_red_lane_approval_interlock(tmp_path: Path) -> None:
 
     # Approved decision passes cleanly
     require_red_lane_approval("publish_pillar", "RED-002", dec_file)
+
+
+def test_link_co_chu_ask_khong_bi_coi_la_khoa_bi_mat() -> None:
+    from ai_office.security import redact_secrets
+
+    link = "Nguồn: https://github.com/x/archify#ask-a-question-about-the-repo-with-claude"
+    assert redact_secrets(link) == link
+    for khoa in ("sk-proj-" + "a1B2" * 6, "sk-ant-api03-" + "x9Y8" * 5):
+        for chu in (khoa, f"key={khoa}", f'"{khoa}"', f"({khoa})"):
+            assert khoa not in redact_secrets(chu), chu

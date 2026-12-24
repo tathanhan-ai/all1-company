@@ -32,6 +32,10 @@ BUOC = (
     "don-dep",
 )
 
+# Bước tự giao việc mới cho đội; công ty chưa phỏng vấn xong thì chưa chạy (xem `chua_khoi_tao`).
+BUOC_GIAO_VIEC = frozenset({"lap-ke-hoach", "san-xuat", "so-lieu-kenh", "pheu-tu-khoa"})
+GAC_GIAO_VIEC = frozenset({"buoc-tuan", "noi-chuoi"})
+
 TEN_NHAT_KY = "vong-tuan.json"
 TOI_DA_MOT_LUOT = 4
 LUOT_GIO = 2
@@ -1205,9 +1209,25 @@ def _gac_noi_chuoi(root: Path, conn: sqlite3.Connection, now: datetime, st: dict
         )
 
 
+def chua_khoi_tao(conn: sqlite3.Connection) -> bool:
+    """Chủ chưa duyệt hồ sơ và đội hình (bước 2 của tiến độ khởi tạo), cũng chưa từng bấm duyệt gì trong sổ duyệt.
+
+    Công ty mới tạo có đoạn chat là lịch chung của máy đã giao việc cho nó: 23/12/2026 công ty "test" chưa phỏng vấn mà
+    09:00 đã có phiếu thu số liệu Fanpage chờ chủ duyệt. Công ty cũ dùng từ trước khi có phỏng vấn thì đã có dòng trong sổ
+    duyệt, nên lịch vẫn chạy."""
+    try:
+        buoc = conn.execute("SELECT status FROM onboarding_steps WHERE step_number = 2").fetchone()
+        if buoc is None or str(buoc[0]) == "done":
+            return False
+        return conn.execute("SELECT 1 FROM owner_approvals LIMIT 1").fetchone() is None
+    except sqlite3.Error:
+        return False  # kho cũ chưa có bảng: chạy như trước nay
+
+
 def _gac(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> dict[str, Any]:
     viec: list[str] = []
     loi: list[str] = []
+    nghi = GAC_GIAO_VIEC if chua_khoi_tao(conn) else frozenset()
     for ten, ham in (
         ("workflow", _gac_workflow),
         ("den", _gac_den),
@@ -1220,6 +1240,8 @@ def _gac(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]
         ("sao-luu", _gac_sao_luu),
         ("noi-chuoi", _gac_noi_chuoi),
     ):
+        if ten in nghi:
+            continue
         try:
             ham(root, conn, now, st, viec)
         except Exception as exc:  # noqa: BLE001 - một phần hỏng không được làm các phần còn lại im lặng
@@ -1410,6 +1432,8 @@ def chay(root: Path, buoc: str, now: datetime, *, conn: sqlite3.Connection | Non
         conn = sqlite3.connect(str(root / ".memory" / "office_brain.db"), timeout=15.0)
     try:
         so_duyet.ensure_so_duyet_schema(conn)
+        if buoc in BUOC_GIAO_VIEC and chua_khoi_tao(conn):
+            return _kq(buoc, False, "chủ chưa duyệt hồ sơ phỏng vấn nên lịch chưa tự giao việc")
         if buoc == "tin-khach":
             # 3 phút một lần: không giữ khoá vòng tuần (không đọc hay ghi vong-tuan.json).
             return _HAM[buoc](root, conn, now, {})

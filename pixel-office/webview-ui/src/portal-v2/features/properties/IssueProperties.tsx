@@ -286,7 +286,7 @@ export function IssueProperties({
           )}
         </Row>
         <Row label="Loại việc">{chuaCo(phieu.loai_viec)}</Row>
-        <Row label="Làn Đỏ">{phieu.lan_do ? 'Có' : 'Không'}</Row>
+        <Row label="Cần chủ duyệt">{phieu.lan_do ? 'Có' : 'Không'}</Row>
         {phieu.decision_id ? (
           <Row label="Mã quyết định">
             <span data-testid="issue-decision-id" className="font-mono text-xs">

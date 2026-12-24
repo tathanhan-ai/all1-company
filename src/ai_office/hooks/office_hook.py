@@ -57,7 +57,7 @@ from ai_office.roster_catalog import (
     SIXTEEN_CANONICAL_ROLES,
     resolve_canonical_slug,
 )
-from ai_office.thay_tep import thay_tep
+from ai_office.thay_tep import kien_tri, thay_tep
 from ai_office.text_vn import fold_vn, nfc, slugify_vn
 from ai_office.wiki_sync import ingest_canonical_wiki_page, is_canonical_wiki_page
 
@@ -473,18 +473,22 @@ def _normalize_session_role_entry(entry: dict[str, Any]) -> dict[str, str]:
     return normalized
 
 
-def _load_session_roles(state_dir: Path) -> dict[str, dict[str, str]]:
+def _load_session_roles(state_dir: Path, *, nem_loi: bool = False) -> dict[str, dict[str, str]]:
+    """Vai của từng phiên. `nem_loi`: tệp có mà không đọc được thì ném `OSError`, để nơi sắp ghi đè không tưởng sổ rỗng."""
     path = _session_roles_path(state_dir)
     if not path.is_file():
         return {}
     try:
-        raw = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+        raw = json.loads(kien_tri(lambda: path.read_text(encoding="utf-8", errors="replace")))
         if isinstance(raw, dict):
             return {
                 str(k): _normalize_session_role_entry(v)
                 for k, v in raw.items()
                 if isinstance(v, dict)
             }
+    except OSError:
+        if nem_loi:
+            raise
     except Exception:  # noqa: BLE001
         pass
     return {}
@@ -493,14 +497,18 @@ def _load_session_roles(state_dir: Path) -> dict[str, dict[str, str]]:
 def _save_session_role(state_dir: Path, safe_sid: str, *, title: str, role_slug: str) -> None:
     from ai_office.ghi_so_phien import khoa_tep
 
-    # Cả đội mở cùng lúc: đọc, sửa, ghi phải nằm trong một khoá, không thì đoạn chat sau xoá vai của đoạn chat trước.
-    with khoa_tep(state_dir / "session_roles.lock", cho_s=3.0, cu_s=10.0):
+    # Cả đội mở cùng lúc: đọc, sửa, ghi phải nằm trong một khoá, không thì đoạn chat sau xoá vai của đoạn chat trước. Máy bận
+    # thì mỗi lượt ghi mất vài trăm mili giây, 16 đoạn chat xếp hàng quá 3 giây là thường (23/12/2026); hook có 10 giây.
+    with khoa_tep(state_dir / "session_roles.lock", cho_s=7.0, cu_s=10.0):
         _ghi_vai_phien(state_dir, safe_sid, title=title, role_slug=role_slug)
 
 
 def _ghi_vai_phien(state_dir: Path, safe_sid: str, *, title: str, role_slug: str) -> None:
     state_dir.mkdir(parents=True, exist_ok=True)
-    roles = _load_session_roles(state_dir)
+    try:
+        roles = _load_session_roles(state_dir, nem_loi=True)
+    except OSError:
+        return  # thà thiếu một vai (lượt sau hook ghi lại) còn hơn ghi đè mất vai của cả đội
     roles[safe_sid] = _normalize_session_role_entry(
         {
             "title": title,
@@ -517,14 +525,7 @@ def _ghi_vai_phien(state_dir: Path, safe_sid: str, *, title: str, role_slug: str
             encoding="utf-8",
             newline="\n",
         )
-        for attempt in range(5):
-            try:
-                os.replace(tmp_path, path)
-                break
-            except PermissionError:
-                if attempt == 4:
-                    raise
-                time.sleep(0.01)
+        thay_tep(tmp_path, path)
     except Exception:  # noqa: BLE001
         pass
     finally:

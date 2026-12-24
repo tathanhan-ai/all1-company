@@ -1461,7 +1461,7 @@ export function PortalV2App({
       >
         <CredenzaContent className="overflow-hidden p-0 sm:max-w-xl" showCloseButton={false}>
           <CredenzaHeader className="sr-only">
-            <CredenzaTitle>Làn Đỏ chờ anh/chị duyệt</CredenzaTitle>
+            <CredenzaTitle>Đề xuất chờ anh/chị duyệt</CredenzaTitle>
             <CredenzaDescription>
               Duyệt, yêu cầu sửa hoặc bác bỏ đề xuất này; Thu gọn thì đề xuất vẫn chờ ở Hộp thư.
             </CredenzaDescription>

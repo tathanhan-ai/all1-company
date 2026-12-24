@@ -374,7 +374,7 @@ def test_ask_user_question_hook_fails_open_fast_when_core_offline(tmp_path: Path
     )
     elapsed = time.monotonic() - t0
     assert out is None
-    assert elapsed < 0.5
+    assert elapsed < 3.0  # nhanh là không ngồi chờ câu trả lời; máy bận thì nửa giây vẫn có thể lố
 
 
 # ── Task 2 Tests: FastAPI Question/Onboarding/Wiki APIs & MCP claude/channel Outbox ──

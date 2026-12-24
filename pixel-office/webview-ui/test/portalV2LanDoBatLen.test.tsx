@@ -1,6 +1,6 @@
 // typescript ~5.9 / pixel-office/webview-ui/test/portalV2LanDoBatLen.test.tsx / vitest
 // Làn Đỏ chờ duyệt bật lên giữa màn hình như câu hỏi của nhân sự AI; cùng bộ lọc và cùng đường ghi với Hộp thư.
-import { LanDoBatLen } from '@v2/components/decisions/LanDoBatLen.js';
+import { LanDoBatLen, tieuDeLan } from '@v2/components/decisions/LanDoBatLen.js';
 import {
   chonDeXuatBatLen,
   deXuatChoDuyet,
@@ -80,6 +80,14 @@ describe('LanDoBatLen', () => {
     expect(html).toContain('Thu gọn');
     expect(html).toContain('Mở Hộp thư');
     expect(html).toContain('máy chủ không trả lời');
+  });
+});
+
+describe('tieuDeLan', () => {
+  it('ghi đúng làn, không gọi phiếu Làn Vàng là Làn Đỏ', () => {
+    expect(tieuDeLan({ ...dx('DEC-261223-01'), lane: 'Làn Vàng' })).toBe('Làn Vàng chờ anh/chị duyệt');
+    expect(tieuDeLan({ ...dx('RED-1'), lane: '🔴 Làn Đỏ' })).toBe('Làn Đỏ chờ anh/chị duyệt');
+    expect(tieuDeLan({ ...dx('RED-2'), lane: '' })).toBe('Làn Đỏ chờ anh/chị duyệt'); // không rõ làn: coi là đỏ
   });
 });
 

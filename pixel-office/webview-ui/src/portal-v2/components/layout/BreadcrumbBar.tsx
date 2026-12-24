@@ -207,7 +207,7 @@ export function BreadcrumbBar({
               onClick={onOpenApprovals}
             >
               <ShieldAlert className="size-3.5 shrink-0" />
-              <span className="hidden @3xl/header:inline">Làn Đỏ</span>
+              <span className="hidden @3xl/header:inline">Chờ duyệt</span>
               <span>{pendingDecisionsCount}</span>
             </Button>
           ) : null}

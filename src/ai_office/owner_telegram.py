@@ -472,8 +472,9 @@ def _card_key(decision_id: str) -> str:
 def decision_card(item: dict[str, Any], key: str = "") -> tuple[str, dict[str, Any]]:
     did = str(item.get("decision_id") or item.get("id"))
     key = key or _card_key(did)
+    lan = str(item.get("lane") or "Làn Đỏ")
     text = _short(
-        f"🔴 {item.get('lane') or 'Làn Đỏ'} chờ duyệt [{did}]\n"
+        f"{'🟡' if 'vàng' in nfc(lan).lower() else '🔴'} {lan} chờ duyệt [{did}]\n"
         f"Phòng: {item.get('department', '')} · Ngày: {item.get('date', '')}\n\n"
         f"{item.get('proposal', '')}\n\n"
         f"Phương án: {item.get('options', '')}"
@@ -1040,7 +1041,7 @@ class OwnerBot:
             f"Trực ban: {'đang trực' if duty.get('online') else 'chưa online'}"
             f" · lệnh chờ: {duty.get('pending', 0)}\n"
             f"{conn.get('ghi_chu', '')}\n"
-            f"Đề xuất Làn Đỏ đang chờ: {len(pending)}"
+            f"Đề xuất đang chờ duyệt: {len(pending)}"
         )
 
     # outbound ---------------------------------------------------------------------------------------

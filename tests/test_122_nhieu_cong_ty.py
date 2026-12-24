@@ -405,6 +405,9 @@ def test_giu_moi_bot_moi_cong_ty_mot_luong(hai: dict[str, Path]) -> None:
     dem = iter([False, False, False, True])
     assert tg.giu_moi_bot(dung=lambda: next(dem), ngu=ngu, giu=giu, log=lambda _m: None) == 0
     assert mo == [tg._home(), tg.NhaBot(tg._home(), "cty-b")]  # luồng còn sống thì không mở thêm
+    han = time.monotonic() + 20
+    while len(nghi) < 2 and time.monotonic() < han:  # luồng của công ty vừa gỡ tự nghỉ, không ai chờ nó
+        time.sleep(0.02)
     assert sorted(nghi) == ["cty-b", "dau"]
 
 

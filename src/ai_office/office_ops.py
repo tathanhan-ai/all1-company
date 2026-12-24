@@ -4338,7 +4338,7 @@ class OfficeOperationsEngine:
         ]
         for t in tasks:
             sc = f"{t['review_score']}/10" if t["review_score"] is not None else "—"
-            ceo_flag = "Có (Làn Đỏ)" if t["requires_ceo_approval"] else "Không"
+            ceo_flag = "Có" if t["requires_ceo_approval"] else "Không"
             t_type = t.get("ticket_type") or "le"
             title_cell = str(t["title"]).replace("|", "/")
             ops_ev = str(
