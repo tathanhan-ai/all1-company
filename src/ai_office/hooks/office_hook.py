@@ -842,6 +842,10 @@ def handle_stop(
     ly_do_duyet = _duyet_khi_dung(data, _infer_project_root(state_dir, project_root))
     _dong_lenh_chu(data, _infer_project_root(state_dir, project_root))
     try:
+        _ghi_cua_chu(data, _infer_project_root(state_dir, project_root))
+    except Exception:  # noqa: BLE001 - không ghi được cửa của chủ thì câu hỏi đi đường web như cũ
+        pass
+    try:
         cu = _handle_stop_ghi_nhat_ky(data, state_dir, project_root)
     except Exception:  # noqa: BLE001 - nhật ký hỏng không được làm mất kết quả duyệt vừa áp
         cu = None
@@ -1256,8 +1260,11 @@ def mirror_wrap_up_to_web(data: dict[str, Any], project_root: Path, *, core_url:
     return question_id
 
 
-def close_wrap_up_cards(project_root: Path, session_id: str, *, core_url: str | None = None) -> int:
+def close_wrap_up_cards(
+    project_root: Path, session_id: str, *, core_url: str | None = None, truoc: datetime | None = None
+) -> int:
     """The owner answered in Claude Desktop (or a newer box came): the web copies of this chat's boxes close.
+    `truoc`: only boxes asked before this moment (the owner spoke then; a box made after it is still waiting).
 
     Closed through the web API so open pages drop the card at once; straight in the database when the web is down.
     """
@@ -1274,8 +1281,10 @@ def close_wrap_up_cards(project_root: Path, session_id: str, *, core_url: str | 
             ids = [
                 str(r[0])
                 for r in conn.execute(
-                    "SELECT question_id FROM office_questions WHERE session_id = ? AND status = ? AND questions_json LIKE ?",
-                    (sid, QUESTION_DEFERRED, f"%{marker}%"),
+                    "SELECT question_id FROM office_questions WHERE session_id = ? AND status = ? AND questions_json LIKE ? "
+                    "AND created_at < ?",
+                    (sid, QUESTION_DEFERRED, f"%{marker}%",
+                     truoc.astimezone(timezone.utc).isoformat(timespec="seconds") if truoc is not None else "9"),
                 ).fetchall()
             ]
             origin = (
@@ -1320,8 +1329,12 @@ def handle_user_prompt_submit(
     *,
     pixel_url: str,
 ) -> dict[str, Any] | None:
-    # A new prompt in a chat (the owner typed, or the CEO relayed an answer): its web boxes are answered.
-    close_wrap_up_cards(project_root, str(data.get("session_id") or ""))
+    # A new prompt in a chat (the owner typed, or the CEO relayed an answer): its web boxes are answered. A team chat is
+    # also woken by the machine every few minutes (24/12/2026: 52 of a client's 73 questions closed that way in under two
+    # minutes, before anyone could read them), so its box closes only on a relayed answer here, or in `_ghi_cua_chu`.
+    doi = _doan_chat_doi(project_root, data)
+    if doi is None or doi["vai"] == "ceo" or "<cross-session-message" in str(data.get("prompt") or "").lower():
+        close_wrap_up_cards(project_root, str(data.get("session_id") or ""))
     _dong_lenh_chu(data, project_root)
     now_hm = _now_local_hm()
     prompt = nfc(str(data.get("prompt") or "")).strip()
@@ -1335,6 +1348,8 @@ def handle_user_prompt_submit(
         duyet = _duyet_qua_chat(data, project_root)
         if duyet:
             additional_context = f"{additional_context}\n{duyet}"
+        if nhac := _nhac_so_cho_chu(data, project_root):
+            additional_context = f"{additional_context}\n{nhac}"
         return {
             "hookSpecificOutput": {
                 "hookEventName": "UserPromptSubmit",
@@ -1429,6 +1444,19 @@ def handle_ask_user_question_pre_tool(
 
     huong = _huong_cau_hoi(original_questions, role_title)
     kho = project_root / ".memory" / "office_brain.db"
+    chu_o_claude = False
+    if doi is not None:
+        if doi["vai"] == "ceo" and not huong and _chu_dang_nhan_o_day(project_root, safe_sid):
+            # Chủ đang ngồi ngay đây: hỏi bằng chữ kèm nút cuối lượt. Biểu mẫu chặn cả đoạn chat, và câu trả lời bấm trong
+            # biểu mẫu không phải chữ chủ gõ nên không dùng làm lệnh được.
+            return _tu_choi_hop_hoi("PreToolUse", QUESTION_IN_CHAT_REASON)
+        chu_o_claude = _cua_chu(project_root) == "claude"
+        if chu_o_claude:
+            from ai_office.question_watch import cau_dang_mo
+
+            cu = cau_dang_mo(kho, doi["vai"], original_questions)
+            if cu:
+                return _tu_choi_hop_hoi("PreToolUse", _ly_do_vao_so(doi, cu))
     cau_hoi = {
         "session_id": safe_sid,
         "role_slug": role_slug,
@@ -1470,6 +1498,11 @@ def handle_ask_user_question_pre_tool(
     )
 
     question_url = f"{origin}/api/v4/questions/{urllib.parse.quote(question_id, safe='')}"
+    if chu_o_claude and doi is not None:
+        # Chủ nói chuyện trong Claude, không ai ngồi ở web để trả lời kịp: vào sổ ngay, đoạn chat làm tiếp việc khác.
+        if not origin or _post_question_action(question_url, QUESTION_DEFERRED) != QUESTION_DEFERRED:
+            _hoan_sang_web(kho, question_id)
+        return _tu_choi_hop_hoi("PreToolUse", _ly_do_vao_so(doi, question_id))
     outcome, current = _wait_on_web_question(
         question_url,
         max_wait_sec=max_wait_sec,
@@ -1560,6 +1593,75 @@ def _tu_choi_hop_hoi(su_kien: str, ly_do: str) -> dict[str, Any]:
 
 def _ly_do_cho_web(doi: dict[str, str], question_id: str) -> str:
     return (QUESTION_DEFERRED_REASON if doi["vai"] == "ceo" else QUESTION_RELAYED_REASON).format(question_id=question_id)
+
+
+def _ly_do_vao_so(doi: dict[str, str], question_id: str) -> str:
+    return (QUESTION_LEDGER_CEO_REASON if doi["vai"] == "ceo" else QUESTION_LEDGER_REASON).format(question_id=question_id)
+
+
+def _voi_kho(project_root: Path, viec: Any) -> Any:
+    """Chạy `viec(conn)` trên một kết nối riêng tới kho của công ty; không có kho hay lỗi thì None. Không bao giờ ném lỗi."""
+    import sqlite3
+
+    db = project_root / ".memory" / "office_brain.db"
+    try:
+        if not db.is_file():
+            return None
+        conn = sqlite3.connect(str(db), timeout=3.0)
+        try:
+            return viec(conn)
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001 - hook không được làm hỏng đoạn chat
+        return None
+
+
+def _chu_dang_nhan_o_day(project_root: Path, session_id: str) -> Any:
+    """Lúc chủ gõ câu mở lượt đang chạy của đoạn chat này, None khi không phải lượt của chủ."""
+    from ai_office import so_cho_chu
+
+    return _voi_kho(project_root, lambda c: so_cho_chu.chu_dang_nhan_o_day(c, session_id, datetime.now(timezone.utc)))
+
+
+def _cua_chu(project_root: Path) -> str:
+    """Chủ đang dùng "claude" hay "web" (docs/36 A1)."""
+    from ai_office import so_cho_chu
+
+    return _voi_kho(project_root, lambda c: so_cho_chu.cua_chinh(project_root, c, datetime.now(timezone.utc))) or so_cho_chu.WEB
+
+
+def _la_doan_chat_ceo(data: dict[str, Any], project_root: Path) -> bool:
+    doi = _doan_chat_doi(project_root, data)
+    return doi is not None and doi["vai"] == "ceo"
+
+
+def _nhac_so_cho_chu(data: dict[str, Any], project_root: Path) -> str:
+    """Chủ vừa nhắn trong đoạn chat CEO: nhắc CEO đọc sổ việc chờ chủ, mỗi ngày một lần hoặc khi có việc gấp mới."""
+    from ai_office import duyet_chat, so_cho_chu
+
+    if not duyet_chat.la_chu_go(str(data.get("prompt") or "")) or not _la_doan_chat_ceo(data, project_root):
+        return ""
+    sid = sanitize_session_id(data.get("session_id"))
+    return _voi_kho(project_root, lambda c: so_cho_chu.cau_nhac(c, sid, datetime.now(timezone.utc))) or ""
+
+
+def _ghi_cua_chu(data: dict[str, Any], project_root: Path) -> None:
+    """Hết lượt: lượt này do chủ gõ thì ghi chủ đang dùng cửa Claude, và đóng thẻ hỏi cũ của đoạn chat mà chủ vừa trả lời.
+
+    Làm ở `Stop` vì lúc đó bản ghi phiên đã có dòng chủ gõ; lúc `UserPromptSubmit` thì việc hẹn giờ và chủ gõ nhìn như nhau."""
+    from ai_office import so_cho_chu
+
+    sid = sanitize_session_id(data.get("session_id"))
+    doi = _doan_chat_doi(project_root, data)
+    if doi is None:
+        return
+    luc = _chu_dang_nhan_o_day(project_root, sid)
+    if luc is None:
+        return
+    if doi["vai"] == "ceo":
+        so_cho_chu.ghi_cua_claude(project_root, luc)
+    else:
+        close_wrap_up_cards(project_root, sid, truoc=luc)
 
 
 def _ly_do_da_xong(status: str) -> str:
@@ -2277,8 +2379,19 @@ QUESTION_NOT_STORED_REASON = (
 )
 QUESTION_SKIPPED_REASON = "Chủ bỏ qua câu hỏi này trên web: giữ nguyên hiện trạng, đừng hỏi lại câu này."
 QUESTION_IN_CHAT_REASON = (
-    "Chủ muốn trả lời ngay trong đoạn chat này. Viết câu hỏi và các lựa chọn bằng chữ, đánh số, rồi dừng lượt để chủ "
-    "gõ trả lời. Đừng gọi lại AskUserQuestion cho câu này."
+    "Chủ muốn trả lời ngay trong đoạn chat này. Hỏi bằng chữ ở cuối câu trả lời: một câu ngắn, kèm đề xuất của bạn và hai ba "
+    "lựa chọn; có công cụ wrap_up thì đặt câu hỏi vào `ask`, lựa chọn vào `actions` để chủ bấm. Rồi dừng lượt. Nhiều câu thì "
+    "hỏi câu quan trọng nhất trước. Đừng gọi lại AskUserQuestion cho câu này."
+)
+QUESTION_LEDGER_CEO_REASON = (
+    "Chủ đang làm việc với bạn trong đoạn chat này, không mở web, và lúc này chủ không ở đây. Câu hỏi đã vào sổ việc chờ chủ "
+    "(mã {question_id}); chủ nhắn lại thì máy nhắc bạn đọc sổ. Đừng tự quyết thay chủ: làm tiếp phần không phụ thuộc câu "
+    "này, hoặc dừng lượt."
+)
+QUESTION_LEDGER_REASON = (
+    "Câu hỏi đã vào sổ việc chờ chủ (mã {question_id}). Chủ làm việc với CEO trong Claude: CEO đọc câu này cho chủ rồi câu "
+    "trả lời tới thẳng đoạn chat này. Đừng tự quyết thay chủ, đừng hỏi lại câu này: làm tiếp phần không phụ thuộc, hoặc dừng "
+    "lượt để chờ. Việc gấp có hạn giờ thì báo Kẹt với CHO_CHU để CEO nhắn chủ ngay."
 )
 QUESTION_DEFERRED_REASON = (
     "Chủ chưa trả lời câu hỏi này trên web. Câu hỏi vẫn nằm trên web (mã {question_id}); chủ trả lời lúc nào thì "
@@ -3516,7 +3629,7 @@ BAT_TAT_VAI_TOOL = "mcp__ai-office-memory__bat_tat_vai"
 # `bat_tat_vai` và ba công cụ lệnh của chủ (`ai_office.lenh_chu`): chỉ đoạn chat CEO.
 CHI_CEO_TOOLS = frozenset(
     {BAT_TAT_VAI_TOOL}
-    | {f"{_CONG_CU_PHIEU_TIEN_TO}{t}" for t in ("ghi_lenh_chu", "lam_theo_lenh", "mo_lai_chrome")}
+    | {f"{_CONG_CU_PHIEU_TIEN_TO}{t}" for t in ("ghi_lenh_chu", "lam_theo_lenh", "mo_lai_chrome", "viec_cho_chu", "ghi_loi_chu")}
 )
 
 

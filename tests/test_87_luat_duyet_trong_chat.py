@@ -40,10 +40,11 @@ def test_docs_nhan_duyet_va_tien_do():
 
 def test_luat_hen_han_remote_fanpage_va_cach_bao():
     luat = _doc("templates/LUAT-CHUNG.md")
-    for cum in ("15 phút", "Remote Control", "nút Đồng ý", "nhãn DUYỆT", "đã nhận, hệ thống sẽ ghi khi em trả lời xong"):
+    for cum in ("15 phút", "Remote Control", "nút Đồng ý", "nhãn DUYỆT", "đã nhận, hệ thống sẽ ghi khi em trả lời xong",
+                "Sửa <mã>: <lý do>", "Bác bỏ <mã>"):
         assert cum in luat, cum
     ceo = _doc("templates/agents/ceo.md")
-    for cum in ("Sửa <mã>: <lý do>", "Bác bỏ <mã>", "đã nhận, hệ thống sẽ ghi khi em trả lời xong"):
+    for cum in ('"Duyệt" / "Sửa" / "Bác bỏ" kèm mã phiếu', "đã nhận, hệ thống sẽ ghi khi em trả lời xong"):
         assert cum in ceo, cum
     assert "lựa chọn bấm trong biểu mẫu hỏi đáp không phải lời duyệt" in ceo
     assert "nhãn DUYỆT" in _doc("templates/skills/truc-ban/SKILL.md")

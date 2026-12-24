@@ -347,7 +347,7 @@ def test_awaiting_ops_handoff_before_done_and_unlock(tmp_path: Path) -> None:
         )
         int_done = ops.apply_ceo_approval_to_task(t_int["task_code"], verdict="APPROVED")
         assert int_done["status"] == "done"
-        assert int_done["unlocked_next_tasks"] == 1
+        assert int_done["unlocked_next_tasks"] == 0  # phiếu sau đã mở từ lúc phiếu trước đạt chấm chéo (docs/36 A6)
         dep_row = store.conn.execute(
             "SELECT status FROM office_tasks WHERE task_code = ?", (t_int_dep["task_code"],)
         ).fetchone()

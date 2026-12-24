@@ -25,7 +25,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from . import can_chu, hang_viec, lenh_chu, luot_chay, phieu_giao
+from . import can_chu, hang_viec, lenh_chu, luot_chay, phan_lan, phieu_giao
 from .memory_store import now_iso
 from .phieu_kho import UU_TIEN, ghi_hoat_dong, tac_gia, trang_thai_hien_thi
 from .phieu_tep import duong_tep_phieu
@@ -176,12 +176,15 @@ def _nhan(row: Any) -> str:
 
 
 def _chan_boi(ops: "OfficeOperationsEngine", row: Any) -> str | None:
-    """Mã phiếu phụ thuộc chưa `done` (phiếu phụ thuộc không còn trong bảng thì không chặn)."""
+    """Mã phiếu phụ thuộc chưa xong. Phiếu đó không còn trong bảng, hoặc đã đạt chấm chéo và chỉ chờ chủ xem (không phải
+    Làn Đỏ), thì không chặn (docs/36 A6)."""
     dep = _sach(row["depends_on_code"])
     if not dep:
         return None
-    d = ops.conn.execute("SELECT status FROM office_tasks WHERE task_code = ?", (dep,)).fetchone()
-    if d is None or str(d[0]) == "done":
+    d = ops.conn.execute(
+        "SELECT status, action_type, budget_vnd FROM office_tasks WHERE task_code = ?", (dep,)
+    ).fetchone()
+    if d is None or str(d[0]) == "done" or (str(d[0]) == "awaiting_ceo" and not phan_lan.la_lan_do(d[1], d[2])):
         return None
     return dep
 

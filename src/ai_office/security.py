@@ -82,6 +82,24 @@ def redact_secrets(text: str) -> str:
     return out
 
 
+_HOA = r"[A-ZÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬĐÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴ]"
+_THUONG = r"[a-zàáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ]"
+_TEN_SAU_XUNG_HO_RE = re.compile(
+    rf"(?<!\w)(?P<xung>[Kk]hách(?: hàng)?(?: tên| là)?|[Aa]nh|[Cc]hị|[Cc]ô|[Cc]hú|[Bb]ác)\s+(?P<ten>{_HOA}{_THUONG}+(?:\s+{_HOA}{_THUONG}+){{1,3}})(?!\w)"
+)
+
+
+def che_ten_nguoi(text: str, giu: frozenset[str] = frozenset()) -> str:
+    """Che họ tên đi ngay sau "khách", "anh", "chị"… trong chữ sẽ lên kho sao lưu. `giu`: các cụm viết hoa là tên trang, tên
+    hàng, tên vai (chữ thường). Chỉ nhận tên từ hai chữ; tên một chữ hay tên không có xưng hô thì máy không nhận ra được."""
+
+    def _che(m: re.Match[str]) -> str:
+        ten = m["ten"].lower()
+        return m[0] if any(ten in g or g in ten for g in giu) else f"{m['xung']} [đã che tên]"
+
+    return _TEN_SAU_XUNG_HO_RE.sub(_che, text or "")
+
+
 def deidentify_training_text(text: str) -> str:
     """
     Scrub both credentials and customer PII (emails, VN phone numbers, 9-19 digit bank/card numbers)

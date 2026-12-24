@@ -365,7 +365,7 @@ def _iter_safe_workspace_files(office_root: Path) -> list[tuple[str, bytes]]:
             raw = redact_secrets(nfc(fp.read_text(encoding="utf-8-sig"))).encode("utf-8")
             collected.append((single_name, raw))
 
-    for folder_rel in ("wiki", "ops", "nhat-ky", ".claude/skills", ".claude/agents"):
+    for folder_rel in ("wiki", "ops", "nhat-ky", "quyet-dinh", ".claude/skills", ".claude/agents", ".claude/agent-memory"):
         folder = root / folder_rel
         if not folder.is_dir():
             continue

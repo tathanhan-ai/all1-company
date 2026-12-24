@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from ai_office import phan_lan
 from ai_office.memory_store import OfficeMemoryStore
 from ai_office.office_ops import OfficeOperationsEngine
 from ai_office.trust_exp import automatic_level, experience_by_role, level_progress
@@ -90,6 +91,9 @@ def test_ticket_sync_levels_roles_up_and_the_roster_shows_progress(tmp_path: Pat
     for i in range(10, 14):
         _ticket(ops, f"261209-{i}", "nghien-cuu", 9)
     ops.sync_markdown_task_tickets()
+    # Việc nội bộ không chờ chủ (mặc định): lên cấp không bớt được gì nên web không mời chủ bấm.
+    assert not {r["agent_slug"]: r for r in ops.get_trust_roster()}["nghien-cuu"]["len_cap"]["chu_duyet"]
+    phan_lan.dat_viec_noi_bo(ops.conn, phan_lan.CHU)
     row = {r["agent_slug"]: r for r in ops.get_trust_roster()}["nghien-cuu"]
     assert row["trust_level"] == 3  # 10 in a row: eligible, the owner decides
     assert row["eligible_promotion_to"] == 4

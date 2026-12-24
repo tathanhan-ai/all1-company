@@ -13,7 +13,9 @@
 - [mã việc]: [ai kẹt], vì [lý do], đã xử lý tới [bước nào]
 
 ## 3. Chờ anh/chị duyệt
-- [mã việc] [tên việc]: [đường dẫn file] (xếp việc gấp lên trước)
+[danh sách đánh số của `viec_cho_chu`, tối đa 5 dòng; còn bao nhiêu việc nữa]
+
+Vừa ghi theo lời anh/chị: [các điều mới ghi hôm nay, hoặc bỏ dòng này]
 
 ## 4. Ngày mai
 1. [việc quan trọng nhất]

@@ -191,6 +191,28 @@ def cau_vua_hoi(db_path: Any, session_id: str, questions: list[Any], *, trong_s:
     return None
 
 
+def cau_dang_mo(db_path: Any, role_slug: str, questions: list[Any]) -> str | None:
+    """Mã câu hỏi còn mở mà đúng vai này đã hỏi đúng các câu này: hỏi lần nữa chỉ làm sổ của chủ dài thêm."""
+    chu = [nfc(str(q.get("question") or "")).strip() for q in questions if isinstance(q, dict)]
+    try:
+        conn = _mo_kho(db_path)
+        if conn is None:
+            return None
+        try:
+            for r in conn.execute(
+                "SELECT question_id, questions_json FROM office_questions WHERE role_slug = ? AND status = ? ORDER BY created_at DESC",
+                (role_slug, QUESTION_DEFERRED),
+            ).fetchall():
+                cu = json.loads(r["questions_json"] or "[]")
+                if [str(x.get("question") or "") for x in cu if isinstance(x, dict)] == chu:
+                    return str(r["question_id"])
+        finally:
+            conn.close()
+    except (sqlite3.Error, ValueError):
+        pass
+    return None
+
+
 def with_listening(questions: list[dict[str, Any]], watch: QuestionWatch, *, now: float | None = None) -> list[dict[str, Any]]:
     """Adds `nghe` (someone still waits for this answer) and `cach_nhan` (how the answer travels)."""
     out = []

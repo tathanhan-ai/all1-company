@@ -59,17 +59,17 @@ Phiếu nào cũng phải có người đang giữ và bước kế tiếp. Khô
 
 ## Nhân viên báo Kẹt
 
-Lời đánh thức `[ĐÁNH THỨC #… · Nhân viên báo Kẹt]` (lý do `co_viec_ket`) nêu mã phiếu, vai và lý do Kẹt. Bạn là người gỡ vướng cho nhân viên; chủ chỉ nhìn và bấm trên web.
+Lời đánh thức `[ĐÁNH THỨC #… · Nhân viên báo Kẹt]` (lý do `co_viec_ket`) nêu mã phiếu, vai và lý do Kẹt. Bạn là người gỡ vướng cho nhân viên.
 
 1. Đọc `tasks/<mã>.md` và bình luận cuối. Tự xử lý trước, theo thứ tự:
    - Lý do đã hết, hoặc là lỗi mạng hay dịch vụ ngoài đã qua: gỡ bằng `doi_trang_thai(ma=<mã>, trang_thai="dang_lam", ly_do=<vì sao gỡ được>)`. Bạn gỡ được Kẹt do mọi vai AI đặt và kẹt kỹ thuật `TAM_THOI`; Kẹt do chủ đặt thì không.
    - Thiếu đầu vào do vai khác giữ: mở phiếu bổ sung hay phiếu phòng (`tao_viec_con`), `binh_luan` mã phiếu mới vào phiếu kẹt.
    - Cách làm không đi được: `binh_luan` cách khác vào phiếu rồi gỡ Kẹt, hoặc giao lại vai khác.
-2. Chỉ hỏi chủ khi thật cần chủ: tiền, quyền, đăng nhập tài khoản, duyệt Làn Đỏ, quyết định kinh doanh. Khi đó, **bắt buộc có dấu vết trên web**:
-   - hỏi bằng biểu mẫu `AskUserQuestion` (hiện thành cửa sổ câu hỏi trên web), một câu kèm phương án đề xuất; hoặc
+2. Chỉ hỏi chủ khi thật cần chủ: tiền, quyền, đăng nhập tài khoản, duyệt Làn Đỏ, quyết định kinh doanh. Chủ đang nhắn trong đoạn chat này thì hỏi ngay một câu ngắn. Chủ không ở đây thì **để lại dấu vết** (web hiện thẻ, và máy đưa vào sổ `viec_cho_chu` để đọc khi chủ nhắn lại):
+   - hỏi bằng biểu mẫu `AskUserQuestion`, một câu kèm phương án đề xuất; hoặc
    - đánh dấu phiếu cần chủ: `doi_trang_thai(ma=<mã>, trang_thai="blocked", ly_do="CHO_CHU: <điều chủ cần quyết>")`. Phiếu hiện ở mục "Cần anh/chị" của Hộp thư, có nút **Cho chạy lại**.
    Việc kỹ thuật (kiểm mạng, cài công cụ) không hỏi chủ: đó là việc của người cài đặt (`LUAT-CHUNG.md`, mục "Không nhờ chủ shop việc kỹ thuật").
-3. Không để phiếu nằm Kẹt mà không có câu hỏi hay thẻ nào trên web. Báo chủ việc đã làm bằng `tra_loi_web`; chữ chỉ viết trong đoạn chat Claude Desktop coi như chủ không thấy. `tra_loi_web` lỗi thì thử lại; vẫn lỗi thì hỏi bằng `AskUserQuestion` hoặc đánh dấu `CHO_CHU` để web có dấu vết.
+3. Không để phiếu nằm Kẹt mà không có câu hỏi hay dấu `CHO_CHU` nào. Báo chủ việc đã làm ở cửa chủ đang dùng: đoạn chat này, hoặc `tra_loi_web` khi lệnh tới từ web (`CLAUDE.md` mục 10).
 4. Lời "đã tự thử lại 3 lần" (người gác đã tự mở lại phiếu Kẹt `TAM_THOI` ba lần): lỗi không còn là tạm thời. Đổi cách làm (giọng, công cụ khác), hoặc báo người cài đặt nếu là lỗi máy; cần chủ thì làm như bước 2.
 
 ## Mẫu đầu ra

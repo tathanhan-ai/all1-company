@@ -126,6 +126,17 @@ def _o_may(conn: sqlite3.Connection, root: Path) -> list[dict[str, str]]:
     return [_muc("o_may", f"{d['session_id']}|{d['luc']}", f"{d['ten']}: {d['loai_ten']}", d["noi_dung"]) for d in ds]
 
 
+def _dong_moi(conn: sqlite3.Connection, trang: str) -> str:
+    """Các dòng mới của trang để chủ biết mình đang duyệt gì; trang chưa duyệt lần nào thì nói vậy."""
+    from .wiki_sync import cac_dong_cho
+
+    dong = cac_dong_cho(conn, Path(trang).stem)
+    if not dong:
+        return "Trang này chưa được duyệt lần nào."
+    con = f" và {len(dong) - 2} dòng nữa" if len(dong) > 2 else ""
+    return f"{len(dong)} dòng mới: " + "; ".join(f"“{_gon(d, 80)}”" for d in dong[:2]) + con
+
+
 def _len_cap(ops: "OfficeOperationsEngine") -> list[dict[str, str]]:
     ra = []
     for t in ops.get_trust_roster():
@@ -165,7 +176,7 @@ def viec_cho_chu(
         lambda: _bai(conn, root, now),
         lambda: _ky_nang(conn, cho),
         lambda: [
-            _muc("so_tay", f"{w['page_name']}:{w.get('ma_ban') or ''}", w.get("title_vi") or w["page_name"])
+            _muc("so_tay", f"{w['page_name']}:{w.get('ma_ban') or ''}", w.get("title_vi") or w["page_name"], _dong_moi(conn, w["page_name"]))
             for w in so_tay()
             if w.get("content_state") == "pending_review"
         ],

@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from ai_office import phan_lan
 from ai_office.bridges.sepay_bridge import (
     generate_vietqr_checkout_payload,
     verify_four_signal_checkout_health,
@@ -68,7 +69,8 @@ def test_dual_trust_ladder_spot_check_and_nighttime_auto_demotion(tmp_path: Path
     promo_ok = ops.promote_trust_level("content-studio-writer", target_level=4)
     assert promo_ok["ok"] is True and promo_ok["new_level"] == 4
 
-    # 3. At Lv.4, deterministic 1-in-5 (20%) spot-check sampling applies!
+    # 3. At Lv.4, deterministic 1-in-5 (20%) spot-check sampling applies (khi chủ chọn duyệt từng phiếu)!
+    phan_lan.dat_viec_noi_bo(store.conn, phan_lan.CHU)
     gates = [ops.evaluate_review_gate("content-studio-writer") for _ in range(5)]
     sampled_flags = [g["requires_ceo_approval"] for g in gates]
     assert sum(1 for x in sampled_flags if x) == 1  # Exactly 1 in 5 sampled!

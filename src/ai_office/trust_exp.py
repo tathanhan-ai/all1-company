@@ -6,8 +6,8 @@ nhiều phiếu 9–10 điểm (all1, 2026-12-07). Ở đây EXP tính thẳng t
 
 * 1 EXP = 1 phiếu của vai đó được chấm từ `EXP_PASS_SCORE`/10.
 * Chuỗi đạt = số phiếu gần nhất (theo mã phiếu) liền nhau đều đạt.
-* Lv.2 và Lv.3 tự lên khi đủ điều kiện: từ Lv.1 tới Lv.3 chủ vẫn duyệt 100% kết quả, nên lên cấp không nới cổng
-  duyệt nào. Lv.4 và Lv.5 chỉ đánh dấu "đủ điều kiện", chủ bấm lên cấp (LUAT-CHUNG mục 7).
+* Lv.2 và Lv.3 tự lên khi đủ điều kiện: lên cấp không nới cổng duyệt nào (cổng nằm ở
+  `ai_office.phan_lan`). Lv.4 và Lv.5 chỉ đánh dấu "đủ điều kiện", chủ bấm lên cấp (LUAT-CHUNG mục 7).
 """
 
 from __future__ import annotations

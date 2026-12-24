@@ -942,7 +942,7 @@ class OfficeMemoryStore:
 
         return {"ok": True, "department": dept, "state_file": state_path, "updated_at": ts}
 
-    def build_startup_brief(self, *, department: str = "global", max_chars: int = 4500) -> str:
+    def build_startup_brief(self, *, department: str = "global", max_chars: int = 7000) -> str:
         self.expire_outdated()
         dept = nfc(department).strip().lower()
 
@@ -978,6 +978,13 @@ class OfficeMemoryStore:
             f"=== AI OFFICE BRIEF (Phòng: {dept.upper()} | Ngày: {today_iso()} | Engine: {engine_badge}) ==="
         ]
 
+        from .loi_chu import dong_moi_nhat
+
+        if dieu := dong_moi_nhat(self.conn):
+            # Đứng đầu: tóm tắt dài quá thì cắt từ cuối, điều chủ vừa chốt không được rơi mất.
+            sections.append("\n[0. Điều chủ đã chốt, đang hiệu lực (mới hơn sổ tay)]")
+            sections += dieu
+
         if handoffs:
             sections.append("\n[1. Bàn giao phiên trước & Trạng thái Blackboard]")
             for h in handoffs:
@@ -996,8 +1003,11 @@ class OfficeMemoryStore:
 
         if pinned_rows:
             sections.append("\n[3. Sự thật cốt lõi đang hiệu lực (Active Pinned Facts)]")
+            from .wiki_sync import _rut_gon_trang
+
             for p in pinned_rows:
-                sections.append(f"- [{p['category']}] {p['title']}: {p['content']}")
+                la_trang = p["category"] == "canonical_wiki"
+                sections.append(f"- [{p['category']}] {p['title']}: {_rut_gon_trang(p['content'], 1500) if la_trang else p['content']}")
 
         if not self.is_memory_db:
             from .skill_evolution import collect_department_overlay_digest
@@ -1014,7 +1024,8 @@ class OfficeMemoryStore:
 
         brief = "\n".join(sections)
         if len(brief) > max_chars:
-            brief = brief[: max_chars - 70] + "\n...(đã giới hạn token <= 8.500 ký tự; gọi `memory_recall` để tra cứu)..."
+            cat = brief[: max_chars - 90].rsplit("\n", 1)[0]  # cắt giữa hai dòng, không giữa câu
+            brief = f"{cat}\n...(còn nữa, đã giới hạn độ dài; gọi `memory_recall` hoặc đọc `wiki/` để xem tiếp)..."
         return brief
 
     def stats(self) -> dict[str, Any]:

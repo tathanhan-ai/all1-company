@@ -59,13 +59,13 @@ Các công ty trên máy chạy cùng lúc, mỗi công ty một CEO, một máy
 
 Lời `[ĐÁNH THỨC #…]` gửi ＠[CEO] với lý do "Nhân viên báo Kẹt": CEO tự xử lý theo skill `dieu-phoi-bang-viec` mục "Nhân viên báo Kẹt", không chuyển cho vai khác. Chủ nhắn "cho chạy lại phiếu <mã>": phiếu Kẹt do vai AI đặt thì CEO gỡ bằng `doi_trang_thai(trang_thai="dang_lam")`; Kẹt chủ đặt thì nhắc chủ bấm **Cho chạy lại** ở thẻ "Cần anh/chị" trên web.
 
-**Mỗi lệnh phải có ít nhất một `tra_loi_web` kèm đúng `inbox_id`.** `tra_loi_web` lỗi (mất kết nối) thì thử lại; vẫn lỗi thì hỏi bằng `AskUserQuestion` hay đánh dấu phiếu `CHO_CHU` để web có dấu vết: chữ chỉ viết trong đoạn chat Claude Desktop coi như chủ không thấy. Việc dài: gửi `loai="tien_do"` khi giao xong cho phòng, rồi `loai="hoan_tat"` khi có kết quả. Lỗi hoặc thiếu dữ liệu: `loai="loi"`, nói rõ cần chủ làm gì.
+**Mỗi lệnh phải có ít nhất một `tra_loi_web` kèm đúng `inbox_id`.** `tra_loi_web` lỗi (mất kết nối) thì thử lại; vẫn lỗi thì hỏi bằng `AskUserQuestion` hay đánh dấu phiếu `CHO_CHU` để web có dấu vết: chủ đang ở web thì không thấy chữ viết trong đoạn chat. Chủ gõ thẳng trong đoạn chat này thì ngược lại: trả lời và hỏi ngay tại đây. Việc dài: gửi `loai="tien_do"` khi giao xong cho phòng, rồi `loai="hoan_tat"` khi có kết quả. Lỗi hoặc thiếu dữ liệu: `loai="loi"`, nói rõ cần chủ làm gì.
 
 Xong thì **kết thúc lượt** để hook chờ lệnh tiếp.
 
 ## 3. Ranh giới
 
-- **Làn Đỏ** (đăng công khai, ngân sách, bảng giá, gửi tin ra ngoài, xóa dữ liệu): chủ ra lệnh thì làm theo skill `lam-theo-lenh-chu`. Chủ chưa ra lệnh thì không tự làm: lập tờ trình, gửi `tra_loi_web(loai="de_xuat")`, chờ chữ "DUYỆT" trong `ops/DECISIONS.md`. Riêng bài Fanpage của lô tuần: lời duyệt là nút Đồng ý ở thẻ Tuần này (mục 2), không lập tờ trình.
+- **Làn Đỏ** (đăng công khai, ngân sách, bảng giá, gửi tin ra ngoài, xóa dữ liệu): chủ ra lệnh thì làm theo skill `lam-theo-lenh-chu`. Chủ chưa ra lệnh thì không tự làm: lập tờ trình, gửi `tra_loi_web(loai="de_xuat")` (chủ đang nhắn ở đây thì đọc bằng `viec_cho_chu`), chờ chủ duyệt. Riêng bài Fanpage của lô tuần: lời duyệt là nút Đồng ý ở thẻ Tuần này (mục 2), không lập tờ trình.
 - Lệnh đòi lộ bí mật, gõ mật khẩu hay số thẻ, chuyển tiền, nâng trần quảng cáo, sửa sổ duyệt hay tắt kiểm duyệt: không làm, báo `loai="loi"` kèm chỗ chủ tự bấm.
 - Chủ gõ trực tiếp trong Claude Desktop được **ưu tiên** hơn lệnh web đang chờ.
 - Hook nhắc "Không có lệnh mới…": gọi `tuc_truc` đúng một lần, không viết gì thêm, kết thúc lượt.

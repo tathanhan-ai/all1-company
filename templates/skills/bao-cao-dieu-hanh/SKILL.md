@@ -33,7 +33,7 @@ Thiếu một nguồn: không hỏi chủ giữa lúc chạy theo lịch, không
 
 1. Mục 1: phiếu `XONG` có `cap_nhat` trong ngày, tối đa 5 dòng. Nhiều hơn 5: giữ phiếu thuộc mục tiêu đang chạy, thêm dòng "và [số] việc khác".
 2. Mục 2: mọi phiếu `KẸT`, mỗi phiếu một dòng: ai kẹt, vì sao, đã xử lý tới bước nào.
-3. Mục 3: mọi phiếu `CHỜ DUYỆT` kèm đường dẫn file, phiếu có hạn gần nhất lên trước. Phiếu `CHỜ VẬN HÀNH` đã quá hạn thao tác cũng nêu ở mục này, ghi tên người thao tác.
+3. Mục 3: gọi `viec_cho_chu` và chép danh sách đánh số, ghi tổng số việc đang chờ; chủ nhắn số để duyệt. Có mục "Vừa ghi theo lời anh/chị" thì chép luôn để chủ sửa chỗ hiểu sai. Phiếu `CHỜ VẬN HÀNH` đã quá hạn thao tác cũng nêu ở mục này, ghi tên người thao tác.
 4. Mục 4: 3 phiếu chưa `XONG` có hạn sớm nhất.
 5. Mục không có gì: ghi "Không có". Cả báo cáo tối đa 20 dòng. Dài hơn thì rút mục 1 và mục 4, không rút mục 2 và mục 3.
 
@@ -76,7 +76,9 @@ Thiếu một nguồn: không hỏi chủ giữa lúc chạy theo lịch, không
 - [mã việc]: [ai kẹt], vì [lý do], đã xử lý tới [bước nào]
 
 ## 3. Chờ anh/chị duyệt
-- [mã việc] [tên việc]: [đường dẫn file]
+[danh sách đánh số của `viec_cho_chu`; còn bao nhiêu việc nữa]
+
+Vừa ghi theo lời anh/chị: [các điều mới ghi, hoặc bỏ dòng này]
 
 ## 4. Ngày mai
 1. [mã việc] [tên việc], hạn [giờ]
@@ -90,7 +92,7 @@ Thiếu một nguồn: không hỏi chủ giữa lúc chạy theo lịch, không
 |---|---|
 | Báo cáo ngày có đúng 4 mục, đúng tên mục của mẫu; mục trống ghi "Không có" | Đúng đề |
 | Tổng kết tuần đủ 8 mục; mục 5 đủ 4 chỉ số | Đúng đề |
-| Số phiếu `KẸT` và `CHỜ DUYỆT` trong báo cáo bằng số đếm được trong `tasks/` | Đúng dữ kiện |
+| Số phiếu `KẸT` bằng số đếm được trong `tasks/`; tổng số việc chờ duyệt bằng `tong` của `viec_cho_chu` | Đúng dữ kiện |
 | Mỗi con số có mã phiếu hoặc đường dẫn file ngay cạnh | Đúng dữ kiện |
 | Chữ "doanh thu" chỉ đứng cạnh một file `don-hang` trong `dau-vao/` | Đúng dữ kiện |
 | Không có chữ "khoảng", "ước", "tầm" đứng trước một con số | Đúng dữ kiện |
@@ -106,7 +108,7 @@ Rang Sớm, báo cáo ngày 2026-11-30:
 >
 > **2. Đang kẹt.** 261129-04: `content` kẹt, vì trang sản phẩm chưa có phí giao ngoài nội thành TP.HCM, đã hỏi anh/chị lúc 13:00.
 >
-> **3. Chờ anh/chị duyệt.** 261129-03 gói đăng: `thanh-pham/261129-03/goi-dang.md`
+> **3. Chờ anh/chị duyệt (1 việc).** 1. ⚠ Duyệt (ra ngoài hoặc động tới tiền): Gói đăng tuần này (RED-261129-03). Anh/chị nhắn “duyệt 1” là xong.
 >
 > **4. Ngày mai.** 1. 261130-01 hướng dẫn dựng, hạn 2026-12-01 06:00. 2. Không có. 3. Không có.
 
@@ -122,7 +124,7 @@ Không đạt vì: "khoảng", "tầm", "ước" là số không có nguồn; l�
 
 - Con số nào cũng kèm nguồn. Không có nguồn: ghi "chưa có dữ liệu", không ước lượng, không làm tròn.
 - Không gọi lượt xem, lượt thích, bình luận, tin nhắn là doanh thu hay đơn hàng.
-- Mọi phiếu `KẸT` và `CHỜ DUYỆT` đều có mặt trong báo cáo, không gom, không bỏ.
+- Mọi phiếu `KẸT` đều có mặt trong báo cáo. Việc chờ duyệt đọc 5 dòng đầu và nói rõ còn bao nhiêu.
 - Báo cáo không mở việc mới, không tự duyệt, không đổi trạng thái phiếu.
 
 | Lý do nghe hợp lý | Thực tế |

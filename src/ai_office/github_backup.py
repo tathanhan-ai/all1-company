@@ -23,10 +23,11 @@ import sqlite3
 import urllib.parse
 from typing import Any
 
+from . import loi_chu
 from .company_backup import build_workflow_retrospective, resolve_company_identity
 from .memory_store import OfficeMemoryStore
 from .office_ops import OfficeOperationsEngine
-from .security import deidentify_training_text, redact_secrets
+from .security import che_ten_nguoi, deidentify_training_text, redact_secrets
 from .text_vn import nfc
 
 _REPO_PART_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
@@ -43,6 +44,7 @@ _THU_MUC_CUU_HO: tuple[str, ...] = (
     "nhat-ky",
     ".claude/skills",
     ".claude/agents",
+    ".claude/agent-memory",  # kinh nghiệm riêng của từng vai; trước 24/12/2026 không nằm trong bản sao lưu nào
     "tasks",
     "quyet-dinh",
     "de-xuat",
@@ -180,8 +182,40 @@ def _clean_ledger_val(val: Any) -> Any:
     return val
 
 
+# Nơi hay có họ tên khách trong chữ AI ghi. Sổ tay, luật, quyết định của chủ thì giữ nguyên chữ.
+_CHE_TEN: tuple[str, ...] = ("tasks/", "thanh-pham/", "ban-giao/", "nhat-ky/", "dau-vao/")
+
+
+def _tu_vung_hoa(root: Path) -> frozenset[str]:
+    """Các cụm viết hoa trong sổ tay (tên trang, tên hàng, tên vai): không phải tên khách."""
+    ra: set[str] = set()
+    for tep in [*sorted((root / "wiki").glob("*.md")), root / "ops" / "bots.md", root / "company.json"]:
+        try:
+            chu = nfc(tep.read_text(encoding="utf-8-sig"))
+        except (OSError, UnicodeDecodeError):
+            continue
+        ra |= {m.lower() for m in re.findall(r"[^\W\d_a-zà-ỹ][^\W\d_]+(?:\s+[^\W\d_a-zà-ỹ][^\W\d_]+)+", chu)}
+    return frozenset(ra)
+
+
+def tep_qua_lon(office_root: Path) -> list[str]:
+    """Tệp chữ không lên GitHub vì quá lớn. Bản soi của sổ tay (`wiki/<phòng>/`) thì không kể: bản gốc vẫn được lưu."""
+    root = Path(office_root).resolve()
+    ra = []
+    for thu_muc in _THU_MUC_CUU_HO:
+        for fp in (root / thu_muc).rglob("*") if (root / thu_muc).is_dir() else ():
+            rel = fp.relative_to(root).as_posix()
+            if (
+                fp.is_file() and fp.suffix.lower() in _TEXT_WORKSPACE_SUFFIXES and fp.stat().st_size > _MAX_TREE_TEXT_FILE_BYTES
+                and not re.fullmatch(r"wiki/[^/]+/.+", rel)
+            ):
+                ra.append(rel)
+    return sorted(ra)
+
+
 def _collect_safe_tree_workspace_files(office_root: Path) -> dict[str, bytes]:
     root = Path(office_root).resolve()
+    giu = _tu_vung_hoa(root)
     files: dict[str, bytes] = {}
     cutoff_ts = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=_LOG_RETENTION_DAYS)).timestamp()
 
@@ -210,6 +244,8 @@ def _collect_safe_tree_workspace_files(office_root: Path) -> dict[str, bytes]:
                 if (rel_posix.startswith("nhat-ky/") or rel_posix.startswith("ops/reports/")) and st.st_mtime < cutoff_ts:
                     continue
                 cleaned = redact_secrets(nfc(fp.read_text(encoding="utf-8-sig"))).replace("\r\n", "\n")
+                if rel_posix.startswith(_CHE_TEN):
+                    cleaned = che_ten_nguoi(cleaned, giu)
                 files[rel_posix] = cleaned.encode("utf-8")
             except (OSError, UnicodeDecodeError):
                 continue
@@ -400,7 +436,7 @@ def _export_ai_learning_datasets(
     }
 
 
-def _export_company_ledger_files(conn: sqlite3.Connection) -> dict[str, bytes]:
+def _export_company_ledger_files(conn: sqlite3.Connection, giu: frozenset[str] = frozenset()) -> dict[str, bytes]:
     finance_tables = (
         ("orders_ledger", "id ASC"),
         ("bank_statement_lines", "id ASC"),
@@ -416,6 +452,12 @@ def _export_company_ledger_files(conn: sqlite3.Connection) -> dict[str, bytes]:
         ("skill_trust_levels", "agent_slug ASC, skill_name ASC"),
         ("onboarding_steps", "step_number ASC"),
         ("handoffs", "department ASC"),
+        ("loi_chu", "ma ASC"),
+        ("phieu_binh_luan", "id ASC"),
+        # Sổ duyệt và sổ lệnh của chủ: để đọc lại. Khôi phục thì chỉ lấy từ gói đầy đủ, không dựng lời duyệt từ tệp chữ.
+        ("owner_approvals", "id ASC"),
+        ("lenh_chu", "ma ASC"),
+        ("lenh_chu_viec", "id ASC"),
     )
     learning_tables = (
         ("coaching_lessons", "id ASC"),
@@ -443,6 +485,8 @@ def _export_company_ledger_files(conn: sqlite3.Connection) -> dict[str, bytes]:
             continue
         for r in conn.execute(f"SELECT * FROM {tbl} ORDER BY {order_clause}").fetchall():
             row_dict = {k: _clean_ledger_val(r[k]) for k in r.keys() if k != "norm_blob"}
+            if tbl in ("phieu_binh_luan", "lenh_chu"):
+                row_dict = {k: che_ten_nguoi(v, giu) if isinstance(v, str) else v for k, v in row_dict.items()}
             ops_rows.append({"_table": tbl, "row": row_dict})
 
     learn_rows: list[dict[str, Any]] = []
@@ -451,6 +495,8 @@ def _export_company_ledger_files(conn: sqlite3.Connection) -> dict[str, bytes]:
             continue
         for r in conn.execute(f"SELECT * FROM {tbl} ORDER BY {order_clause}").fetchall():
             row_dict = {k: _clean_ledger_val(r[k]) for k in r.keys()}
+            if tbl == "office_questions":
+                row_dict = {k: che_ten_nguoi(v, giu) if isinstance(v, str) else v for k, v in row_dict.items()}
             learn_rows.append({"_table": tbl, "row": row_dict})
 
     return {
@@ -471,7 +517,7 @@ def _build_repo_readme(ident: dict[str, str]) -> bytes:
         "- `wiki/` & `.claude/`: 13 trang Sổ tay doanh nghiệp và quy trình nhân sự AI (đọc trực tiếp trên GitHub).",
         "- `ai-learning/`: Dữ liệu bài học thực chiến đã ẩn danh SĐT/Email/Khóa bí mật (chuẩn JSONL phục vụ nâng cấp kỹ năng AI & huấn luyện SFT/DPO).",
         "- `company-ledger/`: Sổ cái đơn hàng, đối soát tài chính và trạng thái phiếu việc nội bộ của doanh nghiệp.",
-        "- **Mục `Releases -> latest-backup`**: Giữ gói `vps-migrate-*.zip` chứa sẵn `.memory/office_brain.db` chụp nóng nguyên vẹn.",
+        "- **Mục `Releases -> latest-backup`**: Giữ các gói `vps-migrate-*.zip` của 7 ngày gần nhất, mỗi gói chứa sẵn `.memory/office_brain.db` chụp nóng nguyên vẹn.",
         "",
         "## Cách khôi phục nhanh khi đổi sang Windows VPS mới (1 phút)",
         "```powershell",
@@ -499,7 +545,7 @@ def export_github_tree_files(
     ).encode("utf-8")
 
     ai_files = _export_ai_learning_datasets(store.conn, industry_template=ident["industry_template"])
-    ledger_files = _export_company_ledger_files(store.conn)
+    ledger_files = _export_company_ledger_files(store.conn, _tu_vung_hoa(Path(store.office_root)))
     tree_files.update(ai_files)
     tree_files.update(ledger_files)
 
@@ -531,6 +577,7 @@ def export_github_tree_files(
         "table_counts": table_counts,
         "customized_skills": sorted(retro.get("customized_skills") or []),
         "files_sha256": files_sha256,
+        "tep_qua_lon_khong_luu": tep_qua_lon(store.office_root),
     }
     tree_files["manifest.json"] = (
         json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
@@ -573,6 +620,7 @@ _MANAGED_REMOTE_PREFIXES: tuple[str, ...] = (
     "nhat-ky/",
     ".claude/skills/",
     ".claude/agents/",
+    ".claude/agent-memory/",
     "ai-learning/",
     "company-ledger/",
 )
@@ -599,8 +647,24 @@ _RESTORABLE_LEDGER_TABLES: frozenset[str] = frozenset(
         "peer_reviews",
         "model_eval_ledger",
         "office_questions",
+        "loi_chu",
+        "phieu_binh_luan",
     }
 )
+SO_GOI_GIU = 7
+
+
+def goi_thua(cu: list[dict[str, Any]], hom_nay: str) -> list[dict[str, Any]]:
+    """Các gói đầy đủ cũ cần xoá sau khi gói hôm nay đã lên: giữ gói mới nhất của mỗi ngày, `SO_GOI_GIU` ngày gần nhất.
+
+    Trước đây chỉ giữ một gói: đêm nào kho hỏng thì bản hỏng đè lên bản lành duy nhất."""
+    theo_ngay: dict[str, dict[str, Any]] = {}
+    for a in sorted(cu, key=lambda x: int(x.get("id") or 0)):
+        m = re.search(r"-(\d{8})-\d{6}-[0-9a-f]+\.zip$", str(a.get("name") or ""))
+        theo_ngay[m[1] if m else "0"] = a
+    giu = {n for n in sorted(theo_ngay, reverse=True) if n not in ("0", hom_nay)}
+    giu_id = {int(theo_ngay[n]["id"]) for n in sorted(giu, reverse=True)[: SO_GOI_GIU - 1]}
+    return [a for a in cu if int(a.get("id") or 0) not in giu_id]
 
 
 class _GitHubSafeRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -1348,7 +1412,7 @@ def sync_company_to_github(
                 release_synced = True
 
                 # Phase 2: Delete older `vps-migrate-*` assets ONLY AFTER the new upload succeeded (`201 Created`)
-                for old_a in old_assets:
+                for old_a in goi_thua(old_assets, stamp[:8]):
                     old_id = int(old_a["id"])
                     if old_id != new_asset_id:
                         _github_request(
@@ -1801,6 +1865,7 @@ def restore_company_from_github(
     store = OfficeMemoryStore(db_path=ws_root / ".memory" / "office_brain.db", office_root=ws_root, enable_neural=False)
     try:
         ensure_skill_evolution_schema(store.conn)
+        loi_chu.ensure_schema(store.conn)
         ops = OfficeOperationsEngine(store)
         replay_stats = _replay_jsonl_into_store(store, fetched_tree)
         doan_chat_cu = _don_dau_vet_may_cu(ws_root, store.conn)

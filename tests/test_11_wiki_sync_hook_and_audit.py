@@ -192,7 +192,7 @@ def test_wiki_re_edit_supersedes_old_price_in_verified_recall(tmp_path: Path) ->
         assert res_v1["count"] == 1
         assert "2.900.000đ" in res_v1["results"][0]["content"]
 
-        # Re-edit to 3.500.000đ + ingest(reset_unapproved=True) -> unapproved price blocked from verified recall
+        # Sửa thành 3.500.000đ khi chủ chưa duyệt: giá mới không lọt vào mục đã duyệt, giá chủ duyệt gần nhất vẫn hiệu lực.
         p.write_text(
             "# Sản phẩm\n- Trạng thái: ĐÃ DUYỆT\n- Giá gói Pro: 3.500.000đ\n",
             encoding="utf-8",
@@ -200,10 +200,11 @@ def test_wiki_re_edit_supersedes_old_price_in_verified_recall(tmp_path: Path) ->
         ing2 = ingest_canonical_wiki_page(store, p, reset_unapproved=True, editor_role="san-pham-dao-tao")
         assert ing2["confidence_tier"] == "HYPOTHESIS"
         assert ing2["owner_warning"] is None
-        assert store.recall(query="3.500.000", verified_only=True)["results"] == []
-        assert store.recall(query="2.900.000", verified_only=True)["results"] == []
+        assert all("3.500.000" not in r["content"] for r in store.recall(query="3.500.000", verified_only=True)["results"])
+        assert [r["id"] for r in store.recall(query="2.900.000", verified_only=True)["results"]] == [old_id]
+        assert ing2["cho_duyet"] == ["- Giá gói Pro: 3.500.000đ"]
         rules_mid = (tmp_path / "CURRENT_RULES.md").read_text(encoding="utf-8")
-        assert "2.900.000" not in rules_mid
+        assert "2.900.000" in rules_mid
         assert "3.500.000" not in rules_mid
 
         # Re-approve (also testing stem-only name `"san-pham"`)
@@ -534,10 +535,14 @@ def test_current_rules_marker_hardening_and_reedit_preserves_sibling(tmp_path: P
         assert "4.200.000đ" in rules_after
         assert "- Trạng thái: Đang mở bán" in rules_after
 
-        # Re-editing san-pham.md clears 4.200.000đ immediately while preserving approved sibling + custom sections
-        ingest_canonical_wiki_page(store, sp, reset_unapproved=True)
+        # Sửa giá và trạng thái bán: hai dòng mới chờ chủ, quy tắc vẫn theo bản đã duyệt, mục khác giữ nguyên.
+        moi = sp.read_text(encoding="utf-8").replace("4.200.000đ", "5.100.000đ").replace("Đang mở bán", "Ngừng bán")
+        sp.write_text(moi, encoding="utf-8")
+        ing = ingest_canonical_wiki_page(store, sp, reset_unapproved=True)
+        assert ing["cho_duyet"] == ["- Trạng thái: Ngừng bán", "- Giá: 5.100.000đ"]
         rules_after_reset = rules_path.read_text(encoding="utf-8")
-        assert "4.200.000đ" not in rules_after_reset
+        assert "4.200.000đ" in rules_after_reset and "- Trạng thái: Đang mở bán" in rules_after_reset
+        assert "5.100.000đ" not in rules_after_reset and "Ngừng bán" not in rules_after_reset
         assert "Công ty Minh An" in rules_after_reset
         assert "# Top" in rules_after_reset
         assert "# Bottom" in rules_after_reset
@@ -2084,6 +2089,7 @@ def test_mcp_run_stdio_server_isolates_db_from_ambient_ai_office_db(
                             "content": "Giá gói MCP Isolated: 5.500.000đ",
                             "department": "offer",
                             "confidence": "VERIFIED",
+                            "source_ref": "bao-gia-2026.pdf",
                         },
                     },
                 }
@@ -2259,6 +2265,7 @@ def test_fastapi_decision_verdict_idempotent_and_non_regressing(
             delegated_by="ceo",
             ticket_type="le",
             requires_ceo_approval=True,
+            action_type="publish_live_production",  # phiếu trước là Làn Đỏ thì phiếu sau mới đợi chủ
             requires_ops_handoff=False,
         )
         t1_code = t1["task_code"]

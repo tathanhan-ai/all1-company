@@ -1,5 +1,7 @@
 # Mẫu quyết định
 
+Điều chủ chốt (giá, phí, tên gọi, điều cấm, cách làm) thì CEO dùng công cụ `ghi_loi_chu`: máy tự viết tệp này, kiểm đúng chữ chủ gõ và đưa vào trí nhớ. Mẫu dưới chỉ cho quyết định của đội, ví dụ đổi mô hình, đổi cách chia việc.
+
 ```markdown
 # [YYYY-MM-DD] [Quyết định gì, một dòng]
 

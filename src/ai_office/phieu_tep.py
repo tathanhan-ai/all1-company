@@ -401,20 +401,23 @@ def sinh_tep_sao(
     else:
         cheo = "Chưa chấm."
     # Chủ duyệt
-    def dong_nk(gio: Any, tg: str, nd: str) -> str:
-        return f"- {_gio_vn_tu(gio)} {tg}: {_mot_dong(nd)[:_CAT_NHAT_KY]}"
+    def dong_nk(gio: Any, tg: str, nd: str, *, du: bool = False) -> str:
+        # Bình luận ghi đủ: cắt ở 500 ký tự thì chỉ đạo của CEO mất nửa sau (khách 24/12/2026: 93 trên 236 bình luận).
+        chu = _mot_dong(nd)
+        cat = chu if du or len(chu) <= _CAT_NHAT_KY else f"{chu[:_CAT_NHAT_KY].rstrip()}… (còn {len(chu) - _CAT_NHAT_KY} chữ)"
+        return f"- {_gio_vn_tu(gio)} {tg}: {cat}"
 
     duyet: list[str] = []
     if _val(row, "decision_id"):
         duyet.append(f"- Mã quyết định: {_val(row, 'decision_id')}")
     for h in sorted((x for x in hoat_dong if _val(x, "loai") == "duyet"), key=_khoa_sap):
-        duyet.append(dong_nk(_val(h, "tao_luc"), _val(h, "tac_gia") or "hệ thống", _noi_dung_hoat_dong(h)))
+        duyet.append(dong_nk(_val(h, "tao_luc"), _val(h, "tac_gia") or "hệ thống", _noi_dung_hoat_dong(h), du=True))
     chu_duyet = "\n".join(duyet) if duyet else "Chưa có."
     # Nhật ký
     moi: list[tuple[tuple[float, int, int], str]] = []
     for b in binh_luan:
         k = _khoa_sap(b)
-        moi.append(((k[0], k[1], 0), dong_nk(_val(b, "tao_luc"), _tac_gia_binh_luan(b), _val(b, "noi_dung"))))
+        moi.append(((k[0], k[1], 0), dong_nk(_val(b, "tao_luc"), _tac_gia_binh_luan(b), _val(b, "noi_dung"), du=True)))
     for h in hoat_dong:
         k = _khoa_sap(h)
         moi.append(((k[0], k[1], 1), dong_nk(_val(h, "tao_luc"), _val(h, "tac_gia") or "hệ thống", _noi_dung_hoat_dong(h))))

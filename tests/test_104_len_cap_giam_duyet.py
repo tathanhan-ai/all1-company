@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from ai_office import phan_lan
 from ai_office.memory_store import OfficeMemoryStore
 from ai_office.office_ops import OfficeOperationsEngine
 
@@ -41,6 +42,19 @@ def _ky_nang(ops, ten: str, **cot) -> None:
     for k, v in cot.items():
         ops.conn.execute(f"UPDATE skill_trust_levels SET {k} = ? WHERE agent_slug = ? AND skill_name = ?", (v, VAI, ten))
     ops.conn.commit()
+
+
+@pytest.fixture(autouse=True)
+def _chu_duyet_tung_phieu(request):
+    """Lên cấp chỉ bớt duyệt khi công ty chọn duyệt từng phiếu (mặc định từ 24/12/2026: việc nội bộ không chờ chủ)."""
+    if "ops" in request.fixturenames:
+        phan_lan.dat_viec_noi_bo(request.getfixturevalue("ops").conn, phan_lan.CHU)
+
+
+def test_mac_dinh_khong_moi_chu_len_cap(ops) -> None:
+    phan_lan.dat_viec_noi_bo(ops.conn, phan_lan.CHAM_CHEO)
+    _phieu_cu(ops, 10)
+    assert not _vai(ops)["len_cap"]["chu_duyet"] and not _can_duyet(ops)
 
 
 def _cap(ops, ten: str) -> int:

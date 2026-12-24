@@ -36,7 +36,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from . import cau_lenh, duyet_chat
+from . import cau_lenh, duyet_chat, loi_chu, phan_lan, so_cho_chu
 from .cau_lenh import cac_tien, so_tien
 from .hang_viec import vai_cua_phien
 from .text_vn import fold_vn, nfc
@@ -50,13 +50,14 @@ log = logging.getLogger(__name__)
 CONG_CU_GHI = "ghi_lenh_chu"
 CONG_CU_LAM = "lam_theo_lenh"
 CONG_CU_CHROME = "mo_lai_chrome"
-CONG_CU_LENH_CHU: tuple[str, ...] = (CONG_CU_GHI, CONG_CU_LAM, CONG_CU_CHROME)
+CONG_CU_SO = so_cho_chu.CONG_CU
+CONG_CU_LENH_CHU: tuple[str, ...] = (CONG_CU_GHI, CONG_CU_LAM, CONG_CU_CHROME, CONG_CU_SO)
 
 VAI_CEO = "ceo"
 CUA_LENH_MAY, CUA_CHROME, CUA_NHAN_KHACH = "lenh_may", "chrome", "nhan_khach"
 CAC_CUA = (CUA_LENH_MAY, CUA_CHROME, CUA_NHAN_KHACH)
 CAC_LOAI = (
-    "duyet", "sua", "bac_bo", "sua_tep", "xoa_tep", "hoan_tac", "dung_qc", "chay_lai_qc", "tat_het_qc",
+    "duyet", "sua", "bac_bo", "tra_loi", "sua_tep", "xoa_tep", "hoan_tac", "dung_qc", "chay_lai_qc", "tat_het_qc", "cach_duyet",
 )
 DAU_THE_XIN_QUYEN = "Xin quyền"  # `office_hook.PERMISSION_HEADER`
 
@@ -154,8 +155,10 @@ MCP_LENH_CHU: list[dict[str, Any]] = [
             "Fanpage (chỉ duyet, bac_bo), đề nghị quảng cáo QC- trong số tiền chủ nói. sua_tep: sửa một đoạn trong skill hay "
             "hồ sơ vai, máy giữ bản cũ; ghi thêm vào .claude/skills/<tên>/rieng-cong-ty.md thì bỏ trống tim. xoa_tep: đưa "
             "tệp hoặc thư mục của công ty vào kho giữ, lấy lại được. hoan_tac: trả lại một lần sua_tep hay xoa_tep. dung_qc, "
-            "chay_lai_qc, tat_het_qc: dừng, cho chạy lại máy quảng cáo, tắt hết quảng cáo văn phòng quản lý. Bị từ chối thì "
-            "làm theo câu `loi`, không tìm đường khác."
+            "chay_lai_qc, tat_het_qc: dừng, cho chạy lại máy quảng cáo, tắt hết quảng cáo văn phòng quản lý. Chủ duyệt theo số "
+            "của viec_cho_chu (“duyệt 1, 3, bỏ 2”): đưa `so`, mỗi loại một lần gọi. tra_loi: chuyển câu chủ vừa trả lời tới "
+            "nhân sự đã hỏi. cach_duyet: chủ muốn tự duyệt từng phiếu (ghi_chu=\"chu\") hay việc nội bộ đạt chấm chéo là xong "
+            "(ghi_chu=\"cham_cheo\"). Bị từ chối thì làm theo câu `loi`, không tìm đường khác."
         ),
         "inputSchema": {
             "type": "object",
@@ -165,6 +168,10 @@ MCP_LENH_CHU: list[dict[str, Any]] = [
                 "ma_lenh": {"type": "string", "description": "Mã do ghi_lenh_chu trả, dạng LC-…"},
                 "loai": {"type": "string", "enum": list(CAC_LOAI)},
                 "ma": {"type": "string", "description": "Mã phiếu, đề xuất, bài hoặc đề nghị (duyet, sua, bac_bo)"},
+                "so": {
+                    "type": "array", "items": {"type": "integer"},
+                    "description": "Các số trong danh sách viec_cho_chu mà chủ vừa nhắc (duyet, sua, bac_bo, tra_loi)",
+                },
                 "ghi_chu": {"type": "string", "description": "Lý do hoặc điều cần sửa, theo lời chủ"},
                 "da_hoi_gia": {
                     "type": "boolean",
@@ -184,6 +191,22 @@ MCP_LENH_CHU: list[dict[str, Any]] = [
             "đang chạy thì trả lời đang chạy. Làm đúng việc ghi ở `buoc_tiep`."
         ),
         "inputSchema": {"type": "object", "required": ["ma_phien"], "properties": {"ma_phien": _MA_PHIEN}},
+    },
+    {
+        "name": CONG_CU_SO,
+        "description": (
+            "Chỉ CEO: danh sách đánh số mọi việc đang chờ chủ (phiếu, đề xuất, câu hỏi của đội, việc kẹt, sổ tay) để đọc cho chủ "
+            "ngay trong đoạn chat. Gọi khi hook nhắc còn việc chờ, khi chủ hỏi còn gì cần duyệt, và ở báo cáo cuối ngày. Mỗi "
+            f"lần {so_cho_chu.MOI_TRANG} dòng; làm theo `cach_lam`."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["ma_phien"],
+            "properties": {
+                "ma_phien": _MA_PHIEN,
+                "tu": {"type": "integer", "default": 1, "description": "Xem tiếp từ số nào (trang sau)"},
+            },
+        },
     },
 ]
 
@@ -532,6 +555,38 @@ def _da_dong(conn: sqlite3.Connection, ma_phien: str, loi: LoiChu) -> bool:
     ).fetchone() is not None
 
 
+def _cau_khop(conn: sqlite3.Connection, ma_phien: str, trich: str, lenh_so: Any, luc: dt.datetime) -> LoiChu:
+    """Câu của chủ có đúng đoạn trích, trong lượt đang chạy; không có thì `LoiLenh`."""
+    ensure_lenh_chu_schema(conn)
+    trong_luot, mo_luot = _luot_dang_chay(ma_phien, luc)
+    if lenh_so is not None:
+        ung = [loi_chu_web(conn, ma_phien, lenh_so, luc, mo_luot)]
+    else:
+        ung = trong_luot + loi_chu_tra_loi(conn, ma_phien, luc, mo_luot)
+    if mo_luot is None and any(_da_dong(conn, ma_phien, x) for x in ung):
+        raise LoiLenh(CAU_HET_LENH)
+    chan = [_tim_trich(trich, x.chu) for x in ung]
+    loi = next((x for x, c in zip(ung, chan) if c is None), None)
+    if loi is None:
+        raise LoiLenh(next((c for c in chan if c and c != CAU_KHONG_THAY), CAU_KHONG_THAY))
+    return loi
+
+
+def cau_cua_chu(
+    conn: sqlite3.Connection, ma_phien: str, trich: Any, lenh_so: Any = None, now: dt.datetime | None = None
+) -> LoiChu:
+    """Câu của chủ để ghi nhớ (`loi_chu`): kiểm như một lệnh, và câu chủ hỏi thì không phải điều chủ chốt."""
+    doan = _gon(trich).strip("\"'“”‘’ ")
+    if len(doan) < 2:
+        raise LoiLenh("Thiếu trich: chép đúng từng chữ câu của chủ.")
+    loi = _cau_khop(conn, ma_phien, doan, lenh_so, _gio(now))
+    cau = _gon(loi.chu)
+    cho = cau_lenh.vi_tri(doan, cau)
+    if doan.endswith("?") or (cho is not None and re.match(r"[^.!;,\n]{0,40}\?", cau[cho[1] :])):
+        raise LoiLenh("Câu này chủ đang hỏi, chưa phải chốt. Trả lời chủ trước; chủ chốt rồi mới ghi.")
+    return loi
+
+
 def ghi_lenh_chu(
     ops: "OfficeOperationsEngine", args: Mapping[str, Any], *, now: dt.datetime | None = None
 ) -> dict[str, Any]:
@@ -550,21 +605,10 @@ def ghi_lenh_chu(
     if any(c not in CAC_CUA for c in can):
         return _loi(f"can_dung chỉ nhận: {', '.join(CAC_CUA)}.")
     luc, conn = _gio(now), ops.conn
-    ensure_lenh_chu_schema(conn)
-    trong_luot, mo_luot = _luot_dang_chay(ma_phien, luc)
-    if args.get("lenh_so") is not None:
-        try:
-            ung = [loi_chu_web(conn, ma_phien, args["lenh_so"], luc, mo_luot)]
-        except LoiLenh as exc:
-            return _loi(str(exc))
-    else:
-        ung = trong_luot + loi_chu_tra_loi(conn, ma_phien, luc, mo_luot)
-    if mo_luot is None and any(_da_dong(conn, ma_phien, x) for x in ung):
-        return _loi(CAU_HET_LENH)
-    chan = [_tim_trich(trich, x.chu) for x in ung]
-    loi = next((x for x, c in zip(ung, chan) if c is None), None)
-    if loi is None:
-        return _loi(next((c for c in chan if c and c != CAU_KHONG_THAY), CAU_KHONG_THAY))
+    try:
+        loi = _cau_khop(conn, ma_phien, trich, args.get("lenh_so"), luc)
+    except LoiLenh as exc:
+        return _loi(str(exc))
     for quyen in can:
         if cau_lenh.bao_dung(loi.chu, trich, quyen):
             return _loi(CAU_BI_CHAN)
@@ -1279,6 +1323,8 @@ def lam_theo_lenh(
     if not _la_ceo(ops, ma_phien):
         return _loi(CAU_CHI_CEO)
     loai, luc = str(args.get("loai") or "").strip(), _gio(now)
+    if args.get("so") not in (None, "", []):
+        return _lam_theo_so(ops, args, loai, ma_phien, luc, api=api)
     try:
         try:
             lenh = kiem_lenh(ops.conn, args.get("ma_lenh"), ma_phien, luc)
@@ -1291,6 +1337,18 @@ def lam_theo_lenh(
         if loai in ("sua_tep", "xoa_tep", "hoan_tac"):
             cau, so = {"sua_tep": _sua_tep, "xoa_tep": _xoa_tep, "hoan_tac": _hoan_tac}[loai](ops, lenh, args, luc)
             return {"ok": True, "ket_qua": nfc(cau), "viec_so": so}
+        if loai == "cach_duyet":
+            kieu = str(args.get("ghi_chu") or "").strip()
+            if kieu not in (phan_lan.CHU, phan_lan.CHAM_CHEO):
+                raise LoiLenh(f"ghi_chu chỉ nhận {phan_lan.CHU} (chủ duyệt từng phiếu) hoặc {phan_lan.CHAM_CHEO} (đạt chấm chéo là xong).")
+            if kieu == phan_lan.CHAM_CHEO and not _BOT_DUYET_RE.search(str(lenh["trich"]).lower()):
+                raise LoiLenh("Câu này chủ không nói tới việc duyệt. Hỏi chủ: việc nội bộ đạt chấm chéo là xong, đúng không?")
+            phan_lan.dat_viec_noi_bo(ops.conn, kieu)
+            cau = (
+                "Từ giờ mọi phiếu đều chờ anh/chị duyệt." if kieu == phan_lan.CHU
+                else "Từ giờ việc nội bộ đạt chấm chéo là xong; việc ra ngoài hoặc động tới tiền vẫn chờ anh/chị."
+            )
+            return {"ok": True, "ket_qua": cau, "viec_so": ghi_viec(ops.conn, lenh["ma"], loai, kieu, cau, now=luc)}
         if loai not in CAC_LOAI:
             raise LoiLenh(f"loai chỉ nhận: {', '.join(CAC_LOAI)}.")
         web = api if api is not None else _goi_web(Path(ops.office_root))
@@ -1319,6 +1377,128 @@ def lam_theo_lenh(
     if not lenh["mo"]:
         _bao_da_lam(ops.conn, lenh["ma"])  # lệnh đã đóng từ trước: không còn lúc hết lượt nào nhắn chủ
     return {"ok": True, "ket_qua": nfc(cau), "viec_so": so}
+
+
+def xem_viec_cho_chu(
+    ops: "OfficeOperationsEngine", args: Mapping[str, Any], *, api: Any = None, now: dt.datetime | None = None
+) -> dict[str, Any]:
+    """Công cụ `viec_cho_chu`: danh sách đánh số cho CEO đọc cho chủ."""
+    ma_phien = nfc(str(args.get("ma_phien") or "")).strip()
+    if not _la_ceo(ops, ma_phien):
+        return _loi(CAU_CHI_CEO)
+    try:
+        tu = int(args.get("tu") or 1)
+    except (TypeError, ValueError):
+        tu = 1
+    try:
+        ds = [] if tu > 1 else so_cho_chu.lay(api if api is not None else _goi_web(Path(ops.office_root)))
+    except Exception as exc:  # noqa: BLE001 - máy chủ tắt hay bận
+        return _loi(f"Chưa lấy được danh sách việc chờ chủ: {duyet_chat._chi_tiet_loi(exc)}. Thử lại sau một phút.")
+    kq = so_cho_chu.trang(ops.conn, ma_phien, ds, tu, _gio(now))
+    if tu == 1 and (moi := loi_chu.moi_ghi(ops.conn)):
+        kq["vua_ghi"] = "\n".join(moi)
+        kq["cach_lam"] += " Đọc thêm `vua_ghi`, mở đầu bằng “Vừa ghi theo lời anh/chị”, để chủ sửa chỗ hiểu sai."
+    return kq
+
+
+def _cac_so(raw: Any) -> list[int]:
+    ds = raw if isinstance(raw, (list, tuple)) else [raw]
+    return list(dict.fromkeys(int(x) for x in ds if str(x).strip().lstrip("#").isdigit() or isinstance(x, int)))
+
+
+# Bớt duyệt thì câu của chủ phải nói tới chuyện đó: không mượn một lệnh khác để nới. Siết lại thì không cần.
+_BOT_DUYET_RE = re.compile(r"duyệt|chấm chéo|\btự (?:lo|làm|quyết|xử|xong)|(?:khỏi|không cần|đừng|thôi) (?:hỏi|trình|chờ)")
+_TEN_LAM = {"duyet": "duyệt", "bac_bo": "bỏ", "sua": "sửa"}
+
+
+def _lam_theo_so(
+    ops: "OfficeOperationsEngine", args: Mapping[str, Any], loai: str, ma_phien: str, luc: dt.datetime, *, api: Any = None
+) -> dict[str, Any]:
+    """Áp một hành động cho các số chủ vừa nhắc. Mỗi số một kết quả; số hỏng không làm mất số khác."""
+    try:
+        lenh = kiem_lenh(ops.conn, args.get("ma_lenh"), ma_phien, luc)
+        if loai not in ("duyet", "bac_bo", "sua", "tra_loi"):
+            raise LoiLenh("`so` chỉ dùng với duyet, bac_bo, sua, tra_loi.")
+        muc = so_cho_chu.cac_muc(ops.conn, ma_phien, luc)
+        if not muc:
+            raise LoiLenh("Chưa đọc danh sách nào cho chủ ở đoạn chat này, hoặc danh sách đã cũ. Gọi viec_cho_chu rồi hỏi lại chủ.")
+        so = _cac_so(args.get("so"))
+        if not so:
+            raise LoiLenh("`so` phải là các số trong danh sách.")
+    except LoiLenh as exc:
+        return _loi(str(exc))
+    duoc = so_cho_chu.so_duoc(str(lenh["trich"]), loai, muc) if loai != "tra_loi" else set(so)
+    web = api if api is not None else _goi_web(Path(ops.office_root))
+    ket: list[str] = []
+    hong = 0
+    for n in so:
+        m = muc.get(n)
+        try:
+            if m is None or not m["da_doc"]:
+                raise LoiLenh("danh sách vừa đọc cho chủ không có số này")
+            if n not in duoc:
+                do = " Việc này ra ngoài hoặc động tới tiền: chủ phải nêu đúng số." if m["lan_do"] else ""
+                raise LoiLenh(f"trong câu trích chủ chưa bảo {_TEN_LAM[loai]} số này.{do}")
+            cau, ghi_loai = _lam_mot_so(ops, lenh, loai, m, args, web)
+        except LoiLenh as exc:
+            hong += 1
+            ket.append(f"{n}. Chưa làm: {exc}")
+            continue
+        except (OSError, RuntimeError, sqlite3.Error, KeyError, ValueError) as exc:
+            hong += 1
+            ket.append(f"{n}. Chưa làm: {duyet_chat._chi_tiet_loi(exc)}")
+            continue
+        ghi_viec(ops.conn, lenh["ma"], ghi_loai, m["ma"], cau, now=luc)
+        so_cho_chu.xong(ops.conn, ma_phien, n)
+        ket.append(f"{n}. {cau}")
+    kq = nfc("\n".join(ket))
+    return {"ok": True, "ket_qua": kq, **({"con_loi": hong} if hong else {})} if hong < len(so) else _loi(kq)
+
+
+def _lam_mot_so(
+    ops: "OfficeOperationsEngine", lenh: sqlite3.Row, loai: str, m: Mapping[str, Any], args: Mapping[str, Any], web: Any
+) -> tuple[str, str]:
+    kieu, ma = str(m["loai"]), str(m["ma"])
+    nguoi = f"Chủ (theo lệnh {lenh['ma']})"
+    ghi_chu = _gon(args.get("ghi_chu"))
+    if loai == "tra_loi":
+        if kieu != "cau_hoi":
+            raise LoiLenh("số này không phải câu hỏi")
+        return _tra_loi_cau_hoi(ops, lenh, ma, ghi_chu, web), "tra_loi"
+    if kieu in ("lan_do", "de_xuat", "ket_qua"):
+        return _duyet_phieu_hay_de_xuat(ops, lenh, loai, ma, args, web), "duyet"
+    if kieu == "so_tay":
+        if loai != "duyet":
+            raise LoiLenh("trang sổ tay chỉ duyệt được; chủ muốn sửa hay bỏ dòng nào thì giao vai giữ trang sửa rồi đọc lại cho chủ")
+        web.post("/api/v4/wiki/approve", {"page_name": ma, "approver": nguoi, "note": f"“{lenh['trich']}”"[:200], "ma_ban": str(m["ban"])})
+        return f"Đã duyệt trang sổ tay {m['tieu_de']}.", "duyet"
+    if kieu == "ho_so":
+        quyet = {"duyet": "duyet", "sua": "sua", "bac_bo": "tu_choi"}[loai]
+        if loai == "sua" and not ghi_chu:
+            raise LoiLenh("thiếu ghi_chu: viết điều chủ muốn sửa")
+        web.post(f"/api/v5/de-xuat/{duyet_chat._q(ma)}/quyet-dinh", {"quyet_dinh": quyet, "ghi_chu": ghi_chu or str(lenh["trich"])})
+        return f"Đã ghi lời chủ cho hồ sơ {m['tieu_de']}.", "duyet"
+    raise LoiLenh(
+        {
+            "cau_hoi": "đây là câu hỏi: dùng loai=\"tra_loi\"",
+            "bai": f"bài Fanpage duyệt bằng câu bảo đăng: lam_theo_lenh(loai=\"duyet\", ma=\"{ma}\")",
+            "can_chu": "việc kẹt cần chủ nói cách xử lý, không duyệt bằng số",
+        }.get(kieu, "việc này chủ bấm trên trang web")
+    )
+
+
+def _tra_loi_cau_hoi(ops: "OfficeOperationsEngine", lenh: sqlite3.Row, ma: str, ghi_chu: str, web: Any) -> str:
+    """Câu chủ vừa trả lời đi tới đúng nhân sự đã hỏi. Câu của chính CEO thì chỉ đóng thẻ: CEO đang nghe chủ rồi."""
+    q = ops.get_question(ma)
+    if q is None or str(q.get("status") or "") not in ("pending", "cho_web"):
+        raise LoiLenh("câu hỏi này đã được trả lời hoặc đã đóng")
+    tra = str(lenh["trich"]) + (f" ({ghi_chu})" if ghi_chu else "")
+    dap = {str(c.get("question") or ""): tra for c in q.get("questions") or [] if isinstance(c, dict)}
+    if str(q.get("role_slug") or "ceo") == VAI_CEO:
+        ops.resolve_question(ma, action="answer", answers=dap)
+        return "Đã ghi câu trả lời của chủ và đóng câu hỏi."
+    web.post(f"/api/v4/questions/{duyet_chat._q(ma)}/answer", {"action": "answer", "answers": dap})
+    return f"Đã chuyển câu trả lời của chủ tới {q.get('role_title') or q.get('role_slug')}."
 
 
 def co_so_the(text: str) -> bool:
@@ -1390,4 +1570,6 @@ def mo_lai_chrome(ops: "OfficeOperationsEngine", args: Mapping[str, Any], *, cho
 
 
 def chay_cong_cu_lenh_chu(ops: "OfficeOperationsEngine", ten: str, args: Mapping[str, Any]) -> dict[str, Any]:
-    return {CONG_CU_GHI: ghi_lenh_chu, CONG_CU_LAM: lam_theo_lenh, CONG_CU_CHROME: mo_lai_chrome}[ten](ops, args)
+    return {
+        CONG_CU_GHI: ghi_lenh_chu, CONG_CU_LAM: lam_theo_lenh, CONG_CU_CHROME: mo_lai_chrome, CONG_CU_SO: xem_viec_cho_chu,
+    }[ten](ops, args)

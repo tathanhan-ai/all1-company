@@ -232,6 +232,6 @@ def test_rules_text():
     luat = (ROOT / "templates" / "LUAT-CHUNG.md").read_text(encoding="utf-8")
     assert "Không nhờ chủ shop việc kỹ thuật" in luat
     assert "dong_y" in luat and "owner_approvals" in luat and "publish_live_production" in luat
+    assert "Lời duyệt chủ bấm trên web là lời duyệt hợp lệ khi có dòng trong sổ duyệt" in luat and "chỉ là thông báo" in luat
     ceo = (ROOT / "templates" / "agents" / "ceo.md").read_text(encoding="utf-8")
-    assert "Lời duyệt chủ bấm trên web là lời duyệt hợp lệ" in ceo
-    assert "owner_approvals" in ceo
+    assert "Không nhờ chủ việc kỹ thuật" in ceo

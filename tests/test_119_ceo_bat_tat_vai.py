@@ -229,6 +229,27 @@ def test_cong_ty_cu_duoc_them_quyen_va_chot(tmp_path: Path) -> None:
     assert [g.get("matcher") for g in sau["hooks"]["PreToolUse"]].count(CHI_CEO_MATCHER) == 1
 
 
+def test_nang_cap_thay_han_nhom_hook_ceo_ban_cu(tmp_path: Path) -> None:
+    from ai_office.workspace_manager import CHI_CEO_MATCHER, _build_claude_settings, ensure_truc_ban_settings
+
+    ws = tmp_path / "ws"
+    (ws / ".claude").mkdir(parents=True)
+    ban_cu = "mcp__ai-office-memory__(bat_tat_vai|ghi_lenh_chu|lam_theo_lenh|mo_lai_chrome)"
+    cu = _build_claude_settings(REPO_ROOT, ws)
+    nhom = next(g for g in cu["hooks"]["PreToolUse"] if g.get("matcher") == CHI_CEO_MATCHER)
+    nhom["matcher"] = ban_cu
+    rieng = {"matcher": "mcp__ai-office-memory__(bat_tat_vai|lam_theo_lenh)", "hooks": [{"type": "command", "command": "cua-chu.cmd"}]}
+    cu["hooks"]["PreToolUse"].append(rieng)
+    tep = ws / ".claude" / "settings.json"
+    tep.write_text(json.dumps(cu, ensure_ascii=False), encoding="utf-8")
+    assert ensure_truc_ban_settings(ws, REPO_ROOT) is True
+    sau = json.loads(tep.read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
+    khop = [g.get("matcher") for g in sau]
+    assert ban_cu not in khop and khop.count(CHI_CEO_MATCHER) == 1
+    assert rieng in sau  # hook chủ tự thêm thì giữ
+    assert ensure_truc_ban_settings(ws, REPO_ROOT) is False
+
+
 def test_api_bat_tat_vai_chi_nhan_chu(tmp_path: Path) -> None:
     from fastapi.testclient import TestClient
 

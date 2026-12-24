@@ -32,6 +32,7 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
+from . import phan_lan
 from .bridges.decision_writer import (
     apply_ceo_decision_to_blackboard,
     enqueue_decision_request,
@@ -151,18 +152,7 @@ def _ky_nang_chi_tien() -> str:
 # Chi tiền quảng cáo: các nhóm `spend_money` / `change_ads_budget` dưới đây vẫn khoá cứng Làn Đỏ cho mọi đường
 # chi tiền khác. Riêng cấp chi tiền của vai quảng cáo (kỹ năng `chi-tien-quang-cao`) chỉ đổi qua máy quảng cáo
 # (`quang_cao/cap.py`); xem mục "Chi tiền quảng cáo" trong `templates/LUAT-CHUNG.md`.
-RED_LANE_HARD_CAPPED_ACTIONS: frozenset[str] = frozenset(
-    {
-        "spend_money",
-        "change_ads_budget",
-        "refund_or_discount",
-        "delete_data_or_change_bank",
-        "unapproved_customer_promise",
-        "publish_live_production",
-        "modify_rules_agents_skills",
-        "use_real_person_likeness_or_quote",
-    }
-)
+RED_LANE_HARD_CAPPED_ACTIONS: frozenset[str] = phan_lan.LAN_DO
 
 TRUST_LEVEL_LABELS: dict[int, str] = {
     1: "Lv.1 · Xem (Giám sát trực tiếp)",
@@ -1649,16 +1639,19 @@ class OfficeOperationsEngine:
                 s_row["trust_level"]
             )
         experience = experience_by_role(self.conn)
+        # Việc nội bộ đã không chờ chủ thì lên Lv.4, Lv.5 không bớt được gì: đừng mời chủ bấm.
+        moi_len_cap = phan_lan.viec_noi_bo_cho_ai(self.conn) == phan_lan.CHU
         out: list[dict[str, Any]] = []
         for r in rows:
             slug = str(r["agent_slug"])
             meta = STAFF_BY_SLUG.get(slug)
+            tien_do = role_progress(r, experience)
             roster_meta = roster_by_slug.get(slug, {})
             lvl = int(r["trust_level"])
             out.append(
                 {
                     **dict(r),
-                    "len_cap": role_progress(r, experience),
+                    "len_cap": tien_do if moi_len_cap else {**tien_do, "chu_duyet": False},
                     "trust_label": TRUST_LEVEL_LABELS.get(lvl, f"Lv.{lvl}"),
                     "model": roster_meta.get("model") or (meta["model"] if meta else "sonnet"),
                     "peer_reviewer": meta["peer_reviewer"] if meta else roster_meta.get("reviewer_slug", "leader"),
@@ -1683,8 +1676,10 @@ class OfficeOperationsEngine:
         - When `skill_name` is provided: evaluates `(agent_slug, skill_name)` in `skill_trust_levels` (seeded at Lv.1).
         - When `skill_name` is None: evaluates role-level `trust_ladder`.
         - Any `RED_LANE_HARD_CAPPED_ACTIONS` -> ALWAYS requires CEO approval (hard-capped <= Lv.3).
-        - `Lv.1..Lv.3` -> 100% CEO approval.
-        - `Lv.4 (Duyệt mẫu)` -> Deterministic 1-in-5 (`20%`) spot-check sampling!
+        - `Lv.1..Lv.3` -> việc nội bộ đạt chấm chéo là xong; chủ duyệt từng phiếu khi công ty đặt
+          `phan_lan.KHOA_VIEC_NOI_BO = "chu"` (docs/36 mục 3).
+          Kỹ năng vừa có sự cố thì chủ duyệt tới khi đạt lại 3 phiếu liền; vai không có trong đội thì luôn chờ chủ.
+        - `Lv.4 (Duyệt mẫu)` -> Deterministic 1-in-5 (`20%`) spot-check sampling, chỉ khi công ty đặt "chu".
         - `Lv.5 (Tự động)` -> Autonomous execution (0% blocking, reported in 21:00 brief).
         """
         resolved_slug = self._resolve_trust_agent_slug(agent_slug)
@@ -1703,18 +1698,21 @@ class OfficeOperationsEngine:
                 ).fetchone()
                 is not None
             )
+            dong = None
             if known_agent:
-                skill_row = self._ensure_skill_trust_row(resolved_slug, clean_skill)
+                skill_row = dong = self._ensure_skill_trust_row(resolved_slug, clean_skill)
                 lvl = int(skill_row["trust_level"])
                 spot_cnt = int(skill_row["spot_check_counter"]) if "spot_check_counter" in skill_row.keys() else 0
             else:
                 lvl = 1
                 spot_cnt = 0
         else:
-            row = self.conn.execute(
-                "SELECT trust_level, spot_check_counter FROM trust_ladder WHERE agent_slug = ?",
+            row = dong = self.conn.execute(
+                "SELECT trust_level, spot_check_counter, last_demotion_reason, consecutive_pass_streak "
+                "FROM trust_ladder WHERE agent_slug = ?",
                 (resolved_slug,),
             ).fetchone()
+            known_agent = row is not None or self._find_roster_row(resolved_slug) is not None
             lvl = int(row["trust_level"]) if row else 2
             spot_cnt = int(row["spot_check_counter"]) if row else 0
 
@@ -1730,12 +1728,20 @@ class OfficeOperationsEngine:
                 res["skill_name"] = clean_skill
             return res
 
-        if lvl <= 3:
+        chu_duyet = phan_lan.viec_noi_bo_cho_ai(self.conn) == phan_lan.CHU
+        su_co = phan_lan.vua_co_su_co(dong)
+        if lvl <= 3 or not chu_duyet:
+            if su_co:
+                ly_do = phan_lan.LY_DO_SU_CO.format(n=phan_lan.PHIEU_DAT_SAU_SU_CO)
+            elif chu_duyet or not known_agent:
+                ly_do = f"Nhân sự đang ở {TRUST_LEVEL_LABELS.get(lvl)}, chủ duyệt từng phiếu."
+            else:
+                ly_do = phan_lan.LY_DO_NOI_BO
             res = {
-                "requires_ceo_approval": True,
+                "requires_ceo_approval": bool((chu_duyet and lvl <= 3) or su_co or not known_agent),
                 "effective_level": lvl,
                 "trust_level": lvl,
-                "reason": f"Nhân sự đang ở {TRUST_LEVEL_LABELS.get(lvl)} — duyệt 100% đầu ra.",
+                "reason": ly_do,
             }
             if clean_skill is not None:
                 res["skill_name"] = clean_skill
@@ -2401,6 +2407,10 @@ class OfficeOperationsEngine:
             )
             reviewer_slug = resolved_reviewer
 
+        if action_type == "standard_work" and requires_ceo_approval is not False:
+            action_type = (
+                phan_lan.lan_do_theo_ten(title, vai=resolved_assignee, skill=clean_skill_name) or action_type
+            )
         gate = self.evaluate_review_gate(
             resolved_assignee,
             action_type=action_type,
@@ -2413,6 +2423,8 @@ class OfficeOperationsEngine:
         )
         if budget_vnd > 0 or action_type in RED_LANE_HARD_CAPPED_ACTIONS:
             must_approve = True
+        elif requires_ops_handoff and requires_ceo_approval is None and clean_skill_name != "ban-giao-all1":
+            must_approve = True  # việc đưa ra ngoài; riêng gói bàn giao chỉ soạn sau khi chủ đã duyệt nội dung
 
         clean_task_code = (
             nfc(task_code).strip()
@@ -3179,9 +3191,7 @@ class OfficeOperationsEngine:
             existing_did = row["decision_id"] if "decision_id" in row.keys() else None
             decision_id = str(existing_did).strip() if existing_did else None
             if needs_ceo:
-                is_red = (str(row["action_type"]) in RED_LANE_HARD_CAPPED_ACTIONS) or (
-                    int(row["budget_vnd"] or 0) > 0
-                )
+                is_red = phan_lan.la_lan_do(row["action_type"], row["budget_vnd"])
                 prefix = "RED" if is_red else "DEC"
                 decision_id = self._ma_quyet_dinh_moi(
                     f"{prefix}-{task_code}", task_code, cu=decision_id, luon_hau_to=bool(decision_id)
@@ -3251,7 +3261,11 @@ class OfficeOperationsEngine:
                         except ValueError:
                             pass
 
-            unlocked = self._unlock_next_tasks(task_code) if next_status == "done" else 0
+            # Phiếu sau chỉ đợi phiếu trước đạt chấm chéo; phiếu trước là Làn Đỏ thì đợi chủ (docs/36 A6).
+            if next_status == "done":
+                unlocked = self._unlock_next_tasks(task_code)
+            else:
+                unlocked = self._mo_phieu_sau(task_code) if needs_ceo and not is_red else 0
             self.conn.commit()
             self._sync_tasks_markdown()
             self._sync_trust_markdown()
@@ -3914,17 +3928,21 @@ class OfficeOperationsEngine:
             "note": clean_note,
         }
 
-    def _unlock_next_tasks(self, completed_code: str) -> int:
-        now = now_iso()
+    def _mo_phieu_sau(self, completed_code: str) -> int:
+        """Mở các phiếu đang đợi đúng phiếu này."""
         cur = self.conn.execute(
             """
             UPDATE office_tasks
             SET status = 'in_progress', updated_at = ?
             WHERE depends_on_code = ? AND status = 'not_started'
             """,
-            (now, completed_code),
+            (now_iso(), completed_code),
         )
-        unlocked = int(cur.rowcount or 0)
+        return int(cur.rowcount or 0)
+
+    def _unlock_next_tasks(self, completed_code: str) -> int:
+        now = now_iso()
+        unlocked = self._mo_phieu_sau(completed_code)
 
         # Auto-rollup parent ticket when 100% of its `con` children reach `done` — only when the parent is the CEO's
         # own ticket. A department head's `phong` ticket stays open: the trigger wakes the head with `viec_con_xong`,

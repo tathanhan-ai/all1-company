@@ -857,6 +857,15 @@ def _build_mcp_config(engine_root: Path, workspace_root: Path) -> dict[str, Any]
     }
 
 
+def _nhom_ceo_ban_cu(nhom: Any) -> bool:
+    """Nhóm hook của bản trước cho công cụ chỉ CEO dùng: cùng loại, thiếu công cụ mới, và chỉ chạy hook của văn phòng."""
+    khop = re.fullmatch(r"mcp__ai-office-memory__\(([a-z_|]+)\)", str(nhom.get("matcher") or "")) if isinstance(nhom, dict) else None
+    if khop is None or not set(khop.group(1).split("|")) < set(CHI_CEO_MCP_TOOLS):
+        return False
+    lenh = [h for h in (nhom.get("hooks") or []) if isinstance(h, dict)]
+    return bool(lenh) and all("office_hook.py" in chuoi_lenh_hook(h) for h in lenh)
+
+
 def ensure_truc_ban_settings(workspace_root: Path, engine_root: Path) -> bool:
     """Merge the Trực ban hooks + MCP permissions into an existing workspace settings.json (idempotent).
 
@@ -905,6 +914,10 @@ def ensure_truc_ban_settings(workspace_root: Path, engine_root: Path) -> bool:
         groups = hooks.setdefault(event, [])
         if not isinstance(groups, list):
             continue
+        if con := [g for g in groups if not _nhom_ceo_ban_cu(g)]:
+            # Bản mới thêm công cụ của CEO thì chuỗi khớp đổi: giữ nhóm cũ là hook chạy hai lượt cho mỗi lần gọi.
+            changed = changed or len(con) != len(groups)
+            groups[:] = con
         have = {str(g.get("matcher") or "") for g in groups if isinstance(g, dict)}
         for wanted_group in wanted["hooks"][event]:
             if wanted_group.get("matcher") and wanted_group["matcher"] not in have:
@@ -1088,7 +1101,7 @@ CONG_CU_PHIEU_MATCHER = (
 )
 # CEO tự bật, tắt vai và làm theo lệnh của chủ (22/12/2026): cho phép sẵn, hook chốt đúng phiên CEO
 # (office_hook.handle_chi_ceo); giới hạn nằm trong ai_office.doi_hinh và ai_office.lenh_chu.
-CHI_CEO_MCP_TOOLS = ("bat_tat_vai", "ghi_lenh_chu", "lam_theo_lenh", "mo_lai_chrome")
+CHI_CEO_MCP_TOOLS = ("bat_tat_vai", "ghi_lenh_chu", "lam_theo_lenh", "mo_lai_chrome", "viec_cho_chu", "ghi_loi_chu")
 CHI_CEO_MATCHER = f"mcp__ai-office-memory__({'|'.join(CHI_CEO_MCP_TOOLS)})"
 # Công cụ đưa chữ của AI thành prompt về sau (việc hẹn giờ): hook chặn dòng `Duyệt/Sửa/Bác bỏ <mã>` do AI soạn
 # (office_hook.handle_chan_duyet_ho). start_session / send_message / SendMessage đi qua TEAM_SESSION_TOOLS_MATCHER,

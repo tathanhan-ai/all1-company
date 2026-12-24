@@ -395,7 +395,7 @@ def test_luat_moi() -> None:
     for tok in ("bản sao", "Không có việc.", "[ĐÁNH THỨC #", "`tao_viec_con`", "ma_phien"):
         assert tok in muc5, tok
     assert "liệt kê lại `tasks/`" not in luat
-    for tok in ("261130-09a", "261130-09b", "bằng biểu mẫu ở mục 12", "Giờ hiện tại", "**Hỏi chủ bằng biểu mẫu.**",
+    for tok in ("261130-09a", "261130-09b", "hỏi theo mục 12", "Giờ hiện tại", "**Các lúc khác hỏi bằng biểu mẫu**",
                 "AskUserQuestion", "KẸT THIEU_CONG_CU", "owner_approvals", "không cần phiếu riêng trong DECISIONS.md"):
         assert tok in luat, tok
 
@@ -414,7 +414,7 @@ def test_luat_moi() -> None:
     giao = ceo.split("\n## Giao việc", 1)[1].split("\n## ", 1)[0]
     assert "tao_viec_con" in giao and "Tạo phiếu từ `forms/phieu-viec.md`" not in giao
     assert "phieu_cha" in giao and "can_ban_giao" in giao
-    for tok in ("AskUserQuestion", "`Duyệt <mã>`", "tối đa 4 câu mỗi lần", "không có công cụ chạy lệnh",
+    for tok in ("`Duyệt <mã>`", "Hỏi chủ theo mục 12 của `CLAUDE.md`", "`viec_cho_chu`", "không có công cụ chạy lệnh",
                 "Chạy lệnh ở đâu", "disallowedTools: Bash, NotebookEdit"):
         assert tok in ceo, tok
 
@@ -427,8 +427,8 @@ def test_luat_moi() -> None:
     for tok in ("tao_viec_con", "cham_cheo", "nop_ket_qua", "`261205-01a`", "`261205-01b`",
                 "Mã phiếu con là mã phiếu phòng cộng một chữ"):
         assert tok in truong_phong, tok
-    # Duyệt chỉ ở Hộp thư; chat không mở cổng; vai không tự đặt trạng thái (khớp mã sau đợt sửa).
-    assert "Hộp thư" in luat and "Hộp thư" in nhan_vai and "Hộp thư" in ceo
+    # Chủ duyệt ở Hộp thư hoặc gõ trong đoạn chat CEO (docs/36); vai không tự đặt trạng thái.
+    assert "Hộp thư" in luat and "Hộp thư" in nhan_vai and "chủ nhắn số, gõ `Duyệt <mã>` hoặc bấm nút" in ceo
     assert "Chỉ lời duyệt của chủ trong chat" not in luat
     assert "＠[CEO] sẽ mở cổng" not in nhan_vai
     assert "lời duyệt của chủ |" not in luat

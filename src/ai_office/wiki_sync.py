@@ -13,6 +13,7 @@ Maintains the strict boundary between:
 from __future__ import annotations
 
 import datetime as dt
+import difflib
 import hashlib
 import re
 from pathlib import Path
@@ -137,7 +138,7 @@ _APPROVAL_HISTORY_HEADING_RE = re.compile(
 _NEXT_H2_RE = re.compile(r"^##[ \t]+", flags=re.MULTILINE)
 _MISSING_DATA_RE = re.compile(r"chưa\s+có\s+dữ\s+liệu", flags=re.IGNORECASE)
 _META_HEADER_LINE_RE = re.compile(
-    r"^[ \t]*(?:[-*>][ \t]+)?\*{0,2}(?:Chủ\s+trang|Trạng\s+thái|Cập\s+nhật)\b[^\n]*$",
+    r"^[ \t]*(?:[-*>][ \t]+)?\*{0,2}(Chủ\s+trang|Trạng\s+thái|Cập\s+nhật)\b[^\n]*$",
     flags=re.IGNORECASE,
 )
 _INTERVIEW_SECTION_RE = re.compile(
@@ -393,45 +394,233 @@ def _strip_stray_sync_markers(text: str) -> str:
     return cleaned.replace(CURRENT_RULES_SYNC_START, "").replace(CURRENT_RULES_SYNC_END, "")
 
 
-def _extract_approved_page_summary(page_path: Path, max_chars: int = 2500) -> str | None:
-    if not page_path.is_file():
-        return None
-    text_nfc, _ = _read_markdown_nfc(page_path)
-    if _extract_approval_status(text_nfc) != STATUS_APPROVED:
-        return None
+def _bo_lich_su(text_nfc: str) -> str:
+    """Bỏ mục "Lịch sử duyệt", giữ các mục đứng sau nó."""
     m = _APPROVAL_HISTORY_HEADING_RE.search(text_nfc)
-    if m:
-        next_h2 = _NEXT_H2_RE.search(text_nfc, m.end())
-        if next_h2:
-            text_nfc = text_nfc[: m.start()].rstrip() + "\n\n" + text_nfc[next_h2.start() :]
-        else:
-            text_nfc = text_nfc[: m.start()].rstrip()
+    if not m:
+        return text_nfc
+    sau = _NEXT_H2_RE.search(text_nfc, m.end())
+    dau = text_nfc[: m.start()].rstrip()
+    return f"{dau}\n\n{text_nfc[sau.start():]}" if sau else dau
 
-    text_nfc = redact_secrets(text_nfc)
-    text_nfc = text_nfc.replace(CURRENT_RULES_SYNC_START, "").replace(CURRENT_RULES_SYNC_END, "")
 
-    body_lines: list[str] = []
-    skipped_status = False
-    for line in text_nfc.splitlines():
-        stripped = line.strip()
-        if not stripped:
+def _bo_dau_trang(text_nfc: str) -> list[str]:
+    """Bỏ phần đầu trang (chủ trang, trạng thái duyệt, ngày cập nhật), giữ "Trạng thái: Đang mở bán" của từng sản phẩm."""
+    ra: list[str] = []
+    da_bo: set[str] = set()
+    dau = True
+    for d in text_nfc.splitlines():
+        dau = dau and not d.lstrip().startswith("##")
+        if m := _META_HEADER_LINE_RE.match(d):
+            loai = " ".join(nfc(m.group(1)).lower().split())
+            if STATUS_APPROVED in d or STATUS_UNAPPROVED in d or (dau and loai not in da_bo):
+                da_bo.add(loai)
+                continue
+        ra.append(d)
+    return ra
+
+
+_COT_BO = frozenset({"nguồn", "cập nhật"})
+_HANG_BANG_RE = re.compile(r"^\s*\|.*\|\s*$")
+
+
+def _bo_cot_nguon(dong: list[str]) -> list[str]:
+    """Bỏ cột "Nguồn", "Cập nhật" trong bảng: quy tắc hiện hành đọc ở đầu mỗi phiên, nguồn nằm trong sổ tay."""
+    ra: list[str] = []
+    bo: set[int] = set()
+    trong_bang = False
+    for d in dong:
+        if not _HANG_BANG_RE.match(d):
+            trong_bang = False
+            ra.append(d)
             continue
-        if stripped.startswith("# "):
+        o = d.strip().strip("|").split("|")
+        if not trong_bang:
+            trong_bang = True
+            bo = {i for i, x in enumerate(o) if x.strip().lower() in _COT_BO}
+        ra.append("|" + "|".join(x for i, x in enumerate(o) if i not in bo) + "|" if bo else d)
+    return ra
+
+
+def _rut_gon_trang(text_nfc: str, max_chars: int) -> str:
+    """Nội dung trang cho quy tắc hiện hành: cắt giữa hai dòng, không bao giờ giữa câu, và nói rõ còn những mục nào.
+
+    Bản cũ cắt đúng 2.500 ký tự: khách 24/12/2026 mất cả mục tiêu, điều cấm và cách làm việc với chủ mà không ai hay."""
+    sach = redact_secrets(_bo_lich_su(text_nfc)).replace(CURRENT_RULES_SYNC_START, "").replace(CURRENT_RULES_SYNC_END, "")
+    dong = [
+        d.rstrip() for d in _bo_dau_trang(sach)
+        if d.strip() and not d.strip().startswith("# ") and "~~" not in d
+    ]
+    ra: list[str] = []
+    dai, con = 0, []
+    for d in _bo_cot_nguon(dong):
+        if con or dai + len(d) + 1 > max_chars:
+            con.append(d)
             continue
-        if not skipped_status and _STATUS_LINE_RE.match(line):
-            skipped_status = True
+        ra.append(d)
+        dai += len(d) + 1
+    if con:
+        while ra and ra[-1].startswith("#"):  # đừng để lại một tiêu đề không có nội dung
+            con.insert(0, ra.pop())
+        muc = [d.lstrip("# ").strip() for d in con if d.startswith("#")]
+        ra.append(
+            f"(Còn {len(con)} dòng" + (f", gồm các mục: {'; '.join(muc)}" if muc else " của mục trên") + ". Đọc tiếp trong sổ tay.)"
+        )
+    return "\n".join(ra).strip()
+
+
+def _extract_approved_page_summary(
+    page_path: Path, max_chars: int = 5000, store: OfficeMemoryStore | None = None
+) -> str | None:
+    """Phần đã duyệt của trang. Trang đang có dòng mới chờ duyệt thì lấy bản chủ đã duyệt gần nhất."""
+    text_nfc = _read_markdown_nfc(page_path)[0] if page_path.is_file() else ""
+    if _extract_approval_status(text_nfc) != STATUS_APPROVED:
+        text_nfc = (ban_da_duyet(store, page_path.stem) if store is not None else None) or ""
+    return _rut_gon_trang(text_nfc, max_chars) or None
+
+
+# --- Duyệt theo dòng (docs/36 A7, E3) -------------------------------------------------------------------------------------
+#
+# Trước đây sửa một chữ là cả trang về "chưa duyệt": trang giá của một khách bị kéo về 21 lần, chủ duyệt lúc 10:22 mà tra
+# "chỉ mục đã duyệt" thì không ra giá nào. Nay bản chủ duyệt gần nhất vẫn là sự thật đang hiệu lực; chỉ các dòng mới chờ.
+
+_NGAY_GIO_RE = re.compile(r"\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?")
+_VACH_BANG_RE = re.compile(r"^[\s|:\-]+$")
+
+
+def ban_da_duyet(store: OfficeMemoryStore, stem: str) -> str | None:
+    """Nội dung trang ở lần chủ duyệt gần nhất. Chỉ tính mục do máy ghi từ trang: vai AI bản cũ ghi được cùng khoá này."""
+    r = store.conn.execute(
+        "SELECT content FROM memories WHERE subject_key = ? AND confidence_tier = 'VERIFIED' AND category = 'canonical_wiki' "
+        "ORDER BY status = 'active' DESC, id DESC LIMIT 1",
+        (f"wiki:{stem}",),
+    ).fetchone()
+    return nfc(str(r[0])) if r is not None else None
+
+
+def _dong_that(text_nfc: str) -> list[str]:
+    """Các dòng có nghĩa của trang: bỏ tiêu đề, dòng trạng thái, lịch sử, vạch bảng và ô "chưa có dữ liệu"."""
+    return [
+        " ".join(d.split())
+        for d in _bo_dau_trang(redact_secrets(_bo_lich_su(text_nfc)))
+        if d.strip()
+        and not d.lstrip().startswith("#")
+        and not _VACH_BANG_RE.match(d)
+        and _MISSING_DATA_RE.sub("", d).strip(" -*|.:")
+    ]
+
+
+def _bo_ngay(dong: str) -> str:
+    return _NGAY_GIO_RE.sub("", dong)
+
+
+def _cung_mot_dong(cu: str, moi: str) -> bool:
+    """`moi` là bản viết lại của `cu`: cùng ô đầu trong bảng, hoặc câu chữ phần lớn giống nhau."""
+    if _HANG_BANG_RE.match(cu) and _HANG_BANG_RE.match(moi):
+        o = [x.strip().strip("|").split("|")[0].strip().lower() for x in (cu, moi)]
+        if o[0] and o[0] == o[1]:
+            return True
+    return cu in moi or difflib.SequenceMatcher(None, cu, moi).ratio() >= 0.5
+
+
+def dong_cho_duyet(store: OfficeMemoryStore, da_duyet: str, moi: str) -> list[str]:
+    """Các dòng khác bản đã duyệt mà chưa có lời chủ. Đổi ngày cập nhật, dời chỗ, hay dòng ghi nguồn là điều chủ đã chốt
+    (`loi_chu`) và không thêm số tiền nào khác thì không phải chờ."""
+    from .cau_lenh import so_tien
+    from .loi_chu import dong_co_loi_chu
+
+    a, b = _dong_that(da_duyet), _dong_that(moi)
+    khoa_a, khoa_b = [_bo_ngay(x) for x in a], [_bo_ngay(x) for x in b]
+    co_a, co_b = set(khoa_a), set(khoa_b)
+    so_cu = {s for x in a for s in so_tien(x)}
+    cho: list[str] = []
+    for loai, i1, i2, j1, j2 in difflib.SequenceMatcher(None, khoa_a, khoa_b, autojunk=False).get_opcodes():
+        if loai == "equal":
             continue
-        body_lines.append(line.rstrip())
+        them = [b[j] for j in range(j1, j2) if khoa_b[j] not in co_a]
+        bot = [a[i] for i in range(i1, i2) if khoa_a[i] not in co_b]
+        cho += [x for x in them if not dong_co_loi_chu(store.conn, x, so_cu)]
+        cho += [
+            f"Bỏ: {x}" for x in bot
+            if not any(_cung_mot_dong(x, y) for y in them)
+        ]
+    return cho
 
-    summary = "\n".join(body_lines).strip()
-    if not summary:
-        return None
-    if len(summary) > max_chars:
-        summary = summary[: max_chars - 32].rstrip() + "\n...(xem đầy đủ trong `wiki/`)..."
-    return summary
+
+def _khoa_cho(stem: str) -> str:
+    return f"wiki:{stem}:cho-duyet"
 
 
-def _refresh_current_rules(office_root: Path) -> bool:
+def cac_dong_cho(conn: Any, stem: str) -> list[str]:
+    """Các dòng mới của trang đang chờ chủ, để đọc cho chủ nghe khi mời duyệt."""
+    r = conn.execute(
+        "SELECT content FROM memories WHERE subject_key = ? AND status = 'active' ORDER BY id DESC LIMIT 1", (_khoa_cho(stem),)
+    ).fetchone()
+    return [d[2:] for d in str(r[0]).splitlines() if d.startswith("- ")] if r is not None else []
+
+
+def _dong_muc_cho(store: OfficeMemoryStore, stem: str) -> None:
+    store.conn.execute("UPDATE memories SET status = 'superseded' WHERE subject_key = ? AND status = 'active'", (_khoa_cho(stem),))
+    store.conn.commit()
+
+
+def _nho_dong_cho(store: OfficeMemoryStore, page_name: str, owner_role: str, cho: list[str], created_by: str) -> dict[str, Any]:
+    stem = Path(page_name).stem
+    noi_dung = f"Các dòng mới ở wiki/{page_name} chủ chưa duyệt, không dùng cho khách:\n" + "\n".join(f"- {x}" for x in cho)
+    cu = store.conn.execute(
+        "SELECT id, content FROM memories WHERE subject_key = ? AND status = 'active' ORDER BY id DESC LIMIT 1", (_khoa_cho(stem),)
+    ).fetchone()
+    if cu is not None and str(cu[1]) == redact_secrets(nfc(noi_dung).strip()):
+        return {"ok": True, "id": int(cu[0])}
+    return store.remember(
+        title=f"Dòng chưa duyệt: {page_name}", content=noi_dung, department=_memory_department_for_role(owner_role),
+        category="canonical_wiki", subject_key=_khoa_cho(stem), source_ref=f"wiki/{page_name}", confidence_tier="HYPOTHESIS",
+        created_by=created_by,
+    )
+
+
+def _giu_ban_da_duyet(store: OfficeMemoryStore, page_name: str, owner_role: str, da_duyet: str) -> None:
+    """Bản đã duyệt phải là mục đang hiệu lực (kho từ bản cũ hơn đã đóng nó lại ngay lần sửa đầu tiên)."""
+    r = store.conn.execute(
+        "SELECT confidence_tier FROM memories WHERE subject_key = ? AND status = 'active'", (f"wiki:{Path(page_name).stem}",)
+    ).fetchall()
+    if [str(x[0]) for x in r] != ["VERIFIED"]:
+        _remember_canonical_page(
+            store, page_name=page_name, content_nfc=da_duyet, owner_role=owner_role, confidence_tier="VERIFIED", created_by="chu"
+        )
+
+
+def lam_moi_quy_tac(store: OfficeMemoryStore) -> bool:
+    return _refresh_current_rules(store.office_root, store)
+
+
+_O_MAU: tuple[tuple[str, str, str], ...] = (
+    ("`[Cập nhật sau bước phỏng vấn wiki/ho-so-doanh-nghiep.md]`", "ho-so-doanh-nghiep.md", "mục tiêu 90"),
+    ("`[Cập nhật từ wiki/khach-hang.md]`", "ho-so-doanh-nghiep.md", "khách hàng mục tiêu"),
+)
+_O_MAU_SAN_PHAM = "`[Chỉ sử dụng thông số đã ĐÃ DUYỆT trong wiki/san-pham.md]`"
+
+
+def _dong_dau_cua_muc(text_nfc: str, ten_muc: str) -> str:
+    """Dòng nội dung đầu tiên dưới tiêu đề có `ten_muc`, rỗng khi chưa có."""
+    trong = False
+    for d in _bo_lich_su(text_nfc).splitlines():
+        if d.startswith("#"):
+            trong = ten_muc in nfc(d).lower()
+        elif trong and _MISSING_DATA_RE.sub("", d).strip(" -*|.:") and not _HANG_BANG_RE.match(d):
+            return d.strip().lstrip("-* ").strip()
+    return ""
+
+
+def _dien_o_mau(rules: str, trang: dict[str, str]) -> str:
+    """Các ô còn chữ mẫu của bản cài đầu: điền từ sổ tay đã duyệt; chưa có thì nói thẳng là chưa có."""
+    for o, ten, muc in _O_MAU:
+        if o in rules:
+            rules = rules.replace(o, _dong_dau_cua_muc(trang.get(ten, ""), muc) or "chưa có dữ liệu, hỏi chủ")
+    return rules.replace(_O_MAU_SAN_PHAM, "xem mục Sản phẩm & Bảng giá bên dưới")
+
+
+def _refresh_current_rules(office_root: Path, store: OfficeMemoryStore | None = None) -> bool:
     wiki_dir = office_root / "wiki"
     timestamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
 
@@ -439,13 +628,22 @@ def _refresh_current_rules(office_root: Path) -> bool:
         CURRENT_RULES_SYNC_START,
         "## Thông Số Đồng Bộ Tự Động Từ Wiki Đã Duyệt",
         "",
-        f"> Tự động cập nhật lúc `{timestamp}` sau khi CEO duyệt `wiki/ho-so-doanh-nghiep.md` hoặc `wiki/san-pham.md`.",
+        f"> Tự động cập nhật lúc `{timestamp}` sau khi CEO duyệt `wiki/ho-so-doanh-nghiep.md` hoặc `wiki/san-pham.md`, "
+        "hoặc khi chủ chốt một điều mới.",
         "",
     ]
+    if store is not None:
+        from .loi_chu import dong_quy_tac
+
+        if dieu := dong_quy_tac(store.conn):
+            block_lines += [
+                "### Điều chủ đã chốt, đang hiệu lực", "",
+                "Mới hơn sổ tay: hai nơi nói khác nhau thì theo mục này.", "", *dieu, "",
+            ]
 
     sections_added = 0
     for filename, heading in CURRENT_RULES_SYNC_PAGES:
-        summary = _extract_approved_page_summary(wiki_dir / filename)
+        summary = _extract_approved_page_summary(wiki_dir / filename, store=store)
         if summary:
             sections_added += 1
             block_lines.append(f"### {heading} (`wiki/{filename}`)")
@@ -502,6 +700,11 @@ def _refresh_current_rules(office_root: Path) -> bool:
             f"{sync_block}\n"
         )
 
+    ho_so = _read_markdown_nfc(wiki_dir / "ho-so-doanh-nghiep.md")[0] if (wiki_dir / "ho-so-doanh-nghiep.md").is_file() else ""
+    if _extract_approval_status(ho_so) != STATUS_APPROVED:
+        ho_so = (ban_da_duyet(store, "ho-so-doanh-nghiep") if store is not None else None) or ""
+    if ho_so:
+        updated = _dien_o_mau(updated, {"ho-so-doanh-nghiep.md": ho_so})
     _write_markdown_nfc(rules_path, updated)
     return True
 
@@ -567,21 +770,32 @@ def ingest_canonical_wiki_page(
     owner_role = CANONICAL_WIKI_PAGES[page_name]
     normalized_text, needed_norm = _read_markdown_nfc(resolved)
 
+    da_duyet = ban_da_duyet(store, resolved.stem)
+    cho: list[str] = []
     if reset_unapproved:
-        final_text = _set_approval_status(normalized_text, STATUS_UNAPPROVED)
-        approval_status = STATUS_UNAPPROVED
+        if da_duyet is not None:
+            cho = dong_cho_duyet(store, da_duyet, normalized_text)
+        if da_duyet is not None and not cho:
+            # Mọi chỗ đổi đều có lời chủ, hoặc không đổi gì về nghĩa: trang vẫn là trang đã duyệt.
+            final_text, approval_status = _set_approval_status(normalized_text, STATUS_APPROVED), STATUS_APPROVED
+            if [_bo_ngay(x) for x in _dong_that(da_duyet)] != [_bo_ngay(x) for x in _dong_that(normalized_text)]:
+                final_text = _append_approval_audit_line(
+                    final_text, f"- {dt.datetime.now():%Y-%m-%d %H:%M} — máy: {STATUS_APPROVED} (theo điều chủ đã chốt)"
+                )
+        else:
+            them = f" {len(cho)} dòng mới, phần còn lại đã được duyệt và dùng được" if da_duyet is not None else ""
+            final_text = _set_approval_status(normalized_text, STATUS_UNAPPROVED + them)
+            approval_status = STATUS_UNAPPROVED
         _write_markdown_nfc(resolved, final_text)
     else:
         final_text = normalized_text
         approval_status = _extract_approval_status(final_text)
+        if approval_status != STATUS_APPROVED and da_duyet is not None:
+            cho = dong_cho_duyet(store, da_duyet, normalized_text)
         if needed_norm:
             _write_markdown_nfc(resolved, final_text)
 
-    confidence_tier = (
-        "VERIFIED"
-        if (not reset_unapproved and approval_status == STATUS_APPROVED)
-        else "HYPOTHESIS"
-    )
+    confidence_tier = "VERIFIED" if approval_status == STATUS_APPROVED else "HYPOTHESIS"
 
     owner_warning: str | None = None
     created_by = owner_role
@@ -595,21 +809,26 @@ def ingest_canonical_wiki_page(
             )
 
     subject_key = f"wiki:{resolved.stem}"
-    remember_res = _remember_canonical_page(
-        store,
-        page_name=page_name,
-        content_nfc=final_text,
-        owner_role=owner_role,
-        confidence_tier=confidence_tier,
-        created_by=created_by,
-    )
+    if da_duyet is not None and approval_status != STATUS_APPROVED:
+        _giu_ban_da_duyet(store, page_name, owner_role, da_duyet)
+        remember_res = _nho_dong_cho(store, page_name, owner_role, cho, created_by)
+    else:
+        remember_res = _remember_canonical_page(
+            store,
+            page_name=page_name,
+            content_nfc=final_text,
+            owner_role=owner_role,
+            confidence_tier=confidence_tier,
+            created_by=created_by,
+        )
+        _dong_muc_cho(store, resolved.stem)
 
     if page_name in ("ho-so-doanh-nghiep.md", "san-pham.md"):
         rules_path = store.office_root / "CURRENT_RULES.md"
         if rules_path.is_file():
             rules_text, _ = _read_markdown_nfc(rules_path)
             if CURRENT_RULES_SYNC_START in rules_text:
-                _refresh_current_rules(store.office_root)
+                lam_moi_quy_tac(store)
 
     return {
         "ok": bool(remember_res.get("ok")),
@@ -619,6 +838,7 @@ def ingest_canonical_wiki_page(
         "confidence_tier": confidence_tier,
         "owner_role": owner_role,
         "owner_warning": owner_warning,
+        "cho_duyet": cho,
         "memory_id": remember_res.get("id"),
     }
 
@@ -679,10 +899,11 @@ def approve_canonical_wiki_page(
         confidence_tier="VERIFIED",
         created_by=clean_approver,
     )
+    _dong_muc_cho(store, page_path.stem)
 
     current_rules_refreshed = False
     if canonical_name in ("ho-so-doanh-nghiep.md", "san-pham.md"):
-        current_rules_refreshed = _refresh_current_rules(store.office_root)
+        current_rules_refreshed = lam_moi_quy_tac(store)
 
     return {
         "ok": bool(remember_res.get("ok")),

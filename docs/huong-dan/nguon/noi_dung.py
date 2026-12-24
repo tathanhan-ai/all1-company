@@ -8,7 +8,7 @@ trang(P, 'Chuẩn bị trước khi cài',
       bang(['Cần có', 'Ghi chú'], [
           ['<b>Máy Windows</b>', 'Windows 10, 11 hoặc Windows Server 2022. Máy phải bật suốt ngày thì đội AI mới làm việc suốt ngày.'],
           ['<b>Claude Desktop</b>', 'Tải ở <b>claude.ai/download</b>, cài và đăng nhập trước. Cần gói Claude trả phí, nên dùng gói Max vì cả đội cùng làm.'],
-          ['<b>Gói cài</b>', 'Tệp <code>VanPhongAI-v5.3.83.zip</code> do người cài đặt gửi.'],
+          ['<b>Gói cài</b>', 'Tệp <code>VanPhongAI-v5.3.84.zip</code> do người cài đặt gửi.'],
           ['<b>Điện thoại có Telegram</b>', 'Để nhận việc cần duyệt và giao việc từ xa.'],
           ['<b>Tài khoản GitHub</b>', 'Miễn phí, đăng ký bằng email của doanh nghiệp. Dùng để sao lưu bộ nhớ AI mỗi đêm.'],
           ['<b>Thông tin cửa hàng</b>', 'Link fanpage, website, bảng giá, chính sách đổi trả. AI đọc trước thì hỏi ít hơn.']], '27% 73%'),
@@ -20,7 +20,7 @@ trang(P, 'Chuẩn bị trước khi cài',
       muc='A1', dan='Chuẩn bị đủ các thứ dưới đây thì phần cài đặt chỉ còn bấm và chờ.')
 
 trang(P, 'Bước 1. Giải nén gói cài',
-      buoc('Nhấp chuột phải vào <code>VanPhongAI-v5.3.83.zip</code>, chọn <b>Extract All…</b>, chọn ổ <code>C:\\</code>.',
+      buoc('Nhấp chuột phải vào <code>VanPhongAI-v5.3.84.zip</code>, chọn <b>Extract All…</b>, chọn ổ <code>C:\\</code>.',
            'Đổi tên thư mục vừa giải nén thành <code>C:\\VanPhongAI</code>. Từ nay không dời và không xoá thư mục này.',
            'Mở thư mục ra, kiểm thấy bốn tệp được đánh số trong ảnh.'),
       anh('w0-thumuc', chu='Thư mục cài sau khi giải nén', dau=[(1, 34, 63.5), (2, 37.3, 67.8), (3, 34, 72), (4, 37.3, 76.2)]),
@@ -286,7 +286,7 @@ trang(P, 'Dùng trên điện thoại',
 
 P = 'PHẦN D · QUẢNG CÁO FACEBOOK'
 trang(P, 'Quảng cáo Facebook: chuẩn bị',
-      hop('cam', 'Bản 5.3.83 mới thử bằng tài khoản giả lập, <b>chưa chạy với tiền thật</b>. Lần đầu hãy để chế độ Chạy thử và đặt trần nhỏ, ví dụ 100.000đ một ngày.'),
+      hop('cam', 'Bản 5.3.84 mới thử bằng tài khoản giả lập, <b>chưa chạy với tiền thật</b>. Lần đầu hãy để chế độ Chạy thử và đặt trần nhỏ, ví dụ 100.000đ một ngày.'),
       '<h2>Cần có trước</h2>',
       bang(['Cần có', 'Ghi chú'], [
           ['<b>Meta Business của shop</b>', 'Anh/chị là người quản trị.'],

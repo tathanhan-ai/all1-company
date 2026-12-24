@@ -30,6 +30,7 @@ from typing import Any
 from .channel_outbox import ChannelOutboxPoller
 from .cong_cu_phieu import CONG_CU_PHIEU, MCP_CONG_CU_PHIEU, chay_cong_cu
 from .doi_hinh import CONG_CU_BAT_TAT_VAI, MCP_DOI_HINH, bat_tat_vai
+from . import loi_chu
 from .lenh_chu import CONG_CU_LENH_CHU, MCP_LENH_CHU, chay_cong_cu_lenh_chu, tam_dong
 from .copy_qa import verify_vietnamese_copy
 from .desktop_bridge import (
@@ -74,7 +75,8 @@ MCP_TOOLS_V3: list[dict[str, Any]] = [
         "name": "memory_remember",
         "description": (
             "Lưu sự kiện, bảng giá, thông số chiến dịch vào bộ nhớ đa thời gian v3.0 (NFC + Redact Secrets + "
-            "sqlite-vec E5-Small + Obsidian Wiki). Truyền `subject_key` để tự động đóng hiệu lực bản cũ (`superseded`)."
+            "sqlite-vec E5-Small + Obsidian Wiki). Truyền `subject_key` để tự động đóng hiệu lực bản cũ (`superseded`). Có "
+            "`source_ref` (link, tệp) mới được coi là đã kiểm. Lời chủ chốt thì CEO dùng `ghi_loi_chu`."
         ),
         "inputSchema": {
             "type": "object",
@@ -478,6 +480,7 @@ MCP_TOOLS_V3: list[dict[str, Any]] = [
 MCP_TOOLS_V3 += MCP_CONG_CU_PHIEU
 MCP_TOOLS_V3 += MCP_DOI_HINH
 MCP_TOOLS_V3 += MCP_LENH_CHU
+MCP_TOOLS_V3.append(loi_chu.MCP_CONG_CU)
 
 _OPS_CUA_TIEN_TRINH: tuple[OfficeMemoryStore, Any] | None = None
 
@@ -507,7 +510,15 @@ def dispatch_tool(store: OfficeMemoryStore, name: str, args: dict[str, Any]) -> 
     if name == "office_brief":
         return {"brief": store.build_startup_brief(department=args.get("department", "global"))}
     if name == "memory_remember":
+        khoa = str(args.get("subject_key") or "").strip().lower()
+        if khoa.startswith((loi_chu.DAU_KHOA, "wiki:")) or str(args.get("category") or "").strip().lower() == "chu_chot":
+            return {"ok": False, "error": (
+                "Mục này máy tự giữ: lời chủ ghi bằng ghi_loi_chu (CEO), trang sổ tay sửa thẳng trong wiki/. "
+                "Điều bạn tự thấy thì đặt subject_key khác."
+            )}
         return store.remember(
+            # Nhãn "đã duyệt" cần căn cứ mở lại được. Không ghi nguồn thì là điều AI tự thấy.
+            confidence_tier="VERIFIED" if str(args.get("source_ref") or "").strip() else "HYPOTHESIS",
             title=args["title"],
             content=args["content"],
             department=args.get("department", "global"),
@@ -688,6 +699,8 @@ def dispatch_tool(store: OfficeMemoryStore, name: str, args: dict[str, Any]) -> 
         return chay_cong_cu(_ops(store), name, args)
     if name == CONG_CU_BAT_TAT_VAI:
         return bat_tat_vai(_ops(store), args)
+    if name == loi_chu.CONG_CU:
+        return loi_chu.chay_cong_cu(_ops(store), args)
     if name in CONG_CU_LENH_CHU:
         return chay_cong_cu_lenh_chu(_ops(store), name, args)
     raise ValueError(f"Unknown MCP tool: {name}")

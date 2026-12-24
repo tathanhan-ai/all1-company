@@ -379,7 +379,7 @@ def test_luat_ceo_hoi_lai_truoc_khi_chia():
     ceo = (Path(__file__).resolve().parents[1] / "templates/agents/ceo.md").read_text(encoding="utf-8")
     i = ceo.index("`hoi_lai_truoc: có`")
     cau = ceo[i : ceo.index("\n", i)]
-    for tok in ("AskUserQuestion", "mục 12 của `CLAUDE.md`", "tối đa 4 câu", "phương án đề xuất đứng đầu",
-                "không hỏi điều phiếu đã ghi", "`binh_luan`", "rồi mới chia"):
+    # Cách hỏi (bằng chữ khi chủ đang ở đoạn chat, bằng biểu mẫu lúc khác) nằm một chỗ ở mục 12, ceo.md chỉ trỏ tới.
+    for tok in ("mục 12 của `CLAUDE.md`", "không hỏi điều phiếu đã ghi", "`binh_luan`", "rồi mới chia"):
         assert tok in cau, tok
     assert len(ceo.encode("utf-8")) < 24_000
