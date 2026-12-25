@@ -145,8 +145,8 @@ def now_iso() -> str:
 
 
 def _now_local_hm() -> str:
-    """Return local machine clock formatted as `YYYY-MM-DD HH:MM` (matches `ghi-phien.sh`)."""
-    return datetime.now().strftime("%Y-%m-%d %H:%M")
+    """Vietnam time as `YYYY-MM-DD HH:MM`, whatever time zone the machine is set to."""
+    return datetime.now(timezone(timedelta(hours=7))).strftime("%Y-%m-%d %H:%M")
 
 
 def sanitize_session_id(session_id: Any) -> str:
@@ -1642,7 +1642,11 @@ def _nhac_so_cho_chu(data: dict[str, Any], project_root: Path) -> str:
     if not duyet_chat.la_chu_go(str(data.get("prompt") or "")) or not _la_doan_chat_ceo(data, project_root):
         return ""
     sid = sanitize_session_id(data.get("session_id"))
-    return _voi_kho(project_root, lambda c: so_cho_chu.cau_nhac(c, sid, datetime.now(timezone.utc))) or ""
+    cac = (
+        _voi_kho(project_root, so_cho_chu.cau_hoi_cua_ceo),
+        _voi_kho(project_root, lambda c: so_cho_chu.cau_nhac(c, sid, datetime.now(timezone.utc))),
+    )
+    return "\n".join(c for c in cac if c)
 
 
 def _ghi_cua_chu(data: dict[str, Any], project_root: Path) -> None:
@@ -1662,6 +1666,24 @@ def _ghi_cua_chu(data: dict[str, Any], project_root: Path) -> None:
         so_cho_chu.ghi_cua_claude(project_root, luc)
     else:
         close_wrap_up_cards(project_root, sid, truoc=luc)
+    _dong_cau_chu_da_dap(project_root, sid, doi["vai"])
+
+
+def _dong_cau_chu_da_dap(project_root: Path, sid: str, vai: str) -> None:
+    """Chủ gõ thẳng vào đoạn chat đang có câu hỏi trên web: lời đó trả lời câu nào thì câu đó mất khỏi web."""
+    try:
+        from ai_office import question_watch
+        from ai_office.lenh_chu import loi_chu_trong_luot
+
+        for loi in loi_chu_trong_luot(sid):
+            _voi_kho(
+                project_root,
+                lambda c, loi=loi: question_watch.dong_theo_loi_chu(
+                    c, chu=loi.chu, dieu_kien="session_id = ?", tham_so=(sid,), truoc=loi.luc, mot_cau_la_du=vai != "ceo",
+                ),
+            )
+    except Exception:  # noqa: BLE001 - dọn thẻ hỏng không được làm hỏng lượt
+        return
 
 
 def _ly_do_da_xong(status: str) -> str:
@@ -3998,6 +4020,13 @@ def _process_hook_event(
     state_dir.mkdir(parents=True, exist_ok=True)
     resolved_pixel_url = _resolve_pixel_url(pixel_url, root)
     ev = str(data.get("hook_event_name") or "")
+    if ev == "UserPromptSubmit":
+        from ai_office import luot_theo_con
+        from ai_office.bai_tuan import VN_TZ
+
+        if thua := luot_theo_con.chan(data, root):  # lượt thừa sau khi đoạn chat con xong việc (`truc_ban_hook` cũng bỏ qua)
+            luot_theo_con.dem(root, datetime.now(VN_TZ))
+            return luot_theo_con.tra_loi_chan(thua)
 
     if ev not in ("Notification", "PermissionRequest", "Elicitation"):
         # The chat moved on, so whatever it waited for in Claude Desktop was answered: drop the web notice.

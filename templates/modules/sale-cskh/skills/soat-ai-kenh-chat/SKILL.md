@@ -39,7 +39,7 @@ Mỗi khách chỉ nói chuyện với một bên, theo một nguồn giá. AI c
    | Phần mềm chat, bot khác đã nối vào kênh | Người giữ tài khoản mở danh sách ứng dụng đã nối |
    | Nhân viên trả lời tay | Hỏi chủ: ai, giờ nào, dùng ứng dụng nào |
 
-2. **Chia hội thoại.** Mỗi lúc một bên giữ. Ghi: ai trả lời trước, ai dự phòng, khi nào thì nhường (nhân viên nhắn thì AI im; khách khiếu nại thì về người thật). Bên nào không có việc trong bảng chia thì đề nghị tắt, trừ nhân viên.
+2. **Chia hội thoại.** Mỗi lúc một bên giữ. Ghi: ai trả lời trước, ai dự phòng, khi nào thì nhường (nhân viên nhắn thì AI im; khách khiếu nại thì về người thật). Bên nào không có việc trong bảng chia thì đề nghị tắt, trừ nhân viên. AI khác trả lời trước thì vai Sale & CSKH là dự phòng: ghi vào phiếu để CEO hỏi chủ cho Sale xem tin thưa lại, 15 phút một lần thay vì 5.
 3. **Soát nguồn giá.** Với từng bên ở bước 1, ghi bên đó đang nói giá, phí giao, khuyến mãi, tên gọi thế nào. Khác `wiki/san-pham.md` hay `CURRENT_RULES.md` một chữ số cũng ghi vào bảng lệch.
 4. **Đủ dữ kiện chưa.** Đối chiếu 9 điều khách nào cũng hỏi. Điều chưa có thì đưa vào "Câu hỏi cho chủ".
    1. Giá từng lựa chọn, đã gồm gì; phí thêm tính theo món hay theo cả đơn.

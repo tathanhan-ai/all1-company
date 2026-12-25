@@ -1021,9 +1021,9 @@ def _build_vps_migrate_zip_bytes(
         zf.writestr(".memory/office_brain.db", db_bytes)
         for rel_posix, data in sorted(tree_files.items()):
             zf.writestr(rel_posix, data)
-        baseline_dir = root / "luu-tru" / "khuon-goc"
-        if baseline_dir.is_dir():
-            for fp in sorted(p for p in baseline_dir.rglob("*") if p.is_file()):
+        # Khuôn gốc của lần nâng cấp, và các bản trí nhớ cũ đã gom ra khỏi kho (`tri_nho_dem`): không có trong cây tệp chữ.
+        for thu_muc in (root / "luu-tru" / "khuon-goc", root / ".memory" / "tri-nho-cu"):
+            for fp in sorted(p for p in thu_muc.rglob("*") if p.is_file()) if thu_muc.is_dir() else []:
                 rel_posix = fp.relative_to(root).as_posix()
                 try:
                     zf.writestr(rel_posix, fp.read_bytes())

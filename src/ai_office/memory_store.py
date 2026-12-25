@@ -372,6 +372,9 @@ class OfficeMemoryStore:
     def _backfill_missing_vectors(self) -> None:
         if not self.vec_enabled or self.embedder is None:
             return
+        # Mục đã rời kho trong lượt dọn đêm (`tri_nho_dem`, chạy không nạp phần véc-tơ) thì véc-tơ của nó cũng đi.
+        self.conn.execute("DELETE FROM memories_vec WHERE rowid NOT IN (SELECT id FROM memories)")
+        self.conn.commit()
         missing = self.conn.execute(
             """
             SELECT m.id, m.department, m.title, m.content, m.tags
@@ -410,6 +413,13 @@ class OfficeMemoryStore:
         self.conn.commit()
         return cur.rowcount
 
+    def duong_ban_soi(self, department: str, subject_key: str) -> Path:
+        """Tệp bản soi của một chủ đề trong `wiki/<phòng>/`."""
+        dept = nfc(department).lower().strip()
+        if dept not in self.VALID_DEPARTMENTS:
+            dept = "global"
+        return (self.office_root / "wiki" / dept / f"{slugify_vn(subject_key.replace('/', '-'))}.md").resolve()
+
     def sync_wiki_mirror(self, *, department: str, subject_key: str | None, fallback_title: str) -> str | None:
         if not self.sync_wiki_enabled:
             return None
@@ -427,15 +437,14 @@ class OfficeMemoryStore:
                 "SELECT * FROM memories WHERE subject_key = ? ORDER BY id DESC",
                 (subject_key,),
             ).fetchall()
-            slug = slugify_vn(subject_key.replace("/", "-"))
+            page_path = self.duong_ban_soi(dept, subject_key)
         else:
-            slug = slugify_vn(fallback_title)
+            page_path = (dept_dir / f"{slugify_vn(fallback_title)}.md").resolve()
             rows = self.conn.execute(
                 "SELECT * FROM memories WHERE department = ? AND title = ? ORDER BY id DESC",
                 (dept, fallback_title),
             ).fetchall()
 
-        page_path = (dept_dir / f"{slug}.md").resolve()
         # Strict guard: mirror writes ONLY to wiki/<department>/<slug>.md — NEVER top-level canonical wiki/*.md!
         if page_path.parent != dept_dir or page_path.parent == wiki_root:
             raise ValueError(f"Refusing to overwrite top-level wiki path: {page_path}")
@@ -467,16 +476,9 @@ class OfficeMemoryStore:
                 if r["tags"]:
                     md.append(f"  - *Tags đồng nghĩa:* `{r['tags']}`")
 
-            history_rows = [x for x in rows if x["status"] != "active"]
-            if history_rows:
-                md.append("\n## Lịch sử đã thay thế / hết hạn (Audit History — Cấm dùng cho chiến dịch mới)")
-                for r in history_rows:
-                    md.append(
-                        f"- ~~[#{r['id']} | {r['valid_from']} -> {r['valid_until'] or 'superseded'}] {r['content']}~~ "
-                        f"*(Trạng thái: `{r['status']}`"
-                        + (f", thay bởi #{r['superseded_by']}" if r["superseded_by"] else "")
-                        + ")*"
-                    )
+            # Chỉ ghi số bản cũ: chép cả lịch sử thì tệp phình gấp nhiều lần trang gốc và AI đọc nhầm điều đã hết hiệu lực.
+            if so_cu := sum(1 for x in rows if x["status"] != "active"):
+                md.append(f"\n*Có {so_cu} bản cũ đã hết hiệu lực. Cần xem thì tra trí nhớ với `include_history` hoặc `as_of`.*")
             md.append("")
             page_path.write_text(nfc("\n".join(md)), encoding="utf-8")
 
@@ -771,12 +773,17 @@ class OfficeMemoryStore:
         if qv is not None:
             total_docs = max(30, int(self.conn.execute("SELECT COUNT(*) FROM memories").fetchone()[0]))
             k_search = min(total_docs, max(30, limit * 5))
+            # Chỉ tìm trong bản đang dùng, trừ khi hỏi chuyện cũ: kho có 95% là bản cũ của trang, để chúng vào thì trong 30 kết
+            # quả gần nhất chỉ còn 1 đến 6 trang đang dùng trên 13 (all1, 24/12/2026).
+            con_dung = "" if include_history or (as_of and as_of.strip()) else (
+                "AND v.rowid IN (SELECT id FROM memories WHERE status = 'active')"
+            )
             v_rows = self.conn.execute(
-                """
+                f"""
                 SELECT m.id, m.department, m.valid_from, m.valid_until, m.status, m.confidence_tier, v.distance
                 FROM memories_vec v
                 JOIN memories m ON m.id = v.rowid
-                WHERE v.embedding MATCH ? AND k = ?
+                WHERE v.embedding MATCH ? AND k = ? {con_dung}
                 ORDER BY v.distance ASC
                 """,
                 (_pack_f32(qv), k_search),

@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from . import can_chu, hang_viec, lenh_chu, luot_chay, phan_lan, phieu_giao
+from .ban_giao_ca import gio_vn_nay
 from .memory_store import now_iso
 from .phieu_kho import UU_TIEN, ghi_hoat_dong, tac_gia, trang_thai_hien_thi
 from .phieu_tep import duong_tep_phieu
@@ -222,6 +223,7 @@ def _ket_qua(ops: "OfficeOperationsEngine", ma: str, **them: Any) -> dict[str, A
     ht = trang_thai_hien_thi(row)
     return {
         "ok": True,
+        "gio_may_chu": gio_vn_nay(),
         "ma": ma,
         "trang_thai": ht["ma"],
         "nhan_trang_thai": ht["nhan"],
@@ -293,7 +295,7 @@ def phieu_cua_toi(ops: "OfficeOperationsEngine", *, vai: str, ma_phien: str = ""
                 dang_ket.append(r)
         if str(r["reviewer_slug"] or "") == vai and st == "review":
             cho_cham.append(r)
-    ket: dict[str, Any] = {"ok": True, "vai": vai}
+    ket: dict[str, Any] = {"ok": True, "vai": vai, "gio_may_chu": gio_vn_nay()}
     for ten, nhom in (("dang_lam", dang_lam), ("cho_cham", cho_cham), ("can_lam", can_lam), ("dang_ket", dang_ket)):
         ket[ten] = [_phan_tu(ops, r) for r in sorted(nhom, key=_thu_tu)]
     if not (dang_lam or cho_cham or can_lam):
@@ -729,9 +731,11 @@ def cham_cheo(
     if isinstance(diem_sua, str):
         diem_sua = [diem_sua]
     sua = [_sach(x) for x in (diem_sua or []) if _sach(x)]
-    if ceo_tu_cham and not int(row["requires_ceo_approval"] or 0):
+    if not sua and (sum(diem.values()) < 8 or any(diem[k] == 0 for k in _TRUC_PHU_QUYET)):
+        return _loi("Điểm này là trượt: ghi diem_sua, tối đa 3 điểm, mỗi điểm nói ở đâu, sai gì, sửa thành gì. Người làm chỉ sửa theo đó")
+    if ceo_tu_cham:
         ops.conn.execute(
-            "UPDATE office_tasks SET requires_ceo_approval = 1, updated_at = ? WHERE task_code = ?", (now_iso(), ma)
+            "UPDATE office_tasks SET requires_ceo_approval = 1, chu_yeu_cau = 1, updated_at = ? WHERE task_code = ?", (now_iso(), ma)
         )
         ops.conn.commit()
     moc = _moc_hoat_dong(ops)
@@ -970,12 +974,12 @@ MCP_CONG_CU_PHIEU: list[dict[str, Any]] = [
     _luoc_do(
         "cham_cheo",
         "Người chấm chấm chéo phiếu đang chờ chấm (5 trục, mỗi trục 0-2). Đạt khi tổng từ 8 và du_kien, "
-        "trong_quyen_han lớn hơn 0; trượt thì ghi diem_sua (3 điểm cần sửa), phiếu trả về người làm. Phiếu chủ "
+        "trong_quyen_han lớn hơn 0; trượt thì ghi diem_sua (tối đa 3 điểm có thật, không thêm cho đủ), phiếu trả về người làm. Phiếu chủ "
         "giao thẳng ceo thì ceo tự chấm; đạt thì phiếu chờ chủ duyệt ở Hộp thư.",
         {
             "ma": _MA,
             **{k: _DIEM for k in TRUC_CHAM},
-            "diem_sua": {"type": "array", "items": {"type": "string"}, "description": "3 điểm cần sửa khi trượt"},
+            "diem_sua": {"type": "array", "items": {"type": "string"}, "description": "Khi trượt: 1 đến 3 điểm cần sửa, mỗi điểm nói ở đâu, sai gì, sửa thành gì"},
         },
         ("ma", *TRUC_CHAM),
     ),

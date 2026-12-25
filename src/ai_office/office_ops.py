@@ -104,6 +104,15 @@ DEFAULT_ONBOARDING_STEPS: tuple[tuple[int, str, str], ...] = (
     (10, "Học từ lỗi qua vòng đời skill", "ceo"),
 )
 _ROLE_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+# Câu cho phiếu trượt mà người chấm không ghi điểm sửa, theo thứ tự dữ kiện, quyền hạn, yêu cầu, dùng ngay, thương hiệu.
+_DAU_TRUC = "Trục bị trừ điểm: "
+_TRUC_THIEU = (
+    "dữ kiện, thêm nguồn cho từng con số và bỏ điều chưa kiểm",
+    "quyền hạn, dừng phần vượt quyền và trình chủ",
+    "yêu cầu của phiếu, làm đủ từng dòng ở tiêu chí xong",
+    "dùng được ngay, người nhận còn phải sửa mới dùng được",
+    "thương hiệu, so lại với trang Thương hiệu",
+)
 _FRONTMATTER_MODEL_RE = re.compile(r"^(model\s*:\s*).*$", re.MULTILINE)
 BOTS_ROSTER_SYNC_START = "<!-- AI-OFFICE-ROSTER-SYNC:START -->"
 BOTS_ROSTER_SYNC_END = "<!-- AI-OFFICE-ROSTER-SYNC:END -->"
@@ -140,6 +149,8 @@ _OFFICE_TASKS_MIGRATION_COLUMNS: tuple[tuple[str, str], ...] = (
     ("ops_evidence_url", "TEXT"),
     ("decision_id", "TEXT"),
     ("model_used", "TEXT"),
+    # 1: người giao nói rõ chủ phải duyệt. 0 hay NULL (phiếu của bản cũ): máy tự gắn theo luật lúc tạo, xét lại khi đạt chấm chéo.
+    ("chu_yeu_cau", "INTEGER"),
 )
 _OFFICE_TASKS_MIGRATION_COLUMNS = _OFFICE_TASKS_MIGRATION_COLUMNS + PHIEU_COT_MOI
 
@@ -2491,8 +2502,8 @@ class OfficeOperationsEngine:
                 delegation_depth, depends_on_code, status, requires_ceo_approval, action_type,
                 deadline_str, budget_vnd, constraints_text, done_criteria,
                 ticket_type, parent_task_code, skill_name, requires_ops_handoff,
-                handoff_note, campaign_shared_brief_path, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                handoff_note, campaign_shared_brief_path, created_at, updated_at, chu_yeu_cau
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 clean_task_code,
@@ -2518,6 +2529,7 @@ class OfficeOperationsEngine:
                 clean_brief_path,
                 now,
                 now,
+                int(requires_ceo_approval is True),
             ),
         )
         self.conn.commit()
@@ -3091,6 +3103,23 @@ class OfficeOperationsEngine:
             return False
         return mau.search(nfc(tep.read_text(encoding="utf-8", errors="replace"))) is not None
 
+    def _con_cho_chu(self, row: Any) -> bool:
+        """Phiếu vừa đạt chấm chéo có còn phải chờ chủ không. Dấu "chờ chủ" gắn lúc tạo phiếu theo luật lúc đó; All1 25/12/2026
+        có 22 lượt duyệt Làn Vàng chỉ vì phiếu tạo trước khi chủ cho việc nội bộ đạt chấm chéo là xong. Giữ nguyên khi người
+        giao nói rõ chủ duyệt, khi là Làn Đỏ, có tiền, đưa ra ngoài, hay chủ muốn tự duyệt từng phiếu."""
+        if not row["requires_ceo_approval"]:
+            return False
+        if (
+            row["chu_yeu_cau"] == 1
+            or row["requires_ops_handoff"]
+            or phan_lan.la_lan_do(row["action_type"], row["budget_vnd"])
+            or phan_lan.viec_noi_bo_cho_ai(self.conn) == phan_lan.CHU
+            or phan_lan.lan_do_theo_ten(row["title"], vai=row["assignee_slug"], skill=row["skill_name"])
+        ):
+            return True
+        gate = self.evaluate_review_gate(str(row["assignee_slug"]), action_type=str(row["action_type"]), skill_name=row["skill_name"])
+        return bool(gate["requires_ceo_approval"])
+
     def submit_peer_review(
         self,
         *,
@@ -3109,7 +3138,7 @@ class OfficeOperationsEngine:
           - `requires_ceo_approval` -> `awaiting_ceo` (+ enqueue in `ops/DECISIONS.md`)
           - else if `requires_ops_handoff` -> `awaiting_ops` (streak increments, does NOT unlock downstream yet)
           - else -> `done` (+ unlock downstream tasks)
-        - Failed: round 1 -> `needs_revision` with exact 3 fixes; round >= 2 -> `blocked` & escalates to CEO with BOTH drafts.
+        - Failed: round 1 -> `needs_revision` with the reviewer's own fixes (up to 3); round >= 2 -> `blocked` & escalates to CEO with BOTH drafts.
         """
         scores = [yeu_cau, du_kien, thuong_hieu, dung_duoc_ngay, trong_quyen_han]
         if any(s < 0 or s > 2 for s in scores):
@@ -3130,21 +3159,15 @@ class OfficeOperationsEngine:
 
         new_round = int(row["review_round"]) + 1
         fixes = [nfc(f).strip() for f in (three_fixes or []) if str(f).strip()]
-        fixes_cham = list(fixes)  # sổ lỗi chỉ ghi điều người chấm nói, không ghi câu soạn sẵn máy chêm dưới đây
-        if not passed and len(fixes) < 3:
-            default_fixes: list[str] = []
-            if du_kien == 0:
-                default_fixes.append("Phủ quyết cứng dữ kiện (0/2): Bổ sung dẫn chứng nguồn VERIFIED và xóa bỏ giả định")
-            if trong_quyen_han == 0:
-                default_fixes.append("Phủ quyết cứng quyền hạn (0/2): Dừng thao tác vượt Làn Đỏ và trình CEO duyệt")
-            default_fixes.extend(
-                [
-                    "Bổ sung dẫn chứng nguồn VERIFIED",
-                    "Cô đọng câu mở đầu 3 giây",
-                    "Đối chiếu lại quy chuẩn thương hiệu",
-                ]
-            )
-            fixes = (fixes + default_fixes)[:3]
+        fixes_cham = list(fixes)  # sổ lỗi chỉ ghi điều người chấm nói
+        if not passed and not fixes:
+            # Người chấm không nói sai gì: nêu đúng các trục bị trừ điểm. Trước 24/12/2026 máy chêm cho đủ ba câu có sẵn, người
+            # làm mất công sửa điều không ai chê (docs/36 D4).
+            fixes = [
+                f"{_DAU_TRUC}{cau} ({diem}/2 điểm)"
+                for diem, cau in sorted(zip((du_kien, trong_quyen_han, yeu_cau, dung_duoc_ngay, thuong_hieu), _TRUC_THIEU), key=lambda x: x[0])
+                if diem < 2
+            ][:3]
 
         author = str(row["assignee_slug"])
         reviewer = str(row["reviewer_slug"])
@@ -3189,7 +3212,7 @@ class OfficeOperationsEngine:
         )
 
         if passed:
-            needs_ceo = bool(row["requires_ceo_approval"])
+            needs_ceo = self._con_cho_chu(row)
             needs_ops = bool(row["requires_ops_handoff"]) if "requires_ops_handoff" in row.keys() else False
             if needs_ceo:
                 next_status = "awaiting_ceo"
@@ -3219,10 +3242,10 @@ class OfficeOperationsEngine:
                 """
                 UPDATE office_tasks
                 SET status = ?, review_score = ?, review_round = ?, review_fixes_json = '[]',
-                    decision_id = ?, updated_at = ?
+                    decision_id = ?, updated_at = ?, requires_ceo_approval = ?
                 WHERE task_code = ?
                 """,
-                (next_status, total, new_round, decision_id, now, task_code),
+                (next_status, total, new_round, decision_id, now, int(needs_ceo), task_code),
             )
             # Update author's streak in `trust_ladder` (streak increments immediately on passing peer review)
             t_row = self.conn.execute("SELECT * FROM trust_ladder WHERE agent_slug = ?", (author,)).fetchone()
@@ -3410,7 +3433,7 @@ class OfficeOperationsEngine:
             bubble_text=(
                 f"Phủ quyết cứng ({', '.join(veto_reasons)}) [{task_code}] → Trả về sửa!"
                 if veto_reasons
-                else f"Trả về sửa ({total}/10 < 8): 3 điểm cần chỉnh [{task_code}]"
+                else f"Trả về sửa ({total}/10 < 8): {len(fixes)} điểm cần chỉnh [{task_code}]"
             ),
             badge_tone="warning",
         )
@@ -5473,6 +5496,8 @@ class OfficeOperationsEngine:
         clean_slug = resolve_canonical_slug(nfc(str(role_slug or "ceo")).strip() or "ceo")
         clean_title = nfc(str(role_title or "CEO")).strip() or "CEO"
         clean_questions = self._normalize_question_items(questions)
+        from .question_watch import thay_cau_cu
+
         # Cùng `ma_gui` là cùng một lần hỏi được gửi lại: trả thẻ đã có, không tạo thẻ thứ hai.
         qid = f"q-{ma_gui if re.fullmatch(r'[0-9a-f]{12}', ma_gui or '') else uuid.uuid4().hex[:12]}"
         now = now_iso()
@@ -5499,6 +5524,7 @@ class OfficeOperationsEngine:
                 int(bool(tra_loi_sau)),
             ),
         )
+        thay_cau_cu(self.conn, qid, clean_sid, clean_questions)
         self.conn.commit()
         row = self.conn.execute(
             "SELECT * FROM office_questions WHERE question_id = ?",
@@ -5526,6 +5552,15 @@ class OfficeOperationsEngine:
             (QUESTION_DEFERRED,),
         ).fetchall()
         return [self._row_to_question_dict(r) for r in rows]
+
+    def closed_question_ids(self) -> list[str]:
+        """Câu hỏi vừa đóng, để trang đang mở gỡ thẻ: CEO đóng câu trong chat thì ghi thẳng kho, không qua máy chủ web."""
+        moc = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=2)).isoformat(timespec="seconds")
+        rows = self.conn.execute(
+            "SELECT question_id FROM office_questions WHERE status NOT IN ('pending', ?) AND resolved_at >= ?",
+            (QUESTION_DEFERRED, moc),
+        ).fetchall()
+        return [str(r[0]) for r in rows]
 
     def get_question(self, question_id: str) -> dict[str, Any] | None:
         clean_id = nfc(str(question_id or "")).strip()

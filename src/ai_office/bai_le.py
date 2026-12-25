@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import sqlite3
 import unicodedata
 import uuid
 from datetime import date, datetime, timedelta
@@ -28,7 +29,7 @@ KHOA_BAI_LE = "bai_le"
 LOAI_XEM_DUOC = frozenset({"hinh", "video"})  # âm thanh, PDF không đăng Fanpage
 MAU_MAC_DINH = "vang"
 CANH_BAO_NHAN_AI = "đã thêm dòng nhãn AI"
-CAU_CHO_CHU = "Bài {ma} đã vào Tuần này, anh/chị bấm Đồng ý trên thẻ Tuần này để em hẹn giờ."
+CAU_CHO_CHU = "Bài {ma} đã vào Tuần này, anh/chị nhắn “đăng bài {ma}” hoặc bấm Đồng ý trên thẻ Tuần này để em hẹn giờ."
 SAI_DANG_GIO = (
     "Giờ đăng phải là ISO có múi giờ (ví dụ 2026-12-12T20:00:00+07:00) hoặc dạng 2026-12-12 20:00 (giờ Việt Nam)."
 )
@@ -225,6 +226,7 @@ def them_bai_le(
     ma_phieu: str,
     mau: str = MAU_MAC_DINH,
     now: datetime | None = None,
+    conn: sqlite3.Connection | None = None,
 ) -> dict[str, Any]:
     """Nối một bài lẻ vào lô tuần của giờ đăng. Không phải lời duyệt; không sửa bài nào đã có trong lô.
 
@@ -359,11 +361,20 @@ def them_bai_le(
                 shutil.rmtree(moc, ignore_errors=True)
             return _ket_qua(False, tuan=tuan, loi=loi)
 
-    if monday > monday_of(now.date()):
+    if monday > monday_of(now.date()) + timedelta(days=7):
         canh_bao.append(
-            f"Bài thuộc tuần từ thứ Hai {monday.strftime('%d/%m')}: thẻ Tuần này chỉ hiện bài này từ 17:00 Chủ nhật "
-            "trước tuần đó, chủ bấm Đồng ý từ lúc ấy."
+            f"Bài thuộc tuần từ thứ Hai {monday.strftime('%d/%m')}: thẻ Tuần này hiện bài này từ thứ Hai "
+            f"{(monday - timedelta(days=7)).strftime('%d/%m')}, chủ bấm Đồng ý từ lúc ấy."
         )
+    if conn is not None:
+        from .go_lich import buoc_tiep_ket_gio
+
+        try:
+            ket = buoc_tiep_ket_gio(conn, root, bai, now)
+        except (sqlite3.Error, OSError):  # chỉ là lời nhắc: bài đã vào lô rồi
+            ket = None
+        if ket is not None:
+            canh_bao.append(" ".join(ket))
     return _ket_qua(True, ma_bai=ma_bai, tuan=tuan, tep=rels, canh_bao=canh_bao, cau_cho_chu=CAU_CHO_CHU.format(ma=ma_bai))
 
 

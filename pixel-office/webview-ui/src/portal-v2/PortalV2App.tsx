@@ -180,7 +180,7 @@ import {
   useState,
 } from 'react';
 
-import { mergeActivePendingQuestions } from '../crm/CrmAppShell.js';
+import { cauDaDong, mergeActivePendingQuestions } from '../crm/CrmAppShell.js';
 import type {
   BackupHubStatusPayload,
   CrmSectionId,
@@ -741,16 +741,10 @@ export function PortalV2App({
     }
   }, [onboardingAutoChecked, v4State]);
 
-  const combinedResolvedIds = useMemo(() => {
-    if (!wsResolvedQuestionIds || wsResolvedQuestionIds.size === 0) {
-      return localResolvedIds;
-    }
-    const next = new Set(localResolvedIds);
-    for (const id of wsResolvedQuestionIds) {
-      next.add(id);
-    }
-    return next;
-  }, [localResolvedIds, wsResolvedQuestionIds]);
+  const combinedResolvedIds = useMemo(
+    () => cauDaDong(localResolvedIds, wsResolvedQuestionIds, v4State?.closed_question_ids),
+    [localResolvedIds, wsResolvedQuestionIds, v4State?.closed_question_ids],
+  );
 
   const mergedPendingQuestions = useMemo(
     () =>

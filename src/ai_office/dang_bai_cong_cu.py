@@ -262,7 +262,7 @@ def dang_bai_go_kiem(root: Path, conn: sqlite3.Connection, ma_bai: str, *, now: 
     """Vai Đăng bài: chủ có thật sự muốn gỡ bài này khỏi lịch Facebook không, đọc từ sổ duyệt (không tin lời nhắn).
 
     `duoc_go` khi bài còn đang hẹn, chưa tới giờ, không có cảnh báo Facebook, và lần quyết mới nhất của chủ với bài là
-    "bỏ" (chủ bấm Gỡ khỏi lịch trên trang quản trị, chỉ chủ có khoá mới bấm được) hoặc chủ đang tạm dừng đăng bài.
+    "bỏ" (chủ bấm Gỡ khỏi lịch trên trang quản trị, hoặc ra lệnh gỡ đã xác minh trong chat CEO) hoặc chủ đang tạm dừng đăng bài.
     Kèm giờ đăng và dòng chữ đầu để tìm đúng bài trong "Đã lên lịch".
     """
     now = _gio(now)
@@ -291,17 +291,12 @@ def dang_bai_go_kiem(root: Path, conn: sqlite3.Connection, ma_bai: str, *, now: 
         return {**kq, "duoc_go": True, "ly_do": "", "chu_bam_luc": str(row[1]), "nguon": str(row[2] or "")}
     if dang_dung:
         return {**kq, "duoc_go": True, "ly_do": "", "chu_bam_luc": "", "nguon": "tam_dung"}
-    return {**kq, "ly_do": "Chủ chưa bấm Gỡ khỏi lịch cho bài này trên trang quản trị, và không đang tạm dừng."}
+    return {**kq, "ly_do": "Chủ chưa bảo gỡ bài này (trên trang quản trị hay trong chat CEO), và không đang tạm dừng."}
 
 
 def _chu_cho_go(conn: sqlite3.Connection, ma_bai: str) -> bool:
     """Vai Đăng bài chỉ tự ghi đã gỡ khỏi lịch khi chủ muốn: lần chủ quyết mới nhất của bài là bỏ, hoặc đang tạm dừng."""
-    if so_duyet.paused(conn)[0]:
-        return True
-    row = conn.execute(
-        "SELECT hanh_dong FROM owner_approvals WHERE ma_bai = ? ORDER BY id DESC LIMIT 1", (ma_bai,)
-    ).fetchone()
-    return row is not None and str(row[0]) == "bo"
+    return so_duyet.paused(conn)[0] or so_duyet.quyet_moi_nhat(conn, ma_bai) == "bo"
 
 
 def dang_bai_ghi_so(

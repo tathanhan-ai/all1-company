@@ -8,6 +8,10 @@ theo nhịp thích ứng để mỗi lượt Claude đều đáng:
 * ban ngày (07:00–22:30) không có khách: 5 phút một lần;
 * ban đêm: 15 phút một lần (AI dự phòng của ALL1 Chat vẫn trả lời khi Claude chưa tới lượt).
 
+Kênh đã có AI khác đáp trước thì Sale chỉ là lớp dự phòng: một khách để Sale xem 725 lần trong một ngày rưỡi mà chỉ gửi 33 tin
+(docs/36 mục D1). Chủ đổi bằng một câu với CEO (`dat_sale_truc`): dự phòng thì ban ngày 15 phút, ban đêm 30 phút, đang có khách
+5 phút. Chưa đặt mà máy thấy gọi nhiều, trả lời ít thì nhắc CEO hỏi chủ đúng một lần (`goi_y_du_phong`).
+
 Đoạn chat Sale không mở thì lời bị bỏ (không đẩy sang CEO). Đã có một lời đang chờ thì không xếp thêm.
 Mốc "vừa trả lời khách" do hook ghi khi Sale gọi `crm_inbox_reply` (`ghi_vua_tra_loi`).
 
@@ -37,6 +41,13 @@ PHUT_DANG_CO_KHACH = 1
 PHUT_BAN_NGAY = 5
 PHUT_BAN_DEM = 15
 CON_KHACH_TRONG = timedelta(minutes=20)
+KHOA_SALE_TRUC = "sale_truc"
+CHINH, DU_PHONG = "chinh", "du_phong"
+_NHIP: dict[str, tuple[int, int, int]] = {  # đang có khách, ban ngày, ban đêm
+    CHINH: (PHUT_DANG_CO_KHACH, PHUT_BAN_NGAY, PHUT_BAN_DEM),
+    DU_PHONG: (5, 15, 30),
+}
+GOI_Y_TU_SO_LAN = 150  # tổng số lần gọi của hai ngày trọn vẹn gần nhất, và số tin trả lời chưa tới một phần mười
 TEP_TRANG_THAI = Path(".memory") / "tin-khach.json"
 PHUT_GIUA_HAI_LAN_RA = 60
 DAU_RA = "RÀ MỖI GIỜ"
@@ -77,18 +88,45 @@ def _luc(s: Any) -> datetime | None:
 
 
 def ghi_vua_tra_loi(root: Path, now: datetime) -> None:
-    """Hook gọi khi vai Sale gửi tin cho khách: mở nhịp 1 phút trong 20 phút tới."""
+    """Hook gọi khi vai Sale gửi tin cho khách: mở nhịp dày trong 20 phút tới."""
     data = _doc(root)
     data["lan_tra_loi_cuoi"] = now.isoformat()
+    _dem(data, now, "tra_loi")
     _ghi(root, data)
 
 
-def nhip_phut(root: Path, now: datetime) -> int:
+def _dem(data: dict[str, Any], now: datetime, muc: str) -> None:
+    dem = data.get("dem") if isinstance(data.get("dem"), dict) else {}
+    ngay = now.date().isoformat()
+    o = dem.get(ngay) if isinstance(dem.get(ngay), dict) else {}
+    dem[ngay] = {**o, muc: int(o.get(muc) or 0) + 1}
+    data["dem"] = dict(sorted(dem.items())[-4:])
+
+
+def sale_truc(conn: sqlite3.Connection) -> str | None:
+    """`chinh`, `du_phong` theo lời chủ; None khi chủ chưa nói (máy coi như trả lời chính)."""
+    try:
+        r = conn.execute("SELECT gia_tri FROM owner_settings WHERE khoa = ?", (KHOA_SALE_TRUC,)).fetchone()
+    except sqlite3.Error:
+        return None
+    return str(r[0]) if r is not None and str(r[0]) in _NHIP else None
+
+
+def dat_sale_truc(conn: sqlite3.Connection, gia_tri: str) -> str:
+    from .phan_lan import dat_cai_dat
+
+    if gia_tri not in _NHIP:
+        raise ValueError(f"Chỉ nhận {CHINH} hoặc {DU_PHONG}.")
+    return dat_cai_dat(conn, KHOA_SALE_TRUC, gia_tri)
+
+
+def nhip_phut(root: Path, now: datetime, truc: str | None = CHINH) -> int:
     """Số phút giữa hai lần đánh thức Sale lúc này."""
+    co_khach, ngay, dem = _NHIP[truc or CHINH]
     tra_loi = _luc(_doc(root).get("lan_tra_loi_cuoi"))
     if tra_loi is not None and now - tra_loi < CON_KHACH_TRONG:
-        return PHUT_DANG_CO_KHACH
-    return PHUT_BAN_NGAY if trong_gio_truc(now) else PHUT_BAN_DEM
+        return co_khach
+    return ngay if trong_gio_truc(now) else dem
 
 
 def toi_luot_ra(root: Path, now: datetime) -> bool:
@@ -115,7 +153,7 @@ def xep(ops: Any, now: datetime) -> dict[str, Any]:
     from . import hang_viec
 
     root = Path(ops.office_root)
-    nhip = nhip_phut(root, now)
+    nhip = nhip_phut(root, now, sale_truc(ops.conn))
     lan_truoc = _luc(_doc(root).get("lan_xep_cuoi"))
     # Trừ 20 giây: tác vụ mỗi phút không chạy đúng từng giây, đừng để trễ thêm một nhịp.
     if lan_truoc is not None and now - lan_truoc < timedelta(minutes=nhip) - timedelta(seconds=20):
@@ -135,6 +173,7 @@ def xep(ops: Any, now: datetime) -> dict[str, Any]:
     if da_xep:
         data = _doc(root)
         data["lan_xep_cuoi"] = now.isoformat()
+        _dem(data, now, "goi")
         if ra:
             data["lan_ra_cuoi"] = now.isoformat()
         _ghi(root, data)
@@ -240,10 +279,38 @@ def _gui_nhac(root: Path, conn: sqlite3.Connection, ds: list[dict[str, Any]], no
     )
 
 
+def goi_y_du_phong(root: Path, conn: sqlite3.Connection, now: datetime) -> bool:
+    """Gọi nhiều mà trả lời ít: nhắc CEO hỏi chủ một lần. Chủ đã nói rồi thì thôi, máy không tự đổi nhịp."""
+    data = _doc(root)
+    if data.get("da_goi_y_du_phong") or not trong_gio_truc(now) or sale_truc(conn) is not None:
+        return False
+    dem = data.get("dem") if isinstance(data.get("dem"), dict) else {}
+    hai_ngay = [dem.get((now.date() - timedelta(days=i)).isoformat()) for i in (1, 2)]
+    if not all(isinstance(o, dict) for o in hai_ngay):
+        return False
+    goi, tra_loi = (sum(int(o.get(k) or 0) for o in hai_ngay) for k in ("goi", "tra_loi"))
+    if goi < GOI_Y_TU_SO_LAN or tra_loi * 10 >= goi:
+        return False
+    from .desktop_bridge import enqueue_web_instruction
+
+    data["da_goi_y_du_phong"] = now.isoformat()
+    _ghi(root, data)
+    enqueue_web_instruction(
+        conn,
+        f"[SALE ĐƯỢC GỌI NHIỀU MÀ ÍT VIỆC] Hai ngày qua máy gọi Sale xem tin {goi} lần, Sale trả lời khách {tra_loi} lần. Hỏi chủ một câu "
+        "ngay trong đoạn chat này: kênh nhắn tin đã có AI khác tự trả lời khách trước chưa? Có rồi thì để Sale làm dự phòng, 15 phút "
+        f"xem một lần, đỡ tốn lượt dùng. Chủ đồng ý thì ghi_lenh_chu rồi lam_theo_lenh(loai=\"sale_truc\", ghi_chu=\"{DU_PHONG}\"); chủ "
+        f"nói Sale là người trả lời chính thì ghi_chu=\"{CHINH}\". Máy chỉ nhắc lần này.",
+        kind="he_thong", meta={"vai": "ceo", "buoc": "sale-truc"},
+    )
+    return True
+
+
 def chay_buoc(root: Path, conn: sqlite3.Connection, now: datetime) -> dict[str, Any]:
     """Bước `tin-khach` của vòng tuần (máy, không AI)."""
     from .vong_tuan import _mo_ops
 
     nhac = nhac_khieu_nai(root, conn, now)
+    goi_y_du_phong(root, conn, now)
     with _mo_ops(root, conn) as ops:
         return {"buoc": "tin-khach", **xep(ops, now), "nhac_khieu_nai": nhac}

@@ -34,6 +34,8 @@ export const CANONICAL_SIX_DEPARTMENTS: readonly string[] = [
 
 export interface ExtendedV4State extends V4StateSnapshot {
   pending_questions?: VnPendingQuestionBatch[];
+  /** Câu hỏi vừa đóng ở nơi khác (chủ trả lời trong chat): gỡ thẻ đang mở mà không cần tải lại trang. */
+  closed_question_ids?: string[];
   pending_questions_count?: number;
   inbox_playbook?: Array<{
     code: string;

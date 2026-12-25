@@ -624,9 +624,7 @@ def _bao_mot_lan(root: Path, st: dict[str, Any], khoa_ds: str, khoa: str, text: 
 
 def _gio_da_co_bai(conn: sqlite3.Connection, cac_bai: list[BaiDang]) -> dict[datetime, str]:
     """Giờ đăng -> mã bài đã nằm trong lịch Facebook (hay đang hẹn dở) ở đúng giờ đó."""
-    return {
-        _gio_vn(b.gio_dang): b.ma_bai for b in cac_bai if so_duyet.trang_thai_dang(conn, b.ma_bai) in so_duyet.TRANG_THAI_DANG_HEN
-    }
+    return {gio: b.ma_bai for gio, b in so_duyet.gio_da_co_bai(conn, cac_bai).items()}
 
 
 def _bai_hen_gio(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]) -> list[tuple[datetime, dict[str, Any]]]:
@@ -936,6 +934,67 @@ def _gac_bai_ket(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[s
             _ghi(root, st)
 
 
+GO_CHO_PHUT = 60  # chủ bảo gỡ mà chừng này phút bài còn trong lịch: giao Đăng bài lại một lần
+
+
+def _gac_thay_bai(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any], viec: list[str]) -> None:
+    """Bài chủ đã đồng ý bị bài cũ cùng giờ chặn, chủ chưa bảo gỡ bài cũ: báo CEO một lần. Vòng hẹn giờ chỉ lặng lẽ bỏ qua
+    bài đó (all1 24/12/2026)."""
+    from .go_lich import buoc_tiep_ket_gio
+
+    if so_duyet.paused(conn)[0]:
+        return
+    da = _ds(st, "bao_thay_bai")
+    for k in so_duyet.bai_ket_gio(conn, root, now):
+        khoa = f"{k.moi.ma_bai}|{k.cu.ma_bai}"
+        ket = None if k.dang_go or khoa in da else buoc_tiep_ket_gio(conn, root, k.moi, now)
+        if ket is None or now - _luc_duyet(conn, k.moi.ma_bai, now) < timedelta(minutes=CACH_DUYET_PHUT):
+            continue
+        _xep(
+            conn,
+            f"Bài {k.moi.ma_bai} ({gio_bang_chu(k.moi.gio_dang)}) chủ đã đồng ý mà chưa hẹn giờ được. {ket[0]}\n{ket[1]}\n"
+            "Lượt này không có lời chủ thì hỏi chủ trước, chủ trả lời mới ghi_lenh_chu.",
+            "ceo", "thay-bai",
+        )
+        da.append(khoa)
+        _ghi(root, st)
+        viec.append(f"báo CEO bài {k.moi.ma_bai} bị {k.cu.ma_bai} giữ giờ")
+
+
+def _luc_duyet(conn: sqlite3.Connection, ma_bai: str, now: datetime) -> datetime:
+    """Lúc chủ quyết gần nhất với bài; không đọc được thì coi như vừa xong."""
+    r = conn.execute("SELECT luc FROM owner_approvals WHERE ma_bai = ? ORDER BY id DESC LIMIT 1", (ma_bai,)).fetchone()
+    try:
+        return _gio_vn(datetime.fromisoformat(str(r[0])))
+    except (TypeError, ValueError):
+        return now
+
+
+def _gac_go_cham(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any], viec: list[str]) -> None:
+    """Chủ đã bảo gỡ mà bài vẫn trong lịch: để vậy thì bài lên đúng giờ, trái ý chủ. Giao lại một lần, rồi báo người cài đặt."""
+    from . import go_lich
+
+    if so_duyet.paused(conn)[0] or dang_bai_cong_cu.canh_bao_con_han(root, now):
+        return  # tạm dừng có đường gỡ riêng; Facebook đang cảnh báo thì Đăng bài không được bấm gì
+    for b in so_duyet.bai_dang_hen(conn, root, now):
+        ma_bam = so_duyet.ban_duyet_moi_nhat(conn, b.ma_bai)
+        if ma_bam is None or so_duyet.quyet_moi_nhat(conn, b.ma_bai) != "bo":
+            continue
+        luc = _luc_duyet(conn, b.ma_bai, now)
+        khoa = f"go-khoi-lich:{b.ma_bai}|{luc.isoformat()}"
+        gui_luc = _muc(_muc(st, "gac"), khoa).get("luc")
+        if now - (_gio_vn(datetime.fromisoformat(gui_luc)) if gui_luc else luc) < timedelta(minutes=GO_CHO_PHUT):
+            continue
+        _muc(_muc(st, "gac"), khoa)["luc"] = now.isoformat()
+        _gui_lai_roi_bao(
+            root, st, khoa, lambda b=b, m=ma_bam: go_lich.giao_dang_bai(conn, b, m),
+            f"Chủ đã bảo gỡ bài {b.ma_bai} ({gio_bang_chu(b.gio_dang)}) khỏi lịch Facebook, đã giao Đăng bài hai lần mà sổ vẫn "
+            "ghi đang hẹn. Cần mở Business Suite chuyển bài về bản nháp trước giờ đăng, rồi chạy "
+            f"\"ai-office dang-bai chot {b.ma_bai} --go-khoi-lich\".",
+            viec,
+        )
+
+
 def _gac_hen_gio_sang(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any], viec: list[str]) -> None:
     """docs/27: từ 09:00, bài hôm nay đã duyệt mà chưa được hẹn (không có dòng chặn) thì chạy lại hen-gio một lần, rồi báo."""
     if now < now.replace(hour=GIO_KIEM_HEN, minute=0, second=0, microsecond=0):
@@ -1235,6 +1294,8 @@ def _gac(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, Any]
         ("buoc-tuan", _gac_buoc_tuan),
         ("hen-gio-sang", _gac_hen_gio_sang),
         ("bai-ket", _gac_bai_ket),
+        ("thay-bai", _gac_thay_bai),
+        ("go-cham", _gac_go_cham),
         ("ket-tam-thoi", _gac_ket_tam_thoi),
         ("phieu-dung-yen", _gac_phieu_dung_yen),
         ("sao-luu", _gac_sao_luu),
@@ -1391,6 +1452,12 @@ def _don_dep(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, 
     if ghi.get("don-dep") == ngay:
         return _kq("don-dep", False, "đã dọn hôm nay")
     kq = don_dep.don_dep(root, conn, now)
+    try:
+        from .tri_nho_dem import chay_dem
+
+        kq["tri_nho"] = chay_dem(root, now)
+    except Exception as exc:  # noqa: BLE001 - soát trí nhớ hỏng không được làm hỏng lượt dọn ổ đĩa
+        kq["loi"] = [*kq["loi"], f"tri-nho: {exc.__class__.__name__}: {exc}"]
     with _khoa(root):
         st2 = _doc(root)
         _muc(st2, "ngay")["don-dep"] = ngay
@@ -1402,7 +1469,7 @@ def _don_dep(root: Path, conn: sqlite3.Connection, now: datetime, st: dict[str, 
                 "Cần xem lại thư mục video, Downloads và tệp tạm trên máy.",
             )
     ly_do = f"đã xoá {kq['so_xoa']} mục, giải phóng {kq['giai_phong_mb']} MB, ổ còn {kq['o_trong_gb']} GB"
-    return _kq("don-dep", kq["so_xoa"] > 0, ly_do, giai_phong_mb=kq["giai_phong_mb"], o_trong_gb=kq["o_trong_gb"], loi=kq["loi"])
+    return _kq("don-dep", kq["so_xoa"] > 0, ly_do, giai_phong_mb=kq["giai_phong_mb"], o_trong_gb=kq["o_trong_gb"], loi=kq["loi"], tri_nho=kq.get("tri_nho"))
 
 
 _HAM = {

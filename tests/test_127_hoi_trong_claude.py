@@ -71,14 +71,15 @@ def test_chu_dung_web_thi_van_cho_tren_web(ops, _nha, _khong_web) -> None:
 
 
 def test_lenh_web_toi_sau_cau_chu_go_thi_chu_dang_o_web(ops, _nha) -> None:
+    nay = dt.datetime.now(dt.timezone.utc)  # không dùng GIO: bộ kiểm thử chạy quá 10 phút thì câu chủ gõ rơi vào tương lai
     _ban_ghi(_nha, _go("chào em", giay=-600))
-    assert so.chu_dang_nhan_o_day(ops.conn, CEO, GIO) is not None
+    assert so.chu_dang_nhan_o_day(ops.conn, CEO, nay) is not None
     so_lenh = enqueue_web_instruction(ops.conn, "duyệt bài 2", kind="chi_dao", cua_chu=True)
     ops.conn.execute(
         "UPDATE channel_outbox SET delivered_at = ?, delivered_via = ? WHERE id = ?", (_luc(-60), f"truc_ban:{CEO}", so_lenh)
     )
     ops.conn.commit()
-    assert so.chu_dang_nhan_o_day(ops.conn, CEO, GIO) is None
+    assert so.chu_dang_nhan_o_day(ops.conn, CEO, nay) is None
 
 
 def test_viec_ky_thuat_van_toi_nguoi_cai_dat(ops, _nha, _khong_web, monkeypatch: pytest.MonkeyPatch) -> None:

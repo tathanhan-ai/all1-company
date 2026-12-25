@@ -69,6 +69,8 @@ export interface BaiTuan {
   luc_dang: string | null;
   link_dang: string | null;
   can_xac_nhan_gia: boolean;
+  /** Bài đã đồng ý mà bài khác còn giữ đúng giờ này trên Facebook: chưa vào lịch được tới khi gỡ bài đó. */
+  bai_giu_gio?: { ma_bai: string; dang_go: boolean } | null;
 }
 
 export interface TuanNay {

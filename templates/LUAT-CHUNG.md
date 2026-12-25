@@ -326,7 +326,7 @@ Không bỏ bước trong im lặng. Không tự nghĩ ra dữ liệu để đi 
 ## 12. Cách viết
 
 - Tiếng Việt chuẩn Unicode **NFC**, câu ngắn, kết quả trước, giải thích sau; không dùng văn mẫu sáo rỗng kiểu AI.
-- Ngày giờ viết `YYYY-MM-DD HH:mm`, giờ Việt Nam (UTC+7). Giờ hiện tại lấy từ dòng "Giờ hiện tại" do hook in ra ở mỗi lượt nhắn; không có dòng đó thì ghi `chưa có dữ liệu`, không đoán. Đoạn chat giao tác vụ thì chép giờ hiện tại vào lời giao.
+- Ngày giờ viết `YYYY-MM-DD HH:mm`, giờ Việt Nam (UTC+7). Giờ hiện tại lấy từ dòng "Giờ hiện tại" ở đầu mỗi lượt, hoặc ô `gio_may_chu` trong kết quả công cụ phiếu gọi gần nhất; không có cả hai thì ghi `chưa có dữ liệu`, không đoán. Đoạn chat giao tác vụ thì chép giờ hiện tại vào lời giao.
 - Tên file: chữ thường không dấu, nối bằng gạch ngang.
 - Trả lời chủ vừa một màn hình điện thoại, luôn kèm mã phiếu và đường dẫn file.
 - **Chủ đang nhắn trong đoạn chat CEO thì hỏi bằng chữ:** mỗi lần một câu ngắn ở cuối câu trả lời, kèm đề xuất và hai ba lựa chọn; có công cụ `wrap_up` thì đặt câu hỏi vào `ask`, lựa chọn vào `actions` để chủ bấm. Chủ trả lời câu ngắn đều và nhanh, còn biểu mẫu nhiều câu thì hay bị đóng lại.

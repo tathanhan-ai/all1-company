@@ -61,10 +61,14 @@ def viec_noi_bo_cho_ai(conn: sqlite3.Connection) -> str:
 def dat_viec_noi_bo(conn: sqlite3.Connection, gia_tri: str) -> str:
     if gia_tri not in (CHAM_CHEO, CHU):
         raise ValueError(f"Chỉ nhận {CHAM_CHEO} hoặc {CHU}.")
+    return dat_cai_dat(conn, KHOA_VIEC_NOI_BO, gia_tri)
+
+
+def dat_cai_dat(conn: sqlite3.Connection, khoa: str, gia_tri: str) -> str:
     conn.execute("CREATE TABLE IF NOT EXISTS owner_settings (khoa TEXT PRIMARY KEY, gia_tri TEXT NOT NULL DEFAULT '')")
     conn.execute(
         "INSERT INTO owner_settings (khoa, gia_tri) VALUES (?, ?) ON CONFLICT(khoa) DO UPDATE SET gia_tri = excluded.gia_tri",
-        (KHOA_VIEC_NOI_BO, gia_tri),
+        (khoa, gia_tri),
     )
     conn.commit()
     return gia_tri

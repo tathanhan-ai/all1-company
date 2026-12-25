@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-import { mergeActivePendingQuestions } from '../src/crm/CrmAppShell.js';
+import { cauDaDong, mergeActivePendingQuestions } from '../src/crm/CrmAppShell.js';
 import {
   BRAND_SURVEY_ROUNDS,
   buildBrandSurveySubmission,
@@ -115,5 +115,12 @@ describe('QuestionPickerModal and OnboardingWizard', () => {
       new Set(['q-batch-1']),
     );
     expect(merged.map((item) => item.question_id)).toEqual(['q-batch-2']);
+  });
+
+  it('chủ trả lời trong chat với CEO: thẻ đang mở trên trang tự mất ở lần hỏi máy chủ kế tiếp', () => {
+    const trucTiep = [sampleBatch]; // thẻ tới qua kênh trực tiếp, câu hỏi đóng thẳng trong kho nên không có tin "resolved"
+    expect(mergeActivePendingQuestions([], trucTiep, cauDaDong(new Set(), undefined, undefined))).toHaveLength(1);
+    expect(mergeActivePendingQuestions([], trucTiep, cauDaDong(new Set(), new Set(), [sampleBatch.question_id]))).toHaveLength(0);
+    expect([...cauDaDong(new Set(['a']), new Set(['b']), ['c'])]).toEqual(['a', 'b', 'c']);
   });
 });

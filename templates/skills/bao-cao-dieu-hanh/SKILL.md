@@ -35,7 +35,7 @@ Thiếu một nguồn: không hỏi chủ giữa lúc chạy theo lịch, không
 2. Mục 2: mọi phiếu `KẸT`, mỗi phiếu một dòng: ai kẹt, vì sao, đã xử lý tới bước nào.
 3. Mục 3: gọi `viec_cho_chu` và chép danh sách đánh số, ghi tổng số việc đang chờ; chủ nhắn số để duyệt. Có mục "Vừa ghi theo lời anh/chị" thì chép luôn để chủ sửa chỗ hiểu sai. Phiếu `CHỜ VẬN HÀNH` đã quá hạn thao tác cũng nêu ở mục này, ghi tên người thao tác.
 4. Mục 4: 3 phiếu chưa `XONG` có hạn sớm nhất.
-5. Gọi `so_loi(viec="xem")`. Có hai phiếu mắc cùng một lỗi thì viết luật chung bằng `so_loi(viec="ghi_luat")`, theo luồng A của skill `vong-doi-skill`; luật mới nằm trong danh sách chờ duyệt ở mục 3. Không có gì lặp thì bỏ qua, không ghi vào báo cáo.
+5. Gọi `so_loi(viec="xem")`. Có hai phiếu mắc cùng một lỗi thì viết luật chung bằng `so_loi(viec="ghi_luat")`, theo luồng A của skill `vong-doi-skill`; luật mới nằm trong danh sách chờ duyệt ở mục 3. Có `tri_nho_can_sua` thì giao vai giữ tệp sửa ngay, chỗ không rõ số nào đúng thì hỏi chủ một câu. Không có gì lặp thì bỏ qua, không ghi vào báo cáo.
 6. Mục không có gì: ghi "Không có". Cả báo cáo tối đa 20 dòng. Dài hơn thì rút mục 1 và mục 4, không rút mục 2 và mục 3.
 
 ### Tổng kết tuần

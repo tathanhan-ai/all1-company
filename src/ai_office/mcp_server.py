@@ -692,6 +692,7 @@ def dispatch_tool(store: OfficeMemoryStore, name: str, args: dict[str, Any]) -> 
             co_nguoi_ai=_co_nguoi_ai(args.get("co_nguoi_ai")),
             ma_phieu=str(args.get("ma_phieu") or ""),
             mau=str(args.get("mau") or _bl.MAU_MAC_DINH),
+            conn=store.conn,
         )
     from .quang_cao.mcp_tools import QC_TOOL_NAMES
 

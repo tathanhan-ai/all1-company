@@ -44,7 +44,7 @@ if __package__ in (None, ""):
         sys.path.insert(0, _SRC_DIR)
     os.environ.setdefault("PYTHONUTF8", "1")  # như office_hook.py
 
-from ai_office import luot_chay  # noqa: E402
+from ai_office import luot_chay, luot_theo_con  # noqa: E402
 from ai_office.desktop_bridge import (  # noqa: E402
     CHAT_CLOSED_STATE,
     _connect,
@@ -221,7 +221,10 @@ def handle_user_prompt_submit(data: dict[str, Any], root: Path) -> None:
         if loi is not None:
             _mo_luot_tu_loi(root, session_id, vai, [loi])
         else:
-            _mo_luot(root, session_id, vai, "chu_go")
+            # Lời của app khi đoạn chat con xong việc, tin của đoạn chat khác: không phải chủ gõ.
+            from ai_office.duyet_chat import la_chu_go
+
+            _mo_luot(root, session_id, vai, "chu_go" if la_chu_go(prompt) else "khac")
 
 
 def mark_session_idle(data: dict[str, Any], root: Path) -> None:
@@ -362,8 +365,10 @@ def _mo_luot_tu_lenh(root: Path, session_id: str, item: dict[str, Any]) -> None:
 def _kem_ma_phien(text: str, session_id: str) -> str:
     """Lệnh web gửi CEO kèm mã phiên hiện tại (10/12/2026: sau khi Claude Desktop mở lại, CEO dùng mã cũ trong trí nhớ
     nên công cụ phiếu từ chối; các lời đánh thức vai đã kèm dòng này)."""
+    from ai_office.ban_giao_ca import gio_vn_nay
+
     sid = str(session_id or "").strip()
-    return f"{text}\nMã phiên này: {sid}." if sid else text
+    return f"{text}\nMã phiên này: {sid}. Giờ hiện tại: {gio_vn_nay()}." if sid else text
 
 
 def _wait_for_web(root: Path, session_id: str, *, mode: str) -> tuple[int, str, str]:
@@ -421,6 +426,8 @@ def process(data: dict[str, Any]) -> tuple[int, str, str]:
     root = _project_root(data)
     event = str(data.get("hook_event_name") or "")
     if event == "UserPromptSubmit":
+        if luot_theo_con.chan(data, root):
+            return 0, "", ""  # `office_hook` chặn lời này: không có lượt nào chạy, nên không mở lượt, không đổi nhịp tim
         handle_user_prompt_submit(data, root)
         return 0, "", ""
     if event == "Stop":

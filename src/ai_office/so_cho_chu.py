@@ -41,18 +41,24 @@ CREATE TABLE IF NOT EXISTS so_cho_chu (
 """
 
 # Loại việc theo thứ tự đọc cho chủ, và việc nào duyệt được bằng số.
-_THU_TU = ("can_chu", "cau_hoi", "lan_do", "bai", "ho_so", "de_xuat", "ket_qua", "so_tay", "ky_nang", "len_cap")
-DUYET_BANG_SO = frozenset({"lan_do", "de_xuat", "ket_qua", "so_tay", "ho_so"})
+_THU_TU = ("can_chu", "cau_hoi", "lan_do", "thay_bai", "bai", "gom_xong", "gom_cu", "ho_so", "de_xuat", "ket_qua", "so_tay", "dieu_cu", "ky_nang", "len_cap")
+GOM_XONG, GOM_CU = "gom_xong", "gom_cu"  # nhiều phiếu trong một dòng (`phieu_cu.gom`)
+THAY_BAI = "thay_bai"  # bài mới đã đồng ý, bài cũ còn giữ giờ trên Facebook (`so_duyet.bai_ket_gio`): ma = bài cũ, ban = bài mới
+DUYET_BANG_SO = frozenset({"lan_do", "de_xuat", "ket_qua", "so_tay", "ho_so", "dieu_cu", GOM_XONG, GOM_CU, THAY_BAI, "bai", "ky_nang"})
 _DAU = {
     "can_chu": "Đang kẹt, cần anh/chị",
     "cau_hoi": "Hỏi",
     "lan_do": "⚠ Duyệt (ra ngoài hoặc động tới tiền)",
+    THAY_BAI: "Gỡ bài cũ để đăng bài mới",
     "bai": "Bài Fanpage chờ đồng ý",
+    GOM_XONG: "Cho xong một lượt",
+    GOM_CU: "Đóng một lượt",
     "ho_so": "Duyệt hồ sơ",
     "de_xuat": "Duyệt",
     "ket_qua": "Duyệt kết quả",
     "so_tay": "Duyệt sổ tay",
-    "ky_nang": "Đề xuất chỉnh kỹ năng (duyệt trên web)",
+    "dieu_cu": "Xác nhận điều đã chốt",
+    "ky_nang": "Duyệt chỉnh kỹ năng",
     "len_cap": "Lên cấp (bấm trên web)",
 }
 
@@ -91,7 +97,7 @@ def tu_web(viec: Iterable[Mapping[str, Any]], de_xuat: Iterable[Mapping[str, Any
         loai, _, con = str(v.get("khoa") or "").partition(":")
         if loai not in _THU_TU:
             continue  # hộp xin quyền, hộp của Claude Desktop: chủ đang ngồi ở đoạn chat thì tự thấy
-        ma, _, ban = con.partition("|" if loai == "bai" else ":")
+        ma, _, ban = con.partition("|" if loai in ("bai", THAY_BAI) else ":")
         ra.append(Muc(loai, ma, nfc(str(v.get("tieu_de") or ma)), nfc(str(v.get("chi_tiet") or "")), ban))
     # Khiếu nại của khách đứng đầu: chủ đọc năm dòng đầu, và đây là việc không được đợi.
     return sorted(ra, key=lambda m: (not (m.loai in ("cau_hoi", "can_chu") and "khiếu nại" in f"{m.tieu_de} {m.chi_tiet}".lower()), _THU_TU.index(m.loai)))
@@ -131,18 +137,24 @@ def trang(conn: sqlite3.Connection, phien: str, ds: list[Muc], tu: int, now: dt.
     con_lai = max(0, len(ds) - (tu - 1) - len(hien))
     duyet = [i for i, m in hien if m.loai in DUYET_BANG_SO]
     vi_du = f"duyệt {', '.join(map(str, duyet[:2]))}" + (f", bỏ {duyet[2]}" if len(duyet) > 2 else "") if duyet else ""
+    gom = {str(i): m.chi_tiet.split("\n") for i, m in hien if m.loai in (GOM_XONG, GOM_CU) and m.chi_tiet}
     return {
         "ok": True,
         "tong": len(ds),
+        **({"trong_dong_gop": gom} if gom else {}),
         "danh_sach": "\n".join(_dong(i, m) for i, m in hien),
         "con_lai": con_lai,
         "cach_lam": (
             "Không có việc nào chờ chủ." if not ds else
             "Chép nguyên các dòng này vào cuối câu trả lời, giữ đúng số."
-            + (f" Mời chủ nhắn, ví dụ “{vi_du}”." if vi_du else "")
+            + (f" Mời chủ nhắn, ví dụ “{vi_du}”." if vi_du and len(ds) > 1 else " Chỉ một việc nên chủ nhắn “ok” là được." if vi_du else "")
+            + (" “Duyệt hết” không gồm dòng ⚠ và bài đăng, trừ khi chủ nói rõ “cả làn đỏ”, “cả bài”." if len(ds) > 1 and any(
+                m.lan_do or m.loai == "bai" for _i, m in hien) else "")
+            + (" Dòng gộp: chủ hỏi gồm việc nào thì đọc `trong_dong_gop`; chủ muốn giữ lại một việc thì làm từng việc bằng ma." if gom else "")
             + (f" Còn {con_lai} việc: nói số còn lại, chủ muốn xem thì gọi lại với tu={tu + len(hien)}." if con_lai else "")
             + " Chủ nhắn số thì ghi_lenh_chu với đúng câu đó, rồi lam_theo_lenh với so=[…]. Mục “Hỏi”: chủ trả lời bằng"
             " lời thì ghi_lenh_chu rồi lam_theo_lenh(loai=\"tra_loi\", so=[số đó]); máy chuyển câu trả lời tới đúng nhân sự."
+            " Mục “Đang kẹt” cũng vậy: câu của chủ vào phiếu và phiếu chạy lại."
         ),
     }
 
@@ -150,17 +162,40 @@ def trang(conn: sqlite3.Connection, phien: str, ds: list[Muc], tu: int, now: dt.
 # --- đọc câu chủ nhắn: số nào được duyệt, số nào bỏ ---------------------------------------------------------------------
 
 _TU = re.compile(
-    r"(?P<so>(?<![\w.,/:-])\d{1,3}(?!\w|[.,/:]\d))"
+    r"(?P<so>(?<![\w.,/:-])\d{1,3}(?!\w|[.,/:]\d|\s+(?:bài|cái|việc|mục|phiếu|clip|phim|video|trang|đề xuất)(?!\w)))"
     r"|(?<!\w)(?P<het>hết|tất cả|toàn bộ|het|tat ca|toan bo)(?!\w)"
     r"|(?<!\w)(?P<tru>trừ|ngoại trừ|riêng|còn|tru|rieng|con)(?!\w)"
-    r"|(?<!\w)(?P<khoan>khoan|để sau|để lại|chưa|đừng|chờ|de sau|de lai|chua|dung)(?!\w)"
-    r"|(?<!\w)(?P<bac_bo>bác bỏ|bác|bỏ|huỷ|hủy|không duyệt|bac bo|bac|bo|huy|khong duyet)(?!\w)"
+    r"|(?<!\w)(?P<khoan>không (?:đăng|được|ok|đồng ý|chốt|làm)|khong (?:dang|duoc|ok|dong y|chot|lam)|(?:khoan|để sau|để lại|chưa|đừng|chờ|de sau|de lai|chua|dung)"
+    r"(?:\s+(?:hãy |vội )?(?:duyệt|đăng|làm|gỡ|chốt|bỏ|sửa|cho|duyet|dang|lam|go|chot|bo|sua))?)(?!\w)"
+    r"|(?<!\w)(?P<bac_bo>bác bỏ|bác|bỏ|huỷ|hủy|đóng|không duyệt|bac bo|bac|bo|huy|khong duyet)(?!\w)"
     r"|(?<!\w)(?P<sua>sửa|chỉnh|sua|chinh)(?!\w)"
-    r"|(?<!\w)(?P<duyet>duyệt|đồng ý|chốt|ok|oke|okay|được|cho làm|duyet|dong y|chot|duoc|cho lam)(?!\w)"
+    r"|(?<!\w)(?P<go>gỡ|go)(?!\w)"
+    r"|(?<!\w)(?P<duyet>duyệt|đồng ý|nhất trí|chốt|ok|oke|okay|được|đăng|ừ|ừm|uh|làm đi|làm luôn|cho làm|cho xong|duyet|dong y"
+    r"|nhat tri|chot|duoc|lam di|lam luon|cho lam)(?!\w)"
     r"|(?P<ngat>[.;!?\n])",
     re.IGNORECASE,
 )
 _THI = re.compile(r"\s*(?:thì|thi)(?!\w)", re.IGNORECASE)  # "2 thì sửa lại": động từ của số này đứng sau
+
+
+def _bo_trang(chu: str, i: int) -> int:
+    while i < len(chu) and chu[i] == " ":
+        i += 1
+    return i
+
+
+def _dong_tu_sau(chu: str, vi_tri: int, so_truoc: bool) -> bool:
+    """"1 ok, 2 sửa": động từ đứng ngay sau số là của số đó, trừ khi câu đặt động từ trước ("duyệt 1 bỏ 2")."""
+    m = _TU.match(chu, _bo_trang(chu, vi_tri))
+    if m is None or m.lastgroup not in ("duyet", "bac_bo", "sua", "khoan", "go"):
+        return False
+    ke = _TU.match(chu, _bo_trang(chu, m.end()))
+    return so_truoc or ke is None or ke.lastgroup not in ("so", "het")
+
+
+_SO_CHU = {"hai": 2, "ba": 3, "bốn": 4, "năm": 5, "sáu": 6, "bảy": 7, "tám": 8, "chín": 9, "mười": 10}
+_DANH_TU = r"(?:bài|cái|việc|mục|phiếu|clip|phim|video|trang|đề xuất|điều|câu)"
+_CA_DEM = re.compile(rf"(?<!\w)cả\s+(?P<n>\d{{1,3}}|{'|'.join(_SO_CHU)})(?!\w|[.,/:]\d)(?:\s+(?P<ten>{_DANH_TU})(?!\w))?", re.IGNORECASE)
 _KHOANG = re.compile(r"(?<![\w.,/:-])(\d{1,3})\s*(?:-|–|đến|tới|den|toi)\s*(\d{1,3})(?!\w)", re.IGNORECASE)
 
 
@@ -168,18 +203,20 @@ def doc_so(cau: str) -> tuple[dict[int, str], str | None]:
     """({số: hành động}, hành động cho "hết"). Mỗi số theo động từ đứng gần nhất phía trước; "2 thì bỏ" cũng hiểu."""
     chu = _KHOANG.sub(
         lambda m: ", ".join(str(i) for i in range(int(m[1]), int(m[2]) + 1)) if 0 < int(m[2]) - int(m[1]) < 40 else m[0],
-        nfc(cau or ""),
+        _CA_DEM.sub(" ", nfc(cau or "")),
     )
     so: dict[int, str] = {}
     het: str | None = None
     dang = ""  # động từ đang có hiệu lực
     cho: list[int] = []  # số đứng trước động từ của nó: "1, 3 ok"
     co_dong_tu = False
+    dau = next((m for m in _TU.finditer(chu) if m.lastgroup != "ngat"), None)
+    so_truoc = dau is not None and dau.lastgroup == "so"
     for m in _TU.finditer(chu):
         loai = str(m.lastgroup)
         if loai == "so":
             n = int(m["so"])
-            if dang and not _THI.match(chu, m.end()):
+            if dang and not _THI.match(chu, m.end()) and not _dong_tu_sau(chu, m.end(), so_truoc):
                 so[n] = dang
             else:
                 cho.append(n)
@@ -199,12 +236,95 @@ def doc_so(cau: str) -> tuple[dict[int, str], str | None]:
     return so, het
 
 
-def so_duoc(cau: str, hanh_dong: str, muc: Mapping[int, Mapping[str, Any]]) -> set[int]:
-    """Các số mà câu của chủ thật sự bảo làm `hanh_dong`."""
+_CON_NGHI = re.compile(
+    r"(?<!\w)(?:để (?:anh|chị|em|tôi|mình|xem|mai|tối|chiều|tuần)|xem (?:đã|lại|thử)|nhưng|suy nghĩ|tính (?:sau|đã)|hỏi)(?!\w)"
+)
+
+
+def _ca_dem(cau: str, muc: Mapping[int, Mapping[str, Any]]) -> tuple[str | None, set[int]]:
+    """"Đồng ý cả 6 bài", "duyệt cả hai": (hành động, các số) khi đếm đúng bằng số dòng vừa đọc cho chủ."""
+    chu = nfc(cau or "")
+    m = _CA_DEM.search(chu)
+    if m is None:
+        return None, set()
+    n = int(m["n"]) if m["n"].isdigit() else _SO_CHU[m["n"].lower()]
+    da_doc = {i for i, r in muc.items() if r["da_doc"]}
+    bai = {i for i in da_doc if muc[i]["loai"] == "bai"}
+    chon = bai if (m["ten"] or "").lower() in ("bài", "clip", "phim", "video") and len(bai) == n else da_doc
+    y = {str(t.lastgroup) for t in _TU.finditer(_CA_DEM.sub(" ", chu))} - {"ngat", "so"}
+    if len(chon) != n or len(y) != 1 or not y <= {"duyet", "bac_bo", "sua", "go"} or chu.strip().endswith("?"):
+        return None, set()
+    return y.pop(), chon
+
+
+def _mot_loi(cau: str) -> str | None:
+    """Câu ngắn chỉ có một ý, không nêu số: "ok em", "đồng ý nhé", "thôi bỏ đi". Có chữ khoan hay là câu hỏi thì None."""
+    chu = nfc(cau or "").strip()
+    if not chu or chu.endswith("?") or len(chu.split()) > 12 or _CON_NGHI.search(chu.lower()):
+        return None
+    y = {str(m.lastgroup) for m in _TU.finditer(chu)} - {"ngat"}
+    return y.pop() if len(y) == 1 and y <= {"duyet", "bac_bo", "sua", "go"} else None
+
+
+_LAN_DO_RE = r"(?:làn đỏ|(?:cả|kể cả)(?: việc| mục| cái)? đỏ|dấu ⚠)"
+_BAI_RE = r"(?:bài|đăng)"
+_KY_NANG_RE = r"kỹ năng"
+
+
+def _co_nhac(cau: str, mau: str) -> bool:
+    """Chủ nói "hết" mà có nhắc cả loại này, không phải nhắc để chừa ra."""
+    chu = nfc(cau or "").lower()
+    if re.search(rf"(?<!\w)(?:trừ|không|chưa|khoan|đừng|để lại|để sau|riêng)(?!\w)[^.;!?\n]{{0,25}}{mau}(?!\w)", chu):
+        return False
+    return re.search(rf"(?<!\w){mau}(?!\w)", chu) is not None
+
+
+_HET = r"(?:hết|tất cả|toàn bộ)(?: các| mấy| mọi| những| số)?"
+_CHI_BAI_RE = re.compile(rf"(?<!\w){_HET} (?:bài|clip|phim|video)(?!\w)", re.IGNORECASE)
+_CHI_LAN_DO_RE = re.compile(rf"(?<!\w){_HET}(?: việc)? làn đỏ(?!\w)", re.IGNORECASE)
+
+
+def _het_gom(cau: str, r: Mapping[str, Any]) -> bool:
+    """"Duyệt hết" gồm việc trong nhà. Việc ra ngoài hay động tới tiền thì chủ phải nói rõ là gồm cả loại đó; "hết các bài"
+    thì chỉ là các bài."""
+    chu = nfc(cau or "")
+    chi = [c for c, mau in (("bai", _CHI_BAI_RE), ("lan_do", _CHI_LAN_DO_RE)) if mau.search(chu)]
+    if chi and ("lan_do" if r["lan_do"] else r["loai"]) not in chi:
+        return False
+    if r["lan_do"]:
+        return _co_nhac(cau, _LAN_DO_RE)
+    if r["loai"] == "bai":
+        return _co_nhac(cau, _BAI_RE)
+    if r["loai"] == "ky_nang":
+        return _co_nhac(cau, _KY_NANG_RE)
+    return r["loai"] in DUYET_BANG_SO
+
+
+CON_NONG = dt.timedelta(hours=3)
+
+
+def _vua_doc(r: Mapping[str, Any], now: dt.datetime | None) -> bool:
+    try:
+        return now is None or now - dt.datetime.fromisoformat(str(r["luc"])) <= CON_NONG
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def so_duoc(cau: str, hanh_dong: str, muc: Mapping[int, Mapping[str, Any]], now: dt.datetime | None = None) -> set[int]:
+    """Các số mà câu của chủ thật sự bảo làm `hanh_dong`. Câu không nêu số thì danh sách phải vừa đọc trong `CON_NONG`."""
     so, het = doc_so(cau)
-    ra = {n for n, h in so.items() if h == hanh_dong}
+    y = lambda n, h: "duyet" if h == "go" and n in muc and muc[n]["loai"] == THAY_BAI else h  # noqa: E731 - "gỡ 2" ở dòng gỡ bài
+    ra = {n for n, h in so.items() if y(n, h) == hanh_dong}
     if het == hanh_dong:
-        ra |= {n for n, r in muc.items() if n not in so and not r["lan_do"] and r["da_doc"] and r["loai"] in DUYET_BANG_SO}
+        ra |= {n for n, r in muc.items() if n not in so and r["da_doc"] and _het_gom(cau, r)}
+    if not all(_vua_doc(r, now) for r in muc.values()):
+        return ra
+    da_doc = [n for n, r in muc.items() if r["da_doc"]]
+    if not so and het is None and len(muc) == 1 and da_doc and (loi := _mot_loi(cau)) and y(da_doc[0], loi) == hanh_dong:
+        ra.add(da_doc[0])  # cả danh sách chỉ có một việc: "ok" là đủ
+    ca, cac = _ca_dem(cau, muc)
+    if ca is not None and not so:
+        ra |= {n for n in cac if y(n, ca) == hanh_dong}
     return ra
 
 
@@ -272,8 +392,32 @@ def cau_nhac(conn: sqlite3.Connection, phien: str, now: dt.datetime) -> str:
     )
 
 
+def cau_hoi_cua_ceo(conn: sqlite3.Connection) -> str:
+    """Câu hỏi của chính CEO còn nằm trên web lúc chủ nhắn ở đây: chủ thường trả lời luôn trong chat, thẻ trên web phải đóng theo."""
+    try:
+        rows = conn.execute(
+            "SELECT question_id, questions_json FROM office_questions WHERE role_slug = 'ceo' AND status = 'cho_web' "
+            "ORDER BY created_at DESC LIMIT 3"
+        ).fetchall()
+    except sqlite3.Error:
+        return ""
+    dong = []
+    for ma, raw in rows:
+        try:
+            cau = " / ".join(str(q.get("question") or "") for q in json.loads(raw or "[]") if isinstance(q, dict))
+        except (ValueError, AttributeError):
+            continue
+        dong.append(f"{ma}: “{cau if len(cau) <= 200 else cau[:199] + '…'}”")
+    if not dong:
+        return ""
+    return nfc(
+        "Trên web còn câu hỏi của bạn: " + "; ".join(dong) + " Chủ vừa nhắn trả lời câu nào thì đưa mã đó vào `cau_hoi` khi gọi "
+        "ghi_lenh_chu hay ghi_loi_chu, web tự đóng thẻ. Chưa trả lời thì để nguyên, đừng hỏi lại câu y hệt."
+    )
+
+
 def _dem_moi(conn: sqlite3.Connection, tu: str) -> int:
-    """Việc gấp phát sinh sau lần đọc trước: câu hỏi mới của đội, phiếu vừa kẹt chờ chủ."""
+    """Việc phát sinh sau lần đọc trước: câu hỏi mới của đội, phiếu vừa kẹt chờ chủ, phiếu vừa tới lượt chủ duyệt."""
     try:
         moc = dt.datetime.fromisoformat(tu).astimezone(dt.timezone.utc).isoformat(timespec="seconds")
     except ValueError:
@@ -282,7 +426,8 @@ def _dem_moi(conn: sqlite3.Connection, tu: str) -> int:
         return int(conn.execute(
             "SELECT (SELECT COUNT(*) FROM office_questions WHERE status IN ('pending', 'cho_web') AND nguoi_nhan = 'chu' "
             "AND created_at > ?) + (SELECT COUNT(*) FROM office_tasks WHERE status = 'blocked' "
-            "AND blocked_reason LIKE '%CHO_CHU%' AND updated_at > ?)", (moc, moc)).fetchone()[0])
+            "AND blocked_reason LIKE '%CHO_CHU%' AND updated_at > ?) + (SELECT COUNT(*) FROM office_tasks "
+            "WHERE status = 'awaiting_ceo' AND updated_at > ?)", (moc, moc, moc)).fetchone()[0])
     except sqlite3.Error:
         return 0
 

@@ -22,16 +22,19 @@ Chủ bảo làm thì làm, không bắt chủ bấm duyệt thêm lần nữa. 
 
 | Chủ bảo | Làm |
 |---|---|
-| Nhắn số trong danh sách `viec_cho_chu` ("duyệt 1, 3, bỏ 2", "duyệt hết") | Mỗi loại một lần gọi: `lam_theo_lenh(loai="duyet", so=[1, 3])`, rồi `lam_theo_lenh(loai="bac_bo", so=[2])`. Máy giữ số nào là việc gì và đọc lại câu chủ. "Duyệt hết" không gồm việc có dấu ⚠: việc đó chủ phải nêu đúng số |
-| Trả lời một câu hỏi của đội trong danh sách | `lam_theo_lenh(loai="tra_loi", so=[…])`: máy chuyển câu của chủ tới đúng nhân sự đã hỏi |
+| Nhắn số trong danh sách `viec_cho_chu` ("duyệt 1, 3, bỏ 2", "duyệt hết") | Mỗi loại một lần gọi: `lam_theo_lenh(loai="duyet", so=[1, 3])`, rồi `lam_theo_lenh(loai="bac_bo", so=[2])`. Máy giữ số nào là việc gì và đọc lại câu chủ. Bài Fanpage và đề xuất kỹ năng cũng duyệt bằng số. Danh sách chỉ một việc thì "ok" là đủ; "đồng ý cả 3" được khi đúng 3 dòng vừa đọc. "Duyệt hết" không gồm việc có dấu ⚠ và bài đăng, trừ khi chủ nói rõ "cả làn đỏ", "cả bài" |
+| Trả lời câu hỏi chính bạn đã hỏi (hook nhắc mã `q-…` còn trên web) | Đưa mã vào `cau_hoi` khi gọi `ghi_lenh_chu` hay `ghi_loi_chu`: thẻ trên web tự mất, chủ không phải bấm lần nữa |
+| Trả lời một câu hỏi của đội, hay nói cách gỡ một việc đang kẹt trong danh sách | `lam_theo_lenh(loai="tra_loi", so=[…])`: máy chuyển câu của chủ tới đúng nhân sự đã hỏi; việc kẹt thì chạy lại |
 | Chốt một điều để nhớ (giá, phí, tên gọi, điều cấm, cách làm việc) | Không cần `ghi_lenh_chu`: gọi thẳng `ghi_loi_chu`, xem mục 6 |
 | Duyệt, bỏ một phiếu, đề xuất, bài Fanpage, đề nghị quảng cáo | `lam_theo_lenh(loai="duyet" / "bac_bo", ma=…)`; phiếu và đề xuất có thêm `"sua"` kèm `ghi_chu` |
 | Đăng luôn một bài | Bài chưa có trong lô: `them_bai_le`, giờ đăng cách bây giờ khoảng 50 phút. Bài đang có mà giờ đã qua hay quá sát: sửa `gio_dang` tương tự. Rồi `lam_theo_lenh(loai="duyet", ma=<mã bài>)`. Báo chủ giờ lên thật. Sớm hơn thì không kịp: bài vừa duyệt chờ 15 phút, Facebook cần hẹn trước ít nhất 30 phút, và máy hẹn giờ chỉ chạy từ 6:30 đến 22:00 |
+| Gỡ, thay, bỏ một bài đang hẹn trên Facebook | `lam_theo_lenh(loai="bac_bo", ma=<mã bài cũ>)`: máy ghi lời bỏ, giao Đăng bài chuyển về bản nháp rồi ghi sổ. Đừng tự chuyển trên Chrome: sổ vẫn giữ giờ của bài cũ nên bài thay không vào lịch được. Bài mới duyệt mà kết quả có `buoc_tiep` thì làm theo ngay |
 | Bài có giá, khuyến mãi, ngày | Công cụ từ chối lần đầu. Đọc lại đúng các số đó, hỏi một câu; chủ đồng ý thì ghi lệnh mới rồi gọi lại với `da_hoi_gia=true` |
 | Làm một việc rồi đăng, gửi, chi | `tao_viec_con(…, can_chu_duyet=True, ma_lenh=<LC-…>)`. Phiếu vẫn qua chấm chéo, đạt thì được duyệt theo lệnh. Bài Fanpage sinh từ phiếu đó: gọi `duyet` với chính mã lệnh cũ, trong 7 ngày |
 | Chạy, tăng quảng cáo với số tiền cụ thể | Vai quảng cáo gửi `qc_de_nghi` đúng số chủ nói, rồi `duyet` mã `QC-…`. Máy cộng dồn các việc của một lệnh và từ chối khi vượt số chủ nói hay vượt trần; chủ muốn tính riêng thì câu phải có "mỗi bài", "mỗi chiến dịch". Không đổi quảng cáo bằng Chrome |
 | Dừng, cho chạy lại, tắt hết quảng cáo | `lam_theo_lenh(loai="dung_qc" / "chay_lai_qc" / "tat_het_qc")` |
 | "Để anh tự duyệt từng phiếu", hoặc "việc trong nhà em tự lo" | `lam_theo_lenh(loai="cach_duyet", ghi_chu="chu")`, hoặc `ghi_chu="cham_cheo"`. Việc ra ngoài và động tới tiền luôn chờ chủ |
+| "Kênh đã có AI trả lời rồi, để Sale xem lại thôi", hoặc "Sale trả lời khách chính" | `lam_theo_lenh(loai="sale_truc", ghi_chu="du_phong")`, hoặc `ghi_chu="chinh"`. Dự phòng thì 15 phút xem tin một lần, đỡ tốn lượt dùng |
 | Bật, tắt một vai | `bat_tat_vai(…, ma_lenh=…)`: vai nào cũng được, trừ vai lõi |
 | Giảm giá, hoàn tiền, hứa với khách | Đúng mức chủ nói, nhắn khách với quyền `nhan_khach`. Hoàn tiền: soạn và báo khách, còn chuyển tiền là chủ tự làm |
 | Sửa cách làm của một skill | `sua_tep` vào `.claude/skills/<tên>/rieng-cong-ty.md`, bỏ trống `tim`, `thay` mỗi dòng một ý, ngắn. Lời chủ dặn đứng đầu tệp và còn nguyên khi nâng cấp |

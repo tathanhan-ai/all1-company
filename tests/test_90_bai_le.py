@@ -121,7 +121,7 @@ def test_them_bai_tu_tep_trong_cong_ty(cong_ty):
     assert kq["tep"] == ["campaigns/tuan-2026-12-07/T1207-01/nd04.mp4"]
     assert (root / kq["tep"][0]).read_bytes() == b"video-nd04"
     assert (root / "thanh-pham" / "261210-04a" / "nd04.mp4").is_file()  # tệp nguồn còn nguyên
-    assert kq["cau_cho_chu"] == "Bài T1207-01 đã vào Tuần này, anh/chị bấm Đồng ý trên thẻ Tuần này để em hẹn giờ."
+    assert kq["cau_cho_chu"] == "Bài T1207-01 đã vào Tuần này, anh/chị nhắn “đăng bài T1207-01” hoặc bấm Đồng ý trên thẻ Tuần này để em hẹn giờ."
     data = _lo(root)
     assert list(data) == ["bai"] and len(data["bai"]) == 1
     raw = data["bai"][0]
@@ -323,11 +323,14 @@ def test_ma_bai_tang_dan(cong_ty):
         assert re.fullmatch(r"T\d{4}-\d{2}", m)
 
 
-def test_bai_tuan_sau_co_canh_bao_the_tuan_nay(cong_ty):
+def test_chi_bai_xa_hon_tuan_sau_moi_co_canh_bao_the_tuan_nay(cong_ty):
+    """Web hiện bài tuần sau ngay khi có lô (từ 10/12/2026); bài xa hơn thì hiện từ thứ Hai của tuần liền trước."""
     root, home = cong_ty
-    kq = _goi(root, [str(_tep(home / "Desktop" / "nd04.mp4"))], gio_dang="2026-12-15 20:00")
-    assert kq["ok"] is True and kq["tuan"] == "2026-12-14"
-    assert any("Chủ nhật" in c for c in kq["canh_bao"])
+    src = str(_tep(home / "Desktop" / "nd04.mp4"))
+    kq = _goi(root, [src], gio_dang="2026-12-15 20:00")
+    assert kq["ok"] is True and kq["tuan"] == "2026-12-14" and kq["canh_bao"] == []
+    xa = _goi(root, [src], gio_dang="2026-12-22 20:00")
+    assert xa["ok"] is True and any("từ thứ Hai 14/12" in c for c in xa["canh_bao"])
 
 
 # ---------- vòng tuần: lô chỉ có bài lẻ ----------

@@ -1,6 +1,7 @@
 """Hàng đánh thức theo vai, trigger đánh thức theo trạng thái, hook chờ của đoạn chat vai."""
 from __future__ import annotations
 
+import re
 import sqlite3
 import time
 from pathlib import Path
@@ -378,7 +379,9 @@ def test_cau_danh_thuc_va_bat_ma():
     assert dong[1] == "- chấm chéo phiếu 261209-01, đọc tasks/261209-01.md"
     assert dong[2] == "- chủ vừa bình luận phiếu 261209-02: Nhớ thêm giá"
     assert dong[3] == "[HẾT ĐÁNH THỨC #7]"
-    assert dong[4].startswith("Mã phiên này: S2. Làm theo skill nhan-vai: gọi phieu_cua_toi(ma_phien=\"S2\")")
+    assert re.match(
+        r"Mã phiên này: S2\. Giờ hiện tại: \d{4}-\d\d-\d\d \d\d:\d\d\. Làm theo skill nhan-vai: gọi phieu_cua_toi\(ma_phien=\"S2\"\)", dong[4]
+    )
     assert danh_thuc_trong_loi("＠[Content] [ĐÁNH THỨC #42] nhận phiếu") == 42
     assert danh_thuc_trong_loi("[ĐÁNH THỨC #7 · Được giao việc]") is None
     assert danh_thuc_trong_loi("không có gì") is None

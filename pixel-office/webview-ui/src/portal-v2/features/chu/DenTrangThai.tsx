@@ -19,9 +19,18 @@ const DEN_MAT_KET_NOI: DenData = {
   goi: null,
 };
 
-async function hoiDen(): Promise<DenData> {
-  return (await fetchDen()) ?? DEN_MAT_KET_NOI;
+/** Một lần hỏi trượt (máy đang bận) thì giữ đèn cũ; trượt hai lần liền mới nói mất kết nối. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function taoHoiDen(hoi: () => Promise<DenData | null> = fetchDen): () => Promise<DenData | null> {
+  let truot = 0;
+  return async () => {
+    const den = await hoi();
+    truot = den ? 0 : truot + 1;
+    return den ?? (truot >= 2 ? DEN_MAT_KET_NOI : null);
+  };
 }
+
+const hoiDen = taoHoiDen();
 
 /** Đèn xanh thì không chiếm chỗ; "còn bài chờ" đã có dải báo duyệt bài ngay dưới. */
 // eslint-disable-next-line react-refresh/only-export-components

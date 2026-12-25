@@ -35,6 +35,7 @@ TEN_LOAI = {
     "ho_so": "📋 Hồ sơ doanh nghiệp chờ duyệt",
     "can_chu": "🙋 Việc đang kẹt, cần anh/chị",
     "ket_qua": "📄 Kết quả chờ anh/chị duyệt",
+    "thay_bai": "📌 Bài đã đồng ý mà chưa vào lịch được",
     "bai": "📅 Bài Fanpage chờ đồng ý",
     "ky_nang": "🧩 Đề xuất chỉnh kỹ năng",
     "so_tay": "📘 Sổ tay chờ xác nhận",
@@ -98,6 +99,23 @@ def _bai(conn: sqlite3.Connection, root: Path, now: datetime) -> list[dict[str, 
         khoa = f"{b.ma_bai}|{content_hash_hien_thi(root, b)}"
         ra.append(_muc("bai", khoa, f"{gio_bang_chu(b.gio_dang)}: {_gon(dong, 110)}"))
     return ra
+
+
+def _thay_bai(conn: sqlite3.Connection, root: Path, now: datetime) -> list[dict[str, str]]:
+    """Bài đã đồng ý bị bài cũ cùng giờ chặn (all1 24/12/2026: hai bài nằm im hai ngày không ai báo). Đang gỡ thì thôi."""
+    from . import so_duyet
+    from .bai_tuan import gio_bang_chu
+    from .go_lich import ten_bai
+
+    return [
+        _muc(
+            "thay_bai", f"{k.cu.ma_bai}|{k.moi.ma_bai}",
+            f"{gio_bang_chu(k.moi.gio_dang)}: bài mới {ten_bai(k.moi)} ({k.moi.ma_bai}), bài cũ {k.cu.ma_bai} còn giữ giờ này trên Facebook",
+            "Bấm Gỡ khỏi lịch ở bài cũ, bài mới tự vào lịch.",
+        )
+        for k in so_duyet.bai_ket_gio(conn, root, now, hien_thi=True)
+        if not k.dang_go
+    ]
 
 
 def _ho_so(conn: sqlite3.Connection) -> list[dict[str, str]]:
@@ -185,6 +203,7 @@ def viec_cho_chu(
         ],
         lambda: _ho_so(conn),
         lambda: _phieu_cho_duyet(conn, cho),
+        lambda: _thay_bai(conn, root, now),
         lambda: _bai(conn, root, now),
         lambda: _ky_nang(conn, cho),
         lambda: [

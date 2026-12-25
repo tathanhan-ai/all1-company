@@ -13,6 +13,7 @@ Chỉ ghi điều chủ đã nói. Điều CEO tự thấy thì ghi bằng `memo
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
 import sqlite3
 from collections.abc import Iterable, Mapping
@@ -64,7 +65,8 @@ CREATE TABLE IF NOT EXISTS loi_chu (
     thay_bang TEXT NOT NULL DEFAULT '',
     hieu_luc INTEGER NOT NULL DEFAULT 1,
     da_doc_lai INTEGER NOT NULL DEFAULT 0,
-    luc TEXT NOT NULL
+    luc TEXT NOT NULL,
+    tim_cu TEXT NOT NULL DEFAULT '[]'
 );
 CREATE INDEX IF NOT EXISTS idx_loi_chu_khoa ON loi_chu (khoa, hieu_luc);
 """
@@ -75,14 +77,15 @@ MCP_CONG_CU: dict[str, Any] = {
         "Chỉ CEO: chủ vừa chốt một điều phải nhớ (giá, phí, chính sách, cách xưng hô, điều cấm, quy trình, cách làm việc với "
         "chủ) thì gọi ngay trong lượt. Máy kiểm câu trích đúng là lời chủ, lưu nguyên văn vào quyet-dinh/, thành trí nhớ đã "
         "duyệt cho cả đội và vào CURRENT_RULES.md, đóng điều cũ cùng chuyện, và trả `con_ghi_cu`: các chỗ còn viết theo điều "
-        "cũ để giao sửa. Điều chỉ cho một khách hay một đơn: pham_vi=\"rieng\" kèm ap_dung_cho. Chủ rút lại một điều: đưa bo."
+        "cũ để giao sửa. Điều chỉ cho một khách hay một đơn: pham_vi=\"rieng\" kèm ap_dung_cho. Chủ rút lại một điều: đưa bo. "
+        "Tệp quyết định cũ chưa vào trí nhớ: đưa tu_tep thay cho trich, mỗi điều một lần gọi, chủ xác nhận bằng số sau."
     ),
     "inputSchema": {
         "type": "object",
-        "required": ["ma_phien", "trich"],
+        "required": ["ma_phien"],
         "properties": {
             "ma_phien": {"type": "string", "description": "Dòng 'Mã phiên này' do hook in ra"},
-            "trich": {"type": "string", "description": "Đúng từng chữ câu của chủ"},
+            "trich": {"type": "string", "description": "Đúng từng chữ câu của chủ. Bắt buộc, trừ khi dùng tu_tep"},
             "chu_de": {"type": "string", "description": "Chuyện gì, vài chữ, gọi thống nhất: “phí ship gậy massage”"},
             "noi_dung": {
                 "type": "string",
@@ -107,6 +110,15 @@ MCP_CONG_CU: dict[str, Any] = {
             "het_han": {"type": "string", "description": "YYYY-MM-DD, khi chủ nói rõ áp dụng tới ngày nào"},
             "bo": {"type": "string", "description": "Mã QD-… chủ vừa bảo bỏ; khi đó chỉ cần thêm trich"},
             "lenh_so": {"type": "integer", "description": "Số lệnh web, khi chủ nói từ trang web"},
+            "cau_hoi": {
+                "type": "array", "items": {"type": "string"},
+                "description": "Mã câu hỏi q-… còn nằm trên web mà câu này của chủ đã trả lời; máy đóng thẻ, hoặc chuyển tới nhân sự đã hỏi",
+            },
+            "tu_tep": {"type": "string", "description": "Tệp cũ trong quyet-dinh/ đang được đưa vào trí nhớ"},
+            "khong_can": {
+                "type": "boolean",
+                "description": "Đi cùng tu_tep: tệp đã hết hiệu lực, là lời duyệt một lần, hoặc do AI tự quyết, không cần nhớ",
+            },
         },
     },
 }
@@ -118,6 +130,8 @@ class LoiGhi(ValueError):
 
 def ensure_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(_SCHEMA)
+    if "tim_cu" not in {r[1] for r in conn.execute("PRAGMA table_info(loi_chu)")}:
+        conn.execute("ALTER TABLE loi_chu ADD COLUMN tim_cu TEXT NOT NULL DEFAULT '[]'")
 
 
 def _gon(x: Any) -> str:
@@ -315,6 +329,8 @@ def ghi(
         "ma": ma, "chu_de": chu_de, "khoa": khoa, "nhom": nhom, "noi_dung": noi_dung, "trich": _gon(trich)[:600], "nguon": nguon,
         "pham_vi": pham_vi, "ap_dung_cho": ap_dung_cho, "tep": tep, "ghi_them": ghi_them, "het_han": het_han, "luc": luc.isoformat(timespec="seconds"),
     }
+    cum = [c for c in (_gon(x)[:120] for x in tim_cu) if len(c) >= 4][:5]
+    r["tim_cu"] = json.dumps(cum if pham_vi == CHUNG else [], ensure_ascii=False)  # đêm nào máy cũng dò lại chỗ còn ghi điều cũ
     _ghi_tep(root, tep, _than_tep(r, cu, boi_canh, luc))
     if cu is not None:
         _dong_dieu_cu(store, cu, ma)
@@ -338,7 +354,6 @@ def ghi(
     from .wiki_sync import lam_moi_quy_tac
 
     lam_moi_quy_tac(store)
-    cum = [*tim_cu]
     con = tim_cho_cu(root, cum, tru=[tep]) if pham_vi == CHUNG else []
     return {
         "ok": True, "ma": ma, "tep": tep, "thay_cho": str(cu["ma"]) if cu is not None else "", "con_ghi_cu": con,
@@ -373,12 +388,17 @@ def chay_cong_cu(ops: "OfficeOperationsEngine", args: Mapping[str, Any], *, now:
     if not lenh_chu._la_ceo(ops, ma_phien):
         return lenh_chu._loi("Chỉ đoạn chat CEO được ghi lời chủ.")
     try:
+        if args.get("tu_tep"):
+            from . import quyet_dinh_cu
+
+            return quyet_dinh_cu.de_nghi(ops.store, args, now=now)
         loi = lenh_chu.cau_cua_chu(ops.conn, ma_phien, args.get("trich"), args.get("lenh_so"), now)
         trich = _gon(args.get("trich")).strip("\"'“”‘’ ")
         if args.get("bo"):
-            return bo(ops.store, str(args["bo"]), trich, now)
+            kq = bo(ops.store, str(args["bo"]), trich, now)
+            return {**kq, **lenh_chu.dong_cau_da_dap(ops, loi, trich, chi_dinh=args.get("cau_hoi"))} if kq.get("ok") else kq
         tim = args.get("tim_cu") or []
-        return ghi(
+        kq = ghi(
             ops.store, trich=trich, chu_noi=loi.chu, boi_canh=loi.boi_canh, nguon=f"{loi.nguon}:{loi.ma}"[:120],
             chu_de=str(args.get("chu_de") or ""), noi_dung=str(args.get("noi_dung") or ""), ghi_them=str(args.get("ghi_them") or ""),
             nhom=str(args.get("nhom") or "khac"), pham_vi=str(args.get("pham_vi") or CHUNG),
@@ -386,6 +406,7 @@ def chay_cong_cu(ops: "OfficeOperationsEngine", args: Mapping[str, Any], *, now:
             thay_cho=str(args.get("thay_cho") or ""), chuyen_khac=bool(args.get("chuyen_khac")),
             het_han=str(args.get("het_han") or ""), now=now,
         )
+        return {**kq, **lenh_chu.dong_cau_da_dap(ops, loi, trich, chi_dinh=args.get("cau_hoi"))} if kq.get("ok") else kq
     except (LoiGhi, lenh_chu.LoiLenh) as exc:
         return lenh_chu._loi(str(exc))
 

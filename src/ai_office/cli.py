@@ -382,6 +382,19 @@ def main(argv: list[str] | None = None) -> int:
         help="Bật công ty này chạy thêm bên cạnh các công ty đang chạy, không đổi công ty chính và không dừng công ty nào",
     )
 
+    p_nct = sub.add_parser(
+        "nhan-cong-ty", help="Đưa một văn phòng đã có sẵn trên máy (tự dựng bằng tệp riêng) vào sổ công ty, giữ nguyên dữ liệu"
+    )
+    p_nct.add_argument("--path", type=Path, required=True, help="Thư mục của văn phòng đó")
+    p_nct.add_argument("--slug", default="", help="Mã công ty; bỏ trống thì theo company.json")
+    p_nct.add_argument("--name", default="", help="Tên hiện trên web; bỏ trống thì theo company.json")
+    p_nct.add_argument("--cong", default="", help="Cổng máy chủ và web muốn giữ, ví dụ 8081,3101; bỏ trống thì máy chọn")
+    p_nct.add_argument("--thu", action="store_true", help="Chỉ kiểm tra, không ghi gì")
+
+    p_gac = sub.add_parser("giu-all1-chat", help="Chọn công ty nào trên máy được dùng một kết nối ALL1 Chat")
+    p_gac.add_argument("--ma-ket-noi", required=True, help="Mã trong tên công cụ: mcp__<mã>__crm_…")
+    p_gac.add_argument("--cong-ty", required=True, help="Mã công ty giữ kết nối")
+
     sub.add_parser("pause", help="Tạm dừng công ty đang hoạt động và checkpoint SQLite WAL")
 
     p_upg = sub.add_parser(
@@ -840,6 +853,19 @@ def main(argv: list[str] | None = None) -> int:
             }
         )
         return 0
+
+    if args.cmd in ("nhan-cong-ty", "giu-all1-chat"):
+        from . import nhan_cong_ty
+
+        try:
+            res = (
+                nhan_cong_ty.giu_all1_chat(args.ma_ket_noi, args.cong_ty) if args.cmd == "giu-all1-chat"
+                else nhan_cong_ty.nhan(args.path, ENGINE_ROOT, ma=args.slug, ten=args.name, cong=args.cong, thu=args.thu)
+            )
+        except (ValueError, KeyError, OSError) as exc:
+            res = {"ok": False, "error": str(exc.args[0] if exc.args else exc)}
+        _emit_json(res)
+        return 0 if res["ok"] else 1
 
     if args.cmd == "enable-role":
         slug = args.slug_opt or args.role_slug

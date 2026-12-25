@@ -18,7 +18,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
-from .. import luot_hen_gio, rui_ro, so_duyet, thong_bao
+from .. import go_lich, luot_hen_gio, rui_ro, so_duyet, thong_bao
 from ..bai_tuan import (
     BaiDang,
     _gio_vn,
@@ -35,7 +35,7 @@ from ..bai_tuan import (
 )
 from ..den_trang_thai import tinh_den
 from ..bridges.decision_writer import list_decisions
-from ..desktop_bridge import enqueue_web_instruction, gui_rieng_vai
+from ..desktop_bridge import enqueue_web_instruction
 from ..video_da_duyet import ghi_bo
 from ..video_gallery import la_video, url_bia, video_chua_xep
 
@@ -102,6 +102,11 @@ class DuyetBaiRequest(BaseModel):
     da_xac_nhan_gia: bool = False
     tuan: str = ""
     nguon: str = "web"  # "theo_lenh": CEO bấm hộ theo lệnh đã xác minh của chủ (`lenh_chu`)
+
+
+class GoKhoiLichRequest(BaseModel):
+    nguon: str = "web"  # "theo_lenh": như `DuyetBaiRequest.nguon`
+    ghi_chu: str = ""
 
 
 class BoVideoRequest(BaseModel):
@@ -207,7 +212,17 @@ def _bai_json(root, conn, b: BaiDang, tuan: date) -> dict[str, Any]:
         "luc_dang": lan[0] if lan else None,
         "link_dang": lan[1] if lan else None,
         "can_xac_nhan_gia": can_xac_nhan_gia(b),
+        "bai_giu_gio": None,
     }
+
+
+def _ghi_bai_giu_gio(conn, cac_bai: list[BaiDang], ra: list[dict[str, Any]]) -> None:
+    """Bài đã đồng ý mà bài khác còn giữ đúng giờ đó trên Facebook: web nói thẳng là chưa vào lịch và vì bài nào."""
+    giu = so_duyet.gio_da_co_bai(conn, cac_bai)
+    for b, d in zip(cac_bai, ra):
+        cu = giu.get(_gio_vn(b.gio_dang))
+        if cu is not None and cu.ma_bai != b.ma_bai and d["trang_thai"] == "dong_y" and not so_duyet.bai_bi_chan(conn, b.ma_bai):
+            d["bai_giu_gio"] = {"ma_bai": cu.ma_bai, "dang_go": so_duyet.quyet_moi_nhat(conn, cu.ma_bai) == "bo"}
 
 
 def _tam_dung_json(conn) -> dict[str, Any]:
@@ -236,10 +251,12 @@ def tuan_nay(request: Request, tuan: str = "") -> dict[str, Any]:
             for b in (bai if t == thu_hai else load_week(root, t))
             if t >= thu_hai or _gio_vn(b.gio_dang) > gio
         ]
+    cac_dong = [_bai_json(root, conn, b, t) for b, t in hien]
+    _ghi_bai_giu_gio(conn, [b for b, _t in hien], cac_dong)
     return {
         "tuan": thu_hai.isoformat(),
         "tieu_de": _tieu_de(thu_hai, bai),
-        "bai": [_bai_json(root, conn, b, t) for b, t in hien],
+        "bai": cac_dong,
         **_tam_dung_json(conn),
     }
 
@@ -329,35 +346,10 @@ def duyet_bai(ma_bai: str, req: DuyetBaiRequest, request: Request) -> dict[str, 
     return {"ok": True, "id": dong, "ma_bai": ma_bai, "trang_thai": so_duyet.trang_thai_bai(conn, ma_bai, req.ma_bam)}
 
 
-def loi_go_mot_bai(bai: Any, ma_bam: str) -> str:
-    """Lệnh cho vai Đăng bài gỡ đúng một bài đã hẹn trên Facebook (chủ bấm Gỡ khỏi lịch trên web).
-
-    Gỡ là chuyển về bản nháp, không phải xoá (12/12/2026): xoá là vĩnh viễn nên Claude luôn dừng lại đòi chủ gõ xác nhận
-    trong đoạn chat, còn bản nháp thì lấy lại được mà bài vẫn rời lịch."""
-    dong_dau = next((d.strip() for d in str(bai.chu_thich or "").splitlines() if d.strip()), "")[:80]
-    return (
-        f"Chủ bấm Gỡ khỏi lịch bài {bai.ma_bai} (hẹn {gio_bang_chu(bai.gio_dang)}) trên trang quản trị: "
-        "chủ không muốn bài này lên Facebook nữa và đã bỏ bài trong sổ duyệt.\n"
-        "1. Mở Meta Business Suite của Fanpage, mục Nội dung (Content), thẻ Đã lên lịch (Scheduled).\n"
-        f"2. Tìm đúng bài hẹn {gio_bang_chu(bai.gio_dang)}"
-        + (f", chữ đầu: \"{dong_dau}\"" if dong_dau else "")
-        + ". Chỉ gỡ bài này, không đụng bài hẹn nào khác.\n"
-        f"3. Gọi dang_bai_go_kiem(ma_bai=\"{bai.ma_bai}\"): sổ duyệt cho biết chính chủ đã bấm Gỡ khỏi lịch bài này "
-        "(duoc_go). Chỉ khi duoc_go là true: mở menu ... của bài, Manage post (Quản lý bài viết), chọn Move to Drafts "
-        "(Chuyển thành bản nháp). Không chọn Delete post: bản nháp lấy lại được nên không cần chủ xác nhận thêm, còn xoá "
-        "thì không. Không thấy mục Move to Drafts, thấy hai bài giống nhau hoặc không chắc đúng bài thì dừng, báo lại bằng "
-        "tra_loi_web và không bấm gì.\n"
-        "4. Kiểm ở Planner (Lịch nội dung), đúng tuần của bài: ô ngày đó không còn bài này và bài có trong Drafts là đã gỡ "
-        "xong, kể cả khi thẻ Scheduled còn một dòng đỏ \"Failed to publish\" (danh sách hiển thị sót, không bấm gì vào dòng "
-        "đó). Planner còn bài thì dừng và báo lại. Gỡ xong: "
-        f"gọi dang_bai_ghi_so(ma_bai=\"{bai.ma_bai}\", ma_bam=\"{ma_bam}\", trang_thai=\"go_khoi_lich\"), "
-        "rồi báo chủ bằng tra_loi_web."
-    )
-
-
 @router.post("/bai/{ma_bai}/go-khoi-lich", dependencies=[Depends(chi_chu)])
-def go_khoi_lich(ma_bai: str, request: Request) -> dict[str, Any]:
-    """Chủ gỡ một bài đã hẹn trên Facebook (10/12/2026: trước đây phải nhắn tay và lệnh không tới Đăng bài).
+def go_khoi_lich(ma_bai: str, request: Request, req: GoKhoiLichRequest | None = None) -> dict[str, Any]:
+    """Chủ gỡ một bài đã hẹn trên Facebook, bấm trên web hay ra lệnh trong chat CEO (10/12/2026: trước đây phải nhắn tay
+    và lệnh không tới Đăng bài).
 
     Ghi "bỏ" vào sổ duyệt trước (gỡ xong thì vòng hẹn giờ không hẹn lại bài này), rồi giao thẳng vai Đăng bài chuyển
     bài trong Đã lên lịch về bản nháp. Đang tạm dừng thì mở thêm lượt gỡ bài 45 phút để hook cho bấm trên Chrome.
@@ -371,10 +363,12 @@ def go_khoi_lich(ma_bai: str, request: Request) -> dict[str, Any]:
     ma_bam = so_duyet.ban_duyet_moi_nhat(conn, ma_bai)
     if ma_bam is None:
         raise HTTPException(status_code=409, detail="Bài này chưa từng được đồng ý nên không có gì để gỡ")
+    theo_lenh = req is not None and req.nguon == "theo_lenh"
     if so_duyet.trang_thai_bai(conn, ma_bai, ma_bam) != "bo":
         so_duyet.record(
-            conn, ma_bai=ma_bai, ma_bam=ma_bam, hanh_dong="bo", ghi_chu="Chủ bấm Gỡ khỏi lịch",
-            giay_xem=0, da_xac_nhan_gia=False, nguon="web", now=gio,
+            conn, ma_bai=ma_bai, ma_bam=ma_bam, hanh_dong="bo",
+            ghi_chu=(req.ghi_chu.strip() if req is not None else "") or "Chủ bấm Gỡ khỏi lịch",
+            giay_xem=0, da_xac_nhan_gia=False, nguon="theo-lenh" if theo_lenh else "web", now=gio,
         )
     dang_dung, _ = so_duyet.paused(conn)
     if dang_dung:
@@ -384,12 +378,7 @@ def go_khoi_lich(ma_bai: str, request: Request) -> dict[str, Any]:
                 luot_hen_gio.ghi_luot(root, loai="go-khoi-lich", bai=[], het_han=gio + timedelta(minutes=45))
         except OSError as exc:
             raise HTTPException(status_code=500, detail="Chưa mở được lượt gỡ bài, anh/chị bấm lại giúp em") from exc
-    text = loi_go_mot_bai(bai, ma_bam)
-    inbox_id = enqueue_web_instruction(
-        conn, text, kind="chi_dao", meta={"ma_bai": ma_bai, "nguon": "chu-go-khoi-lich"}, target_role="dang-bai"
-    )
-    gui_rieng_vai(conn, "dang-bai", inbox_id, text)
-    return {"ok": True, "ma_bai": ma_bai, "inbox_id": inbox_id}
+    return {"ok": True, "ma_bai": ma_bai, "inbox_id": go_lich.giao_dang_bai(conn, bai, ma_bam)}
 
 
 @router.post("/video-bo", dependencies=[Depends(chi_chu)])

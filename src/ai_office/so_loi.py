@@ -34,8 +34,9 @@ DAI_LOI = 600  # một điểm sửa thật dài tới vài trăm chữ; cắt g
 DAI_LUAT = (20, 200)
 MOI_KY_NANG, MOI_LAN = 12, 3
 TOI_DA_CHO_DUYET = 3  # chủ đọc danh sách năm dòng: đừng đổ chín luật một lúc
-# Câu máy chêm khi người chấm đưa chưa đủ ba điểm sửa (`office_ops.submit_peer_review`): không phải lỗi ai thấy.
-_CAU_MAY_CHEM = ("Bổ sung dẫn chứng nguồn VERIFIED", "Cô đọng câu mở đầu 3 giây", "Đối chiếu lại quy chuẩn thương hiệu", "Phủ quyết cứng ")
+# Câu máy tự viết khi người chấm không ghi điểm sửa (`office_ops.submit_peer_review`, ba câu đầu là của bản trước 5.3.86): không
+# phải lỗi ai thấy.
+_CAU_MAY_CHEM = ("Trục bị trừ điểm: ", "Bổ sung dẫn chứng nguồn VERIFIED", "Cô đọng câu mở đầu 3 giây", "Đối chiếu lại quy chuẩn thương hiệu", "Phủ quyết cứng ")
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS so_loi (
@@ -58,7 +59,7 @@ MCP_CONG_CU: dict[str, Any] = {
     "name": CONG_CU,
     "description": (
         "Chỉ CEO: biến lỗi lặp thành luật chung. viec=\"xem\": các lỗi bị bắt sửa, theo kỹ năng, chỉ kỹ năng có lỗi ở từ 2 "
-        "phiếu. viec=\"ghi_luat\": đưa cac_so (các dòng cùng một lỗi, ở ít nhất 2 phiếu khác nhau) và luat (một câu nói việc "
+        "phiếu; kèm các chỗ trí nhớ sai mà máy soát ra đêm qua. viec=\"ghi_luat\": đưa cac_so (các dòng cùng một lỗi, ở ít nhất 2 phiếu khác nhau) và luat (một câu nói việc "
         "phải làm, đúng cho mọi phiếu sau, không mã, tên, đường dẫn, giá); máy đưa vào trí nhớ và danh sách chờ chủ duyệt. "
         "viec=\"bo_qua\": các dòng không đáng thành luật."
     ),
@@ -370,7 +371,16 @@ def chay_cong_cu(ops: "OfficeOperationsEngine", args: Mapping[str, Any], *, now:
     viec, luc = str(args.get("viec") or "xem"), now or dt.datetime.now(dt.timezone.utc)
     try:
         if viec == "xem":
-            return xem(ops.conn, Path(ops.office_root), luc)
+            from .tri_nho_dem import can_sua
+
+            kq = xem(ops.conn, Path(ops.office_root), luc)
+            if muc := can_sua(Path(ops.office_root)):
+                kq["tri_nho_can_sua"] = muc
+                kq["cach_lam"] += (
+                    " tri_nho_can_sua là các chỗ máy soát đêm qua thấy sai: tự sửa hoặc giao vai giữ tệp sửa trong hôm nay. Không rõ "
+                    "giá nào đúng thì hỏi chủ một câu có cả hai số."
+                )
+            return kq
         if viec == "ghi_luat":
             return ghi_luat(ops, cac_so=args.get("cac_so"), luat=str(args.get("luat") or ""), loai=str(args.get("loai") or "kiem"), now=luc)
         if viec == "bo_qua":

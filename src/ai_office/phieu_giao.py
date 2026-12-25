@@ -132,14 +132,14 @@ def tao_phieu_cua_chu(
                 task_code, goal_title, title, assignee_slug, reviewer_slug, delegated_by,
                 delegation_depth, depends_on_code, status, requires_ceo_approval, action_type,
                 deadline_str, budget_vnd, ticket_type, parent_task_code,
-                mo_ta, uu_tien, du_an_id, muc_tieu_id, video_chon, duong_dung, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, 'chu', 1, NULL, ?, ?, 'standard_work', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                mo_ta, uu_tien, du_an_id, muc_tieu_id, video_chon, duong_dung, created_at, updated_at, chu_yeu_cau
+            ) VALUES (?, ?, ?, ?, ?, 'chu', 1, NULL, ?, ?, 'standard_work', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 ma, goal_title, ten, slug, nguoi_cham, status, can_duyet,
                 nfc(han), int(ngan_sach_vnd), ticket_type, cha,
                 nfc(mo_ta), uu_tien, du_an_id, muc_tieu_id, video_chon, None if da_kiem is None else "flow",
-                now, now,
+                now, now, int(bool(can_chu_duyet)),
             ),
         )
     ops._sync_tasks_markdown(ma=ma)  # bảng công việc và tệp sao của phiếu mới (và phiếu cha)

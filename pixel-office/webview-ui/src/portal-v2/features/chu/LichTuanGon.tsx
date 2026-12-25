@@ -9,6 +9,7 @@ import {
   baiConHien,
   baiTrongNgay,
   cacTuanCoBai,
+  cauGiuGio,
   conDuyetDuoc,
   congNgay,
   gioPhut,
@@ -196,6 +197,7 @@ function DongBai({
   const tt = trangThaiBai(bai, now);
   const duyet = conDuyetDuoc(bai, now);
   const dongDau = bai.chu_thich.split('\n').find((d) => d.trim()) ?? '';
+  const giuGio = cauGiuGio(bai, now);
   return (
     <li
       className="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-3.5 py-3 transition-colors hover:bg-muted/40 @4xl/main:flex-nowrap @4xl/main:gap-4 @4xl/main:px-4"
@@ -208,6 +210,11 @@ function DongBai({
         <p className="line-clamp-2 text-sm leading-snug break-words" title={bai.chu_thich}>
           {dongDau || 'Bài chưa có chữ'}
         </p>
+        {giuGio ? (
+          <p className="mt-1 text-sm font-medium text-destructive" data-testid={`lich-giu-gio-${bai.ma_bai}`}>
+            {giuGio}
+          </p>
+        ) : null}
       </div>
       <div className="flex w-full flex-wrap items-center gap-1.5 @4xl/main:w-auto @4xl/main:shrink-0 @4xl/main:justify-end">
         {bai.mau === 'do' && duyet ? <HuyHieu kieu="loi">Cần xem kỹ</HuyHieu> : null}

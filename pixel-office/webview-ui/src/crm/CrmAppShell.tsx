@@ -54,6 +54,16 @@ export interface CrmAppShellProps {
   renderSection?: (section: CrmSectionId, ctx: CrmSectionRenderContext) => ReactNode;
 }
 
+/** Mọi câu hỏi không còn chờ chủ: vừa bấm ở trang này, máy chủ báo qua kênh trực tiếp, hay đã trả lời trong chat với CEO. */
+export function cauDaDong(
+  taiTrang: ReadonlySet<string>,
+  trucTiep: ReadonlySet<string> | undefined,
+  mayChu: readonly string[] | undefined,
+): ReadonlySet<string> {
+  if (!trucTiep?.size && !mayChu?.length) return taiTrang;
+  return new Set([...taiTrang, ...(trucTiep ?? []), ...(mayChu ?? [])]);
+}
+
 export function mergeActivePendingQuestions(
   polledQuestions: readonly VnPendingQuestionBatch[],
   wsQuestions: readonly VnPendingQuestionBatch[],
@@ -164,16 +174,10 @@ export function CrmAppShell({
     }
   }, [onboardingAutoChecked, v4State]);
 
-  const combinedResolvedIds = useMemo(() => {
-    if (!wsResolvedQuestionIds || wsResolvedQuestionIds.size === 0) {
-      return localResolvedIds;
-    }
-    const next = new Set(localResolvedIds);
-    for (const id of wsResolvedQuestionIds) {
-      next.add(id);
-    }
-    return next;
-  }, [localResolvedIds, wsResolvedQuestionIds]);
+  const combinedResolvedIds = useMemo(
+    () => cauDaDong(localResolvedIds, wsResolvedQuestionIds, v4State?.closed_question_ids),
+    [localResolvedIds, wsResolvedQuestionIds, v4State?.closed_question_ids],
+  );
 
   const mergedPendingQuestions = useMemo(
     () =>

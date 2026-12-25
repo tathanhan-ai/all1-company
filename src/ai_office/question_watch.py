@@ -10,6 +10,9 @@ riêng nó và bắt chủ ra máy trả lời lần nữa. Lần cài tay 2026-
 * Câu của đoạn chat Trực ban (CEO) chờ quá lâu thì hook không mở hộp hỏi của Desktop mà để câu ở trạng thái
   `cho_web`: câu vẫn nằm trên web, chủ trả lời lúc nào thì câu trả lời đi tới CEO như một lệnh web
   (`deferred_answer_instruction`), qua hàng đợi Trực ban.
+* Chủ đã trả lời ở nơi khác thì thẻ trên web phải tự mất (all1 25/12/2026: chủ nhắn CEO gỡ hai bài, gỡ xong mà câu hỏi
+  còn nằm trên web). Ba đường, không đường nào cần chủ bấm: việc trong câu hỏi đã được quyết (`cau_da_quyet`), lời chủ gõ
+  khớp câu hỏi (`dong_theo_loi_chu`), đoạn chat hỏi lại đúng việc đó (`thay_cau_cu`).
 * Câu của đoạn chat trong đội (`tra_loi_sau`) không bao giờ rơi về hộp hỏi của Claude Desktop. Web bận hay tắt (all1
   13/12/2026: máy bận, web trả lời mất 5 giây, hook chỉ chờ 3 giây, CEO đứng từ 15:06 tới sáng hôm sau) thì hook ghi
   thẳng câu hỏi vào kho bằng `ghi_thang`, `hoan_sang_web`; web đọc cùng kho nên hiện thẻ hỏi ngay khi rảnh.
@@ -23,9 +26,10 @@ import re
 import sqlite3
 import threading
 import time
+from collections.abc import Iterable
 from typing import Any
 
-from .text_vn import nfc
+from .text_vn import fold_vn, nfc
 
 QUESTION_PENDING = "pending"
 QUESTION_DEFERRED = "cho_web"
@@ -136,6 +140,7 @@ def ghi_thang(db_path: Any, payload: dict[str, Any], *, attachments: dict[str, A
                 f"INSERT OR IGNORE INTO office_questions ({', '.join(cot)}) VALUES ({', '.join('?' * len(cot))})",
                 [gia_tri[c] for c in cot],
             )
+            thay_cau_cu(conn, qid, gia_tri["session_id"], cau)
             conn.commit()
             return qid
         finally:
@@ -211,6 +216,165 @@ def cau_dang_mo(db_path: Any, role_slug: str, questions: list[Any]) -> str | Non
     except (sqlite3.Error, ValueError):
         pass
     return None
+
+
+# --- Chủ đã trả lời ở nơi khác -------------------------------------------------------------------------------------------
+
+_MA_VIEC_RE = re.compile(r"(?<![\w-])(?:T\d{4}-\d{2}|(?:DEC|RED|QC)-[0-9A-Z][0-9A-Z-]*|\d{6}-\d{2}[a-z]{0,2})(?![\w-])", re.IGNORECASE)
+_DUOI_DE_XUAT_RE = re.compile(r"\([^)]*\)")
+_QUYET = ("dong_y", "bo", "sua")
+
+
+def ma_viec(chu: Any) -> frozenset[str]:
+    """Mã bài, đề xuất, quảng cáo, phiếu có trong chữ."""
+    return frozenset(m.upper() for m in _MA_VIEC_RE.findall(nfc(str(chu or ""))))
+
+
+_NGAY_RE = re.compile(r"(?<![\d/])\d{1,2}/\d{1,2}(?![\d/])")
+
+
+def ma_dang_hoi(chu: Any) -> frozenset[str]:
+    """Mã của đúng việc đang hỏi. Phần mở đầu hay nhắc cả việc khác ("Clip 24/12 là T1221-08, chờ bấm Đồng ý. Phim 29/12
+    nghe ổn không?"), nên câu hỏi cuối không có mã thì chỉ mượn mã phía trước khi nó không nói sang ngày khác."""
+    cac = [c for c in re.split(r"(?<=[.?!])\s+|\n+", nfc(str(chu or "")).strip()) if c.strip()]
+    if not cac:
+        return frozenset()
+    if ma := ma_viec(cac[-1]):
+        return ma
+    co_ma = [c for c in cac[:-1] if ma_viec(c)]
+    ngay = {n for c in co_ma for n in _NGAY_RE.findall(c)}
+    return ma_viec(" ".join(co_ma)) if set(_NGAY_RE.findall(cac[-1])) <= ngay else frozenset()
+
+
+def _tu(chu: Any) -> list[str]:
+    return re.findall(r"\w+", fold_vn(nfc(str(chu or ""))).lower())
+
+
+def _nhan(cau: dict[str, Any]) -> list[list[str]]:
+    """Các lựa chọn của một câu, bỏ phần trong ngoặc ("(Đề xuất)")."""
+    ds = [o.get("label") if isinstance(o, dict) else o for o in cau.get("options") or []]
+    return [t for t in (_tu(_DUOI_DE_XUAT_RE.sub("", str(x or ""))) for x in ds) if t]
+
+
+def _cac_cau(questions: Any) -> list[dict[str, Any]]:
+    return [q for q in questions or [] if isinstance(q, dict)]
+
+
+def _hoi_lai(moi: list[dict[str, Any]], cu: list[dict[str, Any]]) -> bool:
+    """`moi` hỏi lại đúng việc của `cu`: cùng các lựa chọn, chữ trùng quá nửa, không nói về mã khác."""
+    if len(moi) != 1 or len(cu) != 1:
+        return False
+    a, b = moi[0], cu[0]
+    nhan_a, nhan_b = ({" ".join(t) for t in _nhan(x)} for x in (a, b))
+    if len(nhan_a) < 2 or nhan_a != nhan_b:
+        return False
+    ma_a, ma_b = ma_viec(a.get("question")), ma_viec(b.get("question"))
+    if ma_a and ma_b and ma_a != ma_b:
+        return False
+    chu_a, chu_b = set(_tu(a.get("question"))), set(_tu(b.get("question")))
+    return bool(chu_a and chu_b) and len(chu_a & chu_b) / min(len(chu_a), len(chu_b)) > 0.5
+
+
+def _dong(conn: sqlite3.Connection, qid: str, *, dap: str = "", questions: Any = ()) -> None:
+    from .memory_store import now_iso
+
+    tra = json.dumps({str(c.get("question") or ""): dap for c in _cac_cau(questions)}, ensure_ascii=False) if dap else None
+    conn.execute(
+        "UPDATE office_questions SET status = ?, answers_json = ?, resolved_at = ? WHERE question_id = ? AND status IN (?, ?)",
+        ("answered" if dap else "het_han", tra, now_iso(), qid, *OPEN_STATUSES),
+    )
+
+
+def _doc_cau(raw: Any) -> list[dict[str, Any]]:
+    try:
+        return _cac_cau(json.loads(raw or "[]"))
+    except ValueError:
+        return []
+
+
+def thay_cau_cu(conn: sqlite3.Connection, qid: str, session_id: str, questions: Any) -> list[str]:
+    """Đoạn chat hỏi lại đúng việc cũ thì câu cũ còn trên web đóng lại: chủ chỉ thấy một thẻ. Người gọi tự `commit`."""
+    moi = _cac_cau(questions)
+    ra = [
+        str(r[0])
+        for r in conn.execute(
+            "SELECT question_id, questions_json FROM office_questions WHERE session_id = ? AND status = ? AND question_id != ?",
+            (session_id, QUESTION_DEFERRED, qid),
+        ).fetchall()
+        if _hoi_lai(moi, _doc_cau(r[1]))
+    ]
+    for cu in ra:
+        _dong(conn, cu)
+    return ra
+
+
+def cau_da_quyet(conn: sqlite3.Connection, questions: Iterable[dict[str, Any]]) -> list[str]:
+    """Các câu mà mọi mã việc trong đó đều đã được chủ quyết SAU khi hỏi, ở bất cứ cửa nào (chat, web, Telegram)."""
+    ra: list[str] = []
+    for q in questions:
+        cac = [ma_dang_hoi(c.get("question")) for c in _cac_cau(q.get("questions"))]
+        hoi_luc = _epoch(q.get("created_at"))
+        if not cac or not all(cac) or hoi_luc is None:
+            continue
+        if all(_quyet_sau(conn, m, hoi_luc) for m in frozenset().union(*cac)):
+            ra.append(str(q["question_id"]))
+    return ra
+
+
+def _quyet_sau(conn: sqlite3.Connection, ma: str, luc: float) -> bool:
+    try:
+        rows = conn.execute(
+            "SELECT luc FROM owner_approvals WHERE UPPER(ma_bai) IN (?, ?) AND hanh_dong IN (?, ?, ?) ORDER BY id DESC LIMIT 1",
+            (ma, f"DEC-{ma}", *_QUYET),
+        ).fetchall()
+    except sqlite3.Error:
+        return False  # công ty chưa có sổ duyệt
+    return any((_epoch(r[0]) or 0.0) > luc for r in rows)
+
+
+def _khop_loi_chu(cau: dict[str, Any], chu: str, *, mot_cau: bool) -> bool:
+    """Lời chủ có trả lời câu này không: nêu đủ các mã trong câu hỏi, hay nhắc đúng một lựa chọn."""
+    ma = ma_viec(cau.get("question"))
+    if ma and ma <= ma_viec(chu):
+        return True
+    loi = f" {' '.join(_tu(chu))} "
+    for t in _nhan(cau):
+        nhan = " ".join(t)
+        if (len(t) >= 3 and f" {nhan} " in loi) or (mot_cau and loi.strip() == nhan):
+            return True
+    return False
+
+
+def dong_theo_loi_chu(
+    conn: sqlite3.Connection, *, chu: str, dieu_kien: str, tham_so: tuple[Any, ...], truoc: Any, dap: str = "",
+    mot_cau_la_du: bool = False,
+) -> list[str]:
+    """Chủ vừa gõ `chu`: đóng các câu còn trên web (lọc bằng `dieu_kien`) hỏi trước lúc đó mà lời này đã trả lời.
+
+    `mot_cau_la_du`: đoạn chat chỉ còn đúng một câu đang mở thì lời chủ gõ thẳng vào đó là câu trả lời."""
+    moc = _epoch(truoc)
+    chu = nfc(str(chu or "")).strip()
+    if moc is None or not chu or chu.endswith("?"):
+        return []  # chủ đang hỏi lại, chưa phải trả lời
+    con = [
+        (str(r[0]), _doc_cau(r[1]))
+        for r in conn.execute(
+            f"SELECT question_id, questions_json, created_at FROM office_questions WHERE status = ? AND {dieu_kien}",
+            (QUESTION_DEFERRED, *tham_so),
+        ).fetchall()
+        if (_epoch(r[2]) or moc) < moc
+    ]
+    mot_cau = len(con) == 1
+    ra = [
+        qid for qid, cac in con
+        if cac and ((mot_cau and mot_cau_la_du) or all(_khop_loi_chu(c, chu, mot_cau=mot_cau) for c in cac))
+    ]
+    for qid, cac in con:
+        if qid in ra:
+            _dong(conn, qid, dap=nfc(dap or chu)[:1000], questions=cac)
+    if ra:
+        conn.commit()
+    return ra
 
 
 def with_listening(questions: list[dict[str, Any]], watch: QuestionWatch, *, now: float | None = None) -> list[dict[str, Any]]:

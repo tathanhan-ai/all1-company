@@ -1,19 +1,19 @@
 {
   "name": "All1 Company",
   "short_name": "All1 Company",
-  "description": "Pixel art office where your Claude Code agents come to life as animated characters",
+  "description": "Văn phòng AI của doanh nghiệp",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#1e1e2e",
   "theme_color": "#1e1e2e",
   "icons": [
     {
-      "src": "icons/icon-256.png?v=2",
+      "src": "icons/icon-256.png?v=3",
       "sizes": "256x256",
       "type": "image/png"
     },
     {
-      "src": "icons/icon-512.png?v=2",
+      "src": "icons/icon-512.png?v=3",
       "sizes": "512x512",
       "type": "image/png"
     }

@@ -9,7 +9,7 @@ import {
   fetchChoDuyet,
   fetchDen,
 } from '@v2/features/chu/chuApi.js';
-import { denCanHien, DenTrangThai } from '@v2/features/chu/DenTrangThai.js';
+import { denCanHien, DenTrangThai, taoHoiDen } from '@v2/features/chu/DenTrangThai.js';
 import { hanhDongTuViec } from '@v2/features/chu/useTheParam.js';
 import { PortalV2App } from '@v2/PortalV2App.js';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -32,6 +32,16 @@ describe('đèn trạng thái (hiện trên mọi trang)', () => {
     expect(denCanHien(den({ viec: { nhan: 'Chạy lại đăng bài', the: 'chay-lai' } }))).toBe(true);
     expect(denCanHien(den({ mau: 'vang', viec: { nhan: 'Mở lại', the: 'khoi-dong-lai-workflow' } }))).toBe(true);
     expect(denCanHien(den({ goi: GOI }))).toBe(true);
+  });
+
+  it('một lần hỏi trượt thì giữ đèn cũ, trượt hai lần liền mới nói mất kết nối', async () => {
+    const tra: (DenData | null)[] = [null, den({ mau: 'xanh' }), null, null, den({ mau: 'xanh' })];
+    const hoi = taoHoiDen(async () => tra.shift() ?? null);
+    expect(await hoi()).toBeNull();
+    expect((await hoi())?.mau).toBe('xanh');
+    expect(await hoi()).toBeNull();
+    expect((await hoi())?.cau).toContain('chưa kết nối được máy văn phòng');
+    expect((await hoi())?.mau).toBe('xanh');
   });
 
   it('đèn đỏ: câu lý do, nút chạy lại và nút gọi kèm số điện thoại', () => {

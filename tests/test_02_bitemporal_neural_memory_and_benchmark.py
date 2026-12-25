@@ -55,12 +55,12 @@ def test_bitemporal_supersede_time_travel_and_wiki_mirror(tmp_path: Path) -> Non
     assert past_res["count"] >= 1
     assert "6.000.000đ" in past_res["results"][0]["content"]
 
-    # Wiki mirror contains both active truth and ~~superseded~~ audit trail
+    # Bản soi chỉ mang điều đang hiệu lực và số bản cũ (docs/36 E10); bản cũ tra bằng as_of như trên
     wiki_file = Path(r2["wiki_page"])
     assert wiki_file.exists()
     wiki_txt = wiki_file.read_text(encoding="utf-8")
     assert "4.500.000đ/tháng" in wiki_txt
-    assert "~~" in wiki_txt and "superseded" in wiki_txt
+    assert "6.000.000đ" not in wiki_txt and "Có 1 bản cũ" in wiki_txt
     assert (tmp_path / "wiki" / "_INDEX.md").exists()
     store.close()
 

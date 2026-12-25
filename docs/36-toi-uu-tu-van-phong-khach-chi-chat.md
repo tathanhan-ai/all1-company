@@ -1,6 +1,6 @@
 # 36 · Tối ưu văn phòng và bộ nhớ, từ một khách chỉ nhắn trên Claude (24/12/2026)
 
-Trạng thái: **chủ dự án duyệt ngày 24/12/2026** (cả ba điều ở mục 10.1). Đợt 1 là bản 5.3.84, đã cài lên All1 ngày 24/12/2026, xem mục 11. Đợt 2 là bản 5.3.85 (24/12/2026), xem mục 12. Đợt 3 chưa làm.
+Trạng thái: **chủ dự án duyệt ngày 24/12/2026** (cả ba điều ở mục 10.1). Đợt 1 là bản 5.3.84, đã cài lên All1 ngày 24/12/2026, xem mục 11. Đợt 2 là bản 5.3.85, đã cài lên All1 ngày 24/12/2026, xem mục 12. Đợt 3 là bản 5.3.86, đã cài lên All1 ngày 25/12/2026, xem mục 13. Sửa thêm ở bản 5.3.87, đã cài lên All1 ngày 25/12/2026, xem mục 14. Bản 5.3.88, đã cài lên All1 ngày 25/12/2026, xem mục 15.
 
 Nguồn: bản sao lưu bộ nhớ của một văn phòng khách, bản 5.3.62, ngày 22 đến 24/12/2026. Shop bán đồ chăm sóc sức khoẻ tại nhà, thu tiền khi giao hàng, 5 trang Facebook, khoảng 2.100 đơn một tháng. Chủ chỉ nhắn với CEO trên Claude. AI trả lời khách thật qua ALL1 Chat.
 
@@ -153,7 +153,7 @@ Câu sai: hỏi tên shop. Trang duy nhất mang nhãn "đã duyệt" ghi một 
 
 ## 8. Đưa khách này lên bản mới
 
-1. Đưa văn phòng thứ hai (dựng bằng tệp riêng, cổng 8081 và 3101) vào sổ công ty chuẩn. Chưa có lệnh làm sẵn việc này.
+1. Đưa văn phòng thứ hai (dựng bằng tệp riêng, cổng 8081 và 3101) vào sổ công ty chuẩn. Lệnh `nhan-cong-ty` làm việc này, các bước ở mục 13.
 2. Kết nối ALL1 Chat ở bản mới chỉ thuộc một công ty. Hai văn phòng của khách chung một tài khoản ALL1, nên phải chọn văn phòng nào giữ.
 3. Khách đã tự vá `duyet_chat.py`. Bản mới có sẵn phần này, ghi đè được.
 4. Chép 17 quyết định cũ của chủ thành mục trí nhớ theo E1, sửa trang hồ sơ và trang câu hỏi thường gặp cho khớp. Chủ của khách xác nhận một lần trong chat.
@@ -264,3 +264,127 @@ Bản đầu của kỹ năng mới kém bản cũ ở ba chỗ, đã sửa: t�
 **Chưa chứng minh được:** tỷ lệ chốt có tăng không, và lượt rà tốn thêm bao nhiêu lượt dùng mỗi ngày trên một shop đông khách. Người viết đề xuất cũng là người ra đề và chấm. Chưa chạy với khách thật.
 
 **Khi cập nhật công ty đang chạy:** thêm công cụ `so_loi` cho CEO; trang `wiki/san-pham.md` của công ty giữ nguyên, các dòng mới chỉ có ở công ty dựng mới, còn công ty cũ được kỹ năng `soat-ai-kenh-chat` hỏi đủ 9 dữ kiện. Lượt rà chỉ chạy khi vai Sale & CSKH đang bật và đoạn chat Sale đang mở. Đồng hồ khiếu nại không cần hai điều đó.
+
+## 13. Đợt 3 đã làm gì
+
+| Mục | Nằm ở | Cách làm |
+|---|---|---|
+| A8 Phiếu chờ lâu | `phieu_cu`, trong danh sách `viec_cho_chu` | Từ 3 phiếu nội bộ đã đạt chấm chéo mà chờ quá 48 giờ thì gộp thành một dòng "Cho xong một lượt". Việc kẹt đã quá hạn, hoặc đã có phiếu khác làm xong thay, gộp thành dòng "Đóng một lượt". Chủ nhắn một số. Lúc làm, máy xét lại từng phiếu. Làn Đỏ, tiền, khiếu nại, việc đưa ra ngoài không bao giờ vào dòng gộp |
+| D1 Sale xem tin quá dày | `tin_khach`, lệnh `sale_truc` | Chủ nói kênh đã có AI khác trả lời trước thì Sale là dự phòng: ban ngày 15 phút, ban đêm 30 phút, đang có khách 5 phút. Chủ chưa nói mà hai ngày gọi từ 150 lần, trả lời chưa tới một phần mười, thì CEO hỏi chủ một lần. Máy không tự đổi |
+| D2 Đoạn chat phòng chạy theo đoạn chat con | `luot_theo_con`, hai hook | Xem dưới |
+| D4 Câu sửa máy tự chêm | `office_ops`, `cham_cheo` | Bỏ hẳn. Chấm trượt mà không ghi sai gì thì công cụ từ chối. Người làm chỉ nhận điều người chấm nói |
+| D5 Giờ | Lời đánh thức, lệnh web, công cụ phiếu | Lời nào máy gửi cũng kèm giờ Việt Nam, kết quả công cụ phiếu có ô `gio_may_chu`. Trước đây lời đánh thức không có giờ nên AI phải đoán. Giờ không còn theo múi giờ của máy |
+| D6 Bước khởi tạo | `buoc_khoi_tao` | Bước nào kho đã chứng minh thì tự xong, có ghi bằng chứng. Bước 1 và 2 chỉ dựa vào lời duyệt của chủ. Chủ kéo về "chờ" thì máy không kéo lại |
+| E10 Bản cũ của trang | `tri_nho_dem`, 03:30 mỗi đêm | Giữ bản đang dùng, mọi bản chủ đã duyệt, bản cuối mỗi ngày nếu khác bản trước. Bản bỏ ra cất nguyên vào `.memory/tri-nho-cu/`, đi theo gói sao lưu đầy đủ. Bản soi chỉ còn điều đang hiệu lực |
+| E11 Tự soát trí nhớ | `tri_nho_dem`, đọc ở `so_loi` lúc CEO làm báo cáo ngày | Tìm: chữ cắt cụt, ô mẫu chưa điền, chỗ còn ghi điều chủ đã đổi, một món hai giá, tệp quyết định cũ chưa vào trí nhớ. Mỗi chỗ nhắc tối đa 3 đêm. Bộ 15 câu ở mục 7.1 thành bài kiểm `tests/test_137`, chạy trên một tiệm bánh hư cấu |
+| Mục 8 Văn phòng dựng riêng | Lệnh `nhan-cong-ty`, `giu-all1-chat` | Giữ nguyên dữ liệu và các vai đang bật, chỉ nối lại phần mềm, sổ máy và cổng. Ba tệp bị sửa được chép lại trước |
+| Mục 8 Quyết định cũ | `quyet_dinh_cu`, công cụ `ghi_loi_chu` | CEO đọc tệp cũ và nêu từng điều còn dùng. Chủ xác nhận bằng số thì mới thành trí nhớ đã duyệt, mang ngày cũ, không đè lên điều chủ chốt sau đó |
+
+**D2, nguyên nhân.** Đoạn chat A mở đoạn chat B thì mỗi lần B hết lượt, Claude Desktop tự gửi vào A một lời "phiên … vừa xong một lượt" và A chạy một lượt. Văn phòng đã có đường riêng để gọi đúng người, nên các lượt đó gần như chỉ đáp "đã nhận". Trên All1 có 211 lượt như vậy, 184 lượt không làm gì. Ở khách này, mỗi lần Sale xem tin là đoạn chat phòng chạy theo, bằng model đắt hơn.
+
+Nay hook chặn lời đó khi chắc là thừa: con không nhắc tên phòng, không hỏi, không nhờ, không báo sai lệch. Máy gọi con làm theo lịch thì chỉ cần con không nhắc tên phòng. Không chặn ở đoạn chat CEO, và khi chủ vừa gõ vào chính đoạn chat phòng đó trong 3 giờ qua.
+
+**Đo trên dữ liệu thật** (bản chép, đã xoá sau khi đo)
+
+| Phép đo | Trước | Sau |
+|---|---|---|
+| Khách: danh sách chờ chủ | 30 dòng | 14 dòng: 16 phiếu nội bộ thành 1 dòng, 2 việc kẹt cũ thành 1 dòng, 4 việc Làn Đỏ vẫn đứng riêng, 8 trang sổ tay. Tính như đã qua thêm 3 ngày; ngay lúc sao lưu là 17 dòng |
+| All1: bản soi sổ tay | 1.466 KB | 83 KB |
+| Khách: bản soi sổ tay | 390 KB | 56 KB |
+| All1: số bản trong trí nhớ | 172 | 70. Tra theo ngày trong 10 ngày gần nhất ra đúng như cũ |
+| All1: bước khởi tạo còn "chờ" | 7 trên 10 | 2 trên 10 |
+| All1: 211 lượt phòng chạy theo con | 0 lượt bị chặn | 77 lượt bị chặn: 69 lượt không làm gì, 8 lượt chỉ tra cứu. Cả 19 lượt có ghi, nhắn hay sửa đều được giữ. Chưa tính luật "máy gọi theo lịch" |
+| Bộ 15 câu, công ty hư cấu | chưa có | 15 trên 15, mỗi câu chỉ xét có đáp án trong phần đoạn chat mới nhìn thấy hay không |
+
+**Lỗi tìm ra khi đo, đã sửa**
+
+- Tra trí nhớ theo nghĩa bị bản cũ chiếm chỗ. Trên All1, trong 30 kết quả gần nhất chỉ có 1 đến 6 trang đang dùng trên 13. Nay chỉ tìm trong bản đang dùng, trừ khi hỏi chuyện cũ.
+- Quy tắc hiện hành của All1 vẫn là bản dựng ngày 15/12, còn ba ô mẫu, dù đã cài 5.3.85: máy chỉ dựng lại khi có người sửa sổ tay. Nay mỗi đêm dựng lại một lần.
+
+**Đã thử trên Claude Code 2.1.355 đi kèm app** (thư mục cấu hình tạm, không đăng nhập): lời bị chặn tốn 0 lượt gọi model, hook `Stop` không chạy, và hook đang chờ việc của đoạn chat vẫn sống, gọi được lượt mới sau một, hai, ba lời bị chặn liên tiếp. Chưa nhìn trong cửa sổ Claude Desktop: đoạn chat phòng có thể hiện một dòng nhỏ mỗi lần chặn.
+
+**Kiểm thử:** bộ Python đầy đủ 3.227 đạt, 1 bỏ qua. Lượt đầu hỏng 3 bài, cả 3 ghim cách làm cũ (lời đánh thức chưa có giờ, bản soi còn chép lịch sử), đã sửa theo cách mới. Mã web không đổi.
+
+**Sau khi cài lên All1** (08:26 ngày 25/12): bộ lọc D2 chặn lượt đầu tiên trên máy thật lúc 08:25, đúng loại lượt thừa: Đăng bài xong việc mà không nhờ gì phòng Leader. Đoạn chat phòng có ghi một dòng "operation blocked by hook" kèm lý do.
+
+**Lỗi có từ trước, thấy lúc kiểm All1:** gỡ bài đang hẹn bằng lời nhắn trong chat thì bài thay nằm im. Sửa ở bản 5.3.87, xem mục 14.
+
+**Chưa chứng minh được**
+
+- Điều kiện xong của đợt này là khách chạy 3 ngày không phiếu nào kẹt quá 48 giờ. Phải nâng cấp máy khách mới đo được.
+- Bộ 15 câu xét đáp án có nằm trong phần AI nhìn thấy, không chấm AI trả lời. Phép thử ở mục 11 mới là chấm câu trả lời.
+- Số lượt dùng tiết kiệm được mỗi ngày. Máy có đếm ở `.memory/luot-theo-con.json` và `.memory/tin-khach.json`.
+
+**Các bước nâng cấp khách này** (làm trên máy khách, chạy bằng `ai-office` của bản mới)
+
+1. Sao lưu GitHub của cả hai văn phòng. Tắt bản dựng riêng và tác vụ tự khởi động của nó.
+2. Chạy tệp cập nhật cho công ty chính.
+3. `ai-office nhan-cong-ty --path <thư mục văn phòng hai> --cong 8081,3101 --thu`. Đọc kết quả, rồi chạy lại không có `--thu`. Báo trùng mã thì thêm `--slug <mã mới>`.
+4. `ai-office --workspace <thư mục văn phòng hai> upgrade-company --apply`, rồi bật văn phòng hai trên web.
+5. Chủ chọn văn phòng nào giữ ALL1 Chat: `ai-office giu-all1-chat --ma-ket-noi <mã> --cong-ty <mã công ty>`. Văn phòng kia tắt vai Sale & CSKH.
+6. Mở lại Claude Desktop, gõ `/truc-ban` ở từng công ty.
+7. Chủ nhắn CEO "còn gì cần duyệt không". Danh sách gộp hiện ra, trả lời bằng số.
+8. Báo cáo ngày đầu tiên, CEO bắt đầu đọc 17 tệp quyết định cũ, tối đa 5 tệp một ngày, chủ xác nhận bằng số.
+
+## 14. Gỡ và thay bài đang hẹn ngay trong chat (bản 5.3.87)
+
+**Chuyện đã xảy ra trên All1.** Ngày 24/12 chủ nhắn "Ổn, gỡ bản cũ" cho hai bài. CEO tự chuyển hai bài cũ về Bản nháp trên Facebook, nhưng sổ đăng vẫn ghi chúng đang hẹn. Máy chỉ hẹn mỗi giờ một bài, nên hai bài thay được đồng ý ba lần mà vẫn bị bỏ qua, không ai được báo. Nút "Gỡ khỏi lịch" trên web làm đúng; đường chat thì không có.
+
+Cùng chỗ đó còn hai lỗi khác: chủ nhắn "bỏ bài" cho bài đang hẹn thì sổ chỉ ghi lời bỏ, bài vẫn lên Facebook; và `them_bai_le` báo bài tuần sau chỉ hiện từ 17:00 Chủ nhật, trong khi web đã hiện ngay khi có lô.
+
+| Chỗ | Nay làm gì |
+|---|---|
+| `lam_theo_lenh(loai="bac_bo")` với bài đang hẹn | Đi đúng đường nút trên web: ghi lời bỏ của chủ, giao Đăng bài chuyển về bản nháp, kiểm lại rồi ghi sổ. Bài đã nằm sẵn trong bản nháp thì chỉ kiểm và ghi sổ |
+| `ghi_lenh_chu` | Câu lệnh nói gỡ, thay, bỏ một bài đang hẹn thì nhắc CEO dùng công cụ trên, đừng tự chuyển trên Chrome |
+| Duyệt bài mà giờ đó còn bài khác | Lời đáp nói ngay bài nào đang giữ giờ, và việc CEO làm tiếp (`buoc_tiep`). `them_bai_le` cũng báo trước |
+| Danh sách chờ chủ, tin Telegram | Có dòng "Gỡ bài cũ để đăng bài mới". Chủ nhắn "duyệt 1" là gỡ |
+| Lịch tuần trên web | Bài đã đồng ý mà bị giữ giờ hiện "Chưa vào lịch" kèm lý do, không còn ghi "Đã đồng ý" |
+| Người gác | Bài kẹt quá 15 phút sau lời đồng ý thì báo CEO một lần. Chủ đã bảo gỡ mà 60 phút sau bài còn trong lịch thì giao lại một lần, rồi báo người cài đặt |
+
+Chỉ ghi "đã gỡ" mà thiếu lời bỏ của chủ thì máy hẹn lại chính bài cũ, vì lời đồng ý cũ còn hiệu lực. Vì vậy hai việc luôn đi cùng nhau, trong `go_lich`.
+
+**Đã thử trên bản chép sổ của All1** (trong bộ nhớ, sổ thật không đổi): máy nhận ra đúng hai cặp bài đang kẹt, và gỡ xong thì chọn đúng hai bài mới. Sau khi cài, chủ thử thật ngay trong đoạn chat CEO sáng 25/12: 10:11 nhắn gỡ hai bài cũ và đăng hai bài mới; 10:13 Đăng bài kiểm trên Facebook và ghi đã gỡ; 10:30 máy mở lượt; 10:37 và 10:41 hai bài mới nằm trong lịch Facebook, đọc lại đúng giờ, đúng chú thích.
+
+**Đã thử trọn luồng bằng chính gói 5.3.87** trên một công ty thử tách riêng: máy chủ web và máy chủ công cụ chạy thật, chỉ câu chủ gõ và thao tác trên Facebook là giả. 24 trên 24 bước đạt:
+
+- Chủ nhắn "Đăng luôn bài…": bài vào lô, được đồng ý theo lệnh, sau 15 phút máy mở lượt, Đăng bài thấy đúng bài, ghi đã hẹn.
+- Chủ nhắn "Ổn, gỡ bản cũ": đúng ca hỏng ở trên, lượt kế tiếp hẹn bài mới, không hẹn lại bài cũ.
+- Phải từ chối: CEO tự ghi lệnh khi chủ chưa nhắn; chủ bảo "khoan"; tin của máy hay đoạn chat khác kể lại lời chủ.
+
+**Kiểm thử:** bộ Python 3.168 đạt, 1 bỏ qua, 2 hỏng vì PowerShell không kịp trả lời lúc máy quá tải; chạy lại riêng thì đạt. Phần video 67 đạt, hai bài trên trình duyệt đạt, bộ web 1.035 đạt (1 bài hỏng vì cùng lý do, chạy lại thì đạt).
+
+## 15. Quyết trong chat thì web cũng xong, và đồng ý nhanh các làn (bản 5.3.88)
+
+Chủ dự án yêu cầu ngày 25/12/2026, sau khi nhắn CEO xong mà câu hỏi vẫn bật lên trên web 13 phút sau.
+
+**Câu hỏi còn treo trên web.** Hai nguyên nhân: chủ gõ trong chat thì máy chỉ đóng thẻ "Bước tiếp", không đóng câu hỏi thật; và câu đóng thẳng trong kho thì trang đang mở không được báo. Nay:
+
+| Khi | Câu hỏi trên web |
+|---|---|
+| Mọi mã trong câu đang hỏi đã được chủ quyết sau lúc hỏi, ở cửa nào cũng tính | Tự đóng ở lần trang hỏi máy chủ kế tiếp |
+| Lời chủ gõ nêu đủ mã, hoặc nhắc đúng một lựa chọn; hoặc CEO ghi `cau_hoi` khi gọi `ghi_lenh_chu`, `ghi_loi_chu` | Đóng ngay, lưu lời chủ làm câu trả lời |
+| Đoạn chat hỏi lại đúng việc cũ | Thẻ cũ mất, chỉ còn một thẻ |
+| Chủ gõ thẳng vào đoạn chat của phòng đang có đúng một câu chờ | Đóng khi hết lượt |
+
+Hook nhắc CEO mã câu hỏi còn trên web mỗi khi chủ nhắn. Chủ hỏi lại ("… là sao?") thì không tính là trả lời. Dò lại 38 câu đã trả lời của All1, luật đầu tiên đóng sớm 1 câu; đã siết còn 0.
+
+**Các làn trên All1, 24 và 25/12.** 22 lượt duyệt, cả 22 là Làn Vàng đã đạt chấm chéo, cả 22 bấm trên web. Lý do: phiếu tạo trước bản 5.3.84 mang sẵn dấu "chờ chủ", và dấu đó không được xét lại.
+
+| Chỗ | Nay |
+|---|---|
+| Dấu "chờ chủ" do máy tự gắn lúc tạo phiếu | Xét lại khi đạt chấm chéo. Giữ nguyên khi người giao nói rõ chủ duyệt (cột `chu_yeu_cau`), có tiền, là Làn Đỏ, hay đưa ra ngoài |
+| Danh sách chỉ một việc | "ok", "đồng ý", "ừ" là đủ, khi danh sách vừa đọc trong 3 giờ |
+| Nhiều việc | "duyệt cả 6 bài" khi đúng số dòng vừa đọc; "duyệt hết, cả làn đỏ"; "đồng ý hết các bài". "Duyệt hết" một mình vẫn không gồm Làn Đỏ và bài đăng |
+| Bài Fanpage, đề xuất chỉnh kỹ năng | Duyệt bằng số. Bài đổi sau khi đọc thì phải đọc lại |
+| Việc kẹt cần chủ | Chủ trả lời trong chat, câu đó vào phiếu và phiếu chạy lại |
+| Làn Đỏ tốn tiền hay tín dụng | Số tiền nằm ngay trong dòng đọc cho chủ, nên duyệt đúng số dòng là đủ. Số trong phiếu tăng sau khi đọc thì từ chối |
+
+Vẫn là của chủ, không đổi: chuyển tiền, đổi tài khoản nhận tiền, nâng trần tiền quảng cáo, cho quảng cáo tự chạy ở cấp cao hơn.
+
+**Lỗi hiểu câu tìm ra khi làm, đã sửa:** "duyệt 1, đừng duyệt 3" từng bị đọc là duyệt cả 3; "1 ok, 2 sửa" bị đọc là duyệt cả hai; "duyệt 2 bài" bị đọc là duyệt số 2.
+
+Trang web cũng thôi báo "chưa kết nối được máy văn phòng" khi mới trượt một lần hỏi; trượt hai lần liền mới báo.
+
+Biểu tượng tab trình duyệt và biểu tượng khi lưu web ra màn hình điện thoại đổi từ hình pixel sang logo All1, lấy từ all1.vn theo yêu cầu của chủ dự án.
+
+**Kiểm thử:** trọn luồng trên công ty thử đạt 34 trên 34 bước, với máy chủ web và máy chủ công cụ chạy thật. Bộ Python đầy đủ 3.233 đạt, 1 bỏ qua, 4 hỏng: hai bài ghim câu chữ cũ, một bài lấy giờ từ lúc bắt đầu cả bộ, một bài đo tốc độ lúc máy bận; sửa ba bài đầu rồi chạy lại thì cả bốn đều đạt. Phần video 67 đạt, bộ web 1.037 đạt, hai bài trên trình duyệt đạt với bản web mới (bài văn phòng 3D hết giờ chờ một lần lúc máy bận, chạy lại riêng thì đạt).

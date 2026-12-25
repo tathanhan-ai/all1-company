@@ -142,5 +142,5 @@ def test_lenh_web_cho_ceo_kem_ma_phien() -> None:
     """10/12/2026: sau khi mở lại Claude Desktop, CEO dùng mã phiên cũ; lệnh web nay kèm mã phiên hiện tại."""
     from ai_office.hooks.truc_ban_hook import _kem_ma_phien
 
-    assert _kem_ma_phien("[LỆNH TỪ WEB #1]", "ea58589c").endswith("\nMã phiên này: ea58589c.")
+    assert "\nMã phiên này: ea58589c. Giờ hiện tại: " in _kem_ma_phien("[LỆNH TỪ WEB #1]", "ea58589c")
     assert _kem_ma_phien("x", "") == "x"

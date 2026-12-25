@@ -9,6 +9,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { writeClipboardText } from '../../../terminal/clipboard.js';
 import {
   CAU_GO_BAI_DANG_HEN,
+  cauGiuGio,
   conDuyetDuoc,
   daVaoLich,
   DemGiayXem,
@@ -109,6 +110,7 @@ export function useTheBai(bai: BaiTuan, hoanTacDen?: number) {
     dang,
     vaoLich,
     treGio,
+    giuGio: cauGiuGio(bai, luc),
     banCu,
     conHoanTac: hoanTacDen !== undefined && luc < hoanTacDen,
     moiDongY: conDuyetDuoc(bai, luc),
@@ -318,7 +320,11 @@ export function TinhTrangBai({
           </div>
         ) : (
           <p className="font-semibold">
-            {!dang || dang === 'go_khoi_lich' ? 'Đã đồng ý · Chờ hẹn giờ' : 'Đã đồng ý'}
+            {t.giuGio
+              ? `Đã đồng ý · Chưa vào lịch. ${t.giuGio}`
+              : !dang || dang === 'go_khoi_lich'
+                ? 'Đã đồng ý · Chờ hẹn giờ'
+                : 'Đã đồng ý'}
           </p>
         )
       ) : bai.trang_thai === 'bo' ? (

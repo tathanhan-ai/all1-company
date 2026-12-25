@@ -16,10 +16,12 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 import datetime as dt
 import json
+import logging
 import os
 from pathlib import Path
 import re
 import threading
+import time
 import urllib.parse
 from typing import Any, Literal
 
@@ -28,6 +30,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .. import buoc_khoi_tao
 from ..bridges.decision_writer import (
     apply_ceo_decision_to_blackboard,
     enqueue_decision_request,
@@ -133,6 +136,7 @@ from ..question_watch import (
     QuestionWatch,
     deferred_answer_instruction,
     read_question,
+    cau_da_quyet,
     stale_question_ids,
     with_listening,
 )
@@ -1580,6 +1584,19 @@ def create_app(
                     open_map.setdefault(cname, str(r["task_code"]))
         return open_map
 
+    khoi_tao_xem_luc = [0.0]
+
+    def _buoc_khoi_tao() -> list[dict[str, Any]]:
+        """Tiến độ khởi tạo; mỗi 5 phút xét lại một lần xem bước nào đã có bằng chứng thì đánh dấu xong (docs/36 D6)."""
+        nay = time.monotonic()
+        if not khoi_tao_xem_luc[0] or nay - khoi_tao_xem_luc[0] >= 300:
+            khoi_tao_xem_luc[0] = nay
+            try:
+                buoc_khoi_tao.tu_danh_dau(ops_engine, root)
+            except Exception:  # noqa: BLE001 - không đánh dấu được thì vẫn trả tiến độ như cũ
+                logging.getLogger(__name__).warning("Không xét được bước khởi tạo", exc_info=True)
+        return ops_engine.get_onboarding_progress()
+
     def _current_wiki_statuses() -> list[dict[str, Any]]:
         active_set = {str(r["slug"]) for r in ops_engine.get_roster(active_only=True)}
         open_map = _collect_open_wiki_tasks()
@@ -1600,11 +1617,12 @@ def create_app(
             "pending_decisions_count": sum(1 for d in decisions if d["state"] == "pending"),
             "pending_questions": pending_questions,
             "pending_questions_count": len(pending_questions),
+            "closed_question_ids": ops_engine.closed_question_ids(),
             "daily_21h_report": ops_engine.build_21h_mobile_report(),
             "finance_roi": ops_engine.compute_finance_and_bot_roi(),
             "knowledge_audit": ops_engine.audit_knowledge_gaps_and_conflicts(),
             "inbox_playbook": list(INBOX_OBJECTION_PLAYBOOK),
-            "onboarding": ops_engine.get_onboarding_progress(),
+            "onboarding": _buoc_khoi_tao(),
             "wiki_status": _current_wiki_statuses(),
             "desktop_sessions": count_active_desktop_sessions(root),
             "model_eval_recommendations": ops_engine.compute_model_routing_recommendations(),
@@ -2038,6 +2056,8 @@ def create_app(
                 stale.discard(q["question_id"])
                 questions[i] = ops_engine.resolve_question(q["question_id"], action=QUESTION_DEFERRED)
                 _push_question_sync("pending", questions[i])
+        # Việc trong câu hỏi đã được chủ quyết ở nơi khác (nhắn CEO, bấm thẻ khác, Telegram): câu hỏi không còn gì để trả lời.
+        stale |= set(cau_da_quyet(ops_engine.conn, [q for q in questions if q["status"] == QUESTION_DEFERRED]))
         for qid in stale:
             try:
                 _push_question_sync("resolved", ops_engine.resolve_question(qid, action=QUESTION_EXPIRED))
@@ -2334,7 +2354,7 @@ def create_app(
 
     @app.get("/api/v4/onboarding")
     def api_v4_onboarding() -> dict[str, Any]:
-        return {"ok": True, "steps": ops_engine.get_onboarding_progress()}
+        return {"ok": True, "steps": _buoc_khoi_tao()}
 
     @app.post("/api/v4/onboarding/step", dependencies=[Depends(chi_chu)])
     def api_v4_onboarding_step(req: OnboardingStepRequest) -> dict[str, Any]:

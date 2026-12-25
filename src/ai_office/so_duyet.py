@@ -7,6 +7,7 @@ Hook trình duyệt chỉ cho hẹn giờ bài có `trang_thai_bai(...) == "dong
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -262,6 +263,52 @@ def bai_dang_hen(conn: sqlite3.Connection, root: Path, now: datetime) -> list[Ba
         for b in bai_hai_tuan(root, now)
         if _gio_vn(b.gio_dang) > now and bai_bi_chan(conn, b.ma_bai) in TRANG_THAI_DANG_HEN
     ]
+
+
+def quyet_moi_nhat(conn: sqlite3.Connection, ma_bai: str) -> str | None:
+    """Việc chủ quyết gần nhất với bài (mọi bản): "dong_y", "bo", "sua", "hoan_tac", hoặc None."""
+    ensure_so_duyet_schema(conn)
+    row = conn.execute(
+        "SELECT hanh_dong FROM owner_approvals WHERE ma_bai = ? ORDER BY id DESC LIMIT 1", (ma_bai,)
+    ).fetchone()
+    return None if row is None else str(row[0])
+
+
+def gio_da_co_bai(conn: sqlite3.Connection, cac_bai: list[BaiDang]) -> dict[datetime, BaiDang]:
+    """Giờ đăng -> bài đã nằm trong lịch Facebook (hay đang hẹn dở) ở đúng giờ đó. Mỗi giờ máy chỉ hẹn một bài."""
+    return {_gio_vn(b.gio_dang): b for b in cac_bai if trang_thai_dang(conn, b.ma_bai) in TRANG_THAI_DANG_HEN}
+
+
+def bai_giu_gio(conn: sqlite3.Connection, root: Path, bai: BaiDang, now: datetime) -> tuple[BaiDang, bool] | None:
+    """(bài khác đang giữ đúng giờ đăng của `bai`, chủ đã bảo gỡ bài đó chưa), hoặc None khi giờ còn trống."""
+    cu = gio_da_co_bai(conn, bai_hai_tuan(root, now)).get(_gio_vn(bai.gio_dang))
+    if cu is None or cu.ma_bai == bai.ma_bai:
+        return None
+    return cu, quyet_moi_nhat(conn, cu.ma_bai) == "bo"
+
+
+@dataclass(frozen=True)
+class KetGio:
+    """Bài `moi` chủ đã đồng ý mà không vào lượt hẹn giờ được, vì bài `cu` còn giữ đúng giờ đó."""
+
+    moi: BaiDang
+    cu: BaiDang
+    dang_go: bool
+
+
+def bai_ket_gio(conn: sqlite3.Connection, root: Path, now: datetime, *, hien_thi: bool = False) -> list[KetGio]:
+    now = _gio(now)
+    bam = content_hash_hien_thi if hien_thi else content_hash
+    cac_bai = bai_hai_tuan(root, now)
+    giu = gio_da_co_bai(conn, cac_bai)
+    ra: list[KetGio] = []
+    for b in cac_bai:
+        cu = giu.get(_gio_vn(b.gio_dang))
+        if cu is None or cu.ma_bai == b.ma_bai or _gio_vn(b.gio_dang) <= now or bai_bi_chan(conn, b.ma_bai) is not None:
+            continue
+        if trang_thai_bai(conn, b.ma_bai, bam(root, b)) == "dong_y":
+            ra.append(KetGio(b, cu, quyet_moi_nhat(conn, cu.ma_bai) == "bo"))
+    return ra
 
 
 def ban_duyet_moi_nhat(conn: sqlite3.Connection, ma_bai: str) -> str | None:

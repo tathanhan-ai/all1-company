@@ -231,10 +231,19 @@ export function trangThaiBai(
   if (dang === 'gui_chu_tu_dang') return banCu ? ra('Bài đã đổi, đừng đăng', 'loi') : ra('Chờ anh/chị tự đăng', 'dang');
   if (dang === 'loi') return ra('Chưa lên được', 'loi');
   if (quaGio(bai, now)) return ra('Quá giờ đăng', 'tat');
-  if (bai.trang_thai === 'dong_y') return ra('Đã đồng ý', 'xong');
+  if (bai.trang_thai === 'dong_y') return bai.bai_giu_gio ? ra('Chưa vào lịch', 'cho') : ra('Đã đồng ý', 'xong');
   if (bai.trang_thai === 'bo') return ra('Đã bỏ', 'tat');
   if (bai.trang_thai === 'sua') return ra('Đang sửa', 'dang');
   return ra('Chờ duyệt', 'cho');
+}
+
+/** Vì sao bài đã đồng ý vẫn chưa vào lịch: bài cũ cùng giờ còn trên Facebook. Rỗng khi không bị giữ giờ. */
+export function cauGiuGio(bai: BaiTuan, now: number): string {
+  const cu = bai.bai_giu_gio;
+  if (!cu || bai.trang_thai !== 'dong_y' || quaGio(bai, now)) return '';
+  return cu.dang_go
+    ? 'Đang gỡ bài cũ cùng giờ. Gỡ xong, bài này tự vào lịch.'
+    : 'Bài cũ cùng giờ còn trên Facebook. Gỡ bài cũ khỏi lịch, bài này tự vào lịch.';
 }
 
 /** Bài không còn đăng nữa (đã gỡ, đã bỏ, quá giờ mà chưa lên) không hiện trên lịch; bài lỗi vẫn hiện để chủ biết. */

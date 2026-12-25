@@ -52,6 +52,11 @@ def gio_vn(luc: Any) -> str:
     return (t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)).astimezone(GIO_VN).strftime("%Y-%m-%d %H:%M")
 
 
+def gio_vn_nay(now: dt.datetime | None = None) -> str:
+    """Giờ Việt Nam lúc này. Mọi lời máy gửi đoạn chat đều kèm giờ này: AI không có đồng hồ, tự viết giờ là đoán (docs/36 D5)."""
+    return (now or dt.datetime.now(dt.timezone.utc)).astimezone(GIO_VN).strftime("%Y-%m-%d %H:%M")
+
+
 def doc_han(chu: str, now: dt.datetime) -> str | None:
     """Hạn về dạng `YYYY-MM-DD HH:MM` (hoặc chỉ ngày); None khi không đọc được."""
     s = re.sub(r"^(\d{1,2}/\d{1,2}(?:/\d{4})?)\s+(\d{1,2}:\d{2})$", r"\2 \1", " ".join(nfc(chu).split()))  # "24/12 17:00"
