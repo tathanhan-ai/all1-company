@@ -29,6 +29,17 @@
 | Trong hộp có gì | Từng món, mỗi món mấy cái, món nào bán riêng |
 | Món giá cao: có đáng tiền không | Xuất xứ có giấy tờ, bảo hành từng mã, phụ kiện thay, một giá duy nhất ở mọi nơi (nhận định, chưa đo) |
 
+## Mời thêm hợp lý
+
+Gợi ý để soạn bảng mời thêm, chưa đo. Khi trả lời khách chỉ mời món có ở mục 3b `wiki/san-pham.md`.
+
+- **Hay hợp:** phần tiêu hao và phần thay theo kỳ của món khách mua. Món bắt buộc đi kèm, thiếu là không dùng được: nói ngay lúc tư vấn, đừng đợi chốt.
+- **Chê phí giao:** nếu có bộ lớn hơn được miễn phí giao, nêu tổng tiền cả hai cách để khách tự so. Không bớt phí. Khách đã nói thôi thì không nêu nữa.
+- **Lúc mời:** sau khi chốt, trước khi gửi hàng, để đi chung một kiện.
+- **Không mời:** khách từng không nhận hàng; món phải gửi kiện riêng; sữa cho trẻ dưới 24 tháng, bình bú (khách hỏi thì đáp giá, không ưu đãi).
+- **Quan sát, một shop đồ chăm sóc sức khoẻ, hai ngày cuối tháng 12/2026:** ít nhất 5 khách tự hỏi mua phần tiêu hao hoặc phụ kiện, AI không biết giá nên phải chờ người. Một khách đòi huỷ đơn vì đặt xong vẫn bị tin tự động mời tiếp.
+- **Quan sát, một shop đồ phong thuỷ, 50 cuộc trò chuyện:** chủ chỉ mời khách cũ thay phần tới hạn, không bán lại cả bộ, và nói thẳng khi khách không cần.
+
 ## Nhịp nhắc khách im lặng
 
 30 phút, 3 giờ, rồi 3 giờ, trong cùng ngày. Hàng giá thấp, khách quyết nhanh, nhắc sớm có tác dụng.
@@ -41,6 +52,7 @@
 - Được mở hộp, thử hàng trước khi trả tiền: chỉ hứa khi wiki ghi rõ đơn vị giao đã đồng ý. Hứa sai là giao không thành.
 - Không ưng có mất phí không, khi wiki chưa ghi.
 - Hàng xách tay, hàng hiệu: nguồn gốc, thật giả.
+- Đồ phong thuỷ, tâm linh: chỉ tả món đồ và cách dùng wiki ghi. Không phán tai ương, không nói giải hạn, đổi vận. Hỏi ý nghĩa, cách bày: trả lời đủ theo điều wiki ghi, chưa có thì hỏi chủ. Khách đang sợ thì nói không cần mua. Luận tuổi, xem giúp: hỏi chủ.
 
 ## Số thật, chỉ của nhóm quần áo nữ giá thấp
 

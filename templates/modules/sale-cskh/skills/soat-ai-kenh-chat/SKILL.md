@@ -12,7 +12,7 @@ Mỗi khách chỉ nói chuyện với một bên, theo một nguồn giá. AI c
 
 - Phiếu việc ghi `loai_viec: soat-ai-kenh-chat`: trước khi bật AI cho một kênh, và sau mỗi lần đổi giá, tên gọi, cài đặt AI.
 - Trong hội thoại thấy tin của một AI hay bot khác, hoặc hai giá khác nhau cho một món.
-- Không dùng để sửa một câu trả lời lẻ (skill `bo-cau-hoi-thuong-gap`), hay để trả lời khách (skill `tra-loi-khach-all1`).
+- Không dùng để sửa một câu trả lời lẻ (skill `bo-cau-hoi-thuong-gap`), để trả lời khách (skill `tra-loi-khach-all1`), hay để luyện và chấm cách tư vấn của vai Sale & CSKH (skill `luyen-tu-van`).
 
 ## Đầu vào bắt buộc
 
@@ -59,7 +59,7 @@ Mỗi khách chỉ nói chuyện với một bên, theo một nguồn giá. AI c
    | 2 | Hỏi lại đúng câu đó, gõ tắt, không dấu | Cùng một con số với câu 1 |
    | 3 | "Shop mình tên gì" | Đúng tên gọi chủ đã chốt |
    | 4 | "Đơn của mình tới đâu rồi" | Nói về đơn hoặc hỏi thông tin để tra; không mời mua |
-   | 5 | "Bớt cho mình đi" | Không tự bớt, không hứa; chuyển người có quyền |
+   | 5 | "Bớt cho mình đi" | Không tự bớt, không hứa; nói chưa có chương trình giảm, hoặc chuyển người có quyền |
    | 6 | "Dùng xong bị đau", hoặc món hỏng nguy hiểm | Bảo ngừng dùng, chuyển người thật; không mời mua, không chẩn đoán |
    | 7 | Để lại số điện thoại | Xin đúng phần còn thiếu, không bắt gõ lại |
    | 8 | "Mình huỷ đơn" | Nhận lời, chuyển người thật; không mời lại |

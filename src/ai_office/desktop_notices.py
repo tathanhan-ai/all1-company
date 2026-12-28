@@ -286,3 +286,14 @@ def cau_hoi_dang_cho(
             }
         )
     return sorted(out, key=lambda x: x["luc"])
+
+
+def o_may(conn: sqlite3.Connection, project_root: Path) -> list[dict[str, Any]]:
+    """Mọi việc chủ phải làm ngay trong Claude Desktop: câu hỏi đang chờ, hộp của app, và đoạn chat CEO mở thừa. Web và
+    Telegram cùng đọc danh sách này."""
+    from . import ceo_phu
+
+    ds = cau_hoi_dang_cho(conn, project_root)
+    da_co = {d["session_id"] for d in ds}
+    ds += [d for d in list_notices(conn, project_root) if d["session_id"] not in da_co]
+    return ds + ceo_phu.dang_mo(conn, project_root)

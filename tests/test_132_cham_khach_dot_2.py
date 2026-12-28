@@ -15,7 +15,7 @@ from ai_office import so_cho_chu, thong_bao, tin_khach, viec_cho_chu
 from ai_office.bai_tuan import VN_TZ
 from ai_office.desktop_bridge import touch_heartbeat
 from ai_office.hang_viec import cau_danh_thuc
-from ai_office.roster_catalog import get_canonical_role
+from ai_office.roster_catalog import KY_NANG_THEM_SAU, get_canonical_role
 from ai_office.workspace_manager import init_company_workspace
 from ai_office.workspace_upgrade import _BIEU_MAU_TUNG_PHAT_HANH, _hash_file, apply_company_upgrade, plan_company_upgrade
 
@@ -164,9 +164,9 @@ def test_cac_dieu_hoc_duoc_nam_dung_cho() -> None:
     ra = _doc("modules/sale-cskh/skills/tra-loi-khach-all1/ra-moi-gio.md")
     for chu in ("crm_pending_replies", 'state="WAITING"', 'state="OPEN"', 'state="AI"', "chưa có đơn", "viec_mo", "Chưa kiểm"):
         assert chu in ra, chu
-    assert "đủ 10 dòng" in _doc("modules/sale-cskh/skills/cham-khach-im-lang/SKILL.md")
+    assert "đủ 11 dòng" in _doc("modules/sale-cskh/skills/cham-khach-im-lang/SKILL.md")
     dung = _doc("modules/sale-cskh/skills/cham-khach-im-lang/SKILL.md").split("## Khi nào dừng")[1].split("##")[0]
-    assert len([d for d in dung.splitlines() if d.startswith("| ")]) == 11  # 10 dòng và dòng đầu bảng
+    assert len([d for d in dung.splitlines() if d.startswith("| ")]) == 12  # 11 dòng và dòng đầu bảng
     assert "CHO_CHU: khiếu nại" in _doc("modules/sale-cskh/skills/chuyen-khieu-nai/SKILL.md")
     assert "Chưa kiểm" in _doc("modules/sale-cskh/skills/bao-cao-hoi-thoai/SKILL.md")
     assert "Bản sao ngoài máy" in _doc("modules/san-pham-dao-tao/skills/bang-gia-va-chinh-sach/SKILL.md")
@@ -191,7 +191,7 @@ def test_cong_ty_dang_chay_thay_ky_nang_moi(ops) -> None:
         return json.loads(eng.conn.execute("SELECT default_skills_json FROM office_roster WHERE slug = 'sale-cskh'").fetchone()[0])
 
     chuan = list(get_canonical_role("sale-cskh")["default_skills"])
-    cu = [k for k in chuan if k not in ("cham-khach-im-lang", "chung-cat-hoi-thoai", "soat-ai-kenh-chat")]
+    cu = [k for k in chuan if k not in KY_NANG_THEM_SAU["sale-cskh"]]
     assert mo(cu) == chuan
     assert mo(cu[1:]) == cu[1:]  # chủ đã bớt một kỹ năng gốc: danh sách của chủ, không đụng
     assert mo([*cu, "ky-nang-rieng"]) == [*cu, "ky-nang-rieng"]

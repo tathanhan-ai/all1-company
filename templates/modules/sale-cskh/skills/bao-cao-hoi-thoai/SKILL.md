@@ -93,9 +93,11 @@ Ghi vào `thanh-pham/<mã việc>/bao-cao-hoi-thoai.md`:
 | Đã được báo giá | | |
 | Đã trả lời câu hỏi then chốt | | |
 | Đã cho đủ thông tin để chốt | | |
+| Đã có mã đơn, mã lịch | | |
 
 - Nấc rơi nhiều khách nhất: [nấc nào, rơi bao nhiêu]
 - Thời gian tới câu trả lời đầu tiên: giữa [số] phút, lâu nhất [số] phút
+- Từ lúc đủ thông tin tới lúc có mã: giữa [số] giờ, lâu nhất [số] giờ · Đủ thông tin mà chưa có mã: [số]
 - Hỏi lại điều khách đã nói: [số] · Hai người cùng trả lời một khách: [số] · Trả lời sai phải sửa: [số]
 - Hội thoại khách hỏi mà không có tin trả lời trong file: [số], [file]
 - Câu hỏi chưa có câu trả lời duyệt: [số]

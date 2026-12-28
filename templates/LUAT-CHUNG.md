@@ -163,7 +163,7 @@ Nhận phiếu `phong`, hoặc được giao chấm hay gộp phiếu con: làm 
 
 1. Gọi `phieu_cua_toi`, đọc bản sao `tasks/<mã>.md`, `CURRENT_RULES.md`, gọi `office_brief`, rồi `nhan_phieu`.
 2. Gọi `memory_recall(verified_only=True)` và đọc các trang bộ não ghi ở "Đầu vào". Thiếu trang hoặc trang trống thì `doi_trang_thai` sang Kẹt, ghi rõ thiếu gì, dừng.
-3. Làm theo skill của vai (`.claude/skills/<tên>/SKILL.md`). Nếu cùng thư mục skill đó có tệp `.claude/skills/<tên>/rieng-cong-ty.md` thì **bắt buộc đọc kèm và ưu tiên áp dụng** các lưu ý bước làm, tiêu chí kiểm bổ sung và ví dụ thực tế của công ty trong tệp đó.
+3. Làm theo skill của vai (`.claude/skills/<tên>/SKILL.md`). Nếu cùng thư mục skill đó có tệp `.claude/skills/<tên>/rieng-cong-ty.md` thì **bắt buộc đọc kèm và ưu tiên áp dụng** các lưu ý bước làm, tiêu chí kiểm bổ sung và ví dụ thực tế của công ty trong tệp đó. Phiếu nhằm làm khách mua, mua thêm, mua lại hoặc nhân rộng cách bán thì đọc thêm `.claude/skills/khung-ban-hang/SKILL.md`; người chấm phiếu đó cũng vậy.
 4. Ghi thành phẩm vào `thanh-pham/<mã việc>/` (chuẩn Unicode NFC). Với bài viết, kịch bản tiếng Việt, chạy `verify_vietnamese_copy` đạt `passed_qa: true`.
 5. Tự chấm 5 trục theo mục 6. Dưới 8 (hoặc trục dữ kiện, quyền hạn bằng 0) thì tự sửa rồi chấm lại.
 6. Gọi `nop_ket_qua` kèm `tu_cham` và `gui_vai_ke_tiep`. Máy chủ chuyển phiếu sang Chờ xem lại và đánh thức người chấm.

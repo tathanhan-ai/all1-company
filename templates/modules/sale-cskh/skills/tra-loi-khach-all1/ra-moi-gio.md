@@ -20,14 +20,14 @@
    3. Đã cho đủ thông tin để chốt mà `recentOrders` chưa có đơn cho lần này, chờ lâu nhất trước.
    4. Đã hỏi mà chưa ai trả lời.
    5. Tin lượt trước ghi "chưa rõ" đã tới hay chưa.
-4. Làm theo bảng. Kết luận từ tin nhắn và đơn, không theo nhãn, thẻ hay trạng thái hội thoại. Việc nào hỏi chủ thì gửi khách một câu chờ như `SKILL.md`, trừ khách nhân viên đang giữ và khách đã nhận câu chờ rồi.
+4. Làm theo bảng. Khách đã nói thôi hay đổi ý thì theo lời cuối đó, dù trước đó đã cho đủ thông tin. Kết luận từ tin nhắn và đơn, không theo nhãn, thẻ hay trạng thái hội thoại. Việc nào hỏi chủ thì gửi khách một câu chờ như `SKILL.md`, trừ khách nhân viên đang giữ và khách đã nhận câu chờ rồi.
 
    | Thấy | Làm |
    |---|---|
-   | Đủ thông tin, chưa có đơn; chưa có nhân viên giữ, trả tiền khi nhận hàng, giá có sẵn | `crm_draft_order`, rồi một câu xác nhận cho khách |
+   | Đủ thông tin, chưa có đơn; chưa có nhân viên giữ, trả tiền khi nhận hàng, giá có sẵn, không thuộc các trường hợp "Chưa lên đơn" của `SKILL.md` | `crm_draft_order`, rồi một câu xác nhận cho khách |
    | Đủ thông tin, chưa có đơn; **nhân viên đang giữ** | Không tạo đơn, không nhắn khách: nhân viên có thể đã lên đơn ở chỗ khác. Hỏi chủ: khách đủ thông tin từ mấy giờ, nhân viên nói gì, đã lên đơn chưa |
    | Đủ thông tin, chưa có đơn; cần chuyển khoản, hoặc công ty lên đơn, xếp lịch ở phần mềm khác | Hỏi chủ: khách đủ thông tin từ mấy giờ, muốn gì, ai lên đơn |
-   | Khiếu nại chưa có người thật trả lời | Chưa hỏi chủ thì hỏi ngay, ô tiêu đề ghi `Khiếu nại`, nêu khách đã chờ bao lâu. Đã hỏi rồi thì thôi, máy tự nhắc. Chuyện sức khoẻ mà khách mới chỉ nhận câu chờ thì khuyên thêm: nặng thì tới cơ sở y tế ngay |
+   | Khiếu nại chưa có người thật trả lời | Chưa hỏi chủ thì hỏi ngay, ô tiêu đề ghi `Khiếu nại`, nêu khách đã chờ bao lâu. Đã hỏi rồi thì thôi, máy tự nhắc. Chuyện sức khoẻ mà khách mới chỉ nhận câu chờ thì khuyên thêm: có dấu hiệu nguy hiểm thì tới cơ sở y tế đang mở ngay |
    | Nhân viên đang giữ, khách nhắn sau tin cuối của nhân viên quá 30 phút | Không chen vào. Gom các khách này thành một câu hỏi chủ: "Để em trả lời giúp" hay "Để nhân viên" |
    | Khách hỏi câu thường, chưa ai trả lời, chưa có nhân viên giữ | Trả lời như `SKILL.md` |
    | Khách nói không mua, để sau, và chưa ai đáp lời đó | Cảm ơn một câu, không mời thêm |

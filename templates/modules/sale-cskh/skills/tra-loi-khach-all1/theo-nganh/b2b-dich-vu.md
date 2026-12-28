@@ -23,6 +23,14 @@
 | Không đạt thì sao | Nghiệm thu, sửa mấy lần, điều khoản dừng |
 | Có phát sinh không | Phạm vi gồm gì, không gồm gì |
 
+## Mời thêm hợp lý
+
+Gợi ý để soạn bảng mời thêm, chưa đo. Khi trả lời khách chỉ mời món có ở mục 3b `wiki/san-pham.md`.
+
+- **Hay hợp:** hạng mục gỡ đúng vướng mắc khách đã kể.
+- **Lúc mời:** trong buổi trao đổi, do người thật nói. Qua tin nhắn thì chỉ ghi lại nhu cầu.
+- **Không mời:** khi việc đầu chưa nghiệm thu, khi chưa gặp người quyết ngân sách.
+
 ## Nhịp nhắc khách im lặng
 
 chỉ trong giờ làm việc. Một lần trong cùng ngày; sau đó chuyển cho người thật theo, không nhắn tự động tiếp.

@@ -70,3 +70,27 @@ Tạo công ty "test" cạnh All1 trên máy thật, CEO vào ca và mở đội
 | Trình soạn bài mở Trang mặc định của Chrome | Chrome chung | Công ty chưa ghi Trang của mình ở `wiki/kenh-tai-nguyen.md` thì không được đăng, không thu số liệu; đã ghi thì vai Đăng bài so đúng Trang trước khi soạn |
 
 Vẫn dùng chung và chỉ xếp hàng: Chrome, app làm video, tài khoản Claude, sức máy.
+
+## 7. Một công ty, một CEO (28/12/2026)
+
+Mục 1 đến 6 nói về CEO của hai công ty. Mục này nói về hai CEO trong **cùng một** công ty, thấy ở một máy khách chạy bản 5.3.79.
+
+**Vì sao có.** `.claude/settings.json` đặt `"agent": "ceo"`, nên đoạn chat nào mở trong thư mục công ty cũng chạy vai CEO, và hook đặt tên nó là "CEO". Chủ hay nhân viên bấm tạo đoạn chat mới, hoặc việc hẹn giờ của app chạy, là có thêm một "CEO". Máy nhận ra trùng, ghi `doi_ma_phien_bo_qua` vào `ops/phien-tu-dong.jsonl`, nhưng không báo ai.
+
+**Hại gì.** Đoạn thừa không có dòng trong sổ phiên nên không dùng được phiếu, không nhắn được khách qua ALL1 Chat. Chủ nhắn việc vào đó thì việc không chạy, mà chủ tưởng AI hỏng. Câu từ chối cũ còn bảo nó "ghi sổ phiên rồi gọi lại": làm theo là nó giành mất dòng của CEO chính. CEO chính đóng quá 10 phút thì đoạn thừa cũng tự nhận dòng đó, trong khi địa chỉ nhắn vẫn trỏ về đoạn cũ.
+
+**Đã sửa** (`src/ai_office/ceo_phu.py`):
+
+| Lúc nào | Máy làm gì |
+|---|---|
+| Mở đoạn chat mới khi công ty đã có CEO | Không đặt tên "CEO". Chủ gõ lời đầu thì đoạn đó mang tên `CEO phụ`, và câu trả lời đầu tiên nói CEO chính ở đâu, kèm đường bấm sang |
+| CEO phụ định nhắn khách, tạo đơn, dùng phiếu, giao việc, mở đoạn chat | Từ chối, bảo mời chủ sang CEO chính. Bàn giao việc dở cho CEO chính thì được |
+| CEO phụ gọi `dang_ky_phien` cho vai `ceo` | Từ chối khi CEO chính còn sống |
+| Chủ gõ `/truc-ban` ở đoạn mới | Đoạn đó thành CEO. Đoạn cũ còn mở thì nhắc chủ lưu trữ nó; nhắn tiếp ở đoạn cũ thì nó thành CEO phụ |
+| Đoạn chat do việc hẹn giờ hay đoạn chat khác mở | Chỉ nhắc nó làm đúng việc đã ghi, không báo chủ |
+
+Web (thẻ "Claude Desktop đang chờ bạn ở máy") và Telegram báo "Có hai đoạn chat CEO" một lần cho mỗi đoạn thừa, nút mở dẫn về CEO chính. Hai giờ không dùng đoạn thừa thì thẻ tự mất.
+
+**Nhận ra bằng gì.** Địa chỉ đoạn chat (`local_…`) trong dữ liệu của Claude Desktop, so với ô "Địa chỉ nhắn" của sổ phiên. App mở lại CEO chính với mã phiên mới thì địa chỉ vẫn vậy, nên không bị nhận nhầm. Chưa tra được địa chỉ thì chỉ kết luận khi CEO chính đang sống; tra được ở lượt sau thì tự sửa lại.
+
+**Giới hạn.** Dữ liệu của app không phải giao diện có cam kết. App đổi cách ghi thì phần này lùi về cách cũ: nhận theo nhịp tim, có thể chậm một lượt.

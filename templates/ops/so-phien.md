@@ -9,7 +9,7 @@ Nguyên tắc, mục 2 của `CLAUDE.md`: **thư mục thương hiệu chứa �
 Luật:
 
 - Mỗi vai đang `BẬT` trong `ops/bots.md` có đúng một dòng `ĐANG DÙNG` ở bảng dưới. Vai chưa bật có một dòng `CHỜ GỌI`: đoạn chat đã mở sẵn, không nhận việc, không ai nhắn việc tới. Chủ bật vai thì ＠[CEO] gọi nó vào việc và dòng đổi sang `ĐANG DÙNG`.
-- Tên đoạn chat phòng đúng cột "Đoạn chat của phòng", tên đoạn chat thành viên đúng cột "Đoạn chat" của `ops/bots.md`. Hook `office_hook.py` đặt tên `CEO` khi phiên mới mở và đặt tên theo chữ sau `/nhan-vai`.
+- Tên đoạn chat phòng đúng cột "Đoạn chat của phòng", tên đoạn chat thành viên đúng cột "Đoạn chat" của `ops/bots.md`. Hook `office_hook.py` đặt tên `CEO` cho đoạn chat đầu tiên và đặt tên theo chữ sau `/nhan-vai`. Mỗi công ty một CEO: đoạn chat chủ mở thêm trong thư mục này mang tên `CEO phụ`, chỉ hỏi đáp, không ghi vào sổ.
 - Ô "Nằm dưới": `thư mục thương hiệu` cho CEO và đoạn chat phòng; `Phòng <tên phòng>` cho thành viên.
 - **Nhắn một đoạn chat luôn gửi tới ô "Địa chỉ nhắn"**, là mã `local_…` của app, không gửi bằng tên. Nhiều thương hiệu trên cùng máy có thể có đoạn chat trùng tên như `Phòng Chiến lược và Nội dung` hay `Social`. ＠[tên] chỉ để người đọc hiểu.
 - Địa chỉ nhắn lấy từ kết quả công cụ mở phiên (người mở gọi `dang_ky_phien` ngay khi mở), hoặc từ công cụ xem phiên với `self` (đoạn chat tự ghi khi nhận vai). Phải khớp thư mục công ty ở dòng "Thư mục" dưới đây. Không đoán, không chép từ sổ của thương hiệu khác.

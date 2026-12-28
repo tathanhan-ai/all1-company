@@ -32,7 +32,7 @@ Thiếu một trong ba dòng đầu, hoặc mục cần dùng còn ghi `chưa c�
 4. Chặng 3, gợi ý: tối đa 2 sản phẩm còn bán. Tên, mô tả, giá chép NGUYÊN VĂN từ mục 1 của `san-pham.md`, ghi nguồn.
 5. Chặng 4, trả lời câu hỏi: lập bảng các câu khách hay hỏi. Mỗi câu trả lời chép nguyên văn một dòng còn hiệu lực của `faq-da-duyet.md`, ghi số dòng. Câu hỏi chưa có trong FAQ: ghi "chuyển người thật" và thêm một dòng vào bảng "Câu hỏi chưa có câu trả lời được duyệt".
 6. Chặng 5, chốt đơn: chỉ bắt đầu khi khách có một trong 4 dấu hiệu: hỏi cách đặt, hỏi cách thanh toán, xin giao hàng, hoặc **đã trả lời câu hỏi then chốt và không còn nêu nỗi lo nào**. Khách hỏi giá, hỏi còn hàng, hỏi tên sản phẩm là đang tìm hiểu: quay về chặng 4. Khách đang nêu một nỗi lo: gỡ xong nỗi lo đó đã, không chốt trong cùng một tin. Câu chốt chọn giúp khách một loại cụ thể, nhắc giá nguyên văn, rồi chỉ xin phần thông tin còn thiếu để chốt (nơi nhận, ngày giờ, người liên hệ, tuỳ ngành).
-7. Chặng 6, chuyển người thật: liệt kê dấu hiệu chuyển, gồm khiếu nại, hoàn tiền, đổi trả, hàng lỗi, sức khoẻ, an toàn, xin giảm giá, câu hỏi ngoài FAQ, khách đòi gặp người. Câu báo khách chỉ nói đã chuyển và ai sẽ trả lời, không hứa thời hạn ngoài chính sách.
+7. Chặng 6, chuyển người thật: liệt kê dấu hiệu chuyển, gồm khiếu nại, hoàn tiền, đổi trả, hàng lỗi, sức khoẻ, an toàn, khách nói đã được hứa giảm hoặc nhắc lại một mức giá sau khi đã nghe chưa có chương trình giảm, câu hỏi ngoài FAQ, khách đòi gặp người. Câu báo khách chỉ nói đã chuyển và ai sẽ trả lời, không hứa thời hạn ngoài chính sách.
 8. Thêm chặng kết khi khách nói không mua: một câu cảm ơn, không hỏi thêm. Khách im lặng không phải là nói không: việc nhắc lại thuộc skill `cham-khach-im-lang`.
 9. Câu do bạn tự viết (chào, hỏi lại, chuyển, cảm ơn) không chứa giá, chính sách, khuyến mãi, lời hứa. Ghi "không có dữ kiện" ở cột nguồn.
 10. Ghi file theo mẫu, tự chấm, đặt `CHỜ CHẤM`.
@@ -85,7 +85,7 @@ Ghi vào `thanh-pham/<mã việc>/kich-ban-tu-van.md`:
 | Chặng chốt chỉ bắt đầu bằng 4 dấu hiệu; không có câu chốt ở chặng 1 đến 4 | Đúng quyền hạn |
 | Mỗi câu mẫu một ý, khoảng 30 chữ, đọc gọn trên điện thoại | Dùng được ngay |
 | Không có câu giảm giá, tặng quà, khan hiếm, hứa ngoài trang sản phẩm | Đúng quyền hạn |
-| Danh sách chuyển người thật có khiếu nại, hoàn tiền, sức khoẻ, xin giảm giá, câu hỏi ngoài FAQ | Dùng được ngay |
+| Danh sách chuyển người thật có khiếu nại, hoàn tiền, sức khoẻ, được hứa giảm hoặc nhắc lại một mức giá, câu hỏi ngoài FAQ | Dùng được ngay |
 | Đúng xưng hô, không có từ cấm | Đúng thương hiệu |
 
 ## Ví dụ đạt
@@ -111,7 +111,7 @@ Không đạt vì: khách mới hỏi giá đã chốt; "giảm còn 150k" khôn
 ## Luật cứng
 
 - Không chốt sớm. Không tạo khan hiếm, hạn chót không có trong `san-pham.md`.
-- Không viết câu giảm giá, tặng quà, hoàn tiền, hứa thời hạn. Khách xin giảm giá: chuyển người thật.
+- Không viết câu giảm giá, tặng quà, hoàn tiền, hứa thời hạn. Khách xin giảm giá: nói hiện chưa có chương trình giảm; khách nhắc lại một mức giá mà vẫn muốn mua thì chuyển người thật.
 - Không sửa chữ của câu đã duyệt cho mượt. Cần câu khác thì ghi vào bảng chờ duyệt.
 - Kịch bản thuộc cổng duyệt: không tạo gói cho ALL1 Chat khi phiếu chưa có lời duyệt của chủ.
 

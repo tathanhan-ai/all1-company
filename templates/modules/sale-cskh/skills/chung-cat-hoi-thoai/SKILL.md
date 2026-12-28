@@ -34,7 +34,7 @@ Mỗi bước là một lượt đọc riêng, chỉ soi một chuyện. Đọc 
 3. **Câu hỏi mở lời.** Với khách chịu trò chuyện tiếp, câu nào của mình đứng ngay trước đó? Với khách im luôn, câu nào? So hai bên.
 4. **Lần chốt.** Đọc từng cuộc chốt được: mấy phút từ tin đầu, câu nào đứng ngay trước lúc khách gật, có được nhắc sau khi im không.
 5. **Lần mất.** Đọc ít nhất 10 cuộc không chốt: khách dừng sau câu nào của mình.
-6. **Nỗi lo.** Gom câu khách lo, đếm số lần, ghi câu trả lời nào làm khách đi tiếp.
+6. **Nỗi lo.** Gom câu khách lo, đếm số lần, ghi câu trả lời nào làm khách đi tiếp. Cuộc nào chủ tự trả lời khách thì chép riêng: câu khách, câu chủ đáp nguyên văn, và **cách nghĩ** trong một dòng (chủ nhìn vào điều gì mà đáp như vậy). Câu đáp chỉ dùng lại được cho đúng câu hỏi đó, cách nghĩ dùng được cho câu hỏi khác. Không rõ cách nghĩ thì hỏi chủ, không đoán.
 7. **Lỗi.** Hỏi lại điều khách đã nói, trả lời sai, trả lời chậm, hai người cùng trả lời, điều phải hỏi chủ nhiều lần.
 8. **Nhắc khách im.** Nhắc sau bao lâu thì khách quay lại, nhắc mấy lần thì thôi có tác dụng. Chưa từng nhắc thì ghi "chưa có dữ liệu".
 9. **Lọc.** Bỏ cách làm có kết quả mà sai sự thật, ép khách, hay vượt quyền, và ghi lý do bỏ. Điều gì chỉ thấy ở một khách thì bỏ.
@@ -46,7 +46,7 @@ Sau 10 bước, xếp mỗi điều giữ lại vào đúng một chỗ:
 |---|---|---|
 | Câu hỏi then chốt, dữ kiện sản phẩm, chính sách còn thiếu | `wiki/san-pham.md`, mục 1b, 2 | Chủ trang |
 | Câu trả lời cho nỗi lo hay gặp | `wiki/faq-da-duyet.md` | Bạn |
-| Cách trả lời khách riêng của công ty | `.claude/skills/tra-loi-khach-all1/rieng-cong-ty.md`, tối đa 3 lưu ý, 3 dòng kiểm, 2 ví dụ | CEO, theo skill `vong-doi-skill`, luồng B |
+| Cách trả lời khách riêng của công ty, gồm cách nghĩ của chủ | `.claude/skills/tra-loi-khach-all1/rieng-cong-ty.md`, tối đa 3 lưu ý, 3 dòng kiểm, 2 ví dụ | CEO, theo skill `vong-doi-skill`, luồng B |
 | Nhịp và câu nhắc khách im | `.claude/skills/cham-khach-im-lang/rieng-cong-ty.md` và bộ câu nhắc đã duyệt | CEO và bạn |
 
 Không sửa `SKILL.md` và tệp `theo-nganh/`: đó là phần chung, bản cập nhật sau sẽ thay.
@@ -73,6 +73,11 @@ Ghi vào `thanh-pham/<mã việc>/chung-cat-hoi-thoai.md`:
 | Số | Điều rút ra, kèm khi nào đúng | Số lần thấy | Số lần ngược lại | Độ tin cậy | Ghi vào đâu |
 |---|---|---|---|---|---|
 | 1 | | [x trên y] | | [đo được | nhận định] | |
+
+## Chủ tự trả lời khách
+
+| Khách nói, đã bỏ tên | Chủ đáp, nguyên văn | Cách nghĩ, một dòng |
+|---|---|---|
 
 ## Khác với gợi ý theo ngành
 

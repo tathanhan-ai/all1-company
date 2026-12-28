@@ -23,6 +23,14 @@
 | Bận, nghỉ giữa chừng thì sao | Học bù, bảo lưu, hoàn phí |
 | Có tốn thêm không | Tài liệu, công cụ, lệ phí thi |
 
+## Mời thêm hợp lý
+
+Gợi ý để soạn bảng mời thêm, chưa đo. Khi trả lời khách chỉ mời món có ở mục 3b `wiki/san-pham.md`.
+
+- **Hay hợp:** buổi kèm. Khoá kế tiếp chỉ khi học viên gần xong khoá này. Tài liệu bắt buộc thì nói ngay lúc báo học phí.
+- **Lúc mời:** sau khi có kết quả học.
+- **Không mời:** đóng trước nhiều khoá khi chưa học buổi nào; phụ huynh đang lo con không theo kịp.
+
 ## Nhịp nhắc khách im lặng
 
 khách cân nhắc lâu. Một lần trong cùng ngày, một lần trước khi hết 24 giờ. Câu nhắc nên cho thêm một điều có ích (đề cương, lịch khai giảng), không hỏi "chị quyết chưa".

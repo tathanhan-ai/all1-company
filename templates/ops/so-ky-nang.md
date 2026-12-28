@@ -37,6 +37,8 @@ Cột "Thân skill" ghi "có" khi skill nằm trong `.claude/skills/`, hoặc "c
 | `tuyen-noi-dung` | `leader` | Chốt các tuyến nội dung và tỉ lệ giữa các tuyến | `wiki/tuyen-noi-dung.md` | có | đang dùng |
 | `xay-kenh-tu-so-0` | `leader` | Kế hoạch 30 ngày xây một kênh mới: chân dung, 10 kênh cùng lĩnh vực, 2–3 chủ đề, kho bài 20–30 ngày, nhịp đăng, rà soát tuần | `campaigns/xay-kenh/` | có | đang dùng |
 | `pheu-va-tu-khoa` | `leader` | Rút bài thắng, bình luận theo giai đoạn phễu, từ khoá khách dùng, 6 hướng bài tuần sau (lịch tự chạy chiều thứ Năm) | `campaigns/pheu-tu-khoa/` | có | đang dùng |
+| `nhan-rong` | `leader` | Chủ hỏi làm sao tăng doanh số, muốn chép cách đang bán tốt sang nơi khác, đơn không tăng dù khách vào nhiều hơn | `thanh-pham/<mã việc>/nhan-rong.md` | có | đang dùng |
+| `khung-ban-hang` | mọi vai, đọc kèm | Khung đối chiếu cho việc nhằm làm khách mua, mua thêm, mua lại. Không phải loại việc để giao phiếu | không có thành phẩm riêng | có | đang dùng |
 | `xu-ly-khung-hoang` | `leader` | Có phản ứng xấu lan rộng, lỗi đã tới tay khách, hoặc bị tố công khai | `thanh-pham/<mã việc>/` | có | đang dùng |
 | `quet-noi-dau` | `nghien-cuu` | Ba nỗi đau khách đang nói, có câu nguyên văn và link | `thanh-pham/<mã việc>/noi-dau.md`, `campaigns/y-tuong-inbox.md` | có | đang dùng |
 | `ho-so-doi-thu` | `nghien-cuu` | Hồ sơ một đối thủ | `wiki/doi-thu.md` | có | đang dùng |

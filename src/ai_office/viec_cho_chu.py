@@ -148,11 +148,9 @@ def _ky_nang(conn: sqlite3.Connection, quyet_dinh_cho: set[str]) -> list[dict[st
 
 
 def _o_may(conn: sqlite3.Connection, root: Path) -> list[dict[str, str]]:
-    from .desktop_notices import cau_hoi_dang_cho, list_notices
+    from .desktop_notices import o_may
 
-    ds = cau_hoi_dang_cho(conn, root)
-    co = {d["session_id"] for d in ds}
-    ds += [d for d in list_notices(conn, root) if d["session_id"] not in co]
+    ds = o_may(conn, root)
     return [_muc("o_may", f"{d['session_id']}|{d['luc']}", f"{d['ten']}: {d['loai_ten']}", d["noi_dung"]) for d in ds]
 
 

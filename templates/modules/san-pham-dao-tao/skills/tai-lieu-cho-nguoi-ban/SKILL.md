@@ -34,7 +34,7 @@ Sản phẩm không có trong trang sản phẩm, hoặc chưa có giá: đặt 
 3. Viết phần 3: chép nguyên văn giá, đơn vị, chính sách, khuyến mãi còn hạn kèm đến ngày. Ghi ngày chép.
 4. Viết phần 4: chọn 5 câu khách hay hỏi có trong bảng đã duyệt, chép nguyên văn câu trả lời và số dòng. Chưa đủ 5 câu đã duyệt: dòng thiếu ghi `chưa có dữ liệu`.
 5. Viết phần 5, "Điều không được nói": chép từ mục 4 trang sản phẩm và từ cấm trong trang thương hiệu.
-6. Viết phần 6, "Khi nào chuyển chủ": khách hỏi điều ngoài tài liệu, xin giảm giá, khiếu nại, hỏi về sức khoẻ hoặc pháp lý.
+6. Viết phần 6, "Khi nào chuyển chủ": khách hỏi điều ngoài tài liệu, nói đã được hứa giảm hoặc nhắc lại một mức giá sau khi đã nghe chưa có chương trình giảm, khiếu nại, hỏi về sức khoẻ hoặc pháp lý.
 7. Viết 3 câu tự kiểm, mỗi câu có đáp án nằm trong tài liệu: một câu về giá, một câu về chính sách, một câu về điều không được nói.
 8. Gom mọi ô `chưa có dữ liệu` thành câu hỏi cho chủ.
 9. Đếm chữ phần gửi người bán (từ phần 1 đến 3 câu tự kiểm). Quá 450 chữ thì cắt câu giải thích, không cắt dữ kiện.

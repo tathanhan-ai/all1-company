@@ -24,9 +24,9 @@ Ngành nào khách cũng hỏi những điều này trước khi quyết. Điề
 
 - Câu hỏi then chốt (khách trả lời xong là chọn giúp được ngay, ví dụ mấy người ăn, bé mấy tuổi, chiều cao cân nặng, bao nhiêu người dùng): chưa có dữ liệu
 
-| Sản phẩm, dịch vụ | Các lựa chọn đang có | Chọn theo gì | Điều khách hay hỏi thêm (thành phần, thời lượng, chất liệu, cỡ thật) | Giá đã gồm gì (trong hộp, trong gói có gì, mấy cái), chưa gồm gì | Cập nhật |
-|---|---|---|---|---|---|
-| chưa có dữ liệu | | | | | |
+| Sản phẩm, dịch vụ | Các lựa chọn đang có | Chọn theo gì | Điều khách hay hỏi thêm (thành phần, thời lượng, chất liệu, cỡ thật) | Giá đã gồm gì (trong hộp, trong gói có gì, mấy cái), chưa gồm gì | Dùng được bao lâu, phần nào phải thay, hay mua cho dịp nào | Cập nhật |
+|---|---|---|---|---|---|---|
+| chưa có dữ liệu | | | | | | |
 
 ### Riêng món liên quan sức khoẻ, đồ điện, đồ ăn uống, đồ trẻ em
 
@@ -62,7 +62,28 @@ Không bán nhóm này thì ghi "không áp dụng". Chưa điền đủ thì AI
 
 Khuyến mãi quá ngày kết thúc coi như không còn. Không nhắc tới trong nội dung mới.
 
+## 3b. Mời thêm đã duyệt
+
+Soạn bằng skill `ban-them-dung-luc`, chủ duyệt rồi mới chép vào đây. AI chỉ mời món có trong bảng, một món, một lần, sau khi khách chốt món chính.
+
+| Khách chốt | Mời thêm | Câu mời, nguyên văn | Giá thêm | Ngày chủ duyệt |
+|---|---|---|---|---|
+| chưa có dữ liệu | | | | |
+
+- Khách nói không: chưa có dữ liệu
+- Khách đồng ý, báo tổng mới và đang nhờ thêm vào đơn: chưa có dữ liệu
+
+Món bắt buộc đi kèm, thiếu thì món chính không dùng được, phải nói ngay khi tư vấn:
+
+| Món chính | Cần thêm gì | Giá |
+|---|---|---|
+| chưa có dữ liệu | | |
+
 ## 4. Điều không được nói về sản phẩm
+
+- chưa có dữ liệu
+
+Món chỉ người thật được trả lời (AI không báo giá, không chọn giúp, không mời):
 
 - chưa có dữ liệu
 

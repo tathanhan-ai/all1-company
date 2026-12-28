@@ -16,7 +16,8 @@ Nhận ra đoạn chat cũ (đọc tối đa `DOC_TOI_DA_DONG` dòng đầu củ
 Chỉ đổi khi: đúng một dòng `ĐANG DÙNG` khớp, vai đó chỉ có đúng một dòng `ĐANG DÙNG`, và mã cũ không còn sống (nhịp
 tim `da_dong`, không có nhịp, hoặc nhịp cũ hơn `SONG_NEU_NHIP_TRONG_S` mà không còn chờ hay đang làm theo
 `hang_viec._trang_thai_song`). Mã cũ còn sống thì giữ nguyên và ghi cảnh báo: hai đoạn chat cùng vai không bao giờ
-giành một dòng. Ghi tệp tạm rồi `os.replace`, chỉ đổi đúng ô "Mã phiên" của dòng đó; ghi nhật ký `doi_ma_phien` vào
+giành một dòng. App cho biết địa chỉ của phiên mới mà khác địa chỉ trong sổ thì đó là đoạn chat khác trùng tên (đoạn CEO mở
+thêm, `ceo_phu`), không đổi. Ghi tệp tạm rồi `os.replace`, chỉ đổi đúng ô "Mã phiên" của dòng đó; ghi nhật ký `doi_ma_phien` vào
 `ops/phien-tu-dong.jsonl`. Dòng CEO: phiên trực (`.claude/state/truc_ban.json`) đang trỏ mã cũ thì trỏ sang mã mới, để
 waiter của phiên mới chờ đúng hàng Trực ban (hàng của `ceo`).
 
@@ -260,6 +261,12 @@ def _cap_nhat(
         return _kq(False, "không khớp dòng nào")
     row = ung[0]
     vai, cu = _slug(row["vai"]), str(row["ma_phien"])
+    if row.get("local_id"):
+        from .desktop_watchdog import desktop_local_id_for
+
+        dia_chi = desktop_local_id_for(sid)
+        if dia_chi and dia_chi != row["local_id"]:
+            return _kq(False, "đoạn chat khác, trùng tên", vai=vai)  # nhận dòng thì địa chỉ nhắn vẫn trỏ đoạn cũ
     canh_bao = {"event": "doi_ma_phien_bo_qua", "session_id": sid, "vai": vai, "tu": cu}
     if len(ung) > 1 or sum(1 for r in dang_dung if _slug(r["vai"]) == vai) != 1:
         _ghi_nhat_ky(root, {**canh_bao, "ly_do": "nhiều dòng ĐANG DÙNG cùng vai"})

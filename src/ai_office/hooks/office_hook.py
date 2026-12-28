@@ -1020,9 +1020,11 @@ def handle_session_start(
     else:
         role_slug = "ceo"
         session_title = "CEO"
+        if source == "startup" and _ceo_chinh_khac(data, project_root) is not None:
+            session_title = ""  # đoạn mở thêm: lời đầu của chủ mới quyết (`_xet_ceo_phu`), chưa đặt tên CEO cho nó
 
     now_hm = _now_local_hm()
-    if source == "startup" and not saved_role:
+    if source == "startup" and not saved_role and session_title:
         session_meta = (
             f"Mã phiên này: {safe_sid}. Tên phiên: {session_title}. "
             f"Giờ hiện tại: {now_hm}. Sổ phiên: ops/so-phien.md."
@@ -1058,10 +1060,92 @@ def handle_session_start(
 
     hook_out: dict[str, Any] = {
         "hookEventName": "SessionStart",
-        "sessionTitle": session_title,
+        **({"sessionTitle": session_title} if session_title else {}),
         "additionalContext": injected,
     }
     return {"hookSpecificOutput": hook_out}
+
+
+# --- Đoạn chat mở thêm trong thư mục công ty (`ai_office.ceo_phu`) ---------------------------------------
+
+
+def _ceo_chinh_khac(data: dict[str, Any], project_root: Path) -> Any:
+    """CEO chính của công ty khi đoạn chat này là đoạn mở thêm; None khi không phải, hoặc không xét được."""
+    try:
+        from ai_office import ceo_phu
+
+        return ceo_phu.xet(project_root, str(data.get("session_id") or ""), str(data.get("transcript_path") or "") or None)
+    except Exception:  # noqa: BLE001 - xét hỏng thì đoạn chat chạy như trước
+        return None
+
+
+def _la_ceo_phu(data: dict[str, Any], state_dir: Path) -> bool:
+    from ai_office.ceo_phu import TEN
+
+    return (_get_session_role(state_dir, sanitize_session_id(data.get("session_id"))) or {}).get("title") == TEN
+
+
+def _xet_ceo_phu(data: dict[str, Any], project_root: Path, state_dir: Path, prompt: str) -> tuple[str, str]:
+    """(lời nhắc cho đoạn chat, tên đoạn chat cần đặt); hai chuỗi rỗng khi đoạn chat không liên quan tới CEO phụ."""
+    try:
+        from ai_office import ceo_phu
+        from ai_office.duyet_chat import la_chu_go
+        from ai_office.hooks.truc_ban_hook import START_RE, STOP_RE
+
+        sid = sanitize_session_id(data.get("session_id"))
+        vai = _get_session_role(state_dir, sid)
+        if os.environ.get("AI_OFFICE_HEADLESS") == "1" or (vai and vai["role_slug"] != "ceo"):
+            return "", ""  # lượt chạy ẩn của máy chủ, hoặc đoạn chat của một vai
+        dang_phu = bool(vai) and vai["title"] == ceo_phu.TEN
+        if START_RE.search(prompt) and not STOP_RE.search(prompt):
+            cu = ceo_phu.ceo_cu_con_mo(project_root, sid)
+            if dang_phu:
+                _save_session_role(state_dir, sid, title=ceo_phu.TEN_CEO, role_slug="ceo")
+            return (ceo_phu.cau_nhan_ca_thay(cu) if cu else ""), (ceo_phu.TEN_CEO if dang_phu or cu else "")
+        chinh = _ceo_chinh_khac(data, project_root)
+        if chinh is None:
+            if not dang_phu:
+                return "", ""
+            _save_session_role(state_dir, sid, title=ceo_phu.TEN_CEO, role_slug="ceo")
+            return ceo_phu.CAU_LA_CEO_CHINH, ceo_phu.TEN_CEO
+        if dang_phu:
+            return ceo_phu.cau_ngan(chinh), ""
+        if prompt.lstrip().lower().startswith("<scheduled-task") or not la_chu_go(prompt):
+            return ceo_phu.CAU_KHONG_PHAI_CHU_MO, ""
+        _save_session_role(state_dir, sid, title=ceo_phu.TEN, role_slug="ceo")
+        _append_session_audit(
+            project_root, {"ts": now_iso(), "event": "ceo_phu", "session_id": sid, "ceo_chinh": chinh.session_id}
+        )
+        return ceo_phu.cau_day_du(chinh), ceo_phu.TEN
+    except Exception:  # noqa: BLE001 - lời nhắc hỏng không được làm hỏng lượt gõ của chủ
+        return "", ""
+
+
+def _ceo_phu_bi_chan(data: dict[str, Any], project_root: Path, state_dir: Path) -> dict[str, Any] | None:
+    """PreToolUse ở đoạn CEO phụ: việc của công ty thì từ chối kèm lời chỉ đúng chỗ. Các chốt sẵn có vẫn là lớp chặn thật
+    (đoạn chat không có vai trong sổ); câu của chúng bảo "ghi sổ phiên rồi gọi lại", CEO phụ làm theo thì giành dòng CEO."""
+    tool_name = data.get("tool_name")
+    if not (
+        tool_name in CHI_CEO_TOOLS or tool_name in (TEAM_SEND_TOOL, TEAM_START_TOOL)
+        or tool_name in TEAM_ID_TOOLS or la_cong_cu_all1_chat(tool_name) or _la_cong_cu_phieu(tool_name)
+    ):
+        return None
+    try:
+        from ai_office import ceo_phu
+
+        if not _la_ceo_phu(data, state_dir):
+            return None
+        chinh = _ceo_chinh_khac(data, project_root)
+        if chinh is None:
+            return None
+        if tool_name == TEAM_SEND_TOOL or tool_name in TEAM_ID_TOOLS:
+            tham_so = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+            dich = str(tham_so.get("to") or tham_so.get("session_id") or "").strip()
+            if dich in ("self", chinh.local_id) or dich not in _company_session_ids(project_root, state_dir):
+                return None  # bàn giao việc dở cho CEO chính, đổi tên hay lưu trữ chính mình, nhắn tác vụ con của mình
+        return _chrome_quyet_dinh("deny", ceo_phu.CAU_TU_CHOI)
+    except Exception:  # noqa: BLE001 - để các chốt sẵn có xét tiếp
+        return None
 
 
 # --- Hộp "bước tiếp" cuối lượt của CEO lên web ---------------------------------------------------------
@@ -1340,11 +1424,17 @@ def handle_user_prompt_submit(
     prompt = nfc(str(data.get("prompt") or "")).strip()
     first_line = dong_lenh_dau(prompt)
     m = _NHAN_VAI_RE.match(first_line) if first_line else None
+    if m and (_vai_theo_ten_doan_chat(project_root, m.group(1) or "") or resolve_role_label(m.group(1) or ""))[0] == "ceo":
+        if _ceo_chinh_khac(data, project_root) is not None:
+            m = None  # `/nhan-vai CEO` ở đoạn mở thêm không làm nó thành CEO; chuyển CEO thì gõ /truc-ban
     if not m:
         sid = sanitize_session_id(data.get("session_id"))
         if not _get_session_role(state_dir, sid):
             _vai_theo_so_phien(project_root, state_dir, sid)
+        nhac_phu, ten_moi = _xet_ceo_phu(data, project_root, state_dir, prompt)
         additional_context = f"Giờ hiện tại: {now_hm}."
+        if nhac_phu:
+            additional_context = f"{additional_context}\n{nhac_phu}"
         duyet = _duyet_qua_chat(data, project_root)
         if duyet:
             additional_context = f"{additional_context}\n{duyet}"
@@ -1353,6 +1443,7 @@ def handle_user_prompt_submit(
         return {
             "hookSpecificOutput": {
                 "hookEventName": "UserPromptSubmit",
+                **({"sessionTitle": ten_moi} if ten_moi else {}),
                 "additionalContext": additional_context,
             }
         }
@@ -3732,6 +3823,9 @@ def handle_pre_tool_use(
             )
         except Exception:  # noqa: BLE001 - hook hỏng giữa chừng: đoạn chat của đội vẫn không được đứng ở hộp hỏi
             return luoi_hop_hoi({**data, "hook_event_name": "PreToolUse"}, project_root, core_url=core_url)
+    chan_phu = _ceo_phu_bi_chan(data, project_root, state_dir)
+    if chan_phu is not None:
+        return chan_phu
     if tool_name in TEAM_SESSION_TOOLS:
         try:
             decision = handle_team_session_tool(data, project_root, state_dir)

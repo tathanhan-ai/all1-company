@@ -875,6 +875,14 @@ def _dispatch_desktop_bridge(store: OfficeMemoryStore, name: str, args: dict[str
         touch_heartbeat(store.db_path_str, session_id=sid, role=TRUC_BAN_ROLE, state="cho_lenh", detail="tuc truc")
         return {"ok": True}
     if name == "dang_ky_phien":
+        from .ceo_phu import chan_dang_ky
+
+        tu_choi = chan_dang_ky(
+            Path(store.office_root), vai=str(args.get("vai") or ""), local_id=str(args.get("local_id") or ""),
+            ma_phien=str(args.get("ma_phien") or ""),
+        )
+        if tu_choi:
+            return {"ok": False, "error": tu_choi}
         try:
             res = register_session(
                 store.conn,

@@ -253,6 +253,7 @@ SIXTEEN_CANONICAL_ROLES: tuple[dict[str, Any], ...] = (
             "xu-ly-khung-hoang",
             "xay-kenh-tu-so-0",
             "pheu-va-tu-khoa",
+            "nhan-rong",
         ),
         avatar_2d_id=9,
         glb_file="character-female-d.glb",
@@ -504,6 +505,10 @@ SIXTEEN_CANONICAL_ROLES: tuple[dict[str, Any], ...] = (
             "cham-khach-im-lang",
             "chung-cat-hoi-thoai",
             "soat-ai-kenh-chat",
+            "chon-giup-khach",
+            "ban-them-dung-luc",
+            "cham-khach-sau-mua",
+            "luyen-tu-van",
             "ban-giao-all1",
         ),
         avatar_2d_id=6,
@@ -662,7 +667,13 @@ def resolve_canonical_slug(slug_or_alias: str) -> str:
 # Kỹ năng thêm vào một vai sau khi đã có công ty chạy vai đó. Bảng nhân sự của công ty chỉ gieo một lần, nên thêm ở đây thì
 # công ty cũ mới thấy (`them_ky_nang_moi`).
 KY_NANG_THEM_SAU: dict[str, frozenset[str]] = {
-    "sale-cskh": frozenset({"cham-khach-im-lang", "chung-cat-hoi-thoai", "soat-ai-kenh-chat"}),
+    "sale-cskh": frozenset(
+        {
+            "cham-khach-im-lang", "chung-cat-hoi-thoai", "soat-ai-kenh-chat",
+            "chon-giup-khach", "ban-them-dung-luc", "cham-khach-sau-mua", "luyen-tu-van",
+        }
+    ),
+    "leader": frozenset({"nhan-rong"}),
 }
 
 

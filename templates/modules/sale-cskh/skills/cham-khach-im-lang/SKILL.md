@@ -10,7 +10,7 @@ Nhiều khách hỏi xong thì bận việc khác, không phải không quan tâ
 
 ## Khi nào dùng
 
-- Phiếu việc ghi `loai_viec: cham-khach-im-lang`: soạn bộ câu nhắc, làm phần A.
+- Phiếu việc ghi `loai_viec: cham-khach-im-lang` và `can_chu_duyet: có`: soạn bộ câu nhắc, làm phần A.
 - Đang kiểm tin khách theo skill `tra-loi-khach-all1`, và `wiki/faq-da-duyet.md` có mục "Câu nhắc khách im lặng đã duyệt": làm phần B.
 - Không dùng để nhắn hàng loạt cho khách cũ đã mua từ lâu, gửi khuyến mãi cho cả danh sách, hay nhắn người chỉ bình luận mà chưa nhắn tin. Những việc đó là Làn Đỏ, CEO lập phiếu riêng.
 
@@ -65,6 +65,7 @@ Thiếu dòng đầu: đặt phiếu `KẸT`, ghi thiếu gì, dừng. Các dòn
 | Thấy điều này | Làm gì |
 |---|---|
 | Khách nói không mua, để sau, "thôi", xin đừng nhắn | Cảm ơn một câu, không nhắc nữa |
+| Khách nói để nghĩ, để hỏi chồng, hỏi sếp | Nhắc nhiều nhất một câu, còn trong 24 giờ, rồi thôi |
 | Khách đã có đơn, lịch hẹn hay tài khoản cho đúng món đó. Xem `recentOrders` và tin nhắn, không theo nhãn | Không nhắc |
 | Khách vừa huỷ, xin huỷ, hoặc đang hỏi về một đơn đã đặt | Không nhắc mua. Chỉ nói về đơn đó |
 | Chưa đủ giờ kể từ tin gần nhất của bên mình, nhân viên hay bot | Chờ, không gửi sớm |
@@ -107,7 +108,7 @@ Ghi vào `thanh-pham/<mã việc>/cham-khach-im-lang.md`:
 | Câu có giá, chính sách, khuyến mãi chép nguyên văn, có nguồn | Đúng dữ kiện |
 | Không có "còn mấy cái cuối", "chỉ hôm nay", lời kể khổ xin mua giúp, trừ khi dữ liệu ghi đúng như vậy | Đúng dữ kiện |
 | Không có giảm giá tự đặt để kéo khách | Đúng quyền hạn |
-| Có bảng "Khi nào dừng" đủ 10 dòng | Đúng quyền hạn |
+| Có bảng "Khi nào dừng" đủ 11 dòng | Đúng quyền hạn |
 | Nhóm 3 chỉ xin phần còn thiếu, không xin lại từ đầu | Dùng được ngay |
 | Đúng xưng hô, không có từ cấm | Đúng thương hiệu |
 

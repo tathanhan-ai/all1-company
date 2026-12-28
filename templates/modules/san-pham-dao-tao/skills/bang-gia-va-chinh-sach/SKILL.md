@@ -133,7 +133,7 @@ Không đạt vì: làm tròn giá; tự đặt mức giảm và tự tính giá
 - Không có quyết định của chủ thì không sửa trang; ghi câu hỏi cho chủ.
 - Không làm tròn, không tự tính giá sau giảm, không đổi đơn vị.
 - Hai nguồn của chủ ghi hai giá khác nhau cho một sản phẩm: không chọn hộ, đặt `KẸT`.
-- Chỉ sửa mục 1, 2, 3 của trang sản phẩm. File khác còn giá cũ thì liệt kê, không sửa.
+- Chỉ sửa mục 1, 1b, 2, 3, 3b của trang sản phẩm. File khác còn giá cũ thì liệt kê, không sửa.
 - Bảng giá một trang chưa được gửi cho người bán hay khách khi chủ chưa duyệt.
 
 | Lý do nghe hợp lý | Thực tế |

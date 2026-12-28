@@ -24,6 +24,14 @@
 | Đổi giờ, huỷ thì sao | Quy định đặt cọc, giữ bàn bao lâu |
 | Có tốn thêm không | Phí giao, phí phục vụ, phụ thu ngày lễ, chỗ gửi xe |
 
+## Mời thêm hợp lý
+
+Gợi ý để soạn bảng mời thêm, chưa đo. Khi trả lời khách chỉ mời món có ở mục 3b `wiki/san-pham.md`.
+
+- **Hay hợp:** đồ uống không cồn, món kèm, nến và dao đĩa cho bánh. Gọi tên một món cụ thể, đừng hỏi "có lấy thêm gì không".
+- **Lúc mời:** ngay khi chốt món, trước khi bếp làm.
+- **Không mời:** món có thứ khách vừa nói kiêng; khách đang vội giờ; rượu bia (khách hỏi thì đáp).
+
 ## Nhịp nhắc khách im lặng
 
 khách thường hỏi ngay trước bữa. Nhắc **một lần sau 15 đến 20 phút**; qua giờ ăn thì thôi. Đặt tiệc, đặt bánh: nhắc thêm một lần trong cùng ngày.

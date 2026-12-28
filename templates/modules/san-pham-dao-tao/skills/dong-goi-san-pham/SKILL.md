@@ -13,6 +13,7 @@ Một gói đáng bán khi nó bớt cho khách một việc có thật. Vai so�
 - Phiếu việc ghi `loai_viec: dong-goi-san-pham`.
 - Không dùng để ghi giá gói chủ đã chốt vào trang sản phẩm (skill `bang-gia-va-chinh-sach`).
 - Không dùng cho đợt khuyến mãi của sàn (skill `van-hanh-gian-hang-san`).
+- Chỉ muốn AI mời thêm một món lẻ sau khi khách chốt, không có giá gói: skill `ban-them-dung-luc` của Sale & CSKH.
 
 ## Đầu vào bắt buộc
 
@@ -31,7 +32,7 @@ Thiếu một dòng trong bảng, hoặc trang còn ghi `chưa có dữ liệu` 
 2. Chọn 2 đến 3 nỗi đau hoặc điều e ngại trong trang khách hàng mà một gói giải được. Chép câu nguyên văn và nguồn.
 3. Với mỗi nỗi đau, soạn một phương án gói. Mỗi gói điền đủ 4 ô: tên, cho ai, gồm gì, bớt được việc gì cho khách.
 4. Ở ô "bớt được việc gì", chọn đúng một trong bốn kiểu và viết thành một câu: khách đỡ phải chọn, khách có kết quả sớm hơn, khách đỡ công hơn, khách bớt lo mua sai. Câu này chỉ dùng dữ kiện có trong trang sản phẩm.
-5. Tính tổng giá lẻ của gói, ghi rõ phép cộng. Ô "Giá gói" ghi `chưa có dữ liệu`.
+5. Tính tổng giá lẻ của gói, ghi rõ phép cộng. Ô "Giá gói" ghi `chưa có dữ liệu`. Có giá vốn thì ghi thêm giá sàn theo mục 9 của `.claude/skills/khung-ban-hang/cong-thuc-va-bang-tra.md`, để chủ khỏi chốt dưới mức lỗ.
 6. Gói có quà, giới hạn số lượng hoặc thời hạn: chỉ ghi khi trang sản phẩm hoặc phiếu đã có. Chưa có thì đưa thành câu hỏi cho chủ.
 7. Ghi câu hỏi cho chủ cho từng gói: giá gói, điều kiện, thời hạn, số lượng bán được thật.
 8. Đặt tên gói bằng từ khách dùng (mục 4 trang khách hàng), đúng từ cấm trong `wiki/thuong-hieu.md`.
@@ -61,6 +62,7 @@ Ghi vào `thanh-pham/<mã việc>/goi-san-pham.md`:
 | Bớt được việc gì cho khách | [một câu] |
 | Nỗi đau dẫn theo | "[câu nguyên văn]" [nguồn] |
 | Tổng giá lẻ | [phép cộng] = [tổng] |
+| Giá sàn, dưới mức này là lỗ | [phép cộng giá vốn, gói hàng, phí giao; hoặc: chưa có dữ liệu] |
 | Giá gói | chưa có dữ liệu |
 | Quà, thời hạn, số lượng | [đã chốt kèm nguồn, hoặc: chưa có dữ liệu] |
 

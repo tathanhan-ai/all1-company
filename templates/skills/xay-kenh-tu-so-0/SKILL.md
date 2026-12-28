@@ -13,6 +13,7 @@ bước nào bảo đảm một bài chắc chắn viral; đừng hứa điều 
 
 - Phiếu việc ghi `loai_viec: xay-kenh-tu-so-0`, kèm tên kênh.
 - Kênh mới mở, hoặc kênh đã có nhưng `wiki/tuyen-noi-dung.md` còn trống, chưa có kho bài đăng trước, chưa có nhịp đăng.
+- Đã có cách làm đang chạy tốt ở trang, kênh khác và muốn chép sang: skill `nhan-rong`.
 - Không dùng cho một chiến dịch có hạn (skill `ke-hoach-chien-dich`), cho việc soát hồ sơ kênh (skill `thiet-lap-kenh`
   của Social), hay cho lịch đăng từng tuần (skill `lich-noi-dung-tuan` của Social).
 

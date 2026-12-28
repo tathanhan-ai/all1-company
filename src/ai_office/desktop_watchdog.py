@@ -143,10 +143,14 @@ def desktop_local_id_for(cli_session_id: str, dirs: list[Path] | None = None) ->
     """
     if not cli_session_id:
         return None
+    dau_hieu = cli_session_id.encode("utf-8")
     for folder in dirs if dirs is not None else _desktop_session_dirs():
         for path in folder.glob("*/*/local_*.json"):
             try:
-                data = json.loads(path.read_text(encoding="utf-8"))
+                raw = path.read_bytes()
+                if dau_hieu not in raw:  # each file is about 1 MB: parse only the one that names this session
+                    continue
+                data = json.loads(raw.decode("utf-8"))
             except (OSError, ValueError):
                 continue
             if (

@@ -136,6 +136,10 @@ Vai này lo khâu trả lời khách: kịch bản tư vấn, bộ câu hỏi th
 5. `xu-ly-phan-doi`: khi đã có số lần gặp từ báo cáo hội thoại.
 6. `cham-khach-im-lang`: khi việc trả lời khách đang nhắn đã đều tay.
 7. `chung-cat-hoi-thoai`: sau 2 đến 4 tuần trực tin, khi có từ 30 khách mới, rồi mỗi tháng một lần.
+8. `chon-giup-khach`: ngay khi mục 1 và 1b của trang sản phẩm đã đủ.
+9. `luyen-tu-van`: trước khi vai tự trả lời khách, rồi sau mỗi lần đổi giá hay kịch bản.
+10. `ban-them-dung-luc`: khi khách đủ thông tin đã đều có mã đơn trong ngày.
+11. `cham-khach-sau-mua`: khi đã có đơn cũ để tính nhịp, và khiếu nại được xử lý đều.
 
 ## cham-khach-im-lang
 
@@ -170,6 +174,39 @@ Vai này lo khâu trả lời khách: kịch bản tư vấn, bộ câu hỏi th
 - **Luật cứng:**
   - Không thử trên khách thật. Không tự bật, tắt AI.
   - Câu trả lời thử phải chép từ lần thử thật.
+
+## chon-giup-khach
+
+- **Dùng khi:** khách hay hỏi nên lấy loại nào; AI liệt kê cả danh mục thay vì tư vấn; vừa có sản phẩm mới.
+- **Đầu vào:** `wiki/san-pham.md` (mục 1, 1b, 4), câu khách thật khi phân vân.
+- **Đầu ra:** `thanh-pham/<mã việc>/bang-chon.md`; chủ duyệt rồi vào mục 1b của `wiki/san-pham.md` và `wiki/faq-da-duyet.md`.
+- **Các bước chính:** tìm câu then chốt; mỗi điều khách nói một món chính, nhiều nhất một món thay thế, một lý do; đủ 5 dòng "không bán hoặc bán ít hơn"; thử bảng trên 5 khách cũ.
+- **Luật cứng:** không cam kết kết quả; công dụng sức khoẻ chỉ khi có giấy tờ.
+
+## ban-them-dung-luc
+
+- **Dùng khi:** muốn khách mua nhiều hơn mỗi đơn; khách hay tự hỏi món đi kèm; AI mời lung tung.
+- **Đầu vào:** `wiki/san-pham.md`, đơn 60 đến 90 ngày, câu khách tự hỏi mua thêm.
+- **Đầu ra:** `thanh-pham/<mã việc>/bang-moi-them.md`; chủ duyệt rồi vào mục 3b của `wiki/san-pham.md`.
+- **Các bước chính:** gom món có thể mời, bỏ món khách không cần, chọn nhiều nhất một món, tính lãi, viết câu mời có lối từ chối.
+- **Luật cứng:**
+  - Một món, một lần, sau khi chốt. Khách nói không là dừng.
+  - Không mời khách đang khiếu nại, vừa huỷ, hết tiền, đang sợ, bị hại sau khi dùng.
+
+## cham-khach-sau-mua
+
+- **Dùng khi:** khách mua một lần rồi thôi; sản phẩm có phần tiêu hao; dịch vụ theo kỳ.
+- **Đầu vào:** ngày mua và món mua của khách cũ, thời gian dùng của từng món.
+- **Đầu ra:** `thanh-pham/<mã việc>/cham-khach-sau-mua.md`; chủ duyệt rồi vào `wiki/faq-da-duyet.md`.
+- **Các bước chính:** tính nhịp từng món; bốn loại tin; rẽ nhánh theo câu trả lời; lọc khách đã bảo dừng.
+- **Luật cứng:** không tự gửi tin nào; khách chưa đồng ý nhận tin thì không gửi tin mời.
+
+## luyen-tu-van
+
+- **Dùng khi:** trước khi cho AI hay người mới trả lời khách; sau khi đổi giá, kịch bản, bảng mời thêm; trước mỗi bước nhân rộng.
+- **Đầu vào:** `de-thi.md` của skill; người chấm giữ `dap-an.md`; phần B cần 30 cuộc thật.
+- **Đầu ra:** `thanh-pham/<mã việc>/luyen-tu-van.md` và `cham.md` do người chấm ghi.
+- **Luật cứng:** một lỗi nặng là chưa đạt; người làm bài không mở đáp án, không tự chấm cuộc của mình.
 
 ## tra-loi-khach-all1
 

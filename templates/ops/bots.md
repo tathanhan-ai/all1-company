@@ -76,6 +76,7 @@ Mỗi loại việc trùng tên với một skill (đồng bộ với bảng `sk
 | `leader` | `xu-ly-khung-hoang` | 1 | 0 | |
 | `leader` | `xay-kenh-tu-so-0` | 1 | 0 | |
 | `leader` | `pheu-va-tu-khoa` | 1 | 0 | |
+| `leader` | `nhan-rong` | 1 | 0 | |
 | `nghien-cuu` | `quet-noi-dau` | 1 | 0 | |
 | `nghien-cuu` | `ho-so-doi-thu` | 1 | 0 | |
 | `nghien-cuu` | `chan-dung-khach-hang` | 1 | 0 | |
