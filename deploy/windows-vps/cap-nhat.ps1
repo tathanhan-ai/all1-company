@@ -98,7 +98,11 @@ function Get-ThuVienNode([string]$PackageJson) {
     $j = Get-Content -LiteralPath $PackageJson -Raw -Encoding UTF8 | ConvertFrom-Json
     $deps = Get-SafeProp -Obj $j -Name 'dependencies' -Default $null
     if ($null -eq $deps) { return '' }
-    return (($deps.PSObject.Properties | Sort-Object Name | ForEach-Object { '{0}={1}' -f $_.Name, $_.Value }) -join ';')
+    $ra = (($deps.PSObject.Properties | Sort-Object Name | ForEach-Object { '{0}={1}' -f $_.Name, $_.Value }) -join ';')
+    # `overrides` ép số bản đã vá lỗ hổng: chỉ mục này đổi thì máy cũng phải cài lại, không thì giữ mãi thư viện cũ.
+    $ep = Get-SafeProp -Obj $j -Name 'overrides' -Default $null
+    if ($null -ne $ep) { $ra += '|' + (ConvertTo-Json -InputObject $ep -Compress -Depth 8) }
+    return $ra
 }
 
 # Công cụ dựng video (docs/26): FFmpeg + ffprobe trong tools\ffmpeg\bin hoặc trên PATH, edge-tts trong venv.

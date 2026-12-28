@@ -104,7 +104,7 @@ def form(tieu, ds, nut):
             + f'<div class="nut">{nut}</div></div>')
 
 
-CHAN = 'Hướng dẫn cài đặt và sử dụng · bản 5.3.90'
+CHAN = 'Hướng dẫn cài đặt và sử dụng · bản 5.3.91'
 
 
 def vo(n, chuong, tieu, dan, than):
@@ -179,7 +179,7 @@ def xuat(ra):
     TRANG[0] = ('<section class="bia"><div class="bt"><small>Hướng dẫn có hình, từng bước</small><h1>Văn phòng AI</h1>'
                 '<p>Cài đặt, kết nối, ra lệnh và duyệt ngay trong đoạn chat CEO,<br>quảng cáo Facebook, quản lý nhiều công ty</p></div>'
                 '<img src="cat/t-3d.png"><div class="bd"><div><b>Dành cho</b>Chủ cửa hàng và người cài đặt</div>'
-                '<div><b>Phiên bản</b>5.3.90</div><div><b>Ngày</b>28/12/2026</div></div></section>')
+                '<div><b>Phiên bản</b>5.3.91</div><div><b>Ngày</b>28/12/2026</div></div></section>')
     ml = ''
     for k, t in {'A': 'Cài đặt', 'B': 'Kết nối', 'C': 'Sử dụng hằng ngày', 'D': 'Quảng cáo Facebook', 'E': 'Nhiều công ty', 'F': 'Bảo trì'}.items():
         ml += f'<div class="nm"><h2><i>{k}</i>{t}</h2>' + ''.join(
