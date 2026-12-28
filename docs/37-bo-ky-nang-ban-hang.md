@@ -1,6 +1,6 @@
 # 37 · Bộ kỹ năng tư vấn, bán hàng, bán thêm, nhân rộng (28/12/2026)
 
-Trạng thái: đã gắn vào khung, chưa đóng gói. Mục 6 có 5 điều chủ dự án cần quyết; chưa quyết thì khung chạy theo cách ghi ở cột "Đang làm".
+Trạng thái: đã gắn vào khung ở bản 5.3.90, đã cài lên All1 ngày 28/12/2026. Mục 6 có 5 điều chủ dự án cần quyết; chưa quyết thì khung chạy theo cách ghi ở cột "Đang làm".
 
 Nguồn: bộ nhớ của hai văn phòng khách đang chạy thật (chỉ đọc, lấy cách làm), và năm mảng nghiên cứu trên mạng tra ngày 28/12/2026. Tài liệu này không có tên shop, tên khách, giá, mã hội thoại.
 
