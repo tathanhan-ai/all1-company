@@ -235,7 +235,7 @@ function Test-VanPhongCoreDungThuMuc([string]$py, [string]$engineDir) {
     $prev = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
-        $code = 'import os, sys; from pathlib import Path; import ai_office, yaml, fastapi, uvicorn, sqlite_vec, onnxruntime, PIL, playwright; mod = Path(os.path.normcase(str(Path(ai_office.__file__).resolve()))); root = Path(os.path.normcase(str(Path(sys.argv[1]).resolve()))); sys.exit(0 if mod.is_relative_to(root) else 2)'
+        $code = 'import os, sys; from pathlib import Path; import ai_office, yaml, fastapi, uvicorn, sqlite_vec, onnxruntime, PIL, playwright; from tokenizers import Tokenizer; Tokenizer.enable_padding; mod = Path(os.path.normcase(str(Path(ai_office.__file__).resolve()))); root = Path(os.path.normcase(str(Path(sys.argv[1]).resolve()))); sys.exit(0 if mod.is_relative_to(root) else 2)'
         $null = & $py -c $code $engineDir 2>$null
         return ($LASTEXITCODE -eq 0)
     } catch {

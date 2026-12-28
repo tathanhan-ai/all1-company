@@ -875,7 +875,11 @@ def _cli(ws, *args, capsys):
     return ma, capsys.readouterr().out
 
 
-def test_c2_cli_chot_ghi_dung_dong_cho_ban_duyet_moi_nhat(tmp_path, gui, capsys):
+def test_c2_cli_chot_ghi_dung_dong_cho_ban_duyet_moi_nhat(tmp_path, gui, capsys, monkeypatch):
+    from ai_office import dang_bai_cong_cu
+
+    # Lệnh dùng giờ thật và chỉ tra lô của tuần gần đây: không cố định ngày thì từ 28/12/2026 bài này tự hỏng.
+    monkeypatch.setattr(dang_bai_cong_cu, "_gio", lambda now=None: now or NOW)
     ws, posts = _ba_bai_5(tmp_path, 1)
     conn = _db(ws)
     h_cu = content_hash(ws, load_week(ws, _vn(2026, 12, 14).date())[0])

@@ -139,6 +139,7 @@ vanphong_core_dung_thu_muc() {
 import os, sys
 from pathlib import Path
 import ai_office, yaml, fastapi, uvicorn, sqlite_vec, onnxruntime, PIL, playwright
+from tokenizers import Tokenizer; Tokenizer.enable_padding
 mod = Path(os.path.normcase(str(Path(ai_office.__file__).resolve())))
 root = Path(os.path.normcase(str(Path(sys.argv[1]).resolve())))
 sys.exit(0 if mod.is_relative_to(root) else 2)
