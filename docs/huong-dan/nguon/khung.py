@@ -162,9 +162,9 @@ td{border-bottom:.25mm solid #e1e5ee;padding:1.6mm 1.6mm;vertical-align:top}
 .gh .o{border:.3mm solid #d0d7de;border-radius:1.2mm;padding:1.1mm 2mm;background:#f6f8fa}.gh .chon{border-color:#d92d20;box-shadow:0 0 0 .3mm #d92d20;background:#fff}
 .gh .nut{background:#1a7f37;color:#fff;font-weight:600;border-radius:1.2mm;padding:1.2mm 3mm;width:fit-content;margin:2.4mm 0 0 auto}
 .rongform{width:86%;margin:0 auto 3mm}
-.ml{display:grid;grid-template-columns:1fr 1fr;gap:3mm 9mm;margin:2mm 0 3mm}.nm h2{margin:0 0 1.5mm;font-size:13pt}
+.ml{display:grid;grid-template-columns:1fr 1fr;gap:2.4mm 9mm;margin:1mm 0 2.4mm}.nm h2{margin:0 0 1mm;font-size:13pt}
 .nm h2 i{font-style:normal;display:inline-block;background:#1e3a9c;color:#fff;border-radius:1.3mm;width:7mm;height:7mm;line-height:6.8mm;text-align:center;margin-right:2.4mm;font-size:11pt}
-.nm a{display:flex;gap:2.4mm;color:inherit;text-decoration:none;padding:.95mm 0;font-size:10.6pt;border-bottom:.25mm solid #e1e5ee}
+.nm a{display:flex;gap:2.4mm;color:inherit;text-decoration:none;padding:.62mm 0;font-size:10.4pt;border-bottom:.25mm solid #e1e5ee}
 .nm a span{color:#1e3a9c;font-weight:700;flex:0 0 7mm}.nm a b{margin-left:auto;color:#5d667a}
 ul.kiem{list-style:none;padding:0}ul.kiem li{padding:1.3mm 0 1.3mm 8mm;position:relative;border-bottom:.25mm solid #e1e5ee}
 ul.kiem li:before{content:"";position:absolute;left:.5mm;top:1.8mm;width:4mm;height:4mm;border:.4mm solid #1e3a9c;border-radius:.8mm}
@@ -185,7 +185,7 @@ def xuat(ra):
         ml += f'<div class="nm"><h2><i>{k}</i>{t}</h2>' + ''.join(
             f'<a href="#p{s}"><span>{m}</span>{ti}<b>{s}</b></a>' for m, ti, s in MUC if m[0] == k) + '</div>'
     TRANG[1] = vo(2, 'MỤC LỤC', 'Làm theo thứ tự này',
-                  'Cài lần đầu: làm hết phần A, rồi B1, B2, B4. Phần B3, C9, D và E chỉ làm khi cần.',
+                  'Cài lần đầu: làm hết phần A, rồi B1, B2, B4. Phần B3, C9, C12, D và E chỉ làm khi cần.',
                   f'<div class="ml">{ml}</div>' + hop('luu', 'Ảnh chụp dùng công ty mẫu “Mỹ Phẩm Xanh”. Chấm đỏ có số trong ảnh ứng với '
                   'số đỏ trong lời hướng dẫn. Hình ghi “Hình minh hoạ” là hình vẽ lại, màn hình thật có thể khác đôi chút.'))
     (S / 'sach.html').write_text('<!doctype html><html lang="vi"><meta charset="utf-8"><title>Văn phòng AI: hướng dẫn cài đặt và sử dụng</title>'

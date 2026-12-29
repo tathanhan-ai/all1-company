@@ -325,8 +325,8 @@ trang(P, 'AI trả lời tin nhắn của khách',
           chat('CEO · Claude Desktop', [('ho', '1 khiếu nại của khách chờ anh/chị quyết đã quá 2 giờ: khách báo hũ kem hở nắp, xin đổi.'), ('toi', 'Đổi hũ mới, shop chịu phí giao'),
                                         ('ho', 'Đã chuyển cho Chốt Sale trả lời khách.')]) + mh('CEO nhắc khi khách chờ lâu')),
       bang(['AI tự trả lời', 'AI hỏi anh/chị trước'], [
-          ['Giá, còn hàng, phí giao, cách đặt, giờ làm việc. Khách đủ thông tin thì lên đơn nháp trả tiền khi nhận hàng.',
-           'Xin giảm giá, khiếu nại, đổi trả, hoàn tiền, đơn chuyển khoản, chuyện sức khoẻ, câu chưa có trong sổ tay.']], '50% 50%'),
+          ['Giá, còn hàng, phí giao, cách đặt, giờ làm việc. Khách xin bớt thì nói hiện chưa có chương trình giảm. Khách đủ thông tin thì lên đơn nháp trả tiền khi nhận hàng.',
+           'Khách nói đã được hứa giảm hoặc cứ nhắc lại một mức giá, khiếu nại, đổi trả, hoàn tiền, đơn chuyển khoản, chuyện sức khoẻ, câu chưa có trong sổ tay.']], '50% 50%'),
       '<h2>Máy canh giúp anh/chị</h2>',
       bang(['Lúc nào', 'Làm gì'], [
           ['Mỗi giờ, ban ngày', 'Tìm khách đã cho đủ thông tin mà chưa có đơn, và khách nhân viên hẹn trả lời mà quên.'],
@@ -348,6 +348,37 @@ trang(P, 'Dùng trên điện thoại',
           ['<code>/tathetqc</code>', 'Tắt hết quảng cáo văn phòng đang quản lý.']], '30% 70%'),
       '<h2>Một ngày của anh/chị</h2>',
       bang(['Lúc', 'Việc'], [['Sáng, 5 phút', 'Mở Hộp thư, hoặc hỏi CEO “còn gì cần duyệt không?”, rồi duyệt.'], ['Trong ngày', 'Trả lời câu hỏi của đội khi bot nhắn.'], ['Tối, 5 phút', 'Đọc báo cáo của CEO, giao việc cho hôm sau.']], '30% 70%'), muc='C10')
+
+trang(P, 'Mỗi công ty một đoạn chat CEO',
+      hai(chat('CEO phụ · Claude Desktop', [('toi', 'Kiểm tra tin nhắn khách giúp tôi'),
+               ('ho', 'Đoạn chat này là CEO phụ. CEO chính của công ty ở đoạn chat <b>CEO</b>, anh/chị bấm vào đó rồi nhắn lại câu này giúp em.')]) + mh('Câu trả lời thật có thể khác'),
+          '<p>CEO chính giữ sổ, nhận việc từ web và Telegram, điều cả đội. Bấm tạo đoạn chat mới trong thư mục công ty thì đoạn đó là <b>CEO phụ</b>: hỏi đáp được, nhưng không nhắn khách, không giao việc.</p>'
+          '<p>Web và Telegram cũng báo <b>“Có hai đoạn chat CEO”</b>, bấm <b>Mở đoạn chat</b> là về đúng CEO.</p>'),
+      '<h2>Anh/chị muốn gì thì làm vậy</h2>',
+      bang(['Muốn', 'Làm'], [
+          ['Nhắn CEO', 'Mở lại đoạn chat <b>CEO</b> cũ ở cột bên trái của Claude Desktop, không bấm tạo đoạn mới. Không thấy thì nhấp đúp <b>KHOI-DONG-VAN-PHONG</b>.'],
+          ['Hỏi AI chuyện riêng', 'Tạo đoạn chat ở thư mục khác, không phải thư mục công ty.'],
+          ['Chuyển hẳn CEO sang đoạn mới', 'Gõ <code>/truc-ban</code> ở đoạn mới, rồi lưu trữ đoạn CEO cũ.']], '34% 66%'),
+      '<h2>Lỡ có hai đoạn thì dọn thế nào</h2>',
+      buoc('Ở đoạn CEO phụ, nhắn: <b>“Liệt kê khách đang dở và việc tôi vừa giao.”</b>', 'Chép danh sách đó sang đoạn CEO chính.', 'Lưu trữ đoạn CEO phụ.'),
+      hop('luu', 'Máy vừa lên từ bản cũ có thể đang có hai đoạn cùng tên CEO. Đóng hẳn rồi mở lại Claude Desktop, nhắn một câu vào từng đoạn: đoạn nào trả lời mình là CEO phụ thì dọn đoạn đó.'),
+      hop('cam', 'Đừng lưu trữ nhầm đoạn CEO chính. Việc web giao, việc hẹn giờ và lời nhắn của các phòng đều về đoạn đó.'), muc='C11',
+      dan='Đoạn chat mở thêm không thay được CEO. Nhắn đúng chỗ thì việc mới chạy.')
+
+trang(P, 'Dạy AI bán hàng giỏi hơn',
+      '<p>Nhắn CEO từng câu dưới đây, theo đúng thứ tự. Mỗi việc ra một bảng để anh/chị đọc và duyệt một lần, duyệt rồi AI mới dùng với khách.</p>',
+      bang(['Nhắn CEO', 'Được gì'], [
+          ['“Soạn bảng chọn giúp khách cho nhóm [sản phẩm]”', 'Khách nói gì thì gợi ý món nào, vì sao. Có cả lúc nên nói khách chưa cần mua.'],
+          ['“Cho Chốt Sale làm bài thi tư vấn”', '17 tình huống từ dễ tới khó, thêm tình huống riêng của ngành. Người khác chấm, một lỗi nặng là chưa đạt.'],
+          ['“Soạn bảng mời thêm”', 'Khách chốt món nào thì mời thêm món gì. Chỉ mời một món, một lần, sau khi chốt.'],
+          ['“Soạn tin chăm khách sau mua”', 'Hỏi thăm, nhắc khi tới hạn thay, mời quay lại. AI không tự gửi, anh/chị quyết ai gửi.'],
+          ['“Nên nhân rộng cái gì để tăng doanh số?”', 'Leader chỉ ra chỗ đang mất khách, tính lãi từng đơn, rồi mới đề xuất tăng.']], '42% 58%'),
+      '<h2>Cần có trước</h2>',
+      buoc('Bật vai <b>Chốt Sale</b> (phần C9).', 'Trong <b>Sổ tay doanh nghiệp</b>, trang sản phẩm có đủ giá, các lựa chọn, chính sách đổi trả.',
+           'Món nào chỉ anh/chị được tư vấn thì ghi vào trang sản phẩm, AI sẽ chuyển khách cho người thật.'),
+      hop('ok', 'Khách hỏi “nên lấy loại nào”, AI chọn đúng một món, có giá và một lý do hợp với khách đó.'),
+      hop('cam', 'Phần này mới thử bằng khách giả lập. Hai tuần đầu, nhắn CEO: <b>“Bốc 30 cuộc trò chuyện thật, chấm cách tư vấn”</b> rồi hãy tin số liệu.'), muc='C12',
+      dan='Không bắt buộc. Dùng sau khi AI đã trả lời khách ổn ở phần C9.')
 
 P = 'PHẦN D · QUẢNG CÁO FACEBOOK'
 trang(P, 'Quảng cáo Facebook: chuẩn bị',
@@ -446,32 +477,38 @@ trang(P, 'Đổi máy hoặc cài lại: lấy bộ nhớ cũ',
       buoc('Mở đoạn chat CEO, gõ <code>/truc-ban</code>. CEO không hỏi lại những phần đã duyệt.', 'Làm lại phần B1 (Telegram), B2 (truy cập từ xa) và gắn lại kho ở B4.', 'Xem trang <b>Tuần này</b>, bài cũ nào không đăng nữa thì bỏ.'),
       hop('cam', 'Khôi phục sẽ <b>thay</b> dữ liệu đang có trên máy. Bản đang có được cất vào thư mục <code>luu-tru</code> trước khi thay. Đoạn chat của máy cũ không chuyển sang được.'), muc='F2')
 
-trang(P, 'Khi gặp trục trặc',
+trang(P, 'Trục trặc với CEO và đội AI',
       bang(['Hiện tượng', 'Cách xử lý'], [
-          ['Web trên máy chủ không mở được', 'Nhấp đúp <b>KHOI-DONG-VAN-PHONG</b>, chờ khoảng 1 phút.'],
-          ['Lỡ xoá thư mục <code>C:\\VanPhongAI</code>', 'Giải nén gói mới, nhấp đúp <b>CAP-NHAT</b>. Phần mềm được cài lại, công ty giữ nguyên.'],
           ['Web báo “Trực ban chưa trực”', 'Mở Claude Desktop, vào đoạn chat CEO, gõ <code>/truc-ban</code>, nhấn Enter.'],
+          ['Có đoạn chat tên <b>CEO phụ</b>', 'Nhắn việc ở đoạn CEO chính, rồi lưu trữ đoạn phụ (phần C11).'],
+          ['Lịch chạy sai giờ, chênh nhiều tiếng', 'Đồng hồ máy chủ sai. Vào Cài đặt Windows → Ngày và giờ, bấm <b>Đồng bộ ngay</b>.'],
           ['Lỡ xoá đoạn chat CEO', 'Nhờ người cài đặt chạy <code>KHOI-DONG-VAN-PHONG.cmd -CeoMoi</code> để mở CEO mới.'],
           ['Đã quyết trong chat mà web vẫn hiện thẻ', 'Tải lại trang web. Vừa cập nhật bản mới thì đóng hẳn rồi mở lại Claude Desktop.'],
           ['Giao việc nhưng chưa ai làm', 'Xem Claude Desktop có đang chờ bấm cho phép không. Đội chỉ chạy khoảng 5 đoạn chat cùng lúc nên có thể đang xếp hàng.'],
+          ['Dải đỏ “Đang tạm dừng đăng bài”', 'Đọc lý do ghi trên dải. Ghi “máy văn phòng đang gặp sự cố” thì gọi người cài đặt.'],
+          ['CEO báo công ty khác đang dùng Chrome', 'Bình thường: hai công ty dùng chung một Chrome nên phải đợi lượt.']], '36% 64%'),
+      hop('luu', 'Chưa thấy đúng hiện tượng thì xem tiếp phần F4.'), muc='F3')
+
+trang(P, 'Trục trặc với web, kết nối và máy',
+      bang(['Hiện tượng', 'Cách xử lý'], [
+          ['Web trên máy chủ không mở được', 'Nhấp đúp <b>KHOI-DONG-VAN-PHONG</b>, chờ khoảng 1 phút.'],
+          ['Lỡ xoá thư mục <code>C:\\VanPhongAI</code>', 'Giải nén gói mới, nhấp đúp <b>CAP-NHAT</b>. Phần mềm được cài lại, công ty giữ nguyên.'],
           ['Bot báo “Đang khởi động” quá 2 phút', 'Nhấp đúp <b>KHOI-DONG-VAN-PHONG</b>, bấm <b>Yes</b> khi Windows hỏi quyền.'],
           ['Link từ xa không mở được', 'Gõ <code>/web</code> cho bot để lấy link mới. Không có link thì kiểm máy chủ còn bật không.'],
           ['Quên mật khẩu từ xa', 'Ngồi ở máy chủ, vào <b>Cài đặt → Truy cập từ xa</b>, đặt mật khẩu mới.'],
           ['Tổng quan báo sao lưu GitHub bị lỗi', 'Thường do mã hết hạn. Tạo mã mới theo phần B4, dán lại, bấm <b>Sao lưu lên GitHub ngay</b>.'],
           ['Sao lưu báo kho đã có bộ nhớ cũ', 'Máy mới đang gắn vào kho của lần cài trước. Làm phần F2 để lấy bộ nhớ về trước.'],
-          ['Dải đỏ “Đang tạm dừng đăng bài”', 'Đọc lý do ghi trên dải. Ghi “máy văn phòng đang gặp sự cố” thì gọi người cài đặt.'],
           ['Một công ty ghi mãi “Đang khởi động”, công ty kia vẫn chạy', 'Chờ vài phút, máy tự bật lại. Quá 10 phút thì nhấp đúp <b>KHOI-DONG-VAN-PHONG</b>.'],
-          ['CEO báo công ty khác đang dùng Chrome', 'Bình thường: hai công ty dùng chung một Chrome nên phải đợi lượt.'],
           ['Máy vừa khởi động lại', 'Đăng nhập Windows một lần để Claude Desktop chạy. Các phần khác tự lên.']], '36% 64%'),
-      hop('luu', 'Khi nhờ hỗ trợ, chụp màn hình và nói rõ lúc mấy giờ. Che địa chỉ web có chữ <code>token</code> trước khi gửi.'), muc='F3')
+      hop('luu', 'Khi nhờ hỗ trợ, chụp màn hình và nói rõ lúc mấy giờ. Che địa chỉ web có chữ <code>token</code> trước khi gửi.'), muc='F4')
 
 KIEM = ['Web mở được trên máy chủ, không báo “Trực ban chưa trực”.', 'Claude Desktop có đoạn chat CEO và đủ các phòng.', 'Đã duyệt 6 chủ đề và thẻ Tổng kết.',
         'Bot Telegram trả lời khi gõ <code>/trangthai</code>.', 'Điện thoại mở được web bằng mạng di động và đăng nhập được.',
-        'Thẻ Sao lưu ghi “Đã kết nối GitHub”, kho có bản <code>latest-backup</code>.', 'Máy không tự ngủ, đúng múi giờ Việt Nam.', 'Đã giao thử một việc nhỏ và nhận được kết quả.']
+        'Thẻ Sao lưu ghi “Đã kết nối GitHub”, kho có bản <code>latest-backup</code>.', 'Máy không tự ngủ, đồng hồ máy đúng giờ Việt Nam.', 'Đã giao thử một việc nhỏ và nhận được kết quả.']
 trang(P, 'Kiểm tra lần cuối', '<p>Làm đủ các dòng dưới đây là văn phòng đã sẵn sàng.</p><ul class="kiem">' + ''.join(f'<li>{x}</li>' for x in KIEM) + '</ul>',
       '<h2>Năm điều giữ an toàn</h2>',
       buoc('Không gửi mã bot, mã GitHub, mật khẩu từ xa cho ai, kể cả dán vào đoạn chat với AI.', 'Không gửi ảnh chụp địa chỉ web có chữ <code>token</code>.', 'Kho GitHub luôn để <b>Private</b>.',
            'Đọc kỹ trước khi bấm <b>Duyệt</b>, nhất là giá bán và tiền quảng cáo.', 'Nghi lộ mật khẩu thì vào <b>Truy cập từ xa</b>, đổi mật khẩu và đăng xuất mọi máy.'),
       '<div class="ghi"><b>Ghi lại để dùng sau</b><table>' + ''.join(f'<tr><td>{x}</td><td></td></tr>' for x in ('Tên công ty khi cài', 'Tên bot Telegram', 'Địa chỉ kho GitHub', 'Ngày hết hạn mã GitHub', 'Người cài đặt, số điện thoại'))
-      + '</table>Không ghi mật khẩu hay mã vào đây.</div>', muc='F4')
+      + '</table>Không ghi mật khẩu hay mã vào đây.</div>', muc='F5')
 xuat(sys.argv[1])
